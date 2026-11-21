@@ -35,7 +35,7 @@ function Env() {
 }
 
 /** A thing that floats: bobs, turns slowly, leans toward the pointer and leaves upward as the page scrolls. */
-function Float({ at, depth, spin = 0.25, tilt = [0, 0, 0], scroll, pointer, children }) {
+function Float({ at, depth, spin = 0, tilt = [0, 0, 0], scroll, pointer, children }) {
   const ref = useRef();
   const seed = useMemo(() => Math.random() * 10, []);
   useFrame(({ clock }) => {
@@ -45,7 +45,7 @@ function Float({ at, depth, spin = 0.25, tilt = [0, 0, 0], scroll, pointer, chil
       at[0] + p.x * 0.5 * depth + Math.sign(at[0] || 1) * s * (1.5 + depth * 3),
       at[1] + Math.sin(t * 0.8) * 0.12 * depth - p.y * 0.35 * depth + s * (3 + depth * 5),
       at[2]);
-    g.rotation.set(tilt[0] + Math.sin(t * 0.5) * 0.12, tilt[1] + t * spin * 0.3 + p.x * 0.3, tilt[2] + Math.cos(t * 0.4) * 0.08 + s * 0.6);
+    g.rotation.set(tilt[0] + Math.sin(t * 0.5) * 0.12, tilt[1] + (spin ? t * spin * 0.3 : Math.sin(t * 0.35) * 0.3) + p.x * 0.3, tilt[2] + Math.cos(t * 0.4) * 0.08 + s * 0.6);
   });
   return <group ref={ref}>{children}</group>;
 }
@@ -114,67 +114,15 @@ function Phone() {
   );
 }
 
-function Megaphone() {
-  return (
-    <group rotation={[0, 0, -0.5]}>
-      <mesh position={[0.45, 0, 0]} rotation={[0, 0, -Math.PI / 2]}>
-        <cylinderGeometry args={[0.62, 0.22, 0.95, 48, 1, true]} />
-        <meshPhysicalMaterial color={CYAN} roughness={0.22} clearcoat={1} side={THREE.DoubleSide} />
-      </mesh>
-      <mesh position={[0.93, 0, 0]} rotation={[0, 0, -Math.PI / 2]}>
-        <torusGeometry args={[0.6, 0.05, 16, 64]} />
-        <meshPhysicalMaterial color="#ffffff" roughness={0.2} clearcoat={1} />
-      </mesh>
-      <mesh position={[-0.15, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-        <cylinderGeometry args={[0.24, 0.24, 0.38, 32]} />
-        <meshPhysicalMaterial color={TEAL} roughness={0.3} clearcoat={0.8} />
-      </mesh>
-      <mesh position={[-0.12, -0.38, 0]} rotation={[0, 0, 0.15]}>
-        <boxGeometry args={[0.16, 0.5, 0.18]} />
-        <meshPhysicalMaterial color={TEAL} roughness={0.3} clearcoat={0.8} />
-      </mesh>
-    </group>
-  );
-}
 
-function Pin() {
-  return (
-    <group>
-      <mesh position={[0, 0.25, 0]}><sphereGeometry args={[0.42, 48, 48]} /><meshPhysicalMaterial color="#E8891C" roughness={0.3} clearcoat={0.7} /></mesh>
-      <mesh position={[0, -0.25, 0]} rotation={[Math.PI, 0, 0]}><coneGeometry args={[0.36, 0.7, 48]} /><meshPhysicalMaterial color="#E8891C" roughness={0.3} clearcoat={0.7} /></mesh>
-      <mesh position={[0, 0.25, 0.36]}><sphereGeometry args={[0.15, 32, 32]} /><meshPhysicalMaterial color="#ffffff" roughness={0.2} /></mesh>
-    </group>
-  );
-}
 
-function Flyer() {
-  const geo = useMemo(() => new RoundedBoxGeometry(1.5, 2, 0.03, 2, 0.04), []);
-  const face = useMemo(() => texture(600, 800, (g, w, h) => {
-    g.fillStyle = "#fffdf8"; g.fillRect(0, 0, w, h);
-    const grd = g.createLinearGradient(0, 0, w, h * 0.55); grd.addColorStop(0, TEAL); grd.addColorStop(1, "#5EE6F0");
-    g.fillStyle = grd; g.fillRect(36, 36, w - 72, h * 0.5);
-    g.fillStyle = "#fff"; g.font = font(64, 500, "Georgia, serif"); g.fillText("Free check-up", 70, 210); g.fillText("this Saturday", 70, 290);
-    g.fillStyle = INK; g.font = font(34, 700); g.fillText("Smile Studio Dental", 50, h * 0.66);
-    g.fillStyle = "rgba(15,40,47,0.25)"; [0.72, 0.76].forEach((y, i) => { round(g, 50, h * y, i ? 380 : 480, 16, 8); g.fill(); });
-    g.fillStyle = MARIGOLD; round(g, 50, h * 0.84, 250, 70, 35); g.fill();
-    g.fillStyle = "#2b1700"; g.font = font(32, 700); g.fillText("Book a visit", 82, h * 0.84 + 46);
-  }), []);
-  return (
-    <mesh geometry={geo}>
-      <meshPhysicalMaterial attach="material" map={face} roughness={0.55} sheen={0.5} />
-    </mesh>
-  );
-}
 
+// Three things (owner: "too many items"): the reply, the call back, the sale.
 const THINGS = [
-  { C: Megaphone, at: [-5.6, 1.2, -1.2], depth: 0.7, tilt: [0.2, 0.6, 0.1], s: 1.05 },
-  { C: Bubble, at: [4.5, 1.4, -0.4], depth: 0.9, tilt: [0.1, -0.35, 0.05], s: 0.95 },
-  { C: Phone, at: [-4.6, -1.8, -0.8], depth: 0.8, tilt: [0.12, 0.22, -0.18], s: 0.9 },
-  { C: Pin, at: [4.2, -1.9, 0.2], depth: 1, tilt: [0.2, 0, 0.3], s: 0.9 },
-  { C: Flyer, at: [-4.2, 3.4, -3.2], depth: 0.4, tilt: [0.15, 0.25, -0.2], s: 1 },
-  { C: Coin, at: [2.3, 3.0, -2.2], depth: 0.5, tilt: [0.3, 0.2, 0.4], s: 1 },
-  { C: () => <Coin r={0.35} />, at: [-6.2, -0.2, -3], depth: 0.35, tilt: [0.5, 0.3, 0.2], s: 1 },
-  { C: () => <Coin r={0.42} />, at: [1.9, -3.0, -1], depth: 0.6, tilt: [-0.4, 0.2, 0.5], s: 1 },
+  { C: Bubble, at: [4.6, 1.5, -0.4], depth: 0.9, tilt: [0.1, -0.35, 0.05], s: 1 },
+  { C: Phone, at: [-4.8, -1.4, -0.6], depth: 0.8, tilt: [0.12, 0.22, -0.18], s: 0.95 },
+  { C: Coin, at: [-4.4, 2.6, -1.6], depth: 0.5, tilt: [0.3, 0.2, 0.4], s: 1, spin: 0.6 },
+  { C: () => <Coin r={0.4} />, at: [4.2, -2.4, -1], depth: 0.6, tilt: [-0.4, 0.2, 0.5], s: 1, spin: 0.8 },
 ];
 
 function Rig({ pointer }) {
@@ -191,15 +139,15 @@ function Rig({ pointer }) {
 
 export default function SkyObjects3D({ scroll, pointer, active = true }) {
   return (
-    <Canvas aria-hidden className="!absolute inset-0" dpr={[1, 2]} frameloop={active ? "always" : "never"}
+    <Canvas aria-hidden className="!absolute inset-0" dpr={[1, 1.5]} frameloop={active ? "always" : "never"}
       camera={{ position: [0, 0, 10.5], fov: 42 }} gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
       onCreated={({ gl }) => { gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 0.95; }}>
       <Env />
       <hemisphereLight args={["#cfeeff", "#ffe2b8", 0.7]} />
       <directionalLight position={[4, 6, 5]} intensity={1.6} color="#fff6e8" />
       <Rig pointer={pointer} />
-      {THINGS.map(({ C, at, depth, tilt, s }, i) => (
-        <Float key={i} at={at} depth={depth} tilt={tilt} scroll={scroll} pointer={pointer}>
+      {THINGS.map(({ C, at, depth, tilt, s, spin }, i) => (
+        <Float key={i} at={at} depth={depth} tilt={tilt} spin={spin} scroll={scroll} pointer={pointer}>
           <group scale={s}><C /></group>
         </Float>
       ))}

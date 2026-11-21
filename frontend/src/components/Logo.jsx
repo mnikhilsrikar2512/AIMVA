@@ -5,8 +5,8 @@ import clsx from "clsx";
 export function Logo({ className, to = "/" }) {
   return (
     <Link to={to} className={clsx("flex items-center gap-2.5", className)} aria-label="AIMVA home">
-      <img src="/logo.svg" alt="" className="size-8" />
-      <span className="font-display text-lg font-bold tracking-tight text-strong">AIMVA</span>
+      <img src="/logo.svg" alt="" className="size-8 drop-shadow-[0_2px_6px_rgba(0,179,192,0.25)]" />
+      <span className="font-display text-[19px] font-semibold tracking-[-0.01em] text-strong">AIMVA</span>
     </Link>
   );
 }

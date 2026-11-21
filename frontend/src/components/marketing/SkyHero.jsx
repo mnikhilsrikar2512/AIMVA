@@ -179,7 +179,7 @@ export default function SkyHero({ user }) {
   );
 
   return (
-    <section id="hero" ref={ref} aria-label="AIMVA" onPointerMove={onMove} className="relative isolate overflow-hidden text-[#0f282f]">
+    <section id="hero" ref={ref} aria-label="AIMVA" onPointerMove={onMove} className="relative isolate -mt-14 overflow-hidden pt-14 text-[#0f282f] sm:-mt-16 sm:pt-16">
       {/* Sky: deep morning blue at the top, cyan light, warm haze near the horizon */}
       <motion.div aria-hidden style={{ y: sky }} className="absolute inset-0 -top-[20%] -z-10">
         <div className="absolute inset-0 bg-[linear-gradient(180deg,#2E86C1_0%,#5DADE2_22%,#A9DCF2_48%,#E6F6FB_70%,#FFF6E8_100%)]" />
@@ -246,9 +246,7 @@ export function LanguageStrip() {
   const reduce = useReducedMotion();
   const row = [...LANGS, ...LANGS];
   return (
-    <div className="relative overflow-hidden border-y border-line bg-surface py-4" aria-label={`Replies in ${LANGS.join(", ")}`}>
-      <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-16 bg-gradient-to-r from-surface to-transparent" />
-      <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-16 bg-gradient-to-l from-surface to-transparent" />
+    <div className="relative overflow-hidden py-5 [mask-image:linear-gradient(90deg,transparent,#000_8%,#000_92%,transparent)]" aria-label={`Replies in ${LANGS.join(", ")}`}>
       <motion.ul aria-hidden className="flex w-max gap-2.5" animate={reduce ? undefined : { x: ["0%", "-50%"] }} transition={{ duration: 38, repeat: Infinity, ease: "linear" }}>
         {row.map((l, i) => (
           <li key={i} className="whitespace-nowrap rounded-full border border-line-strong px-3 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-muted">
@@ -271,7 +269,7 @@ export function SkyFinale({ user }) {
     <section id="finale" ref={ref} aria-labelledby="finale-h" className="relative isolate overflow-hidden text-[#0f282f]">
       <div aria-hidden className="absolute inset-0 -z-10 bg-[linear-gradient(180deg,#FFF6E8_0%,#CDEBF7_45%,#5DADE2_100%)]" />
       {[0, 1].map((l) => (
-        <motion.div key={l} aria-hidden style={{ y: full ? drift[l] : 0 }} className="pointer-events-none absolute inset-0 -z-[5]">
+        <motion.div key={l} aria-hidden style={{ y: full ? drift[l] : 0 }} className="pointer-events-none absolute inset-0 -z-[5] will-change-transform [mask-image:linear-gradient(180deg,transparent,#000_35%)]">
           {CLOUDS.filter((c) => c.l === l || (!full && c.l === 0)).map((c, i) => (
             <span key={i} className="absolute rounded-[50%] bg-white" style={{ left: `${c.x}%`, top: `${100 - c.y - c.h}%`, width: `${c.w}%`, height: `${c.h}%`, opacity: c.o * 0.9, filter: `blur(${full ? 30 : 22}px)` }} />
           ))}
