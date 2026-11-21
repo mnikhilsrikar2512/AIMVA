@@ -198,7 +198,7 @@ export default function WhatsApp() {
                         <p className="whitespace-pre-wrap">{m.body}</p>
                         <p className="mt-1 flex items-center justify-end gap-1 text-xs text-muted">
                           {timeAgo(m.created_at)}
-                          {m.direction === "out" && (m.status === "read" ? <CheckCheck className="size-3 text-brand" /> : m.status === "delivered" ? <CheckCheck className="size-3" /> : m.status === "failed" ? <span className="text-danger">· not sent</span> : m.status === "simulated" ? "· not delivered" : m.status === "own_app" ? "· from your phone" : <Check className="size-3" />)}
+                          {m.direction === "out" && (m.status === "read" ? <CheckCheck className="size-3 text-brand" /> : m.status === "delivered" ? <CheckCheck className="size-3" /> : m.status === "failed" ? <span className="text-danger">· not sent</span> : m.status === "undeliverable" ? <span className="text-danger">· not on WhatsApp</span> : m.status === "simulated" ? "· not delivered" : m.status === "own_app" ? "· from your phone" : <Check className="size-3" />)}
                         </p>
                       </div>
                     </div>

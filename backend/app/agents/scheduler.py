@@ -1,5 +1,5 @@
 """Runs the agents that work on a clock: due follow-ups every minute, Autopilot once a day after 9:00,
-the Weekly Report on Monday mornings. One background thread per server process (turn off with AGENTS_SCHEDULER=false).
+the Weekly Report on Monday mornings, the Nightly summary after 21:00. One background thread per server process (turn off with AGENTS_SCHEDULER=false).
 
 With several server processes, only the one holding the database lease does the work, so nothing runs twice."""
 import logging
@@ -65,10 +65,10 @@ def due_weekly(s, now) -> bool:
 
 
 def tick(now=None) -> dict:
-    from . import autopilot, concierge, report
+    from . import autopilot, concierge, nightly, report
     now = now or utcnow()
     db = SessionLocal()
-    out = {"follow_ups": 0, "autopilot": 0, "reports": 0, "whatsapp": 0, "calls": 0}
+    out = {"follow_ups": 0, "autopilot": 0, "reports": 0, "whatsapp": 0, "calls": 0, "nightly": 0}
     try:
         out["follow_ups"] = concierge.run_due(db, now)
         from ..routers.whatsapp import send_due
@@ -84,7 +84,8 @@ def tick(now=None) -> dict:
             db.rollback()
             log.exception("Scheduled calls failed")
         for s in list(db.scalars(select(AgentSetting).where(AgentSetting.enabled.is_(True),
-                                                             AgentSetting.kind.in_(("autopilot", "weekly_report"))))):
+                                                             AgentSetting.kind.in_(("autopilot", "weekly_report",
+                                                                                    "nightly_summary"))))):
             user = db.get(User, s.user_id)
             if not user:
                 continue
@@ -97,6 +98,9 @@ def tick(now=None) -> dict:
                     report.run(db, user)
                     s.last_run_at = now
                     out["reports"] += 1
+                elif s.kind == "nightly_summary" and nightly.due(s, now):
+                    nightly.run(db, user, now)
+                    out["nightly"] += 1
                 db.commit()
             except Exception:
                 db.rollback()

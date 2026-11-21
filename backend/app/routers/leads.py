@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
 
-from .. import call_hours, lead_reply, live, opt_out
+from .. import call_hours, lead_quality, lead_reply, live, opt_out
 from ..db import SessionLocal, get_db
 from ..models import Lead, LeadEvent, User, WaMessage, utcnow
 from ..security import current_user
@@ -220,6 +220,8 @@ def welcomes(db: Session, user_id: int, leads: list) -> dict:
         for lid, m in first.items():
             if m.status == "failed":
                 out[lid] = {"status": "failed", "note": "WhatsApp couldn't deliver it"}
+            elif m.status == "undeliverable":
+                out[lid] = {"status": "failed", "note": "this number isn't on WhatsApp"}
             elif m.status in ("delivered", "read"):
                 out[lid]["status"] = m.status
     return out
@@ -228,9 +230,10 @@ def welcomes(db: Session, user_id: int, leads: list) -> dict:
 def with_activity(db: Session, user_id: int, leads: list) -> list:
     act = lead_reply.activity(db, user_id, leads)
     wel = welcomes(db, user_id, leads)
+    quality = lead_quality.grades(db, user_id, leads)
     out = []
     for l in leads:
-        row = {**lead_out(l), **act[l.id], "welcome": wel.get(l.id)}
+        row = {**lead_out(l), **act[l.id], "welcome": wel.get(l.id), "quality": quality[l.id]}
         if not row["language"]:  # leads saved before languages were remembered: read it from their message
             guess = lead_reply.detect(l.message)
             if guess:
@@ -255,6 +258,13 @@ def list_leads(q: str = "", source: str = "", stage: str = "", sort: Literal["ne
     if sort == "needs":
         leads = lead_reply.needs_first(leads, lead_reply.activity(db, user.id, leads))
     return with_activity(db, user.id, leads)
+
+
+@router.get("/summary")
+def day_summary(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Last night's summary (spend, real and junk leads) in the owner's language, with a fresh link to hear it."""
+    from ..agents import nightly
+    return {"summary": nightly.latest(db, user.id)}
 
 
 @router.post("")

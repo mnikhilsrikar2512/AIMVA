@@ -15,7 +15,7 @@ from ..models import AgentJob, ReferenceFile, Site, User
 from ..security import current_user, rate_limit
 
 router = APIRouter(prefix="/api/agents", tags=["agents"])
-Kind = Literal["launch", "concierge", "autopilot", "weekly_report", "page_fixer", "lead_alerts"]
+Kind = Literal["launch", "concierge", "autopilot", "weekly_report", "page_fixer", "lead_alerts", "nightly_summary"]
 
 
 def setting_out(s) -> dict:
@@ -112,7 +112,7 @@ class RunIn(BaseModel):
 
 
 @router.post("/{kind}/run")
-def run_now(kind: Literal["autopilot", "weekly_report", "page_fixer"], body: RunIn = RunIn(), user: User = Depends(current_user),
+def run_now(kind: Literal["autopilot", "weekly_report", "page_fixer", "nightly_summary"], body: RunIn = RunIn(), user: User = Depends(current_user),
             db: Session = Depends(get_db)):
     rate_limit(f"agent-run:{user.id}", 20, 600)
     if kind == "autopilot":
@@ -121,6 +121,9 @@ def run_now(kind: Literal["autopilot", "weekly_report", "page_fixer"], body: Run
     elif kind == "weekly_report":
         from ..agents import report
         out = report.run(db, user, force=True)
+    elif kind == "nightly_summary":
+        from ..agents import nightly
+        out = nightly.run(db, user, force=True)
     else:
         out = fix_site(db, user, body.site_id)
     job = db.scalar(select(AgentJob).where(AgentJob.user_id == user.id, AgentJob.kind == kind).order_by(AgentJob.id.desc()))

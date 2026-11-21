@@ -1,0 +1,179 @@
+"""Junk-lead shield: real / cold / junk from what WhatsApp does with the welcome, Meta told which leads were real,
+and the owner's nightly summary."""
+import json
+from datetime import timedelta
+
+import httpx
+import pytest
+from sqlalchemy import select
+
+from app import lead_quality
+from app.agents import nightly
+from app.models import AgentSetting, Campaign, CampaignStat, Lead, User, WaMessage, utcnow
+
+from .helpers import connect
+from .test_engage import wa_post
+
+GRAPH = "https://graph.facebook.com/v21.0"
+
+
+@pytest.mark.parametrize("phone", ["9999999999", "+91 99999 99999", "1234567890", "9876543210", "0000000000",
+                                   "12345", "5123456789", "9999900000", "98111111111"])
+def test_made_up_numbers_are_junk(phone):
+    assert lead_quality.fake_number(phone), phone
+
+
+@pytest.mark.parametrize("phone", ["9876501234", "+91 98450 12345", "919845012345", "07012345678", "", "+14155550123",
+                                   "+44 20 7946 0958", "8008008001"])
+def test_real_looking_numbers_are_not_junk(phone):
+    assert not lead_quality.fake_number(phone), phone
+
+
+def _owner(db):
+    return db.scalar(select(User).where(User.email == "owner@example.com"))
+
+
+def _lead(db, user, phone, **kw):
+    l = Lead(user_id=user.id, name=kw.pop("name", "Ravi"), phone=phone, source=kw.pop("source", "meta"), **kw)
+    db.add(l)
+    db.commit()
+    return l
+
+
+def _msg(db, user, contact, direction, status, at=None):
+    db.add(WaMessage(user_id=user.id, contact=contact, direction=direction, body="hi", status=status,
+                     created_at=at or utcnow()))
+    db.commit()
+
+
+def test_grades_follow_what_whatsapp_did(auth_client, db):
+    u = _owner(db)
+    old = utcnow() - timedelta(hours=30)
+    replied = _lead(db, u, "+919845011111")
+    _msg(db, u, "919845011111", "out", "read", old)
+    _msg(db, u, "919845011111", "in", "received")
+    cold = _lead(db, u, "9845022222")
+    _msg(db, u, "919845022222", "out", "delivered", old)
+    fresh = _lead(db, u, "9845033333")
+    _msg(db, u, "919845033333", "out", "delivered")
+    gone = _lead(db, u, "9845044444")
+    _msg(db, u, "919845044444", "out", "undeliverable")
+    fake = _lead(db, u, "9999999999")
+    broken_token = _lead(db, u, "9845055555")  # our send failed: says nothing about the lead
+    _msg(db, u, "919845055555", "out", "failed")
+    walked = _lead(db, u, "9845066666", stage="won")
+    g = lead_quality.grades(db, u.id, [replied, cold, fresh, gone, fake, broken_token, walked])
+    assert {k: v["grade"] for k, v in g.items()} == {
+        replied.id: "real", cold.id: "cold", fresh.id: None, gone.id: "junk", fake.id: "junk",
+        broken_token.id: None, walked.id: "real"}
+    assert g[gone.id]["why"] == "This number isn't on WhatsApp"
+    assert g[replied.id]["why"] == "They replied on WhatsApp"
+
+
+def test_leads_list_carries_the_grade(auth_client, db):
+    r = auth_client.post("/api/leads", json={"name": "Fake", "phone": "9999999999"})
+    assert r.status_code == 200, r.text
+    rows = auth_client.get("/api/leads").json()
+    assert rows[0]["quality"] == {"grade": "junk", "why": "This number can't be real"}
+
+
+def _status_payload(wa_id, status, errors=None):
+    st = {"id": wa_id, "status": status, **({"errors": errors} if errors else {})}
+    return {"entry": [{"changes": [{"value": {"metadata": {"phone_number_id": "PN1"}, "statuses": [st]}}]}]}
+
+
+def test_not_on_whatsapp_is_kept_apart_from_other_failures(auth_client, client, db):
+    connect(db, "owner@example.com", "whatsapp", {"access_token": "t"}, meta={"phone_number_id": "PN1"})
+    u = _owner(db)
+    for wid in ("w1", "w2"):
+        db.add(WaMessage(user_id=u.id, contact="919845077777", direction="out", body="hi", status="sent", wa_id=wid))
+    db.commit()
+    assert wa_post(client, _status_payload("w1", "failed", [{"code": 131026, "title": "Message undeliverable"}])).status_code == 200
+    assert wa_post(client, _status_payload("w2", "failed", [{"code": 131047, "title": "Re-engagement message"}])).status_code == 200
+    db.expire_all()
+    by_id = {m.wa_id: m.status for m in db.scalars(select(WaMessage))}
+    assert by_id == {"w1": "undeliverable", "w2": "failed"}
+
+
+def test_real_meta_leads_are_sent_to_meta_once(auth_client, db, mock_http):
+    connect(db, "owner@example.com", "meta", {"access_token": "meta-tok"}, meta={"dataset_id": "555000111"})
+    u = _owner(db)
+    real = _lead(db, u, "+919845011111", source_ref="7001")
+    _msg(db, u, "919845011111", "in", "received")
+    _lead(db, u, "9999999999", source_ref="7002")  # junk: not sent
+    route = mock_http.post(f"{GRAPH}/555000111/events").mock(return_value=httpx.Response(200, json={"events_received": 1}))
+    assert lead_quality.send_quality(db, u) == 1
+    body = json.loads(route.calls[0].request.content)
+    assert body["access_token"] == "meta-tok"
+    assert body["data"] == [{"event_name": "QualifiedLead", "event_time": body["data"][0]["event_time"],
+                             "action_source": "system_generated", "user_data": {"lead_id": 7001},
+                             "custom_data": {"event_source": "crm", "lead_event_source": "AIMVA"}}]
+    db.refresh(real)
+    assert real.synced["meta_quality"] == "QualifiedLead"
+    assert lead_quality.send_quality(db, u) == 0  # already told
+    assert route.call_count == 1
+
+
+def test_no_dataset_means_nothing_is_sent(auth_client, db, mock_http):
+    connect(db, "owner@example.com", "meta", {"access_token": "meta-tok"})
+    u = _owner(db)
+    _lead(db, u, "+919845011111", source="whatsapp", source_ref="7001")
+    _lead(db, u, "+919845022222", source_ref="7003", stage="qualified")
+    route = mock_http.post(url__regex=r".*/events").mock(return_value=httpx.Response(200, json={}))
+    assert lead_quality.send_quality(db, u) == 0
+    assert not route.called
+
+
+def test_nightly_summary_runs_after_nine_pm_and_reads_back(auth_client, db):
+    u = _owner(db)
+    now = utcnow().replace(hour=16, minute=0, second=0, microsecond=0)  # 21:30 IST
+    c = Campaign(user_id=u.id, platform="meta", name="Diwali")
+    db.add(c)
+    db.commit()
+    today = (now + timedelta(minutes=330)).date()
+    db.add_all([CampaignStat(campaign_id=c.id, day=(today - timedelta(days=1)).isoformat(), spend=1000),
+                CampaignStat(campaign_id=c.id, day=today.isoformat(), spend=1400)])
+    db.commit()
+    start = lead_quality.local_day_start(now)
+    _lead(db, u, "+919845011111", source="whatsapp", created_at=start + timedelta(hours=10))
+    _lead(db, u, "9999999999", created_at=start + timedelta(hours=11))
+    _lead(db, u, "9845012345", created_at=start + timedelta(hours=12))
+    _lead(db, u, "9845099999", created_at=start - timedelta(hours=2))  # yesterday: not today's count
+
+    s = db.scalar(select(AgentSetting).where(AgentSetting.user_id == u.id, AgentSetting.kind == "nightly_summary"))
+    from app.agents import setting
+    s = s or setting(db, u.id, "nightly_summary")
+    assert not nightly.due(s, now.replace(hour=14))  # 19:30 IST: too early
+    assert nightly.due(s, now)
+    r = nightly.run(db, u, now)
+    assert r["english"] == "Today ₹400 spent, 3 new leads: 1 real, 1 junk."
+    assert (r["leads"], r["real"], r["junk"], r["spend"]) == (3, 1, 1, 400)
+    assert not nightly.due(s, now + timedelta(hours=1))  # once a day
+
+    got = auth_client.get("/api/leads/summary").json()["summary"]
+    assert got["text"] == r["text"] and got["audio_url"] is None
+
+
+def test_summary_is_empty_before_the_first_night(auth_client):
+    assert auth_client.get("/api/leads/summary").json() == {"summary": None}
+
+
+def test_run_now_and_switch_off(auth_client, db):
+    r = auth_client.post("/api/agents/nightly_summary/run")
+    assert r.status_code == 200, r.text
+    assert r.json()["result"]["english"] == "No new leads today."
+    kinds = {a["kind"]: a for a in auth_client.get("/api/agents").json()}
+    assert kinds["nightly_summary"]["enabled"] is True
+    assert auth_client.put("/api/agents/nightly_summary", json={"enabled": False}).status_code == 200
+    assert nightly.run(db, _owner(db)) == {"skipped": "The nightly summary is off."}
+
+
+def test_summary_is_spoken_in_the_customers_language(auth_client, db, monkeypatch):
+    u = _owner(db)
+    u.onboarding_answers = {"customer_languages": ["te-IN", "en"]}
+    db.commit()
+    monkeypatch.setattr("app.lead_reply.translate", lambda db, user, text, lang: "ఈరోజు కొత్త లీడ్స్ లేవు." if lang == "te-IN" else None)
+    r = nightly.build(db, u)
+    assert (r["language"], r["text"]) == ("te-IN", "ఈరోజు కొత్త లీడ్స్ లేవు.")
+    monkeypatch.setattr("app.lead_reply.translate", lambda *a: None)  # no AI: English rather than nothing
+    assert nightly.build(db, u)["language"] == "en"

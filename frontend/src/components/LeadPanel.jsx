@@ -283,6 +283,10 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
                   <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
                     <Chip tone={SOURCE_TONE[lead.source] || "slate"}>{lead.source}</Chip>
                     {lead.opted_out && <Chip tone="rose">Opted out</Chip>}
+                    {!lead.opted_out && lead.quality?.grade && (
+                      <span className={cx("font-medium", { real: "text-brand", cold: "text-muted", junk: "text-danger" }[lead.quality.grade])}>
+                        {{ real: "Real", cold: "Cold", junk: "Junk" }[lead.quality.grade]}<span className="font-normal text-muted"> · {lead.quality.why}</span>
+                      </span>)}
                     {lead.needs_reply ? <span className="font-semibold text-warm">{waitedText(lead.waiting_since)}</span> : <span>Added {timeAgo(lead.created_at)}</span>}
                     {isClient ? (lead.language_name && <span className="inline-flex items-center gap-1"><Languages className="size-3.5 text-faint" aria-hidden />{lead.language_name}</span>) : <label className="inline-flex items-center gap-1" title="The language replies are drafted in">
                       <Languages className="size-3.5 text-faint" aria-hidden />

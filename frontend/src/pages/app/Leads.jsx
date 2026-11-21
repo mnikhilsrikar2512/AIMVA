@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { BadgeCheck, Download, FileSpreadsheet, MessageCircle, Phone, Plus, RefreshCw, Search, Users, Cloud } from "lucide-react";
+import { BadgeCheck, Download, FileSpreadsheet, MessageCircle, Phone, Plus, RefreshCw, Search, Users, Cloud, Volume2, Square } from "lucide-react";
 import { Button, Chip, Empty, Field, Modal, PageHeader, Spinner, cx, ListSkeleton, IconButton } from "../../components/ui";
 import { LoadError, LoadErrorBar } from "../../components/LoadError";
 import { AgentSwitch } from "../../components/Agents";
@@ -26,6 +26,44 @@ function WelcomeNote({ w }) {
   const ok = { sent: "Welcome sent", delivered: "Welcome delivered", read: "Welcome read" }[w.status];
   if (ok) return <span title="Lead Concierge sent this on WhatsApp">· {ok}</span>;
   return <span className="font-semibold text-warm" title={w.note || "Open the lead to send it yourself"}>· Welcome not sent{w.note ? `: ${w.note}` : ""}</span>;
+}
+
+/** Real / Cold / Junk, from what WhatsApp did with the welcome. Nothing while it's too early to say. */
+const QUALITY = { real: ["Real", "text-brand"], cold: ["Cold", "text-muted"], junk: ["Junk", "text-danger"] };
+export function QualityTag({ q, className }) {
+  const g = q?.grade && QUALITY[q.grade];
+  if (!g) return null;
+  return <span className={cx("text-xs font-medium", g[1], className)} title={q.why}>{g[0]}</span>;
+}
+
+/** Last night's summary ("Today ₹400 spent, 9 new leads: 6 real, 2 junk"), which the owner can hear aloud. */
+function DaySummary() {
+  const { data } = useApi("/api/leads/summary", { summary: null });
+  const [playing, setPlaying] = useState(null);
+  const s = data?.summary;
+  if (!s) return null;
+  const stop = () => { if (playing?.pause) playing.pause(); else window.speechSynthesis?.cancel(); setPlaying(null); };
+  const play = () => {
+    if (playing) return stop();
+    if (s.audio_url) {
+      const a = new Audio(s.audio_url);
+      a.onended = () => setPlaying(null);
+      a.play().then(() => setPlaying(a)).catch(() => setPlaying(null));
+    } else if (window.speechSynthesis) {
+      const u = new SpeechSynthesisUtterance(s.language === "en" ? s.text : s.english);
+      u.lang = "en-IN";
+      u.onend = () => setPlaying(null);
+      window.speechSynthesis.speak(u);
+      setPlaying(true);
+    }
+  };
+  const canHear = s.audio_url || (typeof window !== "undefined" && window.speechSynthesis);
+  return (
+    <div className="mb-4 flex items-center gap-2 text-sm text-ink">
+      {canHear && <IconButton label={playing ? "Stop" : "Hear it"} onClick={play}>{playing ? <Square className="size-4" /> : <Volume2 className="size-4" />}</IconButton>}
+      <p className="min-w-0"><span className="text-muted">Your day · </span>{s.text}</p>
+    </div>
+  );
 }
 
 /** "Waiting 14m": how long a lead has been waiting on the business. */
@@ -96,6 +134,7 @@ export default function Leads() {
   const setSort = (v) => { setSortState(v); try { localStorage.setItem(SORT_KEY, v); } catch { /* private mode */ } };
   const { data: leads, setData, loading, reload, error } = useApi(`/api/leads?q=${encodeURIComponent(q)}&source=${source}&stage=${stage}&sort=${sort}`, []);
   const waiting = leads.filter((l) => l.needs_reply).length;
+  const junk = leads.filter((l) => l.quality?.grade === "junk").length;
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState({ name: "", email: "", phone: "", message: "" });
   const [busy, run] = useAction();
@@ -136,6 +175,7 @@ export default function Leads() {
           {!isClient && <Button onClick={() => setAdding(true)}><Plus className="size-4" /> Add lead</Button>}
         </>} />
       <StoryLine module="leads" className="sm:-mt-6" />
+      <DaySummary />
       {!isClient && <div className="mb-6">
         <AgentSwitch kind="concierge" title="Lead Concierge"
           text="Welcomes every new lead on WhatsApp within seconds, then follows up on day 2 and day 7 until they reply." />
@@ -193,6 +233,7 @@ export default function Leads() {
                       <button type="button" className="max-w-full truncate text-left font-medium text-strong hover:underline" onClick={(e) => { e.stopPropagation(); openLead(l.id); }}>{l.name || l.email || l.phone || "—"}</button>
                       {l.needs_reply && <span className="ml-2 hidden text-xs font-medium text-warm md:inline" title="Nobody has answered them yet">{waited(l.waiting_since)}</span>}
                       {l.opted_out && <span className="ml-2 text-xs font-medium text-danger" title="They replied STOP: no WhatsApp or calls">Opted out</span>}
+                      {!l.opted_out && <QualityTag q={l.quality} className="ml-2" />}
                     </td>
                     <td className="hidden truncate text-ink md:table-cell">{l.source}</td>
                     <td className="hidden truncate text-ink lg:table-cell">{l.language_name || (l.language === "en" ? "English" : "")}</td>
@@ -223,7 +264,7 @@ export default function Leads() {
                 ))}
               </tbody>
             </table>
-            <p className="px-4 py-3 text-xs text-muted sm:px-6 lg:px-8">{leads.length} {leads.length === 1 ? "lead" : "leads"}{waiting ? ` · ${waiting} waiting` : ""}</p>
+            <p className="px-4 py-3 text-xs text-muted sm:px-6 lg:px-8">{leads.length} {leads.length === 1 ? "lead" : "leads"}{waiting ? ` · ${waiting} waiting` : ""}{junk ? ` · ${junk} junk` : ""}</p>
           </>
         )}
       </div>
