@@ -32,7 +32,9 @@ function sideways() {
 
 async function check(page, path, width) {
   await page.setViewportSize({ width, height: width < 768 ? 800 : 900 });
-  await page.goto(path, { waitUntil: "networkidle" });
+  await page.goto(path, { waitUntil: "load" });
+  // Wait for data to arrive, but not forever: the app keeps a live connection open, which WebKit counts as busy.
+  await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => {});
   await page.waitForTimeout(800);  // entrance animations settle
   const r = await page.evaluate(sideways);
   expect.soft(r.off, `${path} at ${width}px has things running off the screen`).toEqual([]);
@@ -59,11 +61,12 @@ test.describe("app", () => {
     state = await ctx.storageState();
     await ctx.close();
   });
-  for (const width of WIDTHS) {
-    test(`app pages at ${width}px`, async ({ browser }) => {
+  // One test per app page (all widths inside), so a slow page can't starve the others of time.
+  for (const path of APP) {
+    test(`${path} at every width`, async ({ browser }) => {
       const ctx = await browser.newContext({ storageState: state });
       const page = await ctx.newPage();
-      for (const path of APP) await check(page, path, width);
+      for (const width of WIDTHS) await check(page, path, width);
       await ctx.close();
     });
   }
