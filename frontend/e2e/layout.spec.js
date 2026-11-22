@@ -78,7 +78,10 @@ test.describe("app", () => {
   // One test per app page (all widths inside), so a slow page can't starve the others of time.
   for (const path of APP) {
     test(`${path} at every width`, async ({ browser }) => {
-      const ctx = await browser.newContext({ storageState: state });
+      // Service workers off: in WebKit's test build, the Settings page asking for the phone-alerts registration
+      // left the page unable to run test scripts (every width "froze", nothing logged). The service worker only
+      // does phone alerts and install, so it has no bearing on layout.
+      const ctx = await browser.newContext({ storageState: state, serviceWorkers: "block" });
       for (const width of WIDTHS) {
         // A fresh tab per width, so one frozen width can't hide the rest.
         const page = await ctx.newPage();
