@@ -124,14 +124,19 @@ def on_status(m: WaMessage, st: dict) -> None:
 
 
 # ---- tell Meta which leads were real ---------------------------------------------------------------------------
+_DATASET = re.compile(r"\d{6,20}")  # Meta dataset / pixel ids are digits only
+
+
 def dataset_id(db: Session, user_id: int) -> str:
+    """The Meta dataset to send quality signals to. Only an all-digits id is used: it goes into the Graph URL path
+    next to the owner's token, and the integration's settings accept any text."""
     integ = db.scalar(select(Integration).where(Integration.user_id == user_id, Integration.provider == "meta"))
-    found = str(((integ.meta if integ else None) or {}).get("dataset_id") or "")
-    if found:
+    found = str(((integ.meta if integ else None) or {}).get("dataset_id") or "").strip()
+    if _DATASET.fullmatch(found):
         return found
     for brief in db.scalars(select(Site.brief).where(Site.user_id == user_id).order_by(Site.id.desc())):
-        pixel = str((brief or {}).get("meta_pixel_id") or "")
-        if pixel:
+        pixel = str((brief or {}).get("meta_pixel_id") or "").strip()
+        if _DATASET.fullmatch(pixel):
             return pixel
     return ""
 

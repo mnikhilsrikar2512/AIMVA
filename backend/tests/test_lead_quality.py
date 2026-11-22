@@ -124,6 +124,17 @@ def test_no_dataset_means_nothing_is_sent(auth_client, db, mock_http):
     assert not route.called
 
 
+@pytest.mark.parametrize("bad", ["act_1/ads?", "../../me", "555000111?x=1", "555000111#", "12 34", "abc"])
+def test_only_a_digits_dataset_id_reaches_meta(auth_client, db, mock_http, bad):
+    connect(db, "owner@example.com", "meta", {"access_token": "meta-tok"}, meta={"dataset_id": bad})
+    u = _owner(db)
+    _lead(db, u, "+919845022222", source_ref="7003", stage="qualified")
+    route = mock_http.post(url__regex=r".*").mock(return_value=httpx.Response(200, json={}))
+    assert lead_quality.dataset_id(db, u.id) == ""
+    assert lead_quality.send_quality(db, u) == 0
+    assert not route.called
+
+
 def test_nightly_summary_runs_after_nine_pm_and_reads_back(auth_client, db):
     u = _owner(db)
     now = utcnow().replace(hour=16, minute=0, second=0, microsecond=0)  # 21:30 IST
