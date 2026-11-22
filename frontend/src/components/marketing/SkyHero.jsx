@@ -170,7 +170,7 @@ export default function SkyHero({ user }) {
     px.set((e.clientX - r.left) / r.width - 0.5); py.set((e.clientY - r.top) / r.height - 0.5);
   };
   const [waved, setWaved] = useState(false);
-  useEffect(() => { const t = setTimeout(() => setWaved(true), 3200); return () => clearTimeout(t); }, []);
+  useEffect(() => { const t = setTimeout(() => setWaved(true), 2400); return () => clearTimeout(t); }, []);
   // Laptops and tablets with WebGL: real lit 3D objects. Everyone else: two drawn coins (no app screenshots).
   const [gl] = useState(() => typeof window !== "undefined" && canWebGL());
   // The 3D things and the wide spread of drawn things need a landscape window; a portrait tablet gets the phone
@@ -188,8 +188,8 @@ export default function SkyHero({ user }) {
   const things = three ? [] : spread ? THINGS.filter((t) => [Reply, Call].includes(t.C) || t.phone) : THINGS.filter((t) => t.phone);
   const HEAD = ["From", "ad", "to", "sale,"], TAIL = ["in", "one", "calm", "place."];
   const word = (w, i, base) => (
-    <motion.span key={w + i} className="inline-block" initial={reduce ? false : { opacity: 0, y: 30, filter: "blur(12px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-      transition={{ duration: 0.9, ease, delay: base + i * 0.07 }}>{w}&nbsp;</motion.span>
+    <motion.span key={w + i} className="inline-block" initial={reduce ? false : { opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.55, ease, delay: base + i * 0.04 }}>{w}&nbsp;</motion.span>
   );
 
   return (
@@ -217,19 +217,19 @@ export default function SkyHero({ user }) {
 
       <div className="relative z-10 mx-auto flex min-h-[calc(100svh-3.5rem)] max-w-4xl flex-col items-center justify-center px-4 pb-12 pt-8 text-center sm:min-h-[calc(100svh-4rem)]">
         <motion.div style={full ? words : undefined} className="flex flex-col items-center">
-          <motion.span initial={reduce ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease, delay: 0.5 }}
+          <motion.span initial={reduce ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease, delay: 0.1 }}
             className="mb-5 inline-flex items-center gap-2 rounded-full bg-white/55 px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-[#0f282f]/80 ring-1 ring-white/70 backdrop-blur-md">
             <span className="size-1.5 rounded-full bg-[#F2A33A]" /> Free while in early access
           </motion.span>
           <h1 className="serif-moment text-[44px] leading-[0.98] tracking-[-0.02em] text-[#0f282f] [text-shadow:0_2px_30px_rgba(255,255,255,0.6)] sm:text-7xl xl:text-[96px]" aria-label="From ad to sale, in one calm place.">
-            <span aria-hidden className="block">{HEAD.map((w, i) => word(w, i, 0.7))}</span>
-            <em aria-hidden className="block text-[#0b6b67]">{TAIL.map((w, i) => word(w, i, 1.0))}</em>
+            <span aria-hidden className="block">{HEAD.map((w, i) => word(w, i, 0.2))}</span>
+            <em aria-hidden className="block text-[#0b6b67]">{TAIL.map((w, i) => word(w, i, 0.4))}</em>
           </h1>
-          <motion.p initial={reduce ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, ease, delay: 1.45 }}
+          <motion.p initial={reduce ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease, delay: 0.65 }}
             className="mt-6 max-w-xl text-[15px] leading-relaxed text-[#21414a] sm:text-lg">
             Tell AIMVA about your business in one sentence, in any language. It writes your page and ads, answers every lead in seconds and calls them back. You just close.
           </motion.p>
-          <motion.div initial={reduce ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, ease, delay: 1.65 }}
+          <motion.div initial={reduce ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease, delay: 0.75 }}
             className="mt-8 flex flex-col items-center gap-3 sm:flex-row">
             <Link to={user ? "/app" : signupHref("home")} className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#F2A33A] px-7 text-[15px] font-semibold text-[#2b1700] shadow-[0_14px_30px_-12px_rgba(201,122,18,0.8)] transition hover:bg-[#ffb751]">
               {user ? "Open app" : "Start free"} <ArrowRight className="size-4" />
@@ -241,7 +241,7 @@ export default function SkyHero({ user }) {
           {/* The mascot floats under the buttons and waves once. In the flow (not pinned to the hero's bottom), so on
               shorter laptop screens he can no longer sit on top of "Start free" (seen in the owner's recording). */}
           <motion.div className="mt-6 hidden md:block" initial={reduce ? false : { opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }}
-            transition={{ type: "spring", stiffness: 70, damping: 14, delay: 1.9 }}>
+            transition={{ type: "spring", stiffness: 140, damping: 16, delay: 0.9 }}>
             <Mascot mood={waved ? "idle" : "hello"} watch={waved} size={96} label="AIMVA's helper" />
           </motion.div>
         </motion.div>

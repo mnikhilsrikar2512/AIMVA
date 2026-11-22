@@ -337,7 +337,7 @@ export function StoryFilm({ user }) {
   const size = hero < 200 ? 100 : hero < 300 ? 150 : 190;
   if (reduce) return <Story user={user} />;
   return (
-    <section id="story" ref={ref} aria-labelledby="film-h" className="relative h-[300vh] scroll-mt-16 text-strong">
+    <section id="story" ref={ref} aria-labelledby="film-h" className="relative h-[220vh] scroll-mt-16 text-strong">
       <div className="sticky top-14 h-[calc(100svh-3.5rem)] overflow-hidden sm:top-16 sm:h-[calc(100svh-4rem)]">
         <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 size-[900px] -translate-x-1/2 -translate-y-1/2 opacity-20 blur-2xl lg:left-[62%]"
           style={{ background: `radial-gradient(circle, ${CYAN} 0%, transparent 62%)` }} />
