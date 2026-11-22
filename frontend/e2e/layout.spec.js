@@ -36,13 +36,27 @@ async function check(page, path, width) {
   // Wait for data to arrive, but not forever: the app keeps a live connection open, which WebKit counts as busy.
   await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => {});
   await page.waitForTimeout(800);  // entrance animations settle
-  const r = await page.evaluate(sideways);
+  // A page that never answers is frozen (a render loop, a stuck script): report that plainly instead of timing out.
+  const r = await Promise.race([page.evaluate(sideways), page.waitForTimeout(15_000).then(() => null)]);
+  if (!r) {
+    expect.soft(null, `${path} at ${width}px froze (the page stopped responding). Console: ${(page._aimvaLog || []).slice(-8).join(" | ")}`).not.toBeNull();
+    return false;
+  }
   expect.soft(r.off, `${path} at ${width}px has things running off the screen`).toEqual([]);
   expect.soft(r.scroll, `${path} at ${width}px scrolls sideways by ${r.scroll}px`).toBeLessThanOrEqual(1);
+  return true;
+}
+
+/** Keeps the page's errors and console warnings, so a failure says what the page complained about. */
+function listen(page) {
+  page._aimvaLog = [];
+  page.on("pageerror", (e) => page._aimvaLog.push(`error: ${e.message}`));
+  page.on("console", (m) => ["error", "warning"].includes(m.type()) && page._aimvaLog.push(`${m.type()}: ${m.text().slice(0, 200)}`));
 }
 
 for (const width of WIDTHS) {
   test(`public pages at ${width}px`, async ({ page }) => {
+    listen(page);
     for (const path of PUBLIC) await check(page, path, width);
   });
 }
@@ -65,8 +79,13 @@ test.describe("app", () => {
   for (const path of APP) {
     test(`${path} at every width`, async ({ browser }) => {
       const ctx = await browser.newContext({ storageState: state });
-      const page = await ctx.newPage();
-      for (const width of WIDTHS) await check(page, path, width);
+      for (const width of WIDTHS) {
+        // A fresh tab per width, so one frozen width can't hide the rest.
+        const page = await ctx.newPage();
+        listen(page);
+        await check(page, path, width);
+        await page.close({ runBeforeUnload: false }).catch(() => {});
+      }
       await ctx.close();
     });
   }
