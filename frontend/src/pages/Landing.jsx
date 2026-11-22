@@ -40,7 +40,7 @@ const FAQ = [
 function Steps() {
   const ref = useRef(null);
   const reduce = useReducedMotion();
-  const { scrollYProgress } = useScroll({ target: ref, offset: ["start 85%", "end 60%"] });
+  const { scrollYProgress } = useScroll({ target: ref, offset: ["start 90%", "end 75%"] });
   const progress = scrollYProgress;
   const [reached, setReached] = useState(reduce ? STEPS.length : 0);
   useMotionValueEvent(progress, "change", (v) => !reduce && setReached(Math.min(STEPS.length, Math.floor(v * STEPS.length + 0.35))));
@@ -72,9 +72,9 @@ function Steps() {
 function Scene({ children }) {
   const ref = useRef(null);
   const reduce = useReducedMotion();
-  const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "start 0.45"] });
-  const y = useTransform(scrollYProgress, [0, 1], [48, 0]);
-  const opacity = useTransform(scrollYProgress, [0, 0.8], [0, 1]);
+  const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "start 0.8"] });
+  const y = useTransform(scrollYProgress, [0, 1], [32, 0]);
+  const opacity = useTransform(scrollYProgress, [0, 0.7], [0, 1]);
   if (reduce) return <div ref={ref}>{children}</div>;
   return <motion.div ref={ref} style={{ y, opacity }} className="will-change-transform">{children}</motion.div>;
 }
