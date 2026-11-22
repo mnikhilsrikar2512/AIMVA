@@ -8,7 +8,8 @@
     "dev:team": "vite --config vite.team.config.js",
     "build": "vite build",
     "build:team": "vite build --config vite.team.config.js",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:layout": "playwright test"
   },
   "dependencies": {
     "@react-three/fiber": "^8.17.10",
@@ -17,7 +18,6 @@
     "framer-motion": "^14.12.0",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
-    "lenis": "^1.3.4",
     "lucide-react": "^0.460.0",
     "radix-ui": "^1.8.1",
     "react": "^18.3.1",
@@ -29,6 +29,7 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.63.0",
     "@tailwindcss/vite": "^4.1.11",
     "@vitejs/plugin-react": "^4.3.4",
     "tailwindcss": "^4.3.5",

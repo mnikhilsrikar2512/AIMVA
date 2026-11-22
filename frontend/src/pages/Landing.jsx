@@ -1,13 +1,13 @@
 // Home: one promise, how it works, what's inside, who it's for, questions. Each section says something new.
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, MotionConfig, motion, useMotionValueEvent, useReducedMotion, useScroll, useSpring, useTransform } from "framer-motion";
+import { AnimatePresence, MotionConfig, motion, useMotionValueEvent, useReducedMotion, useScroll, useTransform } from "framer-motion";
 import { Link } from "react-router-dom";
 import { ArrowRight, AudioLines, BarChart3, Check, ChevronDown, Globe, Image, Megaphone, MessageCircle, Users } from "lucide-react";
 import { Heading, MarketingLayout, cx, signupHref, useSeo } from "../components/marketing/Site";
 import { USE_CASES } from "../components/marketing/useCases";
 import { useAuth } from "../lib/auth";
 import { StoryFilm } from "../components/marketing/MascotHero";
-import SkyHero, { LanguageStrip, SkyFinale, useSmoothScroll } from "../components/marketing/SkyHero";
+import SkyHero, { LanguageStrip, SkyFinale } from "../components/marketing/SkyHero";
 import { Mascot } from "../components/Mascot";
 import ReplyScene from "../components/marketing/ReplyScene";
 
@@ -41,7 +41,7 @@ function Steps() {
   const ref = useRef(null);
   const reduce = useReducedMotion();
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start 85%", "end 60%"] });
-  const progress = useSpring(scrollYProgress, { stiffness: 120, damping: 24 });
+  const progress = scrollYProgress;
   const [reached, setReached] = useState(reduce ? STEPS.length : 0);
   useMotionValueEvent(progress, "change", (v) => !reduce && setReached(Math.min(STEPS.length, Math.floor(v * STEPS.length + 0.35))));
   return (
@@ -90,12 +90,17 @@ const BEATS = {
 function Companion() {
   const [beat, setBeat] = useState(null);
   useEffect(() => {
+    // Whichever section crosses the middle line of the screen is the one being read. We keep track of every section
+    // on that line, not just the ones in the latest batch of changes: before, leaving "How it works" for the film sent
+    // no new winner, so his "Three steps" line stayed up through the whole film (seen in the owner's recording).
     const ids = ["hero", "how", "story", "reply", "features", "who", "faq", "finale"];
     const els = ids.map((id) => document.getElementById(id)).filter(Boolean);
+    const on = new Set();
     const io = new IntersectionObserver((entries) => {
-      const vis = entries.filter((e) => e.isIntersecting).sort((x, y) => y.intersectionRatio - x.intersectionRatio)[0];
-      if (vis) setBeat(BEATS[vis.target.id] ? vis.target.id : null);
-    }, { threshold: [0, 0.25, 0.5], rootMargin: "-35% 0px -35% 0px" });
+      entries.forEach((e) => (e.isIntersecting ? on.add(e.target.id) : on.delete(e.target.id)));
+      const id = ids.find((x) => on.has(x));
+      setBeat(id && BEATS[id] ? id : null);
+    }, { rootMargin: "-50% 0px -50% 0px" });
     els.forEach((e) => io.observe(e));
     return () => io.disconnect();
   }, []);
@@ -130,7 +135,6 @@ function Faq() {
 export default function Landing() {
   useSeo(null, "AIMVA writes your landing page and ad drafts, welcomes every new lead on WhatsApp in seconds, calls them back with an AI assistant, and shows what's working. Free while in early access.");
   const { user } = useAuth();
-  useSmoothScroll();
   return (
     <MotionConfig reducedMotion="user">
       <MarketingLayout from="home">
