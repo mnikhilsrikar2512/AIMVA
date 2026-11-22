@@ -67,18 +67,16 @@ function Steps() {
   );
 }
 
-/** Each section plays in as you scroll to it: it rises, comes into focus and settles, exactly with your scroll. */
+/** Each section plays in as you scroll to it: it rises and fades in with your scroll. Only transform and opacity move
+ * (no blur or scale on a whole section), so the browser can hand it to the graphics card and it stays smooth. */
 function Scene({ children }) {
   const ref = useRef(null);
   const reduce = useReducedMotion();
-  const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "start 0.35"] });
-  const p = useSpring(scrollYProgress, { stiffness: 120, damping: 30, mass: 0.4 });
-  const y = useTransform(p, [0, 1], [90, 0]);
-  const opacity = useTransform(p, [0, 0.7], [0, 1]);
-  const scale = useTransform(p, [0, 1], [0.96, 1]);
-  const filter = useTransform(p, [0, 0.8], ["blur(8px)", "blur(0px)"]);
+  const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "start 0.45"] });
+  const y = useTransform(scrollYProgress, [0, 1], [48, 0]);
+  const opacity = useTransform(scrollYProgress, [0, 0.8], [0, 1]);
   if (reduce) return <div ref={ref}>{children}</div>;
-  return <motion.div ref={ref} style={{ y, opacity, scale, filter }}>{children}</motion.div>;
+  return <motion.div ref={ref} style={{ y, opacity }} className="will-change-transform">{children}</motion.div>;
 }
 
 // He travels down the page with you (owner: "an animated story when scrolling down"): one small companion in the
@@ -137,11 +135,13 @@ export default function Landing() {
     <MotionConfig reducedMotion="user">
       <MarketingLayout from="home">
         <SkyHero user={user} />
+        {/* One sky for the whole page: the hero's light carries down through every section to the finale. */}
+        <div className="bg-[linear-gradient(180deg,#FFF6E8_0%,#F4F9FB_18%,#EEF7FB_50%,#F4F9FB_82%,#FFF6E8_100%)]">
         <LanguageStrip />
         <Companion />
 
         {/* How it works */}
-        <section id="how" className="scroll-mt-20 border-t border-line">
+        <section id="how" className="scroll-mt-20">
           <Scene>
           <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20 lg:py-24">
             <div className="flex items-end justify-between gap-6">
@@ -156,7 +156,7 @@ export default function Landing() {
         <StoryFilm user={user} />
 
         {/* The reply: the lead's language in, the same language out */}
-        <section id="reply" className="scroll-mt-20 border-t border-line">
+        <section id="reply" className="scroll-mt-20">
           <Scene>
           <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20 lg:py-24">
             <Heading label="While you're busy" title="A WhatsApp hello in their language, within seconds."
@@ -167,7 +167,7 @@ export default function Landing() {
         </section>
 
         {/* What's inside: a list, not a grid of boxes */}
-        <section id="features" className="scroll-mt-20 border-t border-line">
+        <section id="features" className="scroll-mt-20">
           <Scene>
           <div className="mx-auto grid max-w-6xl gap-8 px-4 py-14 sm:gap-12 sm:px-6 sm:py-20 lg:grid-cols-[0.8fr_1.2fr] lg:py-24">
             <div className="lg:sticky lg:top-28 lg:self-start">
@@ -194,7 +194,7 @@ export default function Landing() {
         </section>
 
         {/* Who it's for: a teaser, the detail lives on /use-cases */}
-        <section id="who" className="border-t border-line">
+        <section id="who">
           <Scene>
           <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20 lg:py-24">
             <Heading label="Who it's for" title="Built for people who'd rather be doing the work." />
@@ -214,7 +214,7 @@ export default function Landing() {
         </section>
 
         {/* Questions */}
-        <section id="faq" className="scroll-mt-20 border-t border-line">
+        <section id="faq" className="scroll-mt-20">
           <Scene>
           <div className="mx-auto max-w-3xl px-4 py-14 sm:px-6 sm:py-20 lg:py-24">
             <div className="flex items-end justify-between gap-6">
@@ -225,6 +225,7 @@ export default function Landing() {
           </Scene>
         </section>
 
+        </div>
         <SkyFinale user={user} />
       </MarketingLayout>
     </MotionConfig>

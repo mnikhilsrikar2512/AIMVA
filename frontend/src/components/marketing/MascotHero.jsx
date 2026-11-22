@@ -208,9 +208,9 @@ function Step({ step, i }) {
   return (
     <li ref={ref} className="grid items-center gap-6 py-10 sm:py-14 md:grid-cols-2 md:gap-12">
       <motion.div initial={{ opacity: 0, y: 16 }} animate={seen ? { opacity: 1, y: 0 } : {}} transition={{ duration: 0.6, ease }} className={cx(i % 2 && "md:order-2")}>
-        <p className="text-sm font-semibold tracking-wide text-[#F2A33A]">{step.label}</p>
-        <h3 className="serif-moment mt-3 text-[28px] leading-[1.08] text-white sm:text-4xl">{step.title}</h3>
-        <p className="mt-3 max-w-md text-base leading-relaxed text-white/70 sm:text-lg">{step.text}</p>
+        <p className="text-sm font-semibold tracking-wide text-[#B86A0E]">{step.label}</p>
+        <h3 className="serif-moment mt-3 text-[28px] leading-[1.08] text-strong sm:text-4xl">{step.title}</h3>
+        <p className="mt-3 max-w-md text-base leading-relaxed text-muted sm:text-lg">{step.text}</p>
       </motion.div>
       <div className={cx("flex min-h-[220px] items-center justify-center", i % 2 ? "md:order-1 md:justify-start" : "md:justify-end")}>
         {seen && (
@@ -232,18 +232,18 @@ export function Story({ user }) {
   const end = useRef(null);
   const atEnd = useInView(end, { once: true, margin: "-10% 0px" });
   return (
-    <section id="story" aria-labelledby="story-h" className="scroll-mt-16 bg-[#0b1b20] text-white">
+    <section id="story" aria-labelledby="story-h" className="scroll-mt-16 text-strong">
       <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20 lg:py-24">
-        <p className="text-sm font-semibold tracking-wide text-[#5EE6F0]">One lead, start to finish</p>
-        <h2 id="story-h" className="serif-moment mt-3 max-w-2xl text-[32px] leading-[1.05] text-white sm:text-5xl">Watch him take a lead from ad to sale.</h2>
-        <ol className="mt-4 divide-y divide-white/10">
+        <p className="text-sm font-semibold tracking-wide text-[#0b6b67]">One lead, start to finish</p>
+        <h2 id="story-h" className="serif-moment mt-3 max-w-2xl text-[32px] leading-[1.05] text-strong sm:text-5xl">Watch him take a lead from ad to sale.</h2>
+        <ol className="mt-4 divide-y divide-line">
           {STEPS.map((s, i) => <Step key={s.key} step={s} i={i} />)}
         </ol>
-        <div ref={end} className="mt-6 flex flex-wrap items-center gap-5 border-t border-white/10 pt-10">
+        <div ref={end} className="mt-6 flex flex-wrap items-center gap-5 border-t border-line pt-10">
           {atEnd && <Mascot mood="wink" size={90} arrive="hop" />}
           <div>
-            <p className="text-lg font-semibold text-white">Your first lead could be this week.</p>
-            <Link to={user ? "/app" : signupHref("home")} className="mt-3 inline-flex h-11 items-center gap-2 rounded-xl bg-[#5EE6F0] px-6 text-[15px] font-semibold text-[#0b1b20] transition-colors hover:bg-white">
+            <p className="text-lg font-semibold text-strong">Your first lead could be this week.</p>
+            <Link to={user ? "/app" : signupHref("home")} className="mt-3 inline-flex h-11 items-center gap-2 rounded-full bg-[#F2A33A] px-6 text-[15px] font-semibold text-[#2b1700] transition-colors hover:bg-[#ffb751]">
               {user ? "Open app" : "Start free"} <ArrowRight className="size-4" />
             </Link>
           </div>
@@ -293,8 +293,8 @@ function FilmStep({ step, i, n, p }) {
   return (
     <motion.div style={{ opacity, y: textY }} className="absolute inset-x-0 top-0">
       <p className="text-sm font-semibold tracking-wide text-[#F2A33A]">{step.label}</p>
-      <h3 className="serif-moment mt-3 text-[26px] leading-[1.08] text-white sm:text-5xl">{step.title}</h3>
-      <p className="mt-3 max-w-md text-[15px] leading-relaxed text-white/70 sm:mt-4 sm:text-lg">{step.text}</p>
+      <h3 className="serif-moment mt-3 text-[26px] leading-[1.08] text-strong sm:text-5xl">{step.title}</h3>
+      <p className="mt-3 max-w-md text-[15px] leading-relaxed text-muted sm:mt-4 sm:text-lg">{step.text}</p>
     </motion.div>
   );
 }
@@ -331,20 +331,17 @@ export function StoryFilm({ user }) {
   const lightBg = useTransform(light, (c) => `radial-gradient(circle, ${c} 0%, transparent 62%)`);
   const himX = useTransform(p, [0, 0.25, 0.5, 0.75, 1], [0, -20, 10, -10, 0]);
   const himY = useTransform(p, [0, 1], [10, -10]);
-  const bar = useTransform(p, [0, 1], ["0%", "100%"]);
+  const bar = p;  // scaleX, not width: no layout work while scrolling
   const hero = useHeroSize();
   const size = hero < 200 ? 100 : hero < 300 ? 150 : 190;
   if (reduce) return <Story user={user} />;
   return (
-    <section id="story" ref={ref} aria-labelledby="film-h" className="relative h-[420vh] scroll-mt-16 bg-[#0b1b20] text-white">
+    <section id="story" ref={ref} aria-labelledby="film-h" className="relative h-[420vh] scroll-mt-16 text-strong">
       <div className="sticky top-14 h-[calc(100svh-3.5rem)] overflow-hidden sm:top-16 sm:h-[calc(100svh-4rem)]">
-        <motion.div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 size-[900px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-25 blur-3xl lg:left-[62%]"
+        <motion.div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 size-[900px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-20 blur-3xl will-change-transform lg:left-[62%]"
           style={{ background: lightBg }} />
-        {STARS.map((st, i) => (
-          <span key={i} aria-hidden className="mk-star pointer-events-none absolute rounded-full bg-white" style={{ left: `${st.x}%`, top: `${st.y}%`, width: st.s, height: st.s, animationDelay: `${st.d}s` }} />
-        ))}
         <div className="relative mx-auto flex h-full max-w-6xl flex-col px-4 pt-8 sm:px-6 sm:pt-12">
-          <p id="film-h" className="text-sm font-semibold tracking-wide text-[#5EE6F0]">One lead, start to finish</p>
+          <p id="film-h" className="text-sm font-semibold tracking-wide text-[#0b6b67]">One lead, start to finish</p>
           <div className="relative mt-4 flex-1">
             <div className="relative h-[220px] max-w-xl sm:h-[260px] lg:absolute lg:left-0 lg:top-[18%] lg:w-[46%]">
               {STEPS.map((s, i) => <FilmStep key={s.key} step={s} i={i} n={STEPS.length} p={p} />)}
@@ -358,8 +355,8 @@ export function StoryFilm({ user }) {
             </div>
           </div>
           <div className="relative mb-5 flex items-center gap-3">
-            <span className="h-[3px] flex-1 overflow-hidden rounded-full bg-white/15"><motion.span className="block h-full rounded-full bg-[#5EE6F0]" style={{ width: bar }} /></span>
-            <Link to={user ? "/app" : signupHref("home")} className="pointer-events-auto inline-flex h-10 items-center gap-2 rounded-xl bg-[#5EE6F0] px-5 text-sm font-semibold text-[#0b1b20] hover:bg-white">
+            <span className="h-[3px] flex-1 overflow-hidden rounded-full bg-[#0f282f]/10"><motion.span className="block h-full origin-left rounded-full bg-[#0b6b67]" style={{ scaleX: bar }} /></span>
+            <Link to={user ? "/app" : signupHref("home")} className="pointer-events-auto inline-flex h-10 items-center gap-2 rounded-full bg-[#F2A33A] px-5 text-sm font-semibold text-[#2b1700] hover:bg-[#ffb751]">
               {user ? "Open app" : "Start free"} <ArrowRight className="size-4" />
             </Link>
           </div>

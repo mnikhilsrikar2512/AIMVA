@@ -63,8 +63,8 @@ function TopBar({ from }) {
 
   return (
     // Always a background (never see-through over the page); a hairline appears once you scroll.
-    <header className={cx("sticky top-0 z-40 border-b bg-bg transition-colors",
-      scrolled || open ? "border-line-strong" : "border-transparent")}>
+    <header className={cx("sticky top-0 z-40 border-b transition-[background-color,border-color,box-shadow] duration-300",
+      scrolled || open ? "border-white/60 bg-white/80 shadow-[0_8px_30px_-18px_rgba(15,40,47,0.35)] backdrop-blur-xl" : "border-transparent bg-transparent [&_.mk-nav]:text-[#0f282f] [&_.btn-subtle]:text-[#0f282f]")}>
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-4 sm:h-16 sm:gap-4 sm:px-6">
         <Logo />
         <nav className="hidden items-center gap-1 text-sm font-medium md:flex" aria-label="Main">
