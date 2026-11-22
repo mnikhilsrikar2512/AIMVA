@@ -145,15 +145,19 @@ const CLOUDS = [
   { x: -10, y: 36, w: 40, h: 16, o: 0.8, l: 2 }, { x: 80, y: 46, w: 36, h: 16, o: 0.75, l: 2 },
 ];
 
+// A cloud is a soft white radial fade. It looks like the old blurred ellipse but costs nothing to move, where a CSS
+// blur on a big shape made Safari repaint it on every scroll frame (the "heavy" scroll the owner felt, 2026-11-22).
+const CLOUD_FILL = "radial-gradient(closest-side, #fff 0%, rgba(255,255,255,0.85) 45%, rgba(255,255,255,0) 100%)";
+
 export default function SkyHero({ user }) {
   const ref = useRef(null);
   const reduce = useReducedMotion();
   const full = useFullPower() && !reduce;
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end start"] });
-  const p = useSpring(scrollYProgress, { stiffness: 120, damping: 30, mass: 0.4 });
+  // Straight from the scroll position, no spring: things move exactly with your finger, so scrolling feels light.
+  const p = scrollYProgress;
   const words = { y: useTransform(p, [0, 1], [0, -120]), opacity: useTransform(p, [0, 0.6], [1, 0]) };
   const sky = useTransform(p, [0, 1], [0, 160]);
-  const mascotY = useTransform(p, [0, 1], [0, -220]);
   const cloudLayer = [useTransform(p, [0, 1], [0, -80]), useTransform(p, [0, 1], [0, -200]), useTransform(p, [0, 1], [0, -360])];
   const px = useSpring(0, { stiffness: 50, damping: 18 }), py = useSpring(0, { stiffness: 50, damping: 18 });
   const onMove = (e) => {
@@ -188,7 +192,7 @@ export default function SkyHero({ user }) {
       {[0, 1, 2].map((l) => (
         <motion.div key={l} aria-hidden style={{ y: full ? cloudLayer[l] : 0 }} className={l === 2 ? "pointer-events-none absolute inset-0 z-20 will-change-transform" : "pointer-events-none absolute inset-0 -z-[5] will-change-transform"}>
           {CLOUDS.filter((c) => c.l === l && (full || l === 0)).map((c, i) => (
-            <motion.span key={i} className="absolute rounded-[50%] bg-white will-change-transform" style={{ left: `${c.x}%`, top: `${c.y}%`, width: `${c.w}%`, height: `${c.h}%`, opacity: c.o, filter: `blur(${full ? 28 + l * 6 : 22}px)` }}
+            <motion.span key={i} className="absolute" style={{ left: `${c.x}%`, top: `${c.y}%`, width: `${c.w}%`, height: `${c.h}%`, opacity: c.o, background: CLOUD_FILL }}
               animate={reduce ? undefined : { x: [0, l % 2 ? -40 : 40, 0] }} transition={{ duration: 40 + i * 9, repeat: Infinity, ease: "easeInOut" }} />
           ))}
         </motion.div>
@@ -201,7 +205,7 @@ export default function SkyHero({ user }) {
       )}
       {things.map((t, i) => <Thing key={i} t={t} i={i} p={p} px={px} py={py} full={full} reduce={reduce} />)}
 
-      <div className="relative z-10 mx-auto flex min-h-[calc(100svh-3.5rem)] max-w-4xl flex-col items-center justify-center px-4 pb-16 pt-10 text-center sm:min-h-[calc(100svh-4rem)]">
+      <div className="relative z-10 mx-auto flex min-h-[calc(100svh-3.5rem)] max-w-4xl flex-col items-center justify-center px-4 pb-12 pt-8 text-center sm:min-h-[calc(100svh-4rem)]">
         <motion.div style={full ? words : undefined} className="flex flex-col items-center">
           <motion.span initial={reduce ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease, delay: 0.5 }}
             className="mb-5 inline-flex items-center gap-2 rounded-full bg-white/55 px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-[#0f282f]/80 ring-1 ring-white/70 backdrop-blur-md">
@@ -224,14 +228,15 @@ export default function SkyHero({ user }) {
               See it work <ArrowDown className="size-4" />
             </a>
           </motion.div>
+          {/* The mascot floats under the buttons and waves once. In the flow (not pinned to the hero's bottom), so on
+              shorter laptop screens he can no longer sit on top of "Start free" (seen in the owner's recording). */}
+          <motion.div className="mt-6 hidden md:block" initial={reduce ? false : { opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }}
+            transition={{ type: "spring", stiffness: 70, damping: 14, delay: 1.9 }}>
+            <Mascot mood={waved ? "idle" : "hello"} watch={waved} size={96} label="AIMVA's helper" />
+          </motion.div>
         </motion.div>
       </div>
 
-      {/* The mascot floats in the sky with everything else, bottom centre, and waves once */}
-      <motion.div className="absolute bottom-[6%] left-1/2 z-[15] hidden -translate-x-1/2 md:block" style={full ? { y: mascotY } : undefined}
-        initial={reduce ? false : { opacity: 0, y: 80 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", stiffness: 70, damping: 14, delay: 1.9 }}>
-        <Mascot mood={waved ? "idle" : "hello"} watch={waved} size={110} label="AIMVA's helper" />
-      </motion.div>
       <span aria-hidden className="absolute bottom-6 right-8 z-20 hidden items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#0f282f]/60 lg:flex">
         <span className="h-8 w-px bg-[#0f282f]/30" /> Scroll <Sparkles className="size-3" />
       </span>
@@ -271,7 +276,7 @@ export function SkyFinale({ user }) {
       {[0, 1].map((l) => (
         <motion.div key={l} aria-hidden style={{ y: full ? drift[l] : 0 }} className="pointer-events-none absolute inset-0 -z-[5] will-change-transform [mask-image:linear-gradient(180deg,transparent,#000_35%)]">
           {CLOUDS.filter((c) => c.l === l || (!full && c.l === 0)).map((c, i) => (
-            <span key={i} className="absolute rounded-[50%] bg-white" style={{ left: `${c.x}%`, top: `${100 - c.y - c.h}%`, width: `${c.w}%`, height: `${c.h}%`, opacity: c.o * 0.9, filter: `blur(${full ? 30 : 22}px)` }} />
+            <span key={i} className="absolute" style={{ left: `${c.x}%`, top: `${100 - c.y - c.h}%`, width: `${c.w}%`, height: `${c.h}%`, opacity: c.o * 0.9, background: CLOUD_FILL }} />
           ))}
         </motion.div>
       ))}
@@ -289,21 +294,4 @@ export function SkyFinale({ user }) {
       </div>
     </section>
   );
-}
-
-/** Smooth, weighted scrolling on laptops and tablets only (phones keep their own native scroll). */
-export function useSmoothScroll() {
-  const full = useFullPower();
-  const reduce = useReducedMotion();
-  useEffect(() => {
-    if (!full || reduce) return undefined;
-    let lenis, raf, live = true;
-    import("lenis").then(({ default: Lenis }) => {
-      if (!live) return;
-      lenis = new Lenis({ lerp: 0.1, smoothWheel: true, anchors: true });
-      const loop = (t) => { lenis.raf(t); raf = requestAnimationFrame(loop); };
-      raf = requestAnimationFrame(loop);
-    });
-    return () => { live = false; cancelAnimationFrame(raf); lenis?.destroy(); };
-  }, [full, reduce]);
 }

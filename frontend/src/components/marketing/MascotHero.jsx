@@ -324,11 +324,12 @@ export function StoryFilm({ user }) {
   const reduce = useReducedMotion();
   const ref = useRef(null);
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end end"] });
-  const p = useSpring(scrollYProgress, { stiffness: 140, damping: 32, mass: 0.4 });
+  const p = scrollYProgress;  // no spring: the film follows your scroll exactly, nothing trails behind
   const [step, setStep] = useState(0);
   useEffect(() => p.on("change", (v) => setStep(Math.min(STEPS.length - 1, Math.max(0, Math.floor(v * STEPS.length * 0.999))))), [p]);
-  const light = useTransform(p, [0, 0.7, 1], [CYAN, CYAN, MARIGOLD]);
-  const lightBg = useTransform(light, (c) => `radial-gradient(circle, ${c} 0%, transparent 62%)`);
+  // The glow turns from cyan to marigold near the sale by fading one soft light over the other. Before, one big
+  // blurred circle changed colour on every scroll frame, which the browser had to repaint and re-blur each time.
+  const warm = useTransform(p, [0.7, 1], [0, 0.2]);
   const himX = useTransform(p, [0, 0.25, 0.5, 0.75, 1], [0, -20, 10, -10, 0]);
   const himY = useTransform(p, [0, 1], [10, -10]);
   const bar = p;  // scaleX, not width: no layout work while scrolling
@@ -336,10 +337,12 @@ export function StoryFilm({ user }) {
   const size = hero < 200 ? 100 : hero < 300 ? 150 : 190;
   if (reduce) return <Story user={user} />;
   return (
-    <section id="story" ref={ref} aria-labelledby="film-h" className="relative h-[420vh] scroll-mt-16 text-strong">
+    <section id="story" ref={ref} aria-labelledby="film-h" className="relative h-[300vh] scroll-mt-16 text-strong">
       <div className="sticky top-14 h-[calc(100svh-3.5rem)] overflow-hidden sm:top-16 sm:h-[calc(100svh-4rem)]">
-        <motion.div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 size-[900px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-20 blur-3xl will-change-transform lg:left-[62%]"
-          style={{ background: lightBg }} />
+        <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 size-[900px] -translate-x-1/2 -translate-y-1/2 opacity-20 blur-2xl lg:left-[62%]"
+          style={{ background: `radial-gradient(circle, ${CYAN} 0%, transparent 62%)` }} />
+        <motion.div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 size-[900px] -translate-x-1/2 -translate-y-1/2 blur-2xl will-change-[opacity] lg:left-[62%]"
+          style={{ background: `radial-gradient(circle, ${MARIGOLD} 0%, transparent 62%)`, opacity: warm }} />
         <div className="relative mx-auto flex h-full max-w-6xl flex-col px-4 pt-8 sm:px-6 sm:pt-12">
           <p id="film-h" className="text-sm font-semibold tracking-wide text-[#0b6b67]">One lead, start to finish</p>
           <div className="relative mt-4 flex-1">

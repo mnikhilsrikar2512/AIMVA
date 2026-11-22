@@ -64,13 +64,16 @@ function TopBar({ from }) {
   return (
     // Always a background (never see-through over the page); a hairline appears once you scroll.
     <header className={cx("sticky top-0 z-40 border-b transition-[background-color,border-color,box-shadow] duration-300",
-      scrolled || open ? "border-white/60 bg-white/80 shadow-[0_8px_30px_-18px_rgba(15,40,47,0.35)] backdrop-blur-xl" : "border-transparent bg-transparent [&_.mk-nav]:text-[#0f282f] [&_.btn-subtle]:text-[#0f282f]")}>
+      scrolled || open ? "border-white/60 bg-white/95 shadow-[0_8px_30px_-18px_rgba(15,40,47,0.35)]" : "border-transparent bg-transparent [&_.mk-nav]:text-[#0f282f] [&_.btn-subtle]:text-[#0f282f]")}>
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-4 sm:h-16 sm:gap-4 sm:px-6">
         <Logo />
         <nav className="hidden items-center gap-1 text-sm font-medium md:flex" aria-label="Main">
-          {LINKS.map((l) => (
-            <NavLink key={l.to} to={l.to} end className={({ isActive }) => cx("mk-nav rounded-full px-3 py-1.5 transition hover:text-strong",
-              isActive && !l.to.includes("#") ? "text-strong" : "text-muted")}>{l.label}</NavLink>
+          {/* Section links (/#features, /#faq) are plain links: as NavLinks they counted as "this page" on the home page
+              and both kept their underline all the time. */}
+          {LINKS.map((l) => l.to.includes("#") ? (
+            <Link key={l.to} to={l.to} className="mk-nav rounded-full px-3 py-1.5 text-muted transition hover:text-strong">{l.label}</Link>
+          ) : (
+            <NavLink key={l.to} to={l.to} end className={({ isActive }) => cx("mk-nav rounded-full px-3 py-1.5 transition hover:text-strong", isActive ? "text-strong" : "text-muted")}>{l.label}</NavLink>
           ))}
         </nav>
         <div className="hidden items-center gap-1 md:flex">{actions}</div>

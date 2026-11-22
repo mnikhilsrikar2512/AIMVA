@@ -139,7 +139,7 @@ function Rig({ pointer }) {
 
 export default function SkyObjects3D({ scroll, pointer, active = true }) {
   return (
-    <Canvas aria-hidden className="!absolute inset-0" dpr={[1, 1.5]} frameloop={active ? "always" : "never"}
+    <Canvas aria-hidden className="!absolute inset-0" dpr={[1, 1.25]} frameloop={active ? "always" : "never"}
       camera={{ position: [0, 0, 10.5], fov: 42 }} gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
       onCreated={({ gl }) => { gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 0.95; }}>
       <Env />
