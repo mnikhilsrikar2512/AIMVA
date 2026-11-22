@@ -30,7 +30,7 @@ export function useModulePrompt(key, given) {
  * The empty state of a module. `outcome` says what you'll get. `onSubmit(prompt)` runs it. `secondary` is a quiet
  * second way in (fill in the details yourself). The run button is the screen's one Vivid Cyan action (design.md v3 7.3).
  */
-export function ModulePrompt({ moduleKey, given, outcome, submitLabel, onSubmit, busy, secondary, className, disabled, note }) {
+export function ModulePrompt({ moduleKey, given, outcome, submitLabel, onSubmit, busy, secondary, className, disabled, note, minH }) {
   const [{ prompt, line, loading }, setPrompt] = useModulePrompt(moduleKey, given);
   const ref = useRef(null);
   useEffect(() => {  // cursor at the end of the written prompt
@@ -47,14 +47,16 @@ export function ModulePrompt({ moduleKey, given, outcome, submitLabel, onSubmit,
   }, [busy]);
   const submit = (e) => { e?.preventDefault(); if (prompt.trim() && !busy && !disabled) onSubmit(prompt.trim()); };
   // Asked from Home: run it straight away instead of asking twice (plan S3). Only the exact sentence Home sent, once.
+  // Also waits while the page is still `disabled` (e.g. its engine list is loading): before, the request went out
+  // before the page knew which engine to use and failed with "isn't switched on".
   useEffect(() => {
     if (loading || !given || disabled || busy || takeAutoRun() !== given) return;
     onSubmit(given.trim());
-  }, [loading]);  // eslint-disable-line react-hooks/exhaustive-deps
+  }, [loading, disabled]);  // eslint-disable-line react-hooks/exhaustive-deps
   // Chat-style (owner 2026-11-21: "keep this at the bottom, not on the top"): what you'll get sits above, the box is
   // pinned to the bottom of the screen where people expect to type. On phones it clears the bottom tab bar.
   return (
-    <form onSubmit={submit} className={cx("mx-auto flex min-h-[calc(100dvh-8rem)] max-w-3xl flex-col md:min-h-[calc(100dvh-9.5rem)]", className)}>
+    <form onSubmit={submit} className={cx("mx-auto flex max-w-3xl flex-col", minH || "min-h-[calc(100dvh-8rem)] md:min-h-[calc(100dvh-9.5rem)]", className)}>
       <div className="flex flex-1 flex-col justify-end gap-3 pb-5">
         <div className="flex items-end gap-3">
           {busy ? <Mascot mood="busy" size={64} arrive="pop" /> : done ? <Mascot mood="cheer" size={64} arrive="hop" /> : <Mascot watch mood="idle" size={64} />}

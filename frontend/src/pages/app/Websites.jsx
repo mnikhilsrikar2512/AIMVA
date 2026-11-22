@@ -744,6 +744,9 @@ function PageFromPrompt({ given, onReady, onDetails }) {
       {job?.status === "failed" && <p role="alert" className="mb-4 max-w-3xl text-sm text-danger">Your page didn't finish. Try again.</p>}
       {job?.status === "done" && !job.result?.site_id && <p role="alert" className="mb-4 max-w-3xl text-sm text-danger">The page wasn't made. Try again, or fill in the details yourself.</p>}
       <ModulePrompt moduleKey="page" given={given} busy={busy} submitLabel="Make my page" onSubmit={make}
+        // Pages has its story line and tabs above the box, so the box is shorter: his line and "Fill in the details
+        // yourself" stay on screen instead of hiding under the box on phones.
+        minH="min-h-[calc(100dvh-21rem)] md:min-h-[calc(100dvh-22rem)]"
         outcome="You'll get a page with a lead form, ready to publish. Nothing goes live until you press Publish."
         secondary={<button type="button" className="font-medium text-brand hover:underline" onClick={onDetails}>Fill in the details yourself</button>} />
     </div>
