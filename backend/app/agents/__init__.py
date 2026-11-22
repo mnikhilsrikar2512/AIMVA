@@ -5,6 +5,7 @@
   autopilot      checks campaigns daily; fixes the safe things itself (auto) or lines them up for one click (suggest)
   weekly_report  Monday summary of leads, spend and what to do next, by email and on the dashboard
   page_fixer     fixes safe launch issues on every new page (alt text, mobile tag, title, description, dead links)
+  nightly_summary  9 pm: how the day went (spend, real vs junk leads) in the owner's language; tells Meta which leads were real
 
 Each run is recorded as an AgentJob with its steps, so the user can see exactly what was done for them.
 (AI writing itself goes through app/ai_engine.py, which picks the user's AI, the shared key, free AI or rules.)
@@ -28,6 +29,7 @@ KINDS = {
     "weekly_report": {"label": "Weekly Report", "mode": "auto", "config": {"email": True}},
     "page_fixer": {"label": "Page Fixer", "mode": "auto", "config": {}},
     "lead_alerts": {"label": "Lead alerts", "mode": "auto", "config": {"email": True}},  # app/alerts.py
+    "nightly_summary": {"label": "Nightly summary", "mode": "auto", "config": {}},  # agents/nightly.py
 }
 
 

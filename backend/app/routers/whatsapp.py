@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..db import get_db
-from .. import opt_out
+from .. import lead_quality, opt_out
 from ..lead_reply import wa_number, window_open
 from ..models import Integration, OptOut, User, WaMessage, WaScheduled, utcnow
 from ..security import current_user, decrypt_json
@@ -289,6 +289,6 @@ async def receive_webhook(request: Request, bg: BackgroundTasks, db: Session = D
             for st in v.get("statuses", []):
                 m = db.scalar(select(WaMessage).where(WaMessage.wa_id == st.get("id")))
                 if m:
-                    m.status = st.get("status", m.status)
+                    lead_quality.on_status(m, st)
                     db.commit()
     return {"ok": True}

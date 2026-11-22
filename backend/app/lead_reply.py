@@ -217,7 +217,7 @@ def activity(db: Session, user_id: int, leads: list) -> dict:
     if by_contact:
         rows = db.execute(select(WaMessage.contact, WaMessage.direction, func.max(WaMessage.created_at))
                           .where(WaMessage.user_id == user_id, WaMessage.contact.in_(list(by_contact)),
-                                 WaMessage.status != "failed")
+                                 WaMessage.status.notin_(("failed", "undeliverable")))
                           .group_by(WaMessage.contact, WaMessage.direction)).all()
         for contact, direction, at in rows:
             target = last_in if direction == "in" else last_out
@@ -409,7 +409,7 @@ def history(db: Session, lead: Lead, limit: int = 8) -> list:
     if not lead.phone:
         return []
     rows = list(db.scalars(select(WaMessage).where(WaMessage.user_id == lead.user_id, WaMessage.contact.in_(_contacts(lead.phone)),
-                                                   WaMessage.status != "failed").order_by(WaMessage.id.desc()).limit(limit)))
+                                                   WaMessage.status.notin_(("failed", "undeliverable"))).order_by(WaMessage.id.desc()).limit(limit)))
     return list(reversed(rows))
 
 
