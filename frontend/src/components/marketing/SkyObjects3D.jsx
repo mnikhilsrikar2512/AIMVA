@@ -38,12 +38,18 @@ function Env() {
 function Float({ at, depth, spin = 0, tilt = [0, 0, 0], scroll, pointer, children }) {
   const ref = useRef();
   const seed = useMemo(() => Math.random() * 10, []);
-  useFrame(({ clock }) => {
+  useFrame(({ clock, camera, size }) => {
     const t = clock.elapsedTime + seed, s = scroll.current, p = pointer.current, g = ref.current;
     if (!g) return;
+    // Keep each thing inside the screen on any shape of window: on narrow or square screens (a 1024px laptop, a
+    // portrait tablet) it moves in toward the middle instead of being cut off at the edge.
+    const halfH = Math.tan((camera.fov * Math.PI) / 360) * (camera.position.z - at[2]);
+    const halfW = halfH * (size.width / Math.max(1, size.height));
+    const x = Math.sign(at[0] || 1) * Math.min(Math.abs(at[0]), Math.max(0, halfW - 1.3));
+    const y = Math.sign(at[1] || 1) * Math.min(Math.abs(at[1]), Math.max(0, halfH - 1.3));
     g.position.set(
-      at[0] + p.x * 0.5 * depth + Math.sign(at[0] || 1) * s * (1.5 + depth * 3),
-      at[1] + Math.sin(t * 0.8) * 0.12 * depth - p.y * 0.35 * depth + s * (3 + depth * 5),
+      x + p.x * 0.5 * depth + Math.sign(at[0] || 1) * s * (1.5 + depth * 3),
+      y + Math.sin(t * 0.8) * 0.12 * depth - p.y * 0.35 * depth + s * (3 + depth * 5),
       at[2]);
     g.rotation.set(tilt[0] + Math.sin(t * 0.5) * 0.12, tilt[1] + (spin ? t * spin * 0.3 : Math.sin(t * 0.35) * 0.3) + p.x * 0.3, tilt[2] + Math.cos(t * 0.4) * 0.08 + s * 0.6);
   });

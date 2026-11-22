@@ -19,18 +19,22 @@ const SkyObjects3D = lazy(() => import("./SkyObjects3D"));
 
 const ease = [0.22, 1, 0.36, 1];
 
-/** True on laptops and tablets (a fine pointer or a wide screen): they get the heavy version. */
-export function useFullPower() {
-  const q = "(min-width: 768px)";
+/** True while a media query matches (and follows it when the window is resized or the tablet turned). */
+function useMedia(q) {
   const [on, setOn] = useState(() => typeof window !== "undefined" && window.matchMedia(q).matches);
   useEffect(() => {
     const m = window.matchMedia(q);
     const f = () => setOn(m.matches);
-    m.addEventListener("change", f);
-    return () => m.removeEventListener("change", f);
-  }, []);
+    f();
+    // Safari before 14 only knows addListener.
+    if (m.addEventListener) m.addEventListener("change", f); else m.addListener(f);
+    return () => (m.removeEventListener ? m.removeEventListener("change", f) : m.removeListener(f));
+  }, [q]);
   return on;
 }
+
+/** True on laptops and tablets (a wide screen): they get the heavy version. */
+export const useFullPower = () => useMedia("(min-width: 768px)");
 
 // ---- the things drifting in the sky ------------------------------------------------------------------------------
 function Reply() {
@@ -169,13 +173,19 @@ export default function SkyHero({ user }) {
   useEffect(() => { const t = setTimeout(() => setWaved(true), 3200); return () => clearTimeout(t); }, []);
   // Laptops and tablets with WebGL: real lit 3D objects. Everyone else: two drawn coins (no app screenshots).
   const [gl] = useState(() => typeof window !== "undefined" && canWebGL());
-  const three = full && gl;
+  // The 3D things and the wide spread of drawn things need a landscape window; a portrait tablet gets the phone
+  // layout, so nothing lands on the headline.
+  const wide = useMedia("(min-aspect-ratio: 11/10)");
+  const three = full && wide && gl;
   const seen = useInView(ref, { margin: "100px 0px" });
   const scrollRef = useRef(0), pointerRef = useRef({ x: 0, y: 0 });
   useMotionValueEvent(p, "change", (v) => { scrollRef.current = v; });
   useMotionValueEvent(px, "change", (v) => { pointerRef.current.x = v; });
   useMotionValueEvent(py, "change", (v) => { pointerRef.current.y = v; });
-  const things = three ? [] : full ? THINGS : THINGS.filter((t) => t.phone);
+  const spread = full && wide;
+  // Without 3D (no WebGL, e.g. some older or locked-down browsers) the same three things the 3D sky shows, drawn:
+  // the reply, the call back and the rupee coins (owner: three hero objects, not eight).
+  const things = three ? [] : spread ? THINGS.filter((t) => [Reply, Call].includes(t.C) || t.phone) : THINGS.filter((t) => t.phone);
   const HEAD = ["From", "ad", "to", "sale,"], TAIL = ["in", "one", "calm", "place."];
   const word = (w, i, base) => (
     <motion.span key={w + i} className="inline-block" initial={reduce ? false : { opacity: 0, y: 30, filter: "blur(12px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
@@ -203,7 +213,7 @@ export default function SkyHero({ user }) {
           <Suspense fallback={null}><SkyObjects3D scroll={scrollRef} pointer={pointerRef} active={seen} /></Suspense>
         </motion.div>
       )}
-      {things.map((t, i) => <Thing key={i} t={t} i={i} p={p} px={px} py={py} full={full} reduce={reduce} />)}
+      {things.map((t, i) => <Thing key={i} t={t} i={i} p={p} px={px} py={py} full={spread} reduce={reduce} />)}
 
       <div className="relative z-10 mx-auto flex min-h-[calc(100svh-3.5rem)] max-w-4xl flex-col items-center justify-center px-4 pb-12 pt-8 text-center sm:min-h-[calc(100svh-4rem)]">
         <motion.div style={full ? words : undefined} className="flex flex-col items-center">

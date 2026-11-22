@@ -8,7 +8,8 @@
     "dev:team": "vite --config vite.team.config.js",
     "build": "vite build",
     "build:team": "vite build --config vite.team.config.js",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:layout": "playwright test"
   },
   "dependencies": {
     "@react-three/fiber": "^8.17.10",
@@ -28,6 +29,7 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.63.0",
     "@tailwindcss/vite": "^4.1.11",
     "@vitejs/plugin-react": "^4.3.4",
     "tailwindcss": "^4.3.5",

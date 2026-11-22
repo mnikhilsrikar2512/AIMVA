@@ -1,0 +1,70 @@
+// Every page, at every common screen width, in every browser engine: nothing may stick out sideways (no sideways
+// scroll on the page, no element running off the screen unless it sits inside its own scrolling or clipped box).
+import { expect, test } from "@playwright/test";
+
+const WIDTHS = [320, 375, 414, 768, 1024, 1280, 1440, 1920];
+const PUBLIC = ["/", "/tour", "/use-cases", "/use-cases/local-businesses", "/privacy", "/terms", "/contact", "/login", "/signup", "/forgot", "/no-such-page"];
+const APP = ["/app", "/app/projects", "/app/leads", "/app/websites", "/app/images", "/app/videos", "/app/ads/meta", "/app/voice",
+  "/app/whatsapp", "/app/analytics", "/app/settings", "/app/brand", "/app/command"];
+const DEMO = { email: "solo@aimva-demo.example.com", password: "Demo-pass-2026!" };
+
+/** Runs in the page: how far the page scrolls sideways, and which visible elements run off the screen. */
+function sideways() {
+  const vw = document.documentElement.clientWidth;
+  // Inside its own sideways scroller (a chip row) or a small clipped box (a marquee, a card) is fine. The page-level
+  // wrappers clip too (html, body, the site frame, the app's scroll area), but there a cut-off element is a bug.
+  const inOwnBox = (el) => {
+    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+      if (p.matches(".mk, #app-scroll")) continue;
+      const ox = getComputedStyle(p).overflowX;
+      if (/(auto|scroll|hidden|clip)/.test(ox) && p.getBoundingClientRect().right <= vw + 1) return true;
+    }
+    return false;
+  };
+  const off = [];
+  for (const el of document.querySelectorAll("body *")) {
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height || getComputedStyle(el).visibility === "hidden" || el.closest('[aria-hidden="true"], canvas, svg')) continue;
+    if ((r.right > vw + 2 || r.left < -2) && !inOwnBox(el)) off.push(`<${el.tagName.toLowerCase()} class="${String(el.className).slice(0, 80)}"> ${Math.round(r.left)}..${Math.round(r.right)}px`);
+  }
+  return { scroll: document.documentElement.scrollWidth - vw, off: off.slice(0, 8) };
+}
+
+async function check(page, path, width) {
+  await page.setViewportSize({ width, height: width < 768 ? 800 : 900 });
+  await page.goto(path, { waitUntil: "networkidle" });
+  await page.waitForTimeout(800);  // entrance animations settle
+  const r = await page.evaluate(sideways);
+  expect.soft(r.off, `${path} at ${width}px has things running off the screen`).toEqual([]);
+  expect.soft(r.scroll, `${path} at ${width}px scrolls sideways by ${r.scroll}px`).toBeLessThanOrEqual(1);
+}
+
+for (const width of WIDTHS) {
+  test(`public pages at ${width}px`, async ({ page }) => {
+    for (const path of PUBLIC) await check(page, path, width);
+  });
+}
+
+test.describe("app", () => {
+  test.skip(!!process.env.NO_BACKEND, "no backend running");
+  let state;
+  test.beforeAll(async ({ browser }) => {
+    const ctx = await browser.newContext();
+    const page = await ctx.newPage();
+    await page.goto("/login");
+    await page.fill("input[type=email]", DEMO.email);
+    await page.fill("input[type=password]", DEMO.password);
+    await page.keyboard.press("Enter");
+    await page.waitForURL(/\/(app|start)/, { timeout: 20_000 });
+    state = await ctx.storageState();
+    await ctx.close();
+  });
+  for (const width of WIDTHS) {
+    test(`app pages at ${width}px`, async ({ browser }) => {
+      const ctx = await browser.newContext({ storageState: state });
+      const page = await ctx.newPage();
+      for (const path of APP) await check(page, path, width);
+      await ctx.close();
+    });
+  }
+});
