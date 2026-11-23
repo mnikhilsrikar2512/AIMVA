@@ -170,7 +170,15 @@ export function Mascot3D({ mood = "idle", size = 220, className = "", label = "A
     cam.lookAt(0, 0.2, 0);
 
     // Frosted glass: soft, milky, with a cool sheen at the edges.
-    const glass = new THREE.MeshPhysicalMaterial({ color: "#e4ecf0", roughness: 0.42, metalness: 0, clearcoat: 0.7, clearcoatRoughness: 0.25, sheen: 1, sheenRoughness: 0.35, sheenColor: new THREE.Color("#9eeeff"), envMapIntensity: 0.75 });
+    // Tinted frosted glass (owner: "the body is too white"): a cool sea-glass tone, a faint inner glow, and a cyan rim
+    // light at the edges so he reads as lit glass, not white plastic.
+    const glass = new THREE.MeshPhysicalMaterial({ color: "#5f808d", emissive: "#0a3a44", emissiveIntensity: 0.45, roughness: 0.28, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.1, sheen: 0.8, sheenRoughness: 0.3, sheenColor: new THREE.Color("#7ff6ff"), envMapIntensity: 0.45 });
+    glass.onBeforeCompile = (sh) => {
+      sh.fragmentShader = sh.fragmentShader.replace("#include <dithering_fragment>", `
+        float fx_rim = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.4);
+        gl_FragColor.rgb += vec3(0.37, 0.89, 0.94) * fx_rim * 0.85;
+        #include <dithering_fragment>`);
+    };
     const root = new THREE.Group(); scene.add(root);
     const bob = new THREE.Group(); root.add(bob);
     const body = new THREE.Mesh(bodyGeometry(), glass); bob.add(body);
@@ -206,7 +214,7 @@ export function Mascot3D({ mood = "idle", size = 220, className = "", label = "A
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.045, 16, 96), ringMat);
     ring.rotation.x = Math.PI / 2; ring.position.y = -1.48; root.add(ring);
     const warm = new THREE.PointLight("#ffb347", 10, 3.2, 1.6); warm.position.set(0, -1.3, 0.45); root.add(warm);
-    const key = new THREE.DirectionalLight("#ffffff", 2.0); key.position.set(2.5, 4, 5); scene.add(key);
+    const key = new THREE.DirectionalLight("#ffffff", 1.5); key.position.set(2.5, 4, 5); scene.add(key);
     const cool = new THREE.DirectionalLight("#7ff6ff", 0.9); cool.position.set(-4, 1, -2); scene.add(cool);
 
     /* state */
