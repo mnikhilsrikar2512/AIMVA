@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { MotionConfig, motion, useReducedMotion, useScroll, useTransform } from "framer-motion";
 import { Link } from "react-router-dom";
 import { ArrowRight, ChevronDown } from "lucide-react";
+import { MascotGuide } from "../components/marketing/MascotGuide";
 import { Heading, MarketingLayout, cx, signupHref, useSeo } from "../components/marketing/Site";
 import { USE_CASES } from "../components/marketing/useCases";
 import { useAuth } from "../lib/auth";
@@ -60,6 +61,7 @@ export default function Landing() {
   return (
     <MotionConfig reducedMotion="user">
       <MarketingLayout from="home" dark>
+        <MascotGuide>
         <AuroraBackdrop />
         <AuroraHero user={user} />
         <LanguageStrip />
@@ -114,6 +116,7 @@ export default function Landing() {
         </section>
 
         <AuroraFinale user={user} />
+        </MascotGuide>
       </MarketingLayout>
     </MotionConfig>
   );

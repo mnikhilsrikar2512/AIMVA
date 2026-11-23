@@ -65,7 +65,7 @@ function TopBar({ from, dark = false }) {
     // Always a background (never see-through over the page); a hairline appears once you scroll.
     <header className={cx("sticky top-0 z-40 border-b transition-[background-color,border-color,box-shadow] duration-300",
       dark
-        ? scrolled || open ? "border-white/10 bg-[#03060b]/80 backdrop-blur-xl" : "border-transparent bg-transparent"
+        ? scrolled || open ? "border-white/10 bg-[#03060b]/95" : "border-transparent bg-transparent"
         : scrolled || open ? "border-white/60 bg-white/95 shadow-[0_8px_30px_-18px_rgba(15,40,47,0.35)]" : "border-transparent bg-transparent [&_.mk-nav]:text-[#0f282f] [&_.btn-subtle]:text-[#0f282f]")}>
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-4 sm:h-16 sm:gap-4 sm:px-6">
         <Logo dark={dark} />

@@ -8,7 +8,7 @@ import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, AudioLines, BarChart3, Globe, Image, Megaphone, MessageCircle } from "lucide-react";
 import * as THREE from "three";
-import { Mascot3D } from "./Mascot3D";
+import { MascotSpot } from "./MascotGuide";
 
 const small = () => typeof window !== "undefined" && window.innerWidth < 640;
 import { signupHref } from "./Site";
@@ -61,7 +61,7 @@ export function AuroraBackdrop() {
       },
       dispose: () => mat.dispose(),
     };
-  }, { scale: 0.5, maxDpr: 2 });
+  }, { scale: 0.4, maxDpr: 1.5, fps: 30 });
   return (
     <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 bg-[#03060b]">
       {ok ? <canvas ref={ref} className="h-full w-full" /> : <div className="h-full w-full bg-[radial-gradient(70%_50%_at_50%_10%,rgba(15,181,174,.35),transparent_70%),radial-gradient(50%_40%_at_70%_30%,rgba(244,162,28,.12),transparent_70%)]" />}
@@ -84,7 +84,7 @@ function GlowCard({ children, className = "", drift }) {
     <div className={`fx-card absolute hidden md:block ${className}`} style={{ "--dx": drift[0], "--dy": drift[1], "--r": drift[2] }}>
       <div className="fx-in" style={{ animationDelay: "1100ms" }}>
         <div className="fx-glow rounded-2xl p-px">
-          <div className="rounded-[15px] bg-[#0a1220]/75 px-4 py-3 text-left text-white backdrop-blur-xl">{children}</div>
+          <div className="rounded-[15px] bg-[#0a1220]/90 px-4 py-3 text-left text-white">{children}</div>
         </div>
       </div>
     </div>
@@ -101,7 +101,7 @@ export function AuroraHero({ user }) {
     <section id="hero" ref={sec} className="fx-hero relative isolate -mt-14 overflow-hidden sm:-mt-16" style={{ "--p": 0 }}>
       <div className="relative mx-auto flex min-h-[100svh] max-w-6xl flex-col items-center px-4 pb-10 pt-28 text-center sm:px-6 sm:pt-36">
         <div className="fx-lift flex flex-col items-center">
-          <p className="fx-in rounded-full border border-white/10 bg-white/5 px-3 py-1 font-mono text-[11px] uppercase tracking-[0.2em] text-cyan-200/80 backdrop-blur" style={{ animationDelay: "60ms" }}>
+          <p className="fx-in rounded-full border border-white/10 bg-white/5 px-3 py-1 font-mono text-[11px] uppercase tracking-[0.2em] text-cyan-200/80" style={{ animationDelay: "60ms" }}>
             Free during early access<span className="hidden sm:inline"> · 10 Indian languages</span>
           </p>
           <h1 className="mt-6 max-w-5xl text-[clamp(40px,6.4vw,88px)] font-semibold leading-[0.95] tracking-[-0.045em] text-white">
@@ -118,12 +118,12 @@ export function AuroraHero({ user }) {
             <Link to={user ? "/app" : signupHref("home")} className="mk-go inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#F4A21C] px-7 text-[15px] font-semibold text-[#1d1100] shadow-[0_0_40px_-6px_rgba(244,162,28,.75)] transition-colors hover:bg-[#ffb751]">
               {user ? "Open app" : "Start free"} <ArrowRight className="size-4" />
             </Link>
-            <a href="#how" className="inline-flex h-12 items-center justify-center rounded-full border border-white/15 bg-white/5 px-6 text-[15px] text-white/85 backdrop-blur transition-colors hover:bg-white/10">See it work</a>
+            <a href="#how" className="inline-flex h-12 items-center justify-center rounded-full border border-white/15 bg-white/[.07] px-6 text-[15px] text-white/85 transition-colors hover:bg-white/10">See it work</a>
           </div>
         </div>
         <div className="fx-mascot relative mt-4 sm:mt-6">
           <div aria-hidden className="absolute inset-x-[-60%] bottom-[-10%] h-24 rounded-[50%] bg-cyan-300/20 blur-3xl" />
-          <Mascot3D mood="hello" size={small() ? 170 : 250} />
+          <MascotSpot mood="hello" size={small() ? 170 : 250} />
         </div>
       </div>
       <GlowCard className="left-[4%] top-[50%] w-64 lg:left-[6%]" drift={["-220px", "-260px", "-4deg"]}>
@@ -287,7 +287,7 @@ export function SignalStory({ user }) {
             </ol>
           </div>
         </div>
-        <div className="absolute bottom-2 right-4 z-10 hidden sm:block min-[900px]:right-[24%]"><Mascot3D mood={BEATS[beat].mood} size={200} /></div>
+        <div className="absolute bottom-2 right-4 z-10 hidden sm:block min-[900px]:right-[24%]"><MascotSpot mood={BEATS[beat].mood} size={200} /></div>
       </div>
     </section>
   );
@@ -298,14 +298,14 @@ export function AuroraFinale({ user }) {
   return (
     <section id="finale" aria-labelledby="finale-h" className="relative">
       <div className="mx-auto flex max-w-3xl flex-col items-center px-4 pb-20 pt-10 text-center sm:px-6 sm:pb-28">
-        <Mascot3D mood="happy" size={small() ? 170 : 220} />
+        <MascotSpot mood="happy" size={small() ? 170 : 220} />
         <h2 id="finale-h" className="mt-5 text-[clamp(36px,6vw,72px)] font-semibold leading-[1] tracking-[-0.045em] text-white">Your next customer is <span className="fx-grad">already typing.</span></h2>
         <p className="mx-auto mt-5 max-w-lg text-[16px] text-white/65 sm:text-lg">Create a free account, describe your business in one line, and AIMVA writes your first page.</p>
         <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
           <Link to={user ? "/app" : signupHref("home")} className="mk-go inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#F4A21C] px-7 text-[15px] font-semibold text-[#1d1100] shadow-[0_0_40px_-6px_rgba(244,162,28,.75)] transition-colors hover:bg-[#ffb751]">
             {user ? "Open app" : "Start free"} <ArrowRight className="size-4" />
           </Link>
-          <Link to="/tour" className="inline-flex h-12 items-center justify-center rounded-full border border-white/15 bg-white/5 px-6 text-[15px] text-white/85 backdrop-blur transition-colors hover:bg-white/10">Take the product tour</Link>
+          <Link to="/tour" className="inline-flex h-12 items-center justify-center rounded-full border border-white/15 bg-white/[.07] px-6 text-[15px] text-white/85 transition-colors hover:bg-white/10">Take the product tour</Link>
         </div>
         <p className="mt-5 text-sm text-white/45">Free during early access. No card needed.</p>
       </div>
@@ -358,7 +358,7 @@ export function FeatureHub() {
           <ul className="order-2 grid gap-1 md:order-1 md:gap-6">{HUB_LEFT.map((t) => <HubTool key={t.name} t={t} side="left" />)}</ul>
           <div className="order-1 mb-6 md:order-2 md:mb-0">
             <div className="fx-glow rounded-2xl p-px">
-              <div className="rounded-[15px] bg-[#0a1220]/80 p-5 backdrop-blur-xl">
+              <div className="rounded-[15px] bg-[#0a1220]/92 p-5">
                 <div className="flex items-center gap-3">
                   <span className="grid size-10 place-items-center rounded-full bg-gradient-to-br from-[#5FE3F0] to-[#0FB5AE] text-[15px] font-bold text-[#03060b]">L</span>
                   <div className="min-w-0 flex-1">

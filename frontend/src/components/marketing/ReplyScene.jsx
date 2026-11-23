@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useInView } from "framer-motion";
 import { Phone } from "lucide-react";
 import { ease } from "../Motion";
-import { Mascot } from "../Mascot";
+import { MascotSpot } from "./MascotGuide";
 import { prefersReducedMotion } from "./device";
 import { cx } from "./Site";
 
@@ -58,7 +58,7 @@ function CallCard({ on, still }) {
         {!still && talking && [0, 1].map((k) => (
           <span key={k} aria-hidden className="absolute left-1/2 top-[44%] size-40 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#5EE6F0]/30" style={{ animation: `mk-ring 2.4s ${k * 1.2}s ease-out infinite` }} />
         ))}
-        <Mascot mood={talking ? "happy" : "hello"} size={150} watch={!talking} label="AIMVA's assistant on a call" />
+        <MascotSpot mood={talking ? "calling" : "hello"} size={150} label="AIMVA's assistant on a call" />
       </div>
       <div className="relative mt-3 flex items-center justify-between gap-3">
         <span className="flex items-center gap-2 text-sm"><span className="grid size-7 place-items-center rounded-full bg-[#5EE6F0]/15 text-[#5EE6F0]"><Phone className="size-3.5" /></span>
