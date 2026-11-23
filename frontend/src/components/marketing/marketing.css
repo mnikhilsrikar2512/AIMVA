@@ -58,3 +58,84 @@
 .mk-star { opacity: 0.25; animation: mk-twinkle 4s ease-in-out infinite; }
 @keyframes mk-twinkle { 0%, 100% { opacity: 0.15; } 50% { opacity: 0.7; } }
 @media (prefers-reduced-motion: reduce) { .mk-star { animation: none; } }
+
+/* ---------- Dark landing (2026-11-23, owner picked aurora hero + particle story) ---------- */
+/* The page's own tokens, flipped, so shared pieces (header, footer, FAQ, lists, ReplyScene) follow without forks. */
+.mk-dark {
+  color-scheme: dark;
+  --color-bg: transparent;
+  --color-surface: rgb(255 255 255 / 0.04);
+  --color-surface-2: rgb(255 255 255 / 0.07);
+  --color-line: rgb(255 255 255 / 0.09);
+  --color-line-strong: rgb(255 255 255 / 0.16);
+  --color-strong: #ffffff;
+  --color-ink: #e6eef0;
+  --color-muted: rgb(230 238 240 / 0.66);
+  --color-faint: rgb(230 238 240 / 0.5);
+  --color-brand: #5fe3f0;
+  --color-warm: #f4b44a;
+  --color-warm-soft: rgb(244 180 74 / 0.12);
+  --color-accent-soft: rgb(95 227 240 / 0.12);
+  --color-peach: #5fe3f0;
+  --shadow-soft: 0 0 0 1px rgb(255 255 255 / 0.1);
+}
+/* Sans, tight and bright instead of the editorial serif. */
+.mk-dark .serif-moment { font-family: var(--font-display); font-weight: 600; letter-spacing: -0.04em; font-variation-settings: normal; }
+.mk-dark .btn-primary { background: #f4a21c; color: #1d1100; border-radius: 9999px; }
+.mk-dark .btn-primary:hover:not(:disabled) { background: #ffb751; }
+.mk-dark .btn-subtle:hover { background: rgb(255 255 255 / 0.08); }
+
+/* Headline words sharpen in one after another. */
+.fx-word { opacity: 0; filter: blur(14px); transform: translateY(28px); animation: fx-word 1s cubic-bezier(.2,.8,.2,1) forwards; }
+@keyframes fx-word { to { opacity: 1; filter: blur(0); transform: none; } }
+.fx-in { opacity: 0; animation: fx-in .9s ease forwards; }
+@keyframes fx-in { to { opacity: 1; } }
+.fx-grad { background: linear-gradient(100deg, #5fe3f0 0%, #9ff5e8 40%, #f4a21c 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* Proof cards: a light runs round the border; they drift apart as the hero scrolls away (--p from script). */
+@property --fx-a { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+.fx-glow { background: conic-gradient(from var(--fx-a), rgb(95 227 240 / 0), rgb(95 227 240 / .9), rgb(244 162 28 / .7), rgb(95 227 240 / 0) 40%); animation: fx-spin 5s linear infinite; box-shadow: 0 20px 60px -20px rgb(95 227 240 / .35); }
+@keyframes fx-spin { to { --fx-a: 360deg; } }
+.fx-card { transform: translate(calc(var(--dx) * var(--p)), calc(var(--dy) * var(--p))) rotate(var(--r)); opacity: calc(1 - var(--p) * 1.4); will-change: transform; }
+.fx-lift { transform: translateY(calc(var(--p) * -90px)); opacity: calc(1 - var(--p) * 1.2); }
+.fx-mascot { transform: translateY(calc(var(--p) * -60px)) scale(calc(1 + var(--p) * .25)); }
+.fx-bar { height: 30%; animation: fx-bar .9s ease-in-out infinite alternate; }
+@keyframes fx-bar { to { height: 100%; } }
+
+/* Story sentences: the current one is sharp, the others wait above or below, blurred. */
+.fx-beat { opacity: 0; transform: translateY(calc(var(--o) * 24px)); filter: blur(8px); transition: opacity .6s ease, transform .6s cubic-bezier(.2,.8,.2,1), filter .6s ease; pointer-events: none; }
+.fx-beat[data-on="true"] { opacity: 1; transform: none; filter: none; pointer-events: auto; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fx-word, .fx-in, .fx-card { animation: none; opacity: 1; filter: none; transform: none; }
+  .fx-glow, .fx-bar { animation: none; }
+  .fx-bar { height: 60%; }
+  .fx-lift, .fx-mascot { transform: none; opacity: 1; }
+  .fx-beat { transition: none; filter: none; }
+}
+/* The WhatsApp example in WhatsApp's own dark colours on the dark page. */
+.mk-dark .mk-wa { background: linear-gradient(180deg, #0b141a, #0e1b21) !important; box-shadow: 0 0 0 1px rgb(255 255 255 / .06); }
+.mk-dark .mk-wa-in { background: #202c33; color: #e9edef; box-shadow: none; }
+.mk-dark .mk-wa-out { background: #005c4b; color: #e9edef; }
+
+/* Feature hub: each tool's wire carries a pulse of light toward the lead card in the middle. */
+.fx-wire::after { content: ""; position: absolute; top: 30px; height: 1px; width: 3.5rem; display: none;
+  background: linear-gradient(90deg, rgb(95 227 240 / .15), rgb(95 227 240 / .15)); }
+.fx-wire::before { content: ""; position: absolute; top: 28px; width: 18px; height: 5px; border-radius: 9999px; display: none; z-index: 1;
+  background: radial-gradient(closest-side, #9ff5ff, rgb(95 227 240 / 0)); animation: fx-pulse 2.6s ease-in-out infinite; }
+.fx-wire:nth-child(2)::before { animation-delay: .8s; }
+.fx-wire:nth-child(3)::before { animation-delay: 1.6s; }
+@media (min-width: 768px) {
+  .fx-wire::after, .fx-wire::before { display: block; }
+  .fx-wire[data-side="left"]::after { right: 0; }
+  .fx-wire[data-side="right"]::after { left: 0; }
+  .fx-wire[data-side="left"]::before { right: 3.5rem; --fx-run: 3.5rem; }
+  .fx-wire[data-side="right"]::before { left: 3.5rem; --fx-run: -3.5rem; }
+}
+@keyframes fx-pulse { 0% { transform: translateX(0); opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { transform: translateX(var(--fx-run, 0)); opacity: 0; } }
+/* Phones: one wire down the left with a light running down it; each tool hangs off it. */
+.fx-spine { background: linear-gradient(180deg, rgb(95 227 240 / .5), rgb(95 227 240 / .1)); }
+@media (max-width: 767px) {
+  .fx-wire::after { display: block; left: 18px; width: 14px; top: 30px; background: rgb(95 227 240 / .35); }
+}
+@media (prefers-reduced-motion: reduce) { .fx-wire::before { animation: none; display: none; } }

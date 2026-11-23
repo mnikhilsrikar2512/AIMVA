@@ -5,7 +5,7 @@
 // different drawing. Rules from the plan: calm by default, motion only to say something, still for reduced motion,
 // never cheeky about money, errors or customers waiting.
 import { AnimatePresence, MotionConfig, motion, useAnimationControls, useReducedMotion } from "framer-motion";
-import { useEffect, useId, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useId, useRef, useState } from "react";
 import cx from "clsx";
 
 // The drawing space (owner's art, upscaled 4x so he stays sharp up to about 600px wide). BOX is the part his body
@@ -219,7 +219,7 @@ function Hand({ spec, flourish }) {
  *  gaze     [x, y] where to look when not watching (about -18..18, -14..14)
  *  say      a short line in a bubble; onTap makes him hop and lets the caller change mood or line
  */
-export function Mascot({ mood = "hello", size = 96, arrive = null, watch = false, say = null, sayAlign = "left", onTap, className, label, alive = true, gaze = null }) {
+export function MascotFlat({ mood = "hello", size = 96, arrive = null, watch = false, say = null, sayAlign = "left", onTap, className, label, alive = true, gaze = null }) {
   const reduce = useReducedMotion();
   const [glance, setGlance] = useState(null);
   const ref = useRef(null);
@@ -374,6 +374,53 @@ export function Mascot({ mood = "hello", size = 96, arrive = null, watch = false
   );
 }
 
+// The 3D mascot (owner 2026-11-23: "change the mascot in the remaining pages as well"). Loaded on demand so three.js
+// never weighs on the first paint; the flat mascot shows until it arrives, and stays where WebGL isn't available.
+const Mascot3D = lazy(() => import("./marketing/Mascot3D"));
+let glOk = null;
+const canGL = () => {
+  if (glOk !== null) return glOk;
+  try { const c = document.createElement("canvas"); glOk = !!(c.getContext("webgl2") || c.getContext("webgl")); } catch { glOk = false; }
+  return glOk;
+};
+
+/**
+ * <Mascot mood="hello" size={96} />  The app's mascot: the 3D one, with the same props as before.
+ *  mood     hello | idle | calm | happy | cheer | thinking | sorry | surprised | wink | cheeky | pointing | sleepy |
+ *           confused | busy | focused | data | sit | peek
+ *  size     width in px
+ *  watch    he covers his eyes while a password is typed
+ *  gaze     [x, y] where to look (about -18..18, -14..14)
+ *  say      a short line in a bubble; onTap: a tap makes him giggle and lets the caller change mood or line
+ *  stage    big, with room beside him for his props (screen, thought cloud); for empty stages
+ *  flat     force the flat drawing
+ */
+export function Mascot(props) {
+  const { mood = "hello", size = 96, watch = false, say = null, sayAlign = "left", onTap, className, label, gaze = null, arrive = null, flat = false, stage = false } = props;
+  const [secret, setSecret] = useState(false);
+  useEffect(() => {
+    if (!watch) return undefined;
+    const on = () => setSecret(document.activeElement?.type === "password");
+    document.addEventListener("focusin", on); document.addEventListener("focusout", on);
+    return () => { document.removeEventListener("focusin", on); document.removeEventListener("focusout", on); };
+  }, [watch]);
+  if (flat || typeof window === "undefined" || !canGL()) return <MascotFlat {...props} />;
+  return (
+    <div className={cx("relative inline-block shrink-0 select-none", className)} style={{ width: stage ? size * 1.6 : size }}>
+      {say && (
+        <motion.p key={say} initial={{ opacity: 0, y: 6, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 0.25, delay: arrive ? 0.6 : 0 }}
+          className={cx("absolute bottom-[96%] z-10 w-max max-w-[220px] rounded-xl bg-surface px-3 py-2 text-[13px] leading-snug text-strong shadow-[var(--shadow-lift)] ring-1 ring-line",
+            sayAlign === "side" ? "bottom-auto right-full top-[8%] mr-2 rounded-tr-sm" : sayAlign === "left" ? "right-[55%] rounded-br-sm" : "left-[55%] rounded-bl-sm")} role="status">
+          {say}
+        </motion.p>
+      )}
+      <Suspense fallback={<div style={{ width: stage ? size * 1.6 : size, height: size * 1.2 }} />}>
+        <Mascot3D compact={!stage} mood={secret ? "shy" : mood} size={size} label={label || "AIMVA"} onTap={onTap} gaze={gaze} />
+      </Suspense>
+    </div>
+  );
+}
+
 /** Lines with a bit of cheek, by situation. Never cheeky when someone is waiting, money is involved, or things broke. */
 export function homeLine({ waiting = 0, live = 0, leads = 0, hour = new Date().getHours(), taps = 0 }) {
   if (waiting > 0) return { mood: "surprised", say: waiting === 1 ? "Someone's waiting for you. I'd reply first." : `${waiting} people are waiting. I'd reply first.` };
@@ -387,3 +434,6 @@ export function homeLine({ waiting = 0, live = 0, leads = 0, hour = new Date().g
   lines.push({ mood: "wink", say: "Stop poking me. Go make something." }, { mood: "confused", say: "You keep poking. Is something wrong?" }, { mood: "cheer", say: "Fine, one jump. Happy now?" });
   return lines[taps % lines.length];
 }
+
+/** Size for a centre-stage mascot: bigger on laptops, smaller on phones. */
+export const stageSize = (wide = 190, narrow = 125) => (typeof window !== "undefined" && window.innerWidth >= 768 ? wide : narrow);
