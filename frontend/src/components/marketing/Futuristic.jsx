@@ -123,7 +123,7 @@ export function AuroraHero({ user }) {
         </div>
         <div className="fx-mascot relative mt-4 sm:mt-6">
           <div aria-hidden className="absolute inset-x-[-60%] bottom-[-10%] h-24 rounded-[50%] bg-cyan-300/20 blur-3xl" />
-          <Mascot3D mood="hello" size={small() ? 190 : 270} />
+          <Mascot3D mood="hello" size={small() ? 170 : 250} />
         </div>
       </div>
       <GlowCard className="left-[4%] top-[50%] w-64 lg:left-[6%]" drift={["-220px", "-260px", "-4deg"]}>
@@ -242,7 +242,7 @@ function StreamCanvas({ kRef }) {
 const BEATS = [
   { k: "9:02 pm", h: <>A lead messages you.</>, s: "In Telugu, on WhatsApp, long after you've closed for the day.", mood: "hello" },
   { k: "Seconds later", h: <>AIMVA answers in her language.</>, s: "It understands the question, checks your timings and offers her a slot.", mood: "thinking" },
-  { k: "Two minutes later", h: <>Then it calls her back.</>, s: "A friendly voice confirms the visit. The summary waits for you in Leads.", mood: "working" },
+  { k: "Two minutes later", h: <>Then it calls her back.</>, s: "A friendly voice confirms the visit. The summary waits for you in Leads.", mood: "calling" },
   { k: "Saturday", h: <>She walks in. <span className="fx-grad">You close.</span></>, s: "₹4,500, and you can see exactly which ad brought her.", mood: "cheer" },
 ];
 
@@ -287,7 +287,7 @@ export function SignalStory({ user }) {
             </ol>
           </div>
         </div>
-        <div className="absolute bottom-2 right-4 z-10 hidden sm:block min-[900px]:right-[30%]"><Mascot3D mood={BEATS[beat].mood} size={210} /></div>
+        <div className="absolute bottom-2 right-4 z-10 hidden sm:block min-[900px]:right-[24%]"><Mascot3D mood={BEATS[beat].mood} size={200} /></div>
       </div>
     </section>
   );
@@ -298,7 +298,7 @@ export function AuroraFinale({ user }) {
   return (
     <section id="finale" aria-labelledby="finale-h" className="relative">
       <div className="mx-auto flex max-w-3xl flex-col items-center px-4 pb-20 pt-10 text-center sm:px-6 sm:pb-28">
-        <Mascot3D mood="happy" size={small() ? 180 : 230} />
+        <Mascot3D mood="happy" size={small() ? 170 : 220} />
         <h2 id="finale-h" className="mt-5 text-[clamp(36px,6vw,72px)] font-semibold leading-[1] tracking-[-0.045em] text-white">Your next customer is <span className="fx-grad">already typing.</span></h2>
         <p className="mx-auto mt-5 max-w-lg text-[16px] text-white/65 sm:text-lg">Create a free account, describe your business in one line, and AIMVA writes your first page.</p>
         <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">

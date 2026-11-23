@@ -126,10 +126,13 @@ const ACTIONS = {
   happyIdle: { dur: Infinity, pose: (t) => ({ y: wave(t, 0.4) * 0.07, rz: wave(t, 0.5) * 0.06, eye: "happy" }) },
   // Hello: a happy little wiggle-hop and a wink.
   wave: { dur: 2.4, pose: (t) => ({ y: hop(t, 0.5, 0.25) + hop(t - 0.6, 0.5, 0.15), rz: wave(t, 1.6) * 0.14 * Math.max(0, 1 - t / 2.2), eye: t > 1.3 && t < 2 ? "wink" : "happy" }) },
-  cheer: { dur: 2.2, pose: (t) => ({ y: hop(t, 0.9, 0.6), s: 1 + hop(t, 0.9, 0.08), ry: ease(Math.min(1, t / 0.9)) * Math.PI * 2, eye: t < 1.1 ? "star" : "heart", ring: 1.7 }) },
-  think: { dur: Infinity, pose: (t) => ({ y: wave(t, 0.3) * 0.04, rz: 0.14 + wave(t, 0.25) * 0.04, ry: -0.2, eye: "think", gx: 0.5, gy: -0.7 }) },
+  cheer: { dur: 2.2, prop: "coins", pose: (t) => ({ y: hop(t, 0.9, 0.6), s: 1 + hop(t, 0.9, 0.08), ry: ease(Math.min(1, t / 0.9)) * Math.PI * 2, eye: t < 1.1 ? "star" : "heart", ring: 1.7 }) },
+  think: { dur: Infinity, prop: "cloud", pose: (t) => ({ y: wave(t, 0.3) * 0.04, rz: 0.14 + wave(t, 0.25) * 0.04, ry: -0.2, eye: "think", gx: 0.5, gy: -0.7 }) },
   // Working: leaning in, a quick busy bounce, eyes scanning the screen line by line.
-  work: { dur: Infinity, pose: (t) => ({ y: Math.abs(wave(t, 2.6)) * 0.03, rx: 0.14, eye: "scan", gx: wave(t, 0.9) * 0.8, gy: 0.5 + (((t * 0.9) | 0) % 3) * 0.15 }) },
+  // Working: turned to his screen, a quick busy bounce, eyes scanning it line by line.
+  work: { dur: Infinity, prop: "chat", pose: (t) => ({ y: Math.abs(wave(t, 2.6)) * 0.03, rx: 0.08, ry: 0.42, eye: "scan", gx: 0.4 + wave(t, 0.9) * 0.5, gy: 0.2 + (((t * 0.9) | 0) % 3) * 0.15 }) },
+  // On a call: facing his call screen, nodding along now and then.
+  call: { dur: Infinity, prop: "call", pose: (t) => ({ y: wave(t, 0.4) * 0.04, ry: 0.42, rx: Math.max(0, wave(t, 0.7)) * 0.08, eye: ((t * 0.7) | 0) % 3 === 2 ? "happy" : "open", gx: 0.5 }) },
   lookAround: { dur: 3.2, pose: (t) => { const k = t / 3.2; const yaw = k < 0.3 ? ease(k / 0.3) * -0.7 : k < 0.65 ? lerp(-0.7, 0.7, ease((k - 0.3) / 0.35)) : lerp(0.7, 0, ease((k - 0.65) / 0.35)); return { ry: yaw, gx: yaw * 1.3, eye: Math.abs(yaw) > 0.6 ? "focused" : "open" }; } },
   // Spins for fun, then wobbles, dizzy.
   spin: { dur: 2.8, pose: (t) => t < 1.2 ? { ry: ease(t / 1.2) * Math.PI * 2, y: hop(t, 1.2, 0.3), eye: "happy" } : { rz: wave(t, 1.8) * 0.12 * (2.8 - t), eye: "dizzy" } },
@@ -149,6 +152,7 @@ const MOODS = {
   happy: { enter: null, base: "happyIdle" },
   thinking: { enter: null, base: "think" },
   working: { enter: null, base: "work" },
+  calling: { enter: null, base: "call" },
   focused: { enter: null, base: "work" },
   cheer: { enter: "cheer", base: "happyIdle" },
 };
@@ -234,6 +238,71 @@ export function Mascot3D({ mood = "idle", size = 220, className = "", label = "A
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.045, 16, 96), ringMat);
     ring.rotation.x = Math.PI / 2; ring.position.y = -1.48; root.add(ring);
     const warm = new THREE.PointLight("#ffb347", 10, 3.2, 1.6); warm.position.set(0, -1.3, 0.45); root.add(warm);
+
+    /* Props: a hologram screen when he works or calls, a thought cloud when he thinks, coins at a sale. */
+    const holo = (w, h, cw, ch) => {
+      const c = document.createElement("canvas"); c.width = cw; c.height = ch;
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false, depthWrite: false, side: THREE.DoubleSide }));
+      return { m, c, x: c.getContext("2d"), tex };
+    };
+    const screen = holo(1.72, 1.15, 480, 320);
+    const screenG = new THREE.Group(); screenG.add(screen.m); screenG.position.set(1.72, 0.2, 0.9); screenG.rotation.y = -0.4; root.add(screenG);
+    const cloudG = new THREE.Group(); cloudG.position.set(1.35, 1.6, 0.2); root.add(cloudG);
+    const cloudMat = new THREE.MeshPhysicalMaterial({ color: "#dff6fb", roughness: 0.5, transparent: true, opacity: 0.92, clearcoat: 0.6, envMapIntensity: 0.6 });
+    [[0, 0, 0.42], [-0.42, -0.08, 0.3], [0.42, -0.06, 0.33], [-0.18, 0.22, 0.3], [0.22, 0.22, 0.32]].forEach(([x, y, r]) => {
+      const b = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), cloudMat); b.position.set(x, y, -0.15); b.scale.z = 0.55; cloudG.add(b);
+    });
+    const trail = [[-0.6, -0.5, 0.09], [-0.85, -0.78, 0.06]].map(([x, y, r]) => { const b = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), cloudMat); b.position.set(x, y, 0); cloudG.add(b); return b; });
+    const thought = holo(1.0, 0.5, 256, 128); thought.m.position.set(0, 0.04, 0.12); cloudG.add(thought.m);
+    void trail;
+    const coinMat = new THREE.MeshPhysicalMaterial({ color: "#f4a21c", metalness: 1, roughness: 0.2, clearcoat: 1, emissive: "#7a4a00", emissiveIntensity: 0.4 });
+    const coins = Array.from({ length: 7 }, () => { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.045, 32), coinMat); c.visible = false; root.add(c); return { m: c, v: new THREE.Vector3(), w: 0, life: 0 }; });
+    const burst = () => coins.forEach((c, i) => {
+      const a = (i / coins.length) * Math.PI * 2 + Math.random() * 0.4;
+      c.m.position.set(0, 0.6, 0.3); c.v.set(Math.cos(a) * 1.6, 3.2 + Math.random() * 1.2, Math.sin(a) * 0.6 + 0.4);
+      c.w = 6 + Math.random() * 6; c.life = 1.6; c.m.visible = true;
+    });
+    const rr = (x, a, b, w, h, r) => { x.beginPath(); x.roundRect(a, b, w, h, r); };
+    const drawScreen = (kind, t) => {
+      const { x, c } = screen, W = c.width, H = c.height;
+      x.clearRect(0, 0, W, H);
+      x.fillStyle = "rgba(6,24,32,.78)"; rr(x, 4, 4, W - 8, H - 8, 26); x.fill();
+      x.strokeStyle = "rgba(127,246,255,.75)"; x.lineWidth = 3; x.stroke();
+      x.font = "600 26px Geist, Inter, sans-serif"; x.fillStyle = "rgba(127,246,255,.9)";
+      if (kind === "call") {
+        const sec = 4 + Math.floor(t);
+        x.fillText("Calling Lakshmi back", 32, 52);
+        x.font = "500 20px 'Geist Mono', monospace"; x.fillStyle = "rgba(255,255,255,.55)"; x.fillText(`0:${String(sec % 60).padStart(2, "0")}`, W - 92, 52);
+        // A voice waveform that moves while he talks.
+        x.fillStyle = "#7ff6ff";
+        for (let i = 0; i < 26; i++) { const h = 14 + Math.abs(Math.sin(t * 7 + i * 0.9) * Math.sin(t * 2.3 + i)) * 110; rr(x, 34 + i * 16, 170 - h / 2, 8, h, 4); x.fill(); }
+        x.font = "500 21px Geist, Inter, sans-serif"; x.fillStyle = "rgba(255,255,255,.8)";
+        x.fillText(((t * 0.5) | 0) % 2 ? "“Saturday 11 am works for you?”" : "“Hi Lakshmi, this is Smile Studio…”", 32, 272);
+      } else {
+        x.fillText("WhatsApp · Lakshmi R.", 32, 52);
+        x.font = "500 22px 'Noto Sans Telugu', Geist, sans-serif";
+        x.fillStyle = "rgba(255,255,255,.14)"; rr(x, 30, 76, 300, 52, 16); x.fill();
+        x.fillStyle = "#e9edef"; x.fillText("శనివారం చెకప్ ఉందా?", 46, 110);
+        // His reply types itself out, then starts over.
+        const reply = "తప్పకుండా! 11 am లేదా 4 pm?";
+        const n = Math.min(reply.length, Math.floor((t % 6) * 9));
+        x.fillStyle = "rgba(0,92,75,.9)"; rr(x, W - 330, 150, 300, 52, 16); x.fill();
+        x.fillStyle = "#e9edef"; x.fillText(reply.slice(0, n) + (n < reply.length && ((t * 3) | 0) % 2 ? "▍" : ""), W - 314, 184);
+        x.font = "500 16px Geist, Inter, sans-serif"; x.fillStyle = n >= reply.length ? "rgba(127,246,255,.9)" : "rgba(255,255,255,.35)";
+        x.fillText(n >= reply.length ? "Replied in Telugu · 6 s ✓✓" : "typing…", W - 314, 236);
+      }
+      screen.tex.needsUpdate = true;
+    };
+    const THOUGHTS = ["?", "11 am?", "4 pm?", "11 am ✓"];
+    const drawThought = (t) => {
+      const { x, c } = thought; x.clearRect(0, 0, c.width, c.height);
+      x.font = "700 60px Geist, Inter, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle";
+      x.fillStyle = "#0b3a44"; x.fillText(THOUGHTS[Math.floor(t / 1.3) % THOUGHTS.length], c.width / 2, c.height / 2);
+      thought.tex.needsUpdate = true;
+    };
+    const propK = { chat: 0, call: 0, cloud: 0 };
+    let lastProp = null, drawT = 0;
     const key = new THREE.DirectionalLight("#ffffff", 1.5); key.position.set(2.5, 4, 5); scene.add(key);
     const cool = new THREE.DirectionalLight("#7ff6ff", 0.9); cool.position.set(-4, 1, -2); scene.add(cool);
 
@@ -288,10 +357,27 @@ export function Mascot3D({ mood = "idle", size = 220, className = "", label = "A
       const k = 1 - Math.pow(0.0015, dt); // frame-rate independent smoothing
       ["y", "ry", "rx", "rz", "s", "ring", "gx", "gy", "sq"].forEach((f) => { pose[f] = lerp(pose[f], target[f], k); });
       // Turn toward the pointer on top of whatever he is doing.
-      const look = pointer.has && !/spin|giggle|cheer|work/.test(action) && !dozing;
+      const look = pointer.has && !/spin|giggle|cheer|work|call/.test(action) && !dozing;
       const yaw = pose.ry + (look ? pointer.x * 0.45 : 0), pitch = pose.rx + (look ? pointer.y * 0.18 : 0);
       bob.position.y = pose.y; bob.rotation.set(pitch, yaw, pose.rz); bob.scale.set(1 / Math.sqrt(pose.s), pose.s, 1 / Math.sqrt(pose.s));
       ring.position.y = -1.48 + pose.y * 0.25; ring.rotation.z = t * 0.6;
+      // Props grow in when the action needs them and shrink away after.
+      const want = ACTIONS[action].prop || null;
+      if (want === "coins" && lastProp !== "coins") burst();
+      lastProp = want;
+      ["chat", "call", "cloud"].forEach((p) => { propK[p] = lerp(propK[p], want === p ? 1 : 0, 1 - Math.pow(0.002, dt)); });
+      const scr = Math.max(propK.chat, propK.call);
+      screenG.visible = scr > 0.02; screenG.scale.setScalar(scr); screenG.position.y = 0.2 + wave(t, 0.3) * 0.05;
+      cloudG.visible = propK.cloud > 0.02; cloudG.scale.setScalar(propK.cloud * 1.35); cloudG.position.y = 1.6 + wave(t, 0.25) * 0.06;
+      drawT += dt;
+      if (drawT > 1 / 15) { drawT = 0; if (screenG.visible) drawScreen(propK.call > propK.chat ? "call" : "chat", t); if (cloudG.visible) drawThought(t); }
+      coins.forEach((c) => {
+        if (!c.m.visible) return;
+        c.life -= dt; c.v.y -= 6 * dt; c.m.position.addScaledVector(c.v, dt);
+        c.m.rotation.x += c.w * dt; c.m.rotation.z += c.w * 0.6 * dt;
+        c.m.scale.setScalar(Math.max(0, Math.min(1, c.life * 2)));
+        if (c.life <= 0) c.m.visible = false;
+      });
       ringMat.emissiveIntensity = 0.55 * pose.ring + wave(t, 0.5) * 0.08; warm.intensity = 10 * pose.ring;
       const ex = { kind: target.eye, open, sq: pose.sq, t, gx: pose.gx + (look ? pointer.x * 0.6 : 0), gy: pose.gy + (look ? pointer.y * 0.5 : 0) };
       const sig = `${ex.kind}|${ex.open.toFixed(2)}|${ex.sq.toFixed(2)}|${ex.gx.toFixed(2)}|${ex.gy.toFixed(2)}|${ANIMATED.has(ex.kind) ? t.toFixed(2) : ""}`;
@@ -327,7 +413,7 @@ export function Mascot3D({ mood = "idle", size = 220, className = "", label = "A
     }
   }, [ok]);
 
-  if (!ok || failed) return <Mascot mood={mood === "working" ? "focused" : mood} size={Math.round(size * 0.6)} label={label} />;
-  // Taller than wide: room for hands thrown up and for the ring below.
-  return <canvas ref={ref} role="img" aria-label={label} className={`block cursor-pointer touch-manipulation ${className}`} style={{ width: size, height: size * 1.15 }} />;
+  if (!ok || failed) return <Mascot mood={mood === "working" || mood === "calling" ? "focused" : mood} size={Math.round(size * 0.6)} label={label} />;
+  // Wider than him: room beside him for his screen and thought cloud, and above for jumps.
+  return <canvas ref={ref} role="img" aria-label={label} className={`block cursor-pointer touch-manipulation ${className}`} style={{ width: size * 1.6, height: size * 1.2 }} />;
 }
