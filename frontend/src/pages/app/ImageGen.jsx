@@ -10,6 +10,7 @@ import { Download, Image as ImageIcon, Send, LayoutGrid, MessageSquarePlus, More
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../components/shadcn/dropdown-menu";
 import { Tooltip } from "../../components/shadcn/tooltip";
 import { Button, Empty, Field, IconButton, JobProgress, ListSkeleton, Modal, PageHeader, cx } from "../../components/ui";
+import { Mascot, stageSize } from "../../components/Mascot";
 import { LoadError } from "../../components/LoadError";
 import { ModulePrompt } from "../../components/ModulePrompt";
 import { ChangesPanel, CompareSplit, ModuleFrame, ToolbarTitle, usePanelOpen } from "../../components/ModuleChanges";
@@ -246,7 +247,8 @@ export default function ImageGen() {
           <div className="max-w-3xl">
             <JobProgress seconds={18} label="Making your pictures…" />
             <div className={cx("mt-6 grid gap-4", making.count > 1 && "sm:grid-cols-2")}>
-              {Array.from({ length: making.count }).map((_, i) => <div key={i} className="aspect-square rounded-[10px] bg-surface-2" />)}
+              {/* Owner 2026-11-23: he works inside the first frame, his "Making it…" screen beside him. */}
+              {Array.from({ length: making.count }).map((_, i) => <div key={i} className="grid aspect-square place-items-center overflow-hidden rounded-[10px] bg-surface-2">{i === 0 && <Mascot stage mood="busy" size={stageSize(240, 140)} />}</div>)}
             </div>
           </div>
         ) : !sel ? (

@@ -10,6 +10,7 @@ import { Download, Send, LayoutGrid, MessageSquarePlus, MoreHorizontal, Plus, Sl
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../components/shadcn/dropdown-menu";
 import { Tooltip } from "../../components/shadcn/tooltip";
 import { Button, Empty, IconButton, JobProgress, ListSkeleton, Modal, PageHeader, cx } from "../../components/ui";
+import { Mascot, stageSize } from "../../components/Mascot";
 import { LoadError } from "../../components/LoadError";
 import { ModulePrompt } from "../../components/ModulePrompt";
 import { ChangesPanel, ModuleFrame, ToolbarTitle, usePanelOpen } from "../../components/ModuleChanges";
@@ -219,7 +220,7 @@ export default function VideoGen() {
         {!sel ? <Empty icon={Video} title="Your video appears here" text="Say what you want in one line." action={<Button variant="ghost" onClick={() => setView("prompt")}>Make a video</Button>} />
           : making ? (
             <div className="mx-auto max-w-xl">
-              <div className={cx("mb-5 w-full rounded-[10px] bg-surface-2", p.aspect_ratio === "9:16" ? "mx-auto aspect-[9/16] max-h-[55dvh] w-auto" : "aspect-video")} />
+              <div className={cx("mb-5 grid w-full place-items-center overflow-hidden rounded-[10px] bg-surface-2", p.aspect_ratio === "9:16" ? "mx-auto aspect-[9/16] max-h-[55dvh] w-auto" : "aspect-video")}><Mascot stage mood="busy" size={stageSize(170, 120)} /></div>
               <JobProgress startedAt={sel.created_at} seconds={150} canLeave label="Making your video…" />
             </div>
           ) : sel.status === "failed" ? (

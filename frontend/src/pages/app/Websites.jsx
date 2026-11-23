@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { ArrowLeft, ChevronDown, Megaphone, Code2, ExternalLink, Eye, FileText, Globe, MoreHorizontal, Plus, RefreshCw, Rocket, ShieldCheck, Trash2 } from "lucide-react";
 import { Button, Card, Chip, Empty, Field, IconButton, Modal, PageHeader, Spinner, Tabs, cx, ListSkeleton, JobProgress } from "../../components/ui";
+import { Mascot, stageSize } from "../../components/Mascot";
 import { ChangesList } from "../../components/ChangesPanel";
 import { ModulePrompt } from "../../components/ModulePrompt";
 import { useAgentEvents } from "../../lib/live";
@@ -427,7 +428,7 @@ function BriefForm({ initial = BLANK, onSubmit, busy, submitLabel, coach = true 
           <Button type="submit" busy={busy}>{submitLabel}</Button>
         </div>
       </div>
-      {busy && <JobProgress className="mt-4" seconds={35} label="Making your page…" />}
+      {busy && <div className="mt-4"><div className="mb-3 flex justify-center"><Mascot stage mood="busy" size={stageSize(150, 115)} /></div><JobProgress seconds={35} label="Making your page…" /></div>}
 
       <Modal open={!!gate} onClose={() => setGate(null)} title="Two seconds before we generate">
         <p className="mb-4 text-sm text-muted">These details change the page the most. Add them now and you won't need to fix the page later.</p>
@@ -738,7 +739,7 @@ function PageFromPrompt({ given, onReady, onDetails }) {
       setJob(await post("/api/agents/launch", { url: isUrl ? prompt : "", description: isUrl ? "" : prompt, platforms: [], publish: false }));
     } catch (err) { toast.error(err.message); } finally { setBusy(false); }
   };
-  if (running) return <div className="max-w-3xl"><JobProgress startedAt={job.created_at} seconds={45} canLeave label="Making your page…" /></div>;
+  if (running) return <div className="max-w-3xl"><div className="mb-4 flex justify-center"><Mascot stage mood="busy" size={stageSize(170, 120)} /></div><JobProgress startedAt={job.created_at} seconds={45} canLeave label="Making your page…" /></div>;
   return (
     <div>
       {job?.status === "failed" && <p role="alert" className="mb-4 max-w-3xl text-sm text-danger">Your page didn't finish. Try again.</p>}
