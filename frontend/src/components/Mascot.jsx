@@ -392,10 +392,11 @@ const canGL = () => {
  *  watch    he covers his eyes while a password is typed
  *  gaze     [x, y] where to look (about -18..18, -14..14)
  *  say      a short line in a bubble; onTap: a tap makes him giggle and lets the caller change mood or line
+ *  stage    big, with room beside him for his props (screen, thought cloud); for empty stages
  *  flat     force the flat drawing
  */
 export function Mascot(props) {
-  const { mood = "hello", size = 96, watch = false, say = null, sayAlign = "left", onTap, className, label, gaze = null, arrive = null, flat = false } = props;
+  const { mood = "hello", size = 96, watch = false, say = null, sayAlign = "left", onTap, className, label, gaze = null, arrive = null, flat = false, stage = false } = props;
   const [secret, setSecret] = useState(false);
   useEffect(() => {
     if (!watch) return undefined;
@@ -405,7 +406,7 @@ export function Mascot(props) {
   }, [watch]);
   if (flat || typeof window === "undefined" || !canGL()) return <MascotFlat {...props} />;
   return (
-    <div className={cx("relative inline-block shrink-0 select-none", className)} style={{ width: size }}>
+    <div className={cx("relative inline-block shrink-0 select-none", className)} style={{ width: stage ? size * 1.6 : size }}>
       {say && (
         <motion.p key={say} initial={{ opacity: 0, y: 6, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 0.25, delay: arrive ? 0.6 : 0 }}
           className={cx("absolute bottom-[96%] z-10 w-max max-w-[220px] rounded-xl bg-surface px-3 py-2 text-[13px] leading-snug text-strong shadow-[var(--shadow-lift)] ring-1 ring-line",
@@ -413,8 +414,8 @@ export function Mascot(props) {
           {say}
         </motion.p>
       )}
-      <Suspense fallback={<div style={{ width: size, height: size * 1.2 }} />}>
-        <Mascot3D compact mood={secret ? "shy" : mood} size={size} label={label || "AIMVA"} onTap={onTap} gaze={gaze} />
+      <Suspense fallback={<div style={{ width: stage ? size * 1.6 : size, height: size * 1.2 }} />}>
+        <Mascot3D compact={!stage} mood={secret ? "shy" : mood} size={size} label={label || "AIMVA"} onTap={onTap} gaze={gaze} />
       </Suspense>
     </div>
   );
