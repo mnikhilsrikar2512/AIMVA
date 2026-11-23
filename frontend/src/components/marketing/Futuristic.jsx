@@ -254,15 +254,17 @@ export function SignalStory({ user }) {
     onChange: (p) => {
       // Morph continuously; each shape holds briefly so its sentence can be read. No dead stretch: the next morph
       // starts as soon as the hold ends.
-      const raw = Math.min(3, p * 3.3);
-      const fr = raw - Math.floor(raw), sm = Math.min(1, Math.max(0, (fr - 0.35) / 0.65));
+      // Owner 2026-11-23: it went by too fast to read. Each beat now holds for 60% of its stretch and the
+      // section is taller, so a normal scroll stops on every one.
+      const raw = Math.min(3, p * 3.25);
+      const fr = raw - Math.floor(raw), sm = Math.min(1, Math.max(0, (fr - 0.6) / 0.4));
       const k = Math.min(3, Math.floor(raw) + sm * sm * (3 - 2 * sm));
       kRef.current = k;
       setBeat((b) => { const nb = Math.round(k); return nb === b ? b : nb; });
     },
   });
   return (
-    <section id="how" ref={sec} aria-label="How it works" className="relative h-[300vh] scroll-mt-0">
+    <section id="how" ref={sec} aria-label="How it works" className="relative h-[520vh] scroll-mt-0">
       <div className="sticky top-0 h-[100svh] overflow-hidden">
         <div aria-hidden className="absolute inset-0 bg-[radial-gradient(55%_55%_at_70%_50%,rgba(15,181,174,.14),transparent_70%)] max-[899px]:bg-[radial-gradient(70%_40%_at_50%_30%,rgba(15,181,174,.16),transparent_70%)]" />
         <div className="absolute inset-0"><StreamCanvas kRef={kRef} /></div>
