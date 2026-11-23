@@ -55,7 +55,7 @@ function useKey(key, fn, on) {
 
 export default function ImageGen() {
   const { data: assets, setData: setAssets, loading, error, reload } = useApi("/api/content/assets?kind=image", []);
-  const { data: options } = useApi("/api/providers/options?kind=image", []);
+  const { data: options, loading: optsLoading } = useApi("/api/providers/options?kind=image", []);
   const { data: brandKit } = useApi("/api/brand");
   const { data: ratings } = useApi("/api/feedback?kind=image", {});
   const admin = !!useAuth().user?.is_admin;
@@ -64,7 +64,8 @@ export default function ImageGen() {
   const given = useRef(params.get("prompt") || "");
   // prompt | work | all and the open picture, kept in the address so Back returns to the list (plan S7)
   const [view, setView, selId, setSelId, setUrl] = useUrlView(given.current ? "prompt" : null);
-  const [making, setMaking] = useState(null);  // {count, startedAt} while a new set is being made
+  const [making, setMaking] = useState(null);
+  const [failed, setFailed] = useState(null);  // why the last try didn't make pictures, kept on screen (a toast vanishes)  // {count, startedAt} while a new set is being made
   const [changing, setChanging] = useState(false);
   const [panelOpen, togglePanel] = usePanelOpen();
   const [comparing, setComparing] = useState(null);
@@ -105,6 +106,7 @@ export default function ImageGen() {
     const max = e.max || options.find((o) => o.ref === e.provider)?.max_count || 1;
     const count = Math.max(1, Math.min(admin ? adv.count : 4, max));
     setMaking({ count });
+    setFailed(null);
     setView("work");
     try {
       const out = await post("/api/content/image", {
@@ -115,6 +117,7 @@ export default function ImageGen() {
       setSelId(out[0]?.id ?? null);
     } catch (err) {
       toast.error(err.message);
+      setFailed(err.message);
       if (!sel) setView("prompt");
     } finally { setMaking(null); }
   };
@@ -174,6 +177,7 @@ export default function ImageGen() {
         <PageHeader title="Pictures" />
         {hiddenUpload}
         <ModulePrompt moduleKey="pictures" given={given.current} busy={!!making} submitLabel="Make pictures" onSubmit={make}
+          disabled={optsLoading} note={failed}
           outcome="You'll get pictures in your colours, ready for posts, ads and your page."
           secondary={<span className="flex flex-wrap gap-x-5 gap-y-2">
             <button type="button" className="font-medium text-brand hover:underline" onClick={() => uploadRef.current?.click()}>Upload a photo to edit</button>

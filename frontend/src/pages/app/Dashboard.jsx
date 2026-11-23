@@ -186,7 +186,7 @@ export default function Dashboard() {
 
   const side = !isClient && ob && !projectsLoading && !starting;
   return (
-    <div className={cx(side && "grid gap-10 lg:grid-cols-[minmax(0,48rem)_minmax(280px,340px)] lg:justify-between xl:gap-14")}>
+    <div className={cx(side && "grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,48rem)_minmax(280px,340px)] lg:justify-between xl:gap-14")}>
     <div className="min-w-0">
       <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
         <div>

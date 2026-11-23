@@ -69,7 +69,9 @@ const HANDS = {
   sit: { l: ["sit-l", 292, 557, 0], r: ["sit-r", 748, 554, 0] },
   shy: { l: ["up-l", 465, 390, 10], r: ["up-r", 600, 380, -10] },
   confused: { r: ["raise-r", 700, 220, -35] },
-  busy: { l: ["fist-r", 425, 735, 0, true], r: ["fist-r", 655, 735, 0] },  // typing at his floating screen
+  // typing at his floating screen: fists rest on its top edge, in front of him. Before, they sat down on the ring and
+  // read as legs (owner: "it got new legs and hands are gone").
+  busy: { l: ["fist-r", 385, 585, 0, true], r: ["fist-r", 695, 585, 0] },
   peek: { l: ["raise-r", 300, 470, 0, true] },
 };
 // A small flourish played after the hand arrives (relative movement, about the wrist).
@@ -167,7 +169,7 @@ function Workbench() {
   return (
     <motion.g initial={{ opacity: 0, scale: 0.6, y: 30 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.8, y: 20 }}
       transition={{ type: "spring", stiffness: 220, damping: 20 }} style={{ transformBox: "fill-box", transformOrigin: "50% 100%" }}>
-      <g transform="translate(540 610) skewX(-4)">
+      <g transform="translate(540 660) skewX(-4)">
         <rect x={-190} y={-95} width={380} height={190} rx={22} fill={BLUE} fillOpacity={0.14} stroke={BLUE} strokeOpacity={0.75} strokeWidth={4}
           style={{ filter: `drop-shadow(0 0 14px ${BLUE}88)` }} />
         {/* a picture filling in */}

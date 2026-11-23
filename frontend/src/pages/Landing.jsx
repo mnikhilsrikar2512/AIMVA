@@ -76,7 +76,7 @@ function Scene({ children }) {
   const y = useTransform(scrollYProgress, [0, 1], [32, 0]);
   const opacity = useTransform(scrollYProgress, [0, 0.7], [0, 1]);
   if (reduce) return <div ref={ref}>{children}</div>;
-  return <motion.div ref={ref} style={{ y, opacity }} className="will-change-transform">{children}</motion.div>;
+  return <motion.div ref={ref} style={{ y, opacity }}>{children}</motion.div>;
 }
 
 // He travels down the page with you (owner: "an animated story when scrolling down"): one small companion in the
@@ -182,13 +182,14 @@ export default function Landing() {
               {FEATURES.map((f) => (
                 <li key={f.name}>
                   <Link to={`/tour#${f.tour}`} className="group relative flex items-start gap-4 py-5">
-                    <span className="absolute bottom-4 left-0 top-4 w-[2px] origin-center scale-y-0 rounded-full bg-peach transition-transform duration-300 group-hover:scale-y-100 group-focus-visible:scale-y-100" aria-hidden />
-                    <f.icon className="mt-0.5 size-5 shrink-0 text-warm transition-transform duration-300 group-hover:translate-x-2 group-hover:text-brand" />
-                    <span className="min-w-0 flex-1 transition-transform duration-300 group-hover:translate-x-2">
+                    {/* Hover changes colour only, nothing moves: in Safari, rows sliding under the pointer while scrolling stopped the page from scrolling (owner's recording). */}
+                    <span className="absolute bottom-4 left-0 top-4 w-[2px] rounded-full bg-peach opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden />
+                    <f.icon className="mt-0.5 size-5 shrink-0 text-warm transition-colors duration-200 group-hover:text-brand" />
+                    <span className="min-w-0 flex-1 pl-1">
                       <span className="block font-semibold text-strong">{f.name}</span>
                       <span className="mt-1 block text-[15px] leading-relaxed text-muted">{f.text}</span>
                     </span>
-                    <ArrowRight className="mt-1 size-4 shrink-0 text-faint opacity-0 transition group-hover:translate-x-0.5 group-hover:opacity-100 group-focus-visible:opacity-100" />
+                    <ArrowRight className="mt-1 size-4 shrink-0 text-faint opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
                   </Link>
                 </li>
               ))}
