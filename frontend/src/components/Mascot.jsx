@@ -57,18 +57,18 @@ const HANDS = {
   hello: { r: ["wave-r", 838, 392, 0] },
   happy: { l: ["rest-l", 270, 590, -12], r: ["rest-r", 795, 560, 12] },
   cheer: { l: ["up-l", 196, 316, 0], r: ["up-r", 762, 378, 0] },
-  thinking: { l: ["fist-r", 440, 500, -10, true] },
-  focused: { l: ["fist-r", 440, 500, -10, true], r: ["grab-r", 837, 468, 0] },
-  sorry: { l: ["fist-r", 455, 640, 10, true], r: ["fist-r", 615, 640, -10] },
+  thinking: { l: ["fist-r", 410, 545, -10, true] },  // hand under his chin, below the visor (not over his eye)
+  focused: { l: ["fist-r", 410, 545, -10, true], r: ["grab-r", 837, 468, 0] },
+  sorry: { l: ["fist-r", 430, 560, 10, true], r: ["fist-r", 640, 560, -10] },  // hands held at his chest, not down by the ring where they read as legs
   surprised: { l: ["up-l", 215, 440, -8], r: ["up-r", 850, 450, 8] },
   wink: { r: ["raise-r", 823, 384, 0] },
-  cheeky: { r: ["fist-r", 610, 470, 0] },
+  cheeky: { r: ["fist-r", 720, 575, 0] },  // hand at his side, clear of the visor
   pointing: { r: ["point-r", 815, 464, 0] },
   data: { r: ["point-r", 815, 464, 0] },
   sleepy: { l: ["sit-l", 292, 640, 0], r: ["sit-r", 748, 640, 0] },
   sit: { l: ["sit-l", 292, 557, 0], r: ["sit-r", 748, 554, 0] },
   shy: { l: ["up-l", 465, 390, 10], r: ["up-r", 600, 380, -10] },
-  confused: { r: ["raise-r", 700, 220, -35] },
+  confused: { r: ["raise-r", 745, 215, -35] },  // scratching the top of his head, not covering the visor
   // typing behind his floating screen (owner: "the hand should be behind the screen"); the glass sits in front of them.
   // Not down on the ring, where they read as legs.
   busy: { l: ["fist-r", 410, 588, 0, true], r: ["fist-r", 670, 588, 0] },
