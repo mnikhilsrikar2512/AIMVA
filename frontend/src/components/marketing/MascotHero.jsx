@@ -20,10 +20,10 @@ const STEPS = [
     text: "Smile Studio Dental typed “free check-up this Saturday”. The page and its form were live a minute later." },
   { key: "reply", mood: "happy", label: "02 · The reply", title: "Lakshmi asks in Telugu. The answer comes back in Telugu.",
     text: "Within seconds, on WhatsApp, while the dentist is with a patient." },
-  { key: "call", mood: "hello", label: "03 · The call back", title: "Then it calls her back.",
+  { key: "call", mood: "hello", label: "03 · The call back", title: "Then it calls back.",
     text: "It asks your questions, offers your free slots, and hands the warm ones to you." },
   { key: "sale", mood: "cheer", label: "04 · The sale", title: "You just close.",
-    text: "Lakshmi came in on Saturday. ₹4,500, traced back to the ad that found her." },
+    text: "Lakshmi came in on Saturday. ₹4,500, traced back to the ad that found them." },
 ];
 
 function PageCard() {
@@ -178,7 +178,7 @@ export default function MascotHero({ user }) {
               {user ? "Open app" : "Start free"} <ArrowRight className="size-4" />
             </Link>
             <a href="#story" className="inline-flex h-12 items-center justify-center gap-2 rounded-xl px-5 text-[15px] font-medium text-white/80 ring-1 ring-white/20 transition hover:text-white hover:ring-white/40">
-              See him work <ArrowDown className="size-4" />
+              See it work <ArrowDown className="size-4" />
             </a>
           </motion.div>
           <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.7, delay: 2.1 }} className="mt-5 hidden text-sm text-white/50 sm:block">Free while in early access · No card needed</motion.p>
@@ -235,7 +235,7 @@ export function Story({ user }) {
     <section id="story" aria-labelledby="story-h" className="scroll-mt-16 text-strong">
       <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20 lg:py-24">
         <p className="text-sm font-semibold tracking-wide text-[#0b6b67]">One lead, start to finish</p>
-        <h2 id="story-h" className="serif-moment mt-3 max-w-2xl text-[32px] leading-[1.05] text-strong sm:text-5xl">Watch him take a lead from ad to sale.</h2>
+        <h2 id="story-h" className="serif-moment mt-3 max-w-2xl text-[32px] leading-[1.05] text-strong sm:text-5xl">Watch AIMVA take a lead from ad to sale.</h2>
         <ol className="mt-4 divide-y divide-line">
           {STEPS.map((s, i) => <Step key={s.key} step={s} i={i} />)}
         </ol>
@@ -269,7 +269,7 @@ export function Finale({ user }) {
       <div className="relative mx-auto flex max-w-3xl flex-col items-center px-4 py-16 text-center sm:px-6 sm:py-24">
         <div className="h-[190px]">{seen && <Mascot mood={settled ? "happy" : "hello"} size={150} arrive="pop" watch={settled} />}</div>
         <h2 id="finale-h" className="serif-moment mt-4 text-[32px] leading-tight text-white sm:text-5xl">Your next lead could be in today.</h2>
-        <p className="mx-auto mt-4 max-w-lg text-base text-white/70 sm:text-lg">Create a free account, tell him about your business in one sentence, and your first page is written for you.</p>
+        <p className="mx-auto mt-4 max-w-lg text-base text-white/70 sm:text-lg">Create a free account, tell AIMVA about your business in one sentence, and your first page is written for you.</p>
         <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
           <Link to={user ? "/app" : signupHref("home")} className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#5EE6F0] px-7 text-[15px] font-semibold text-[#0b1b20] transition-colors hover:bg-white">
             {user ? "Open app" : "Start free"} <ArrowRight className="size-4" />

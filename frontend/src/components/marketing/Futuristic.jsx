@@ -241,9 +241,9 @@ function StreamCanvas({ kRef }) {
 
 const BEATS = [
   { k: "9:02 pm", h: <>A lead messages you.</>, s: "In Telugu, on WhatsApp, long after you've closed for the day.", mood: "hello" },
-  { k: "Seconds later", h: <>AIMVA answers in her language.</>, s: "It understands the question, checks your timings and offers her a slot.", mood: "thinking" },
-  { k: "Two minutes later", h: <>Then it calls her back.</>, s: "A friendly voice confirms the visit. The summary waits for you in Leads.", mood: "calling" },
-  { k: "Saturday", h: <>She walks in. <span className="fx-grad">You close.</span></>, s: "₹4,500, and you can see exactly which ad brought her.", mood: "cheer" },
+  { k: "Seconds later", h: <>AIMVA answers in their language.</>, s: "It understands the question, checks your timings and offers a slot.", mood: "thinking" },
+  { k: "Two minutes later", h: <>Then it calls back.</>, s: "A friendly voice confirms the visit. The summary waits for you in Leads.", mood: "calling" },
+  { k: "Saturday", h: <>They walk in. <span className="fx-grad">You close.</span></>, s: "₹4,500, and you can see exactly which ad brought them in.", mood: "cheer" },
 ];
 
 export function SignalStory({ user }) {
@@ -352,7 +352,7 @@ export function FeatureHub() {
         <div className="mx-auto max-w-2xl text-center">
           <p className="font-mono text-[12px] uppercase tracking-[0.2em] text-cyan-300/80">What's inside</p>
           <h2 className="mt-3 text-[clamp(32px,4.6vw,56px)] font-semibold leading-[1.02] tracking-[-0.04em] text-white">Seven tools. <span className="fx-grad">One lead list.</span></h2>
-          <p className="mt-4 text-[16px] leading-relaxed text-white/60 sm:text-[17px]">Whether she came from an ad, your page, WhatsApp or a call, she is one person with one history.</p>
+          <p className="mt-4 text-[16px] leading-relaxed text-white/60 sm:text-[17px]">Whether a lead came from an ad, your page, WhatsApp or a call, it is one person with one history.</p>
         </div>
         <div className="relative mt-10 grid items-center gap-2 md:mt-14 md:grid-cols-[1fr_minmax(280px,340px)_1fr] md:gap-0">
           {/* Phones: the single wire the tools hang from. */}

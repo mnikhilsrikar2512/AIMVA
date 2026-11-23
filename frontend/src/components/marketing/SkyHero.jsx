@@ -293,7 +293,7 @@ export function SkyFinale({ user }) {
       <div className="relative mx-auto flex max-w-3xl flex-col items-center px-4 py-20 text-center sm:px-6 sm:py-28">
         <Mascot mood="happy" size={120} watch label="AIMVA's helper" />
         <h2 id="finale-h" className="serif-moment mt-4 text-[36px] leading-tight sm:text-6xl">Your next lead could be <em className="text-[#0b6b67]">in today.</em></h2>
-        <p className="mx-auto mt-4 max-w-lg text-base text-[#21414a] sm:text-lg">Create a free account, tell him about your business in one sentence, and your first page is written for you.</p>
+        <p className="mx-auto mt-4 max-w-lg text-base text-[#21414a] sm:text-lg">Create a free account, tell AIMVA about your business in one sentence, and your first page is written for you.</p>
         <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
           <Link to={user ? "/app" : signupHref("home")} className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#F2A33A] px-7 text-[15px] font-semibold text-[#2b1700] shadow-[0_14px_30px_-12px_rgba(201,122,18,0.8)] transition hover:bg-[#ffb751]">
             {user ? "Open app" : "Start free"} <ArrowRight className="size-4" />
