@@ -1,7 +1,15 @@
+import hmac
+import logging
+import secrets
+import time
 from datetime import timedelta
 from typing import Optional
+from urllib.parse import urlencode
 
+import httpx
+import jwt
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
@@ -16,6 +24,7 @@ from ..security import (
 )
 from ..workspaces import landing_workspace, role_in
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 CODE_TTL = timedelta(minutes=10)
 RESEND_COOLDOWN = timedelta(seconds=60)
@@ -181,8 +190,15 @@ def login(body: LoginIn, request: Request, response: Response, bg: BackgroundTas
         return {"needs_verification": True, "email": user.email, **{k: v for k, v in info.items() if k == "dev_code"}}
     set_session(response, user)
     out = _session_reply(request, user)
+    out.update(_land(request, response, db, user))
+    return out
+
+
+def _land(request: Request, response: Response, db: Session, user: User) -> dict:
+    """Where a fresh sign-in lands: "projects" with two or more open projects, else "home" (PRD P-5), opening the
+    workspace the person last worked in when it isn't their own."""
     from ..projects import landing
-    out["landing"] = landing(db, user)  # "projects" with two or more open projects, else "home" (PRD P-5)
+    out = {"landing": landing(db, user)}
     if out["landing"] == "home" and not request.cookies.get(WORKSPACE_COOKIE) and (ws := landing_workspace(db, user)):
         response.set_cookie(WORKSPACE_COOKIE, str(ws.id), httponly=True, secure=settings.cookie_secure, samesite="lax",
                             max_age=settings.session_days * 86400, path="/")
@@ -272,3 +288,132 @@ def change_password(body: ChangePasswordIn, request: Request, response: Response
     db.commit()
     set_session(response, user)
     return {"ok": True, **({"token": session_token(user)} if wants_token(request) else {})}  # old tokens stop working
+
+
+# ---- Continue with Google -------------------------------------------------
+# Server-side OAuth (authorization code flow). The browser only ever sees Google's sign-in page and our own
+# redirects: the client id and secret stay in backend/.env, and the button is a plain link to /google/start.
+GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
+GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
+GOOGLE_ISSUERS = {"https://accounts.google.com", "accounts.google.com"}
+GOOGLE_COOKIE = "aimva_google"
+GOOGLE_TTL_S = 600
+# Google owns these addresses outright, so its "verified" means the person holds the inbox today. For any other
+# address Google only checked it once, when the Google account was made, so it may not open an existing account.
+GOOGLE_OWNED_DOMAINS = {"gmail.com", "googlemail.com"}
+
+
+def google_enabled() -> bool:
+    return bool(settings.google_signin_client_id and settings.google_signin_client_secret)
+
+
+def _google_redirect_uri() -> str:
+    return f"{settings.public_url.rstrip('/')}/api/auth/google/callback"
+
+
+def _google_back(path: str, error: str = "") -> RedirectResponse:
+    url = f"{settings.frontend_url.rstrip('/')}{path}"
+    if error:
+        url += f"?google_error={error}"
+    resp = RedirectResponse(url, status_code=303)
+    resp.delete_cookie(GOOGLE_COOKIE, path="/api/auth/google")  # the one-time nonce is spent either way
+    return resp
+
+
+@router.get("/google")
+def google_status():
+    """Whether to show the button. Says nothing else about the setup."""
+    return {"enabled": google_enabled()}
+
+
+@router.get("/google/start")
+def google_start(request: Request):
+    if not google_enabled():
+        log.warning("Google sign-in clicked but GOOGLE_SIGNIN_CLIENT_ID/SECRET (or GOOGLE_CLIENT_ID/SECRET) are empty")
+        return _google_back("/login", "off")
+    rate_limit(f"google:{client_ip(request)}", 30, 600)
+    nonce = secrets.token_urlsafe(24)
+    state = jwt.encode({"p": "google-signin", "n": nonce, "exp": int(time.time()) + GOOGLE_TTL_S},
+                       settings.secret_key, "HS256")
+    params = {"client_id": settings.google_signin_client_id, "redirect_uri": _google_redirect_uri(),
+              "response_type": "code", "scope": "openid email profile", "state": state, "nonce": nonce,
+              "prompt": "select_account"}
+    resp = RedirectResponse(f"{GOOGLE_AUTH_URL}?{urlencode(params)}", status_code=303)
+    # Same nonce in a cookie on this browser: a callback link someone else started can't sign you into their
+    # account (login CSRF), and the nonce inside Google's ID token ties that token to this very request.
+    resp.set_cookie(GOOGLE_COOKIE, nonce, max_age=GOOGLE_TTL_S, httponly=True, secure=settings.cookie_secure,
+                    samesite="lax", path="/api/auth/google")
+    return resp
+
+
+def _google_identity(code: str, nonce: str) -> dict:
+    """Swap the code for Google's ID token and check it. The token comes straight from Google's token endpoint over
+    TLS, which OpenID Connect (Core 3.1.3.7) accepts in place of checking its signature; issuer, audience, expiry
+    and nonce are still checked."""
+    r = httpx.post(GOOGLE_TOKEN_URL, data={
+        "grant_type": "authorization_code", "code": code, "redirect_uri": _google_redirect_uri(),
+        "client_id": settings.google_signin_client_id, "client_secret": settings.google_signin_client_secret,
+    }, timeout=20)
+    if r.status_code >= 400:
+        log.warning("Google sign-in token exchange failed: %s %s", r.status_code, r.text[:300])
+        raise ValueError("exchange")
+    claims = jwt.decode(r.json()["id_token"], options={"verify_signature": False, "verify_aud": False})
+    if claims.get("iss") not in GOOGLE_ISSUERS or claims.get("aud") != settings.google_signin_client_id:
+        raise ValueError("claims")
+    if int(claims.get("exp", 0)) < time.time() or not hmac.compare_digest(str(claims.get("nonce", "")), nonce):
+        raise ValueError("claims")
+    return claims
+
+
+@router.get("/google/callback")
+def google_callback(request: Request, code: str = "", state: str = "", error: str = "", db: Session = Depends(get_db)):
+    if error:  # the person closed Google's page or said no
+        return _google_back("/login", "cancelled" if error == "access_denied" else "failed")
+    try:
+        st = jwt.decode(state, settings.secret_key, algorithms=["HS256"])
+        cookie = request.cookies.get(GOOGLE_COOKIE) or ""
+        if st.get("p") != "google-signin" or not cookie or not hmac.compare_digest(str(st.get("n")), cookie):
+            raise ValueError
+    except Exception:
+        return _google_back("/login", "expired")
+    try:
+        claims = _google_identity(code, st["n"])
+    except Exception:
+        return _google_back("/login", "failed")
+    email = str(claims.get("email") or "").lower().strip()
+    if not email or claims.get("email_verified") not in (True, "true"):
+        return _google_back("/login", "unverified")
+    google_owned = email.rsplit("@", 1)[-1] in GOOGLE_OWNED_DOMAINS or bool(claims.get("hd"))
+    user = _find(db, email)
+    is_new = user is None
+    if user and user.kind != "person":
+        return _google_back("/login", "failed")
+    if user and not google_owned:
+        # Someone could have made a Google account on this address years ago and lost the inbox since.
+        return _google_back("/login", "use_password")
+    if user and user.locked_until and user.locked_until > utcnow():
+        return _google_back("/login", "locked")
+    name = (str(claims.get("name") or "").strip() or email.split("@")[0])[:120]
+    if is_new:
+        # A random password nobody knows; "Forgot password" sets a real one later if they want it.
+        user = User(name=name, email=email, company="", password_hash=hash_password(secrets.token_urlsafe(32)),
+                    is_verified=True)
+        db.add(user)
+    elif not user.is_verified:
+        # An unverified sign-up for this address was never proven, so whoever made it doesn't get to keep it: the
+        # inbox owner takes it over and the password set by that sign-up stops working.
+        user.name = name
+        user.password_hash = hash_password(secrets.token_urlsafe(32))
+        user.is_verified = True
+        user.token_version += 1
+        is_new = not user.industry
+    user.failed_logins, user.locked_until = 0, None
+    db.commit()
+    db.refresh(user)
+    # A new account starts with its idea (/start), exactly like the email sign-up; everyone else lands as on login.
+    resp = _google_back("/start")
+    if not is_new:
+        land = _land(request, resp, db, user)
+        resp.headers["location"] = f"{settings.frontend_url.rstrip('/')}" + ("/app/projects" if land["landing"] == "projects" else "/app")
+    set_session(resp, user)
+    return resp
