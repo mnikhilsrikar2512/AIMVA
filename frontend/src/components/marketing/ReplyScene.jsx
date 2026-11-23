@@ -107,27 +107,27 @@ export default function ReplyScene() {
         <div className="flex flex-wrap gap-1" role="group" aria-label="Language the lead writes in">
           {TALK.map((x, n) => (
             <button key={x.code} type="button" aria-pressed={n === i} onClick={() => setI(n)}
-              className={cx("relative h-9 rounded-full px-3.5 text-sm font-medium transition-colors", n === i ? "text-white" : "text-muted hover:text-strong")}>
+              className={cx("relative h-9 rounded-full px-3.5 text-sm font-medium transition-colors", n === i ? "text-white [.mk-dark_&]:text-[#03060b]" : "text-muted hover:text-strong")}>
               {n === i && <motion.span layoutId="reply-pill" className="absolute inset-0 rounded-full bg-strong" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
               <span className="relative">{x.label}</span>
             </button>
           ))}
         </div>
-        <div className="mt-4 rounded-2xl p-3 sm:p-4" style={{ background: "linear-gradient(180deg, #e9eeeb, #e2ebe6)" }} aria-live="polite">
+        <div className="mk-wa mt-4 rounded-2xl p-3 sm:p-4" style={{ background: "linear-gradient(180deg, #e9eeeb, #e2ebe6)" }} aria-live="polite">
           <p className="pb-2 text-center text-xs text-muted">Example conversation</p>
           <AnimatePresence mode="wait" initial={false}>
             <motion.div key={t.code} initial={still ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.15 } }} className="space-y-2">
               <motion.p initial={still ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease }}
-                className="mr-10 w-fit rounded-2xl rounded-tl-md bg-surface px-3.5 py-2.5 text-[15px] leading-relaxed text-strong shadow-[var(--shadow-soft)]">
+                className="mk-wa-in mr-10 w-fit rounded-2xl rounded-tl-md bg-surface px-3.5 py-2.5 text-[15px] leading-relaxed text-strong shadow-[var(--shadow-soft)]">
                 <span className="block text-xs font-semibold text-warm">Lakshmi R.</span>{t.lead}
               </motion.p>
               {typing && !still ? (
-                <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="ml-auto flex w-fit gap-1 rounded-2xl rounded-tr-md bg-[#d7f2e3] px-4 py-3.5" aria-label="Replying">
+                <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mk-wa-out ml-auto flex w-fit gap-1 rounded-2xl rounded-tr-md bg-[#d7f2e3] px-4 py-3.5" aria-label="Replying">
                   {[0, 1, 2].map((d) => <span key={d} className="size-1.5 rounded-full bg-brand" style={{ animation: `mk-type 1s ${d * 0.15}s infinite` }} />)}
                 </motion.p>
               ) : (
                 <motion.div initial={still ? false : { opacity: 0, y: 10, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: "spring", stiffness: 300, damping: 26 }}
-                  className="ml-10 rounded-2xl rounded-tr-md bg-[#d7f2e3] px-3.5 py-2.5 text-[15px] leading-relaxed text-strong">
+                  className="mk-wa-out ml-10 rounded-2xl rounded-tr-md bg-[#d7f2e3] px-3.5 py-2.5 text-[15px] leading-relaxed text-strong">
                   {t.reply}
                   <span className="mt-1 flex items-center justify-end gap-1 text-xs text-muted">Replied in {t.name}
                     <svg viewBox="0 0 18 12" className="h-3 w-4 text-[#34b7f1]" aria-hidden><path d="M1 6.5 4.5 10 11 2M7 9l1 1 6.5-8" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>

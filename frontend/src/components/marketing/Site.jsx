@@ -34,7 +34,7 @@ const LINKS = [
   { to: "/#faq", label: "FAQ" },
 ];
 
-function TopBar({ from }) {
+function TopBar({ from, dark = false }) {
   const { user } = useAuth();
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
@@ -64,9 +64,11 @@ function TopBar({ from }) {
   return (
     // Always a background (never see-through over the page); a hairline appears once you scroll.
     <header className={cx("sticky top-0 z-40 border-b transition-[background-color,border-color,box-shadow] duration-300",
-      scrolled || open ? "border-white/60 bg-white/95 shadow-[0_8px_30px_-18px_rgba(15,40,47,0.35)]" : "border-transparent bg-transparent [&_.mk-nav]:text-[#0f282f] [&_.btn-subtle]:text-[#0f282f]")}>
+      dark
+        ? scrolled || open ? "border-white/10 bg-[#03060b]/80 backdrop-blur-xl" : "border-transparent bg-transparent"
+        : scrolled || open ? "border-white/60 bg-white/95 shadow-[0_8px_30px_-18px_rgba(15,40,47,0.35)]" : "border-transparent bg-transparent [&_.mk-nav]:text-[#0f282f] [&_.btn-subtle]:text-[#0f282f]")}>
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-4 sm:h-16 sm:gap-4 sm:px-6">
-        <Logo />
+        <Logo dark={dark} />
         <nav className="hidden items-center gap-1 text-sm font-medium md:flex" aria-label="Main">
           {/* Section links (/#features, /#faq) are plain links: as NavLinks they counted as "this page" on the home page
               and both kept their underline all the time. */}
@@ -97,7 +99,7 @@ function TopBar({ from }) {
   );
 }
 
-function Footer({ from }) {
+function Footer({ from, dark = false }) {
   const { user } = useAuth();
   const col = (title, links) => (
     <div>
@@ -109,7 +111,7 @@ function Footer({ from }) {
     <footer className="border-t border-line">
       <div className="mx-auto grid max-w-6xl grid-cols-2 gap-x-6 gap-y-8 px-4 py-10 sm:gap-10 sm:px-6 sm:py-14 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
         <div className="col-span-2 md:col-span-1">
-          <Logo />
+          <Logo dark={dark} />
           <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted">Pages, ads, calls and WhatsApp replies, and every lead in one list. Free while in early access.</p>
         </div>
         {col("Product", [["/tour", "Product tour"], ["/#features", "Features"], ["/#faq", "Questions"]])}
@@ -127,7 +129,7 @@ function Footer({ from }) {
 }
 
 /** Wrap every public page. `from` names the page for sign-up links (?from=…). */
-export function MarketingLayout({ from, children }) {
+export function MarketingLayout({ from, children, dark = false }) {
   const { hash, pathname } = useLocation();
   // Same-page anchors (/#faq) after navigation: scroll once the page has rendered.
   useEffect(() => {
@@ -136,11 +138,11 @@ export function MarketingLayout({ from, children }) {
     return () => clearTimeout(t);
   }, [hash, pathname]);
   return (
-    <div className="mk min-h-dvh overflow-x-clip bg-bg text-ink">
+    <div className={cx("mk min-h-dvh overflow-x-clip bg-bg text-ink", dark && "mk-dark")}>
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-3 focus:py-2">Skip to content</a>
-      <TopBar from={from} />
+      <TopBar from={from} dark={dark} />
       <main id="main">{children}</main>
-      <Footer from={from} />
+      <Footer from={from} dark={dark} />
     </div>
   );
 }

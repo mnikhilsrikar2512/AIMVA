@@ -1,0 +1,311 @@
+// Landing page, dark direction (owner picked 2026-11-23: aurora hero + particle story).
+// - AuroraBackdrop: ONE fixed light-field behind the whole page, so there are no seams or gaps between sections.
+//   Its colour drifts with page scroll (cyan at the top, marigold near the end).
+// - AuroraHero: big headline that sharpens in word by word, glowing proof cards that drift apart as you scroll.
+// - SignalStory: ~34k light particles that take the shape of each step (message, thinking, call, rupee) as you scroll.
+// Scroll is always native; WebGL only reads scroll position.
+import { useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { ArrowRight } from "lucide-react";
+import * as THREE from "three";
+import { Mascot } from "../Mascot";
+import { signupHref } from "./Site";
+import { useGL, useScrollProgress } from "./gl";
+
+/* ---------------- Aurora light-field ---------------- */
+const AURORA_FS = `
+precision highp float; uniform float t; uniform vec2 res; uniform float page; varying vec2 vUv;
+float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<4;i++){v+=a*n(p);p*=2.02;a*=.5;}return v;}
+void main(){
+  vec2 uv=vUv; vec2 p=(uv-.5)*vec2(res.x/res.y,1.);
+  vec3 col=vec3(.012,.02,.038);
+  float top=1.-smoothstep(.05,.5,page);           // full aurora in the hero, a quiet glow lower down
+  float warm=smoothstep(.75,1.,page);             // marigold creeps in near the finale
+  for(int i=0;i<3;i++){
+    float fi=float(i);
+    float y=.16+fi*.09+.12*fbm(vec2(p.x*1.2+t*.05+fi*3.,t*.03))+(1.-top)*.25;
+    float band=exp(-pow((p.y-y)*(7.-fi),2.))*smoothstep(.0,.9,fbm(vec2(p.x*3.+t*.12,fi+t*.05)));
+    float rays=.6+.4*fbm(vec2(p.x*22.+fi*9.,t*.4));
+    vec3 c=mix(vec3(.05,.9,.95),vec3(.06,.6,.55),fi*.5); if(i==2)c=mix(c,vec3(.96,.63,.11),.55);
+    c=mix(c,vec3(.96,.6,.15),warm*.6);
+    col+=c*band*rays*(.55-fi*.12)*(.35+.65*top);
+  }
+  // A slow drifting glow keeps the lower page alive without competing with the text.
+  vec2 g=vec2(sin(t*.07)*.5,-.15+cos(t*.05)*.2);
+  col+=mix(vec3(.04,.4,.45),vec3(.5,.3,.05),warm)*.22*exp(-pow(length(p-g)*1.8,2.))*(1.-top*.5);
+  col+=vec3(.06,.55,.6)*.3*exp(-pow(length(p-vec2(0.,-.65))*2.2,2.))*top;
+  col+=h(uv*res+fract(t))*.03-.015;
+  col*=1.-.5*pow(length(uv-.5)*1.25,2.);
+  gl_FragColor=vec4(col,1.);
+}`;
+
+export function AuroraBackdrop() {
+  const ref = useRef(null);
+  const ok = useGL(ref, (renderer) => {
+    const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    const u = { t: { value: 0 }, res: { value: new THREE.Vector2(1, 1) }, page: { value: 0 } };
+    const mat = new THREE.ShaderMaterial({ uniforms: u, fragmentShader: AURORA_FS, vertexShader: "varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position,1.);}" });
+    scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat));
+    return {
+      resize: (w, h) => u.res.value.set(w, h),
+      frame: (t) => {
+        const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+        const target = Math.min(1, window.scrollY / max);
+        u.page.value += (target - u.page.value) * 0.08;
+        u.t.value = t;
+        renderer.render(scene, cam);
+      },
+      dispose: () => mat.dispose(),
+    };
+  }, { scale: 0.5, maxDpr: 2 });
+  return (
+    <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 bg-[#03060b]">
+      {ok ? <canvas ref={ref} className="h-full w-full" /> : <div className="h-full w-full bg-[radial-gradient(70%_50%_at_50%_10%,rgba(15,181,174,.35),transparent_70%),radial-gradient(50%_40%_at_70%_30%,rgba(244,162,28,.12),transparent_70%)]" />}
+    </div>
+  );
+}
+
+/* ---------------- Hero ---------------- */
+function Wave() {
+  return (
+    <div className="flex h-5 items-end gap-[3px]" aria-hidden>
+      {Array.from({ length: 18 }).map((_, i) => <span key={i} className="fx-bar w-[3px] rounded-full bg-[#5FE3F0]" style={{ animationDelay: `${(i * 97) % 900}ms` }} />)}
+    </div>
+  );
+}
+
+function GlowCard({ children, className = "", drift }) {
+  // Drift is read from --p (hero scroll progress) in CSS, so scrolling never re-renders React.
+  return (
+    <div className={`fx-card absolute hidden md:block ${className}`} style={{ "--dx": drift[0], "--dy": drift[1], "--r": drift[2] }}>
+      <div className="fx-in" style={{ animationDelay: "1100ms" }}>
+        <div className="fx-glow rounded-2xl p-px">
+          <div className="rounded-[15px] bg-[#0a1220]/75 px-4 py-3 text-left text-white backdrop-blur-xl">{children}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const WORDS = ["Every", "lead,", "answered", "in", "their", "language."];
+
+export function AuroraHero({ user }) {
+  const sec = useRef(null);
+  useScrollProgress(sec);
+  return (
+    <section id="hero" ref={sec} className="fx-hero relative isolate -mt-14 overflow-hidden sm:-mt-16" style={{ "--p": 0 }}>
+      <div className="relative mx-auto flex min-h-[100svh] max-w-6xl flex-col items-center px-4 pb-10 pt-28 text-center sm:px-6 sm:pt-36">
+        <div className="fx-lift flex flex-col items-center">
+          <p className="fx-in rounded-full border border-white/10 bg-white/5 px-3 py-1 font-mono text-[11px] uppercase tracking-[0.2em] text-cyan-200/80 backdrop-blur" style={{ animationDelay: "60ms" }}>
+            Free while in early access<span className="hidden sm:inline"> · 10 Indian languages</span>
+          </p>
+          <h1 className="mt-6 max-w-4xl text-[clamp(42px,7.4vw,104px)] font-semibold leading-[0.95] tracking-[-0.045em] text-white">
+            {WORDS.map((w, i) => (
+              <span key={i} className="fx-word inline-block pr-[0.22em]" style={{ animationDelay: `${160 + i * 100}ms` }}>
+                {i >= 4 ? <span className="fx-grad">{w}</span> : w}
+              </span>
+            ))}
+          </h1>
+          <p className="fx-in mt-6 max-w-xl text-[16px] leading-relaxed text-white/65 sm:text-[17px]" style={{ animationDelay: "850ms" }}>
+            Tell AIMVA about your business in one sentence. It writes your page and ads, replies to every lead on WhatsApp in their language within seconds, and calls them back. You just close.
+          </p>
+          <div className="fx-in mt-8 flex flex-col gap-3 sm:flex-row" style={{ animationDelay: "1000ms" }}>
+            <Link to={user ? "/app" : signupHref("home")} className="mk-go inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#F4A21C] px-7 text-[15px] font-semibold text-[#1d1100] shadow-[0_0_40px_-6px_rgba(244,162,28,.75)] transition-colors hover:bg-[#ffb751]">
+              {user ? "Open app" : "Start free"} <ArrowRight className="size-4" />
+            </Link>
+            <a href="#how" className="inline-flex h-12 items-center justify-center rounded-full border border-white/15 bg-white/5 px-6 text-[15px] text-white/85 backdrop-blur transition-colors hover:bg-white/10">See it work</a>
+          </div>
+        </div>
+        <div className="fx-mascot relative mt-10 sm:mt-12">
+          <div aria-hidden className="absolute inset-x-[-60%] bottom-[-10%] h-24 rounded-[50%] bg-cyan-300/20 blur-3xl" />
+          <Mascot mood="hello" size={140} watch label="AIMVA's helper" />
+        </div>
+      </div>
+      <GlowCard className="left-[4%] top-[50%] w-64 lg:left-[6%]" drift={["-220px", "-260px", "-4deg"]}>
+        <div className="font-mono text-[10px] uppercase tracking-widest text-white/40">WhatsApp · 9:02 pm</div>
+        <div className="mt-1 text-[13px]">నమస్తే లక్ష్మి గారు! శనివారం ఉదయం 11 గంటలకా, సాయంత్రం 4 గంటలకా?</div>
+        <div className="mt-1 text-[11px] text-cyan-300">Replied in Telugu · 6 s</div>
+      </GlowCard>
+      <GlowCard className="right-[4%] top-[44%] w-60 lg:right-[7%]" drift={["240px", "-220px", "3deg"]}>
+        <div className="flex items-center justify-between"><span className="text-[13px]">Calling Lakshmi back</span><span className="font-mono text-[11px] text-white/40">0:14</span></div>
+        <div className="mt-2"><Wave /></div>
+      </GlowCard>
+      <GlowCard className="right-[12%] top-[70%] w-48 lg:right-[15%]" drift={["180px", "-160px", "-2deg"]}>
+        <div className="font-mono text-[10px] uppercase tracking-widest text-white/40">New sale</div>
+        <div className="text-[26px] font-semibold tracking-tight text-[#F4A21C]">₹4,500</div>
+      </GlowCard>
+    </section>
+  );
+}
+
+/* ---------------- Particle story ---------------- */
+function sampleShape(draw, count, size = 512) {
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.fillStyle = "#fff"; g.strokeStyle = "#fff";
+  draw(g, size);
+  const d = g.getImageData(0, 0, size, size).data, pts = [];
+  for (let y = 0; y < size; y += 2) for (let x = 0; x < size; x += 2) if (d[(y * size + x) * 4 + 3] > 128) pts.push((x / size - 0.5) * 2, -(y / size - 0.5) * 2);
+  const out = new Float32Array(count * 3), m = pts.length / 2;
+  for (let i = 0; i < count; i++) {
+    const k = ((Math.random() * m) | 0) * 2;
+    out[i * 3] = (pts[k] || 0) + (Math.random() - 0.5) * 0.01;
+    out[i * 3 + 1] = (pts[k + 1] || 0) + (Math.random() - 0.5) * 0.01;
+    out[i * 3 + 2] = (Math.random() - 0.5) * 0.15;
+  }
+  return out;
+}
+
+const STREAM_VS = `
+uniform float t; uniform float m; uniform float px; uniform float calm;
+attribute vec3 a0; attribute vec3 a1; attribute vec3 a2; attribute vec3 a3; attribute float seed;
+varying float vSeed; varying float vM;
+vec3 pick(float k){ if(k<1.) return mix(a0,a1,smoothstep(0.,1.,k)); if(k<2.) return mix(a1,a2,smoothstep(0.,1.,k-1.)); return mix(a2,a3,smoothstep(0.,1.,k-2.)); }
+void main(){
+  float k=m; float f=fract(k); float turb=sin(f*3.14159)*(k<3.?1.:0.)*calm;
+  vec3 p=pick(k);
+  p+=turb*vec3(sin(seed*40.+t),cos(seed*31.+t*1.3),sin(seed*17.+t*.7))*.35;
+  p.xy+=vec2(sin(t*.8+seed*20.),cos(t*.6+seed*13.))*.006*calm;
+  vSeed=seed; vM=k;
+  vec4 mv=modelViewMatrix*vec4(p*2.2,1.);
+  gl_Position=projectionMatrix*mv;
+  gl_PointSize=px*(1.4+seed*1.8)*(1.+turb*.8)/-mv.z*6.;
+}`;
+const STREAM_FS = `
+precision mediump float; varying float vSeed; varying float vM;
+void main(){ float d=length(gl_PointCoord-.5); if(d>.5)discard;
+  vec3 cyan=vec3(.37,.89,.94), teal=vec3(.06,.71,.68), mari=vec3(.96,.63,.11);
+  vec3 c=mix(cyan,teal,vSeed); c=mix(c,mari,smoothstep(2.,3.,vM)*(.4+vSeed*.6)); if(vSeed>.93)c=mari;
+  gl_FragColor=vec4(c,(1.-d*2.)*.9); }`;
+
+function StreamCanvas({ kRef }) {
+  const ref = useRef(null);
+  const ok = useGL(ref, (renderer) => {
+    const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+    cam.position.z = 7;
+    const small = window.innerWidth < 768;
+    const N = small ? 14000 : 34000;
+    const bubble = sampleShape((g) => {
+      g.beginPath(); g.roundRect(70, 120, 372, 230, 70); g.fill();
+      g.beginPath(); g.moveTo(130, 330); g.lineTo(100, 420); g.lineTo(210, 340); g.fill();
+      g.globalCompositeOperation = "destination-out";
+      [180, 256, 332].forEach((x) => { g.beginPath(); g.arc(x, 235, 26, 0, 7); g.fill(); });
+    }, N);
+    const orb = new Float32Array(N * 3);
+    for (let i = 0; i < N; i++) {
+      const z = Math.random() * 2 - 1, th = Math.random() * 6.2832, r = 0.62 + Math.random() * Math.random() * 0.12, q = Math.sqrt(1 - z * z);
+      orb[i * 3] = q * Math.cos(th) * r; orb[i * 3 + 1] = z * r; orb[i * 3 + 2] = q * Math.sin(th) * r;
+    }
+    const phone = sampleShape((g) => {
+      g.lineWidth = 34; g.beginPath(); g.roundRect(160, 60, 192, 392, 44); g.stroke();
+      for (let i = 0; i < 9; i++) { const hh = 30 + Math.abs(Math.sin(i * 1.7)) * 110; g.fillRect(186 + i * 16, 256 - hh / 2, 8, hh); }
+    }, N);
+    const rupee = sampleShape((g, s) => { g.font = "600 420px Geist, Inter, 'Noto Sans', sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("₹", s / 2, s / 2); }, N);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(N * 3), 3));
+    [bubble, orb, phone, rupee].forEach((a, i) => geo.setAttribute(`a${i}`, new THREE.BufferAttribute(a, 3)));
+    geo.setAttribute("seed", new THREE.BufferAttribute(new Float32Array(N).map(() => Math.random()), 1));
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const u = { t: { value: 0 }, m: { value: 0 }, px: { value: renderer.getPixelRatio() }, calm: { value: reduce ? 0 : 1 } };
+    const mat = new THREE.ShaderMaterial({ uniforms: u, vertexShader: STREAM_VS, fragmentShader: STREAM_FS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    const pts = new THREE.Points(geo, mat);
+    pts.frustumCulled = false;
+    scene.add(pts);
+    return {
+      resize: (w, h) => {
+        cam.aspect = w / h; cam.updateProjectionMatrix();
+        const wide = w >= 900;
+        pts.position.set(wide ? 1.9 : 0, wide ? 0 : 1.0, 0);
+        pts.scale.setScalar(wide ? 1 : Math.min(0.7, (w / h) * 1.1));
+      },
+      frame: (t) => {
+        u.t.value = t;
+        u.m.value += (kRef.current - u.m.value) * 0.09;
+        const orbSpin = Math.max(0, 0.5 - Math.abs(u.m.value - 1));
+        pts.rotation.y = Math.sin(t * 0.3) * 0.25 + t * 0.6 * orbSpin;
+        pts.rotation.x = Math.sin(t * 0.21) * 0.08;
+        renderer.render(scene, cam);
+      },
+      dispose: () => { geo.dispose(); mat.dispose(); },
+    };
+  }, { maxDpr: 1.5 });
+  if (!ok) return null;
+  return <canvas ref={ref} aria-hidden className="h-full w-full" />;
+}
+
+const BEATS = [
+  { k: "9:02 pm", h: <>A lead messages you.</>, s: "In Telugu, on WhatsApp, from your ad or your page, while you're closing the shop.", mood: "hello" },
+  { k: "6 seconds later", h: <>AIMVA replies in her language.</>, s: "It reads the ask, checks your timings and answers in Telugu, Hindi, Hinglish or English.", mood: "thinking" },
+  { k: "2 minutes later", h: <>Then it calls her back.</>, s: "Your AI assistant confirms the visit on the phone, and the summary lands in Leads.", mood: "focused" },
+  { k: "Saturday", h: <>You just <span className="fx-grad">close.</span></>, s: "₹4,500, traced back to the ad that found her.", mood: "cheer" },
+];
+
+export function SignalStory({ user }) {
+  const sec = useRef(null);
+  const kRef = useRef(0);
+  const [beat, setBeat] = useState(0);
+  useScrollProgress(sec, {
+    onChange: (p) => {
+      // Morph continuously; each shape holds briefly so its sentence can be read. No dead stretch: the next morph
+      // starts as soon as the hold ends.
+      const raw = Math.min(3, p * 3.3);
+      const fr = raw - Math.floor(raw), sm = Math.min(1, Math.max(0, (fr - 0.35) / 0.65));
+      const k = Math.min(3, Math.floor(raw) + sm * sm * (3 - 2 * sm));
+      kRef.current = k;
+      setBeat((b) => { const nb = Math.round(k); return nb === b ? b : nb; });
+    },
+  });
+  return (
+    <section id="how" ref={sec} aria-label="How it works" className="relative h-[300vh] scroll-mt-0">
+      <div className="sticky top-0 h-[100svh] overflow-hidden">
+        <div aria-hidden className="absolute inset-0 bg-[radial-gradient(55%_55%_at_70%_50%,rgba(15,181,174,.14),transparent_70%)] max-[899px]:bg-[radial-gradient(70%_40%_at_50%_30%,rgba(15,181,174,.16),transparent_70%)]" />
+        <div className="absolute inset-0"><StreamCanvas kRef={kRef} /></div>
+        <div className="relative z-10 mx-auto flex h-full max-w-6xl flex-col justify-end px-4 pb-[12svh] sm:px-6 min-[900px]:justify-center min-[900px]:pb-0">
+          <div className="relative max-w-md">
+            <div className="mb-4 flex gap-1.5" aria-hidden>
+              {BEATS.map((_, i) => <span key={i} className="h-[3px] w-10 rounded-full transition-colors duration-500" style={{ background: i <= beat ? "#5FE3F0" : "rgba(255,255,255,.15)" }} />)}
+            </div>
+            <ol className="relative min-h-[15rem] sm:min-h-[17rem]">
+              {BEATS.map((b, i) => (
+                <li key={i} className="fx-beat absolute inset-x-0 top-0" data-on={i === beat} style={{ "--o": i - beat }} aria-current={i === beat ? "step" : undefined}>
+                  <p className="font-mono text-[12px] uppercase tracking-[0.2em] text-cyan-300/80">{b.k}</p>
+                  <h2 className="mt-3 text-[clamp(36px,5.6vw,76px)] font-semibold leading-[0.98] tracking-[-0.045em] text-white">{b.h}</h2>
+                  <p className="mt-4 text-[16px] leading-relaxed text-white/65 sm:text-[17px]">{b.s}</p>
+                  {i === 3 && (
+                    <Link to={user ? "/app" : signupHref("home")} tabIndex={i === beat ? 0 : -1} className="mk-go mt-6 inline-flex h-12 items-center gap-2 rounded-full bg-[#F4A21C] px-6 text-[15px] font-semibold text-[#1d1100] shadow-[0_0_40px_-6px_rgba(244,162,28,.75)]">
+                      {user ? "Open app" : "Start free"} <ArrowRight className="size-4" />
+                    </Link>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </div>
+        </div>
+        <div className="absolute bottom-6 right-4 z-10 hidden sm:block min-[900px]:right-[28%]"><Mascot mood={BEATS[beat].mood} size={92} /></div>
+      </div>
+    </section>
+  );
+}
+
+/* ---------------- Finale ---------------- */
+export function AuroraFinale({ user }) {
+  return (
+    <section id="finale" aria-labelledby="finale-h" className="relative">
+      <div className="mx-auto flex max-w-3xl flex-col items-center px-4 pb-20 pt-10 text-center sm:px-6 sm:pb-28">
+        <Mascot mood="happy" size={110} watch label="AIMVA's helper" />
+        <h2 id="finale-h" className="mt-5 text-[clamp(36px,6vw,72px)] font-semibold leading-[1] tracking-[-0.045em] text-white">Your next lead could be <span className="fx-grad">in today.</span></h2>
+        <p className="mx-auto mt-5 max-w-lg text-[16px] text-white/65 sm:text-lg">Create a free account, tell him about your business in one sentence, and your first page is written for you.</p>
+        <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+          <Link to={user ? "/app" : signupHref("home")} className="mk-go inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#F4A21C] px-7 text-[15px] font-semibold text-[#1d1100] shadow-[0_0_40px_-6px_rgba(244,162,28,.75)] transition-colors hover:bg-[#ffb751]">
+            {user ? "Open app" : "Start free"} <ArrowRight className="size-4" />
+          </Link>
+          <Link to="/tour" className="inline-flex h-12 items-center justify-center rounded-full border border-white/15 bg-white/5 px-6 text-[15px] text-white/85 backdrop-blur transition-colors hover:bg-white/10">Take the product tour</Link>
+        </div>
+        <p className="mt-5 text-sm text-white/45">Free while in early access. No card needed.</p>
+      </div>
+    </section>
+  );
+}

@@ -6,7 +6,6 @@ import { useAuth } from "./lib/auth";
 // Everything is loaded per route, so the public pages don't download the app (and the app doesn't download them).
 const AppLayout = lazy(() => import("./components/AppLayout"));
 const Landing = lazy(() => import("./pages/Landing"));
-const Lab = lazy(() => import("./pages/Lab"));
 const Tour = lazy(() => import("./pages/marketing/Tour"));
 const UseCasesIndex = lazy(() => import("./pages/marketing/UseCases").then((m) => ({ default: m.UseCasesIndex })));
 const UseCasePage = lazy(() => import("./pages/marketing/UseCases").then((m) => ({ default: m.UseCasePage })));
@@ -80,7 +79,6 @@ export default function App() {
   return (
     <Routes>
       <Route path="/" element={page(<Landing />)} />
-      <Route path="/lab" element={page(<Lab />)} />
       <Route path="/tour" element={page(<Tour />)} />
       <Route path="/use-cases" element={page(<UseCasesIndex />)} />
       <Route path="/use-cases/:slug" element={page(<UseCasePage />)} />
