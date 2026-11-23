@@ -453,7 +453,9 @@ def draft(db: Session, user: User, lead: Lead, intent: str = "auto") -> dict:
              if not m.body.startswith("[template:")]
     system = ("You write WhatsApp replies for a small business in India to a sales lead. Write only the message itself: "
               "1 to 3 short sentences, warm and plain, at most one emoji, no markdown, no sign-off. Use the lead's first "
-              "name. Never invent prices, dates, addresses, discounts or promises that are not given below. "
+              "name. Never invent prices, dates, addresses, discounts or promises that are not given below. Never say "
+              "something is available, open, in stock, free or booked unless it is given below: say the team will "
+              "confirm it instead. "
               f"Write in {language_instruction(language)}.")
     brief = owner_brief(db, user)
     from .brand_book import build, copy_rules

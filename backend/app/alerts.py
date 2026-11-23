@@ -32,13 +32,13 @@ def wa_link(phone: str, text: str) -> str:
     return f"https://wa.me/{digits}?text={quote(text)}" if len(digits) >= 11 else ""
 
 
-def _push_all(db: Session, s, who: str, lead: Lead) -> int:
+def _push_all(db: Session, s, who: str, lead: Lead, title: str = "") -> int:
     """A phone notification on every device the owner turned alerts on for. Devices that are gone are dropped."""
     from . import push
     subs = list((s.config or {}).get("push") or [])
     if not subs:
         return 0
-    body = json.dumps({"title": f"New lead: {who}", "body": (lead.message or SOURCE.get(lead.source, lead.source))[:140],
+    body = json.dumps({"title": title or f"New lead: {who}", "body": (lead.message or SOURCE.get(lead.source, lead.source))[:140],
                        "url": f"/app/leads?lead={lead.id}&reply=1", "tag": f"lead-{lead.id}"}).encode()
     keep, sent = [], 0
     for sub in subs:
@@ -99,6 +99,31 @@ def on_new_lead(db: Session, lead_id: int) -> bool:
     sent = send_email(owner.email, f"New lead: {who}" + (f" ({src})" if src else ""), "\n".join(l for l in lines if l is not None), html)
     log.info("Lead alert for lead %s: %s", lead.id, "sent" if sent else "not sent (no mail server)")
     return sent
+
+
+def on_handoff(db: Session, lead: Lead, said: str) -> bool:
+    """A lead asked to talk to a person: AIMVA stopped auto-replying to them, so tell the owner straight away.
+    Not rate limited like new-lead alerts: these are rare and someone is waiting. True when an email went out."""
+    owner = db.get(User, lead.user_id)
+    s = setting(db, lead.user_id, "lead_alerts")
+    db.commit()
+    if not owner or not s.enabled:
+        return False
+    who = lead.name or lead.phone or "A lead"
+    _push_all(db, s, who, lead, title=f"{who} wants to talk to you")
+    if not (s.config or {}).get("email", True):
+        return False
+    open_url = f"{settings.frontend_url}/app/leads?lead={lead.id}&reply=1"
+    wa = wa_link(lead.phone, "")
+    text = "\n".join(x for x in [
+        f"{who} asked to talk to a person on WhatsApp, so AIMVA has stopped auto-replying to them for 24 hours.", "",
+        f"“{said[:400]}”", "", f"Reply on WhatsApp: {wa}" if wa else "", f"Open in AIMVA: {open_url}"] if x is not None)
+    html = (f"<p style='font-size:16px'><b>{escape(who)}</b> asked to talk to a person on WhatsApp.</p>"
+            f"<blockquote style='margin:0 0 12px;padding:8px 12px;border-left:3px solid #f4a21c;color:#333'>{escape(said[:400])}</blockquote>"
+            "<p style='color:#555'>AIMVA has stopped auto-replying to them for 24 hours.</p>"
+            f"<a href='{escape(open_url)}' style='display:inline-block;padding:10px 16px;border-radius:8px;text-decoration:none;"
+            "font-weight:600;background:#0f2b2d;color:#fff'>Open in AIMVA</a>")
+    return bool(send_email(owner.email, f"{who} wants to talk to you", text, html))
 
 
 # ---- phone alerts: devices ---------------------------------------------------------------------------------

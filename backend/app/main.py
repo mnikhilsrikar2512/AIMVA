@@ -53,6 +53,8 @@ from .projects import router as projects_router  # noqa: E402
 app.include_router(projects_router)
 from .made import router as made_router  # noqa: E402
 app.include_router(made_router)
+from .meta_leads import router as meta_leads_router  # noqa: E402
+app.include_router(meta_leads_router)
 
 
 @app.on_event("startup")

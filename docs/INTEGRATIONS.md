@@ -49,7 +49,14 @@ Webhooks (WhatsApp, Twilio) need a public URL. Locally, use `cloudflared tunnel 
    - Verify token: the value of `WHATSAPP_VERIFY_TOKEN` in `.env`
    - Set `META_APP_SECRET` in `.env` to your Meta app's **App secret** (App settings → Basic). Every incoming webhook is checked against it (`X-Hub-Signature-256`). Without it, a public server rejects all WhatsApp webhooks. Only a localhost `PUBLIC_URL` accepts unsigned ones, for trying things out.
    - Subscribe to `messages`
-4. Inbound messages create leads automatically.
+4. Inbound messages create leads automatically, and AIMVA answers each one in the lead's language about `WA_REPLY_WAIT_S` seconds later (default 5, so a few messages typed in a row get one reply). It stays quiet for 12 hours after someone from the business writes in the chat, and for 24 hours after the lead asks for a person (the owner gets an email and push alert). It sends at most 8 auto-replies a day to one person. Without an AI writer, only the first message of a chat gets a ready-made reply, and later ones are drafted on the lead. Owners can turn it off with the Lead Concierge setting `config.auto_reply = false`. See `backend/app/auto_reply.py`.
+
+## Meta lead forms (leads from Meta ads)
+
+1. In the same Meta app, go to **Webhooks → Page**, set the callback URL to `{PUBLIC_URL}/api/public/meta/webhook` with the same verify token, and subscribe to `leadgen`. The app needs the `leads_retrieval` and `pages_manage_metadata` permissions, and each Facebook page has to be subscribed to the app.
+2. Each new lead is fetched with the owner's Meta token and created within seconds. It gets the Concierge welcome and the owner alert like any other lead. A lead is matched to the campaign whose `lead_form.form_id` it came from, or else to the account whose Meta connection has that `page_id`.
+3. As a backup for missed webhooks, the scheduler also reads the lead forms of active Meta campaigns every 5 minutes. The **Sync** button uses the same import, so no lead is created twice.
+4. Nothing arrives until a campaign is published with a real Meta lead form, so its `form_id` is saved. Publishing today only creates the campaign.
 
 ## Twilio (voice agent phone calls)
 

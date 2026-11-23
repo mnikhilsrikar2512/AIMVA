@@ -85,9 +85,9 @@ def _deliver(db: Session, user: User, lead: Lead, step: str) -> tuple:
         try:
             if tpl:
                 send_whatsapp(db, user.id, lead.phone, "", lead.name, tpl["name"], tpl["lang"],
-                              [lead_reply.first_name(lead)] if tpl["with_name"] else None)
+                              [lead_reply.first_name(lead)] if tpl["with_name"] else None, sent_by="agent")
             else:
-                send_whatsapp(db, user.id, lead.phone, text, lead.name)
+                send_whatsapp(db, user.id, lead.phone, text, lead.name, sent_by="agent")
         except HTTPException as e:
             add_event(db, lead, "note", f"{label} not sent", f"{e.detail}\n\n{text}", agent="concierge")
             db.commit()
@@ -104,6 +104,8 @@ def on_new_lead(db: Session, lead_id: int) -> None:
     lead = db.get(Lead, lead_id)
     if not lead or lead.source not in ACT_ON or not lead.phone or opt_out.is_out(db, lead.user_id, lead.phone):
         return
+    if db.scalar(select(FollowUp.id).where(FollowUp.lead_id == lead.id, FollowUp.step == "welcome")):
+        return  # already welcomed (this is a retry of a job that got that far)
     user = db.get(User, lead.user_id)
     s = setting(db, user.id, "concierge")
     db.commit()
