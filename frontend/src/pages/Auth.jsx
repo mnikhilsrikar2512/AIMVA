@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Logo } from "../components/Logo";
 import { DotField } from "../components/DotField";
 import { Button, Field, Notice } from "../components/ui";
-import { post } from "../lib/api";
+import { get, post } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { rememberSignupHint } from "../lib/signupHint";
 import { Mascot, stageSize } from "../components/Mascot";
@@ -90,6 +90,66 @@ function StrengthBar({ pw }) {
   );
 }
 
+// "Continue with Google": a plain link to the backend, which sends you to Google and back signed in. The button only
+// shows once the server has a Google sign-in client set up (keys stay in backend/.env).
+const GOOGLE_ERRORS = {
+  cancelled: "Google sign-in was cancelled.",
+  expired: "That Google sign-in took too long. Please try again.",
+  unverified: "Google hasn't verified that email address yet.",
+  use_password: "An account already uses this email. Sign in with your password, or reset it below.",
+  locked: "Account temporarily locked after too many attempts. Try again in 15 minutes.",
+  off: "Google sign-in isn't switched on yet. Use your email instead.",
+  failed: "Couldn't sign in with Google. Please try again.",
+};
+
+function useGoogleEnabled() {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    get("/api/auth/google").then((d) => alive && setOn(!!d.enabled)).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  return on;
+}
+
+function GoogleMark() {
+  return (
+    <svg viewBox="0 0 48 48" className="size-[18px] shrink-0" aria-hidden>
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+      <path fill="#FBBC05" d="M10.53 28.59A14.5 14.5 0 0 1 9.5 24c0-1.59.28-3.14.76-4.59l-7.98-6.19A23.94 23.94 0 0 0 0 24c0 3.87.92 7.53 2.56 10.78l7.97-6.19z" />
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+    </svg>
+  );
+}
+
+function GoogleButton({ label }) {
+  const on = useGoogleEnabled();
+  const [going, setGoing] = useState(false);
+  if (!on) return null;
+  return (
+    <div className="mb-6">
+      <a
+        href="/api/auth/google/start"
+        onClick={() => setGoing(true)}
+        aria-busy={going}
+        className={`btn-ghost h-11 w-full gap-2.5 ${going ? "pointer-events-none opacity-70" : ""}`}
+      >
+        <GoogleMark />
+        {going ? "Opening Google…" : label}
+      </a>
+      <div className="mt-6 flex items-center gap-3 text-xs text-muted" role="separator">
+        <span className="h-px flex-1 bg-line-strong" />or use your email<span className="h-px flex-1 bg-line-strong" />
+      </div>
+    </div>
+  );
+}
+
+function useGoogleError() {
+  const [params] = useSearchParams();
+  return GOOGLE_ERRORS[params.get("google_error")] || (params.get("google_error") ? GOOGLE_ERRORS.failed : "");
+}
+
 function devNotice(code) {
   if (code) toast.info(`Dev mode (SMTP not set up): your code is ${code}`, { duration: 20000 });
 }
@@ -98,7 +158,8 @@ export function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const googleError = useGoogleError();
+  const [error, setError] = useState(googleError);
   const { setUser } = useAuth();
   const navigate = useNavigate();
 
@@ -129,6 +190,7 @@ export function LoginPage() {
       subtitle="Sign in to your AIMVA workspace."
       footer={<>New to AIMVA? <Link to="/signup" className="font-semibold text-brand-2 hover:underline">Create an account</Link></>}
     >
+      <GoogleButton label="Continue with Google" />
       <form onSubmit={submit} className="space-y-4">
         {error && <Notice tone="rose">{error}</Notice>}
         <Field label="Email">
@@ -173,6 +235,7 @@ export function SignupPage() {
       subtitle="We'll email you a 6-digit code to verify your address."
       footer={<>Already have an account? <Link to="/login" className="font-semibold text-brand-2 hover:underline">Sign in</Link></>}
     >
+      <GoogleButton label="Sign up with Google" />
       <form onSubmit={submit} className="space-y-4">
         {error && <Notice tone="rose">{error}</Notice>}
         <div className="grid gap-4 sm:grid-cols-2">

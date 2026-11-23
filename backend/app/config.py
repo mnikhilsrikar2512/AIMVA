@@ -103,6 +103,10 @@ class Settings:
     google_client_id = _env("GOOGLE_CLIENT_ID")
     google_client_secret = _env("GOOGLE_CLIENT_SECRET")
     google_ads_developer_token = _env("GOOGLE_ADS_DEVELOPER_TOKEN")
+    # "Continue with Google" on sign-in and sign-up. Its own OAuth client if set, else the one above (one Google
+    # Cloud client can serve both: add both redirect URIs to it). Empty = the button stays hidden.
+    google_signin_client_id = _env("GOOGLE_SIGNIN_CLIENT_ID") or _env("GOOGLE_CLIENT_ID")
+    google_signin_client_secret = _env("GOOGLE_SIGNIN_CLIENT_SECRET") or _env("GOOGLE_CLIENT_SECRET")
     linkedin_client_id = _env("LINKEDIN_CLIENT_ID")
     linkedin_client_secret = _env("LINKEDIN_CLIENT_SECRET")
     microsoft_client_id = _env("MICROSOFT_CLIENT_ID")
