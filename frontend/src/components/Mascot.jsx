@@ -37,7 +37,9 @@ const FACES = {
   pointing: () => oval(18, 26, 12, 6),  // looking right, at the words and the button beside him
   sleepy: () => arc("M-20 4 Q0 14 20 4"),
   shy: () => arc("M-22 2 Q0 16 22 2"),  // eyes politely shut while you type a password
-  focused: () => <path d="M-20 -6 L20 -6 Q22 20 0 22 Q-22 20 -20 -6Z" fill={GLOW} />,  // concentrating while he works
+  // concentrating while he works: full bright eyes with the top edge slanting down toward his nose, so he reads as
+  // determined (the old flat-topped eyes read as bored).
+  focused: (s) => <path d={`M${20 * s} -16 L${-20 * s} -8 Q${-23 * s} 20 0 23 Q${23 * s} 20 ${20 * s} -16Z`} fill={GLOW} />,
   confused: (side) => (side < 0 ? oval(15, 22) : oval(19, 30, 0, -6)),
 };
 
@@ -57,21 +59,21 @@ const HANDS = {
   hello: { r: ["wave-r", 838, 392, 0] },
   happy: { l: ["rest-l", 270, 590, -12], r: ["rest-r", 795, 560, 12] },
   cheer: { l: ["up-l", 196, 316, 0], r: ["up-r", 762, 378, 0] },
-  thinking: { l: ["fist-r", 440, 500, -10, true] },
-  focused: { l: ["fist-r", 440, 500, -10, true], r: ["grab-r", 837, 468, 0] },
-  sorry: { l: ["fist-r", 455, 640, 10, true], r: ["fist-r", 615, 640, -10] },
+  thinking: { l: ["fist-r", 410, 545, -10, true] },  // hand under his chin, below the visor (not over his eye)
+  focused: { l: ["fist-r", 410, 545, -10, true], r: ["grab-r", 837, 468, 0] },
+  sorry: { l: ["fist-r", 430, 560, 10, true], r: ["fist-r", 640, 560, -10] },  // hands held at his chest, not down by the ring where they read as legs
   surprised: { l: ["up-l", 215, 440, -8], r: ["up-r", 850, 450, 8] },
   wink: { r: ["raise-r", 823, 384, 0] },
-  cheeky: { r: ["fist-r", 610, 470, 0] },
+  cheeky: { r: ["fist-r", 720, 575, 0] },  // hand at his side, clear of the visor
   pointing: { r: ["point-r", 815, 464, 0] },
   data: { r: ["point-r", 815, 464, 0] },
   sleepy: { l: ["sit-l", 292, 640, 0], r: ["sit-r", 748, 640, 0] },
   sit: { l: ["sit-l", 292, 557, 0], r: ["sit-r", 748, 554, 0] },
   shy: { l: ["up-l", 465, 390, 10], r: ["up-r", 600, 380, -10] },
-  confused: { r: ["raise-r", 700, 220, -35] },
-  // typing at his floating screen: fists rest on its top edge, in front of him. Before, they sat down on the ring and
-  // read as legs (owner: "it got new legs and hands are gone").
-  busy: { l: ["fist-r", 385, 585, 0, true], r: ["fist-r", 695, 585, 0] },
+  confused: { r: ["raise-r", 745, 215, -35] },  // scratching the top of his head, not covering the visor
+  // typing behind his floating screen (owner: "the hand should be behind the screen"); the glass sits in front of them.
+  // Not down on the ring, where they read as legs.
+  busy: { l: ["fist-r", 410, 588, 0, true], r: ["fist-r", 670, 588, 0] },
   peek: { l: ["raise-r", 300, 470, 0, true] },
 };
 // A small flourish played after the hand arrives (relative movement, about the wrist).
@@ -359,9 +361,10 @@ export function Mascot({ mood = "hello", size = 96, arrive = null, watch = false
                 <Ring busy={shown === "busy"} cheer={shown === "cheer"} />
                 <image href="/mascot/body.webp" width={W} height={H} />
                 <Face face={face} look={typing === "secret" ? [0, 6] : shown === "busy" && !watch ? [-4, 12] : look} blink={blink} />
-                <AnimatePresence>{shown === "busy" && <Workbench key="bench" />}</AnimatePresence>
                 <Hand spec={hands.l || L0} flourish={left} />
                 <Hand spec={hands.r || R0} flourish={right} />
+                {/* after the hands, so the screen is in front of them while he works */}
+                <AnimatePresence>{shown === "busy" && <Workbench key="bench" />}</AnimatePresence>
               </svg>
             </span>
           </Tag>
