@@ -4,9 +4,10 @@ import json
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
+from sqlalchemy.orm import Session
 
 from .. import live
-from ..db import SessionLocal
+from ..db import get_db
 from ..models import User
 from ..security import current_user
 from .leads import unseen_count
@@ -20,10 +21,12 @@ def _sse(event: str, data: dict) -> str:
 
 
 @router.get("/api/events")
-async def stream(request: Request, user: User = Depends(current_user)):
+async def stream(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
     uid = user.id
-    with SessionLocal() as db:  # own session: request-scoped ones may close before streaming ends
-        unseen = unseen_count(db, uid)
+    unseen = unseen_count(db, uid)
+    # The stream stays open as long as the tab does, and FastAPI only closes the request's session after the
+    # response ends. Give the pooled connection back now, or a few open tabs use up the pool for everyone.
+    db.close()
 
     async def gen():
         sub = live.subscribe(uid)

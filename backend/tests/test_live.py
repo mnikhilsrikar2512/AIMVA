@@ -6,6 +6,7 @@ import threading
 from sqlalchemy import select
 
 from app import live
+from app.db import SessionLocal
 from app.models import User
 from app.routers.events import stream
 
@@ -116,7 +117,7 @@ def test_sse_stream_format(db, auth_client):
     user = db.scalar(select(User))
 
     async def main():
-        resp = await stream(FakeRequest(polls=1), user)
+        resp = await stream(FakeRequest(polls=1), user, SessionLocal())
         assert resp.media_type == "text/event-stream" and resp.headers["cache-control"] == "no-cache"
         chunks = []
         it = resp.body_iterator.__aiter__()
@@ -132,3 +133,16 @@ def test_sse_stream_format(db, auth_client):
     assert json.loads(chunks[0].split("data: ")[1]) == {"unseen": 1}
     assert chunks[1] == 'event: lead\ndata: {"type": "created", "unseen": 2}\n\n'
     assert live.subscriber_count(user.id) == 0
+
+
+def test_open_stream_does_not_hold_a_database_connection(db, auth_client):
+    """An SSE tab stays open for hours; it must give its pooled connection back, or a handful of tabs
+    use up the pool and every other request times out."""
+    from types import SimpleNamespace
+    s = SessionLocal()
+    user = s.get(User, uid(db))  # the auth dependency's query opens a transaction on this session
+    assert s.in_transaction()
+    req = SimpleNamespace(is_disconnected=lambda: None)
+    asyncio.run(stream(req, user, s))
+    assert not s.in_transaction()
+    s.close()
