@@ -9,13 +9,14 @@ from typing import Optional
 
 import httpx
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from ..config import settings
-from ..db import get_db
+from ..db import SessionLocal, get_db
 from .. import lead_quality, opt_out
 from ..lead_reply import wa_number, window_open
 from ..models import Integration, OptOut, User, WaMessage, WaScheduled, utcnow
@@ -59,14 +60,14 @@ class SendIn(BaseModel):
 
 
 def send_whatsapp(db: Session, user_id: int, to: str, text: str, name: str = "", template: str = "",
-                  template_lang: str = "en", params: Optional[list] = None) -> WaMessage:
+                  template_lang: str = "en", params: Optional[list] = None, sent_by: str = "") -> WaMessage:
     """Send (or, without a connected number, simulate) a WhatsApp text, or an approved template when `template` is set.
     `params` fill the template's body variables ({{1}}, {{2}}...). Raises HTTPException(502) if WhatsApp refuses it,
     and HTTPException(409) without sending anything if the person replied STOP (every send in AIMVA comes through here)."""
     opt_out.guard(db, user_id, to)
     to = wa_number(to)
     integ = get_integration(db, user_id, "whatsapp")
-    m = WaMessage(user_id=user_id, contact=to, contact_name=name, direction="out",
+    m = WaMessage(user_id=user_id, contact=to, contact_name=name, direction="out", sent_by=sent_by,
                   body=f"[template: {template}]" if template else text)
     if integ:
         token = decrypt_json(integ.secret).get("access_token")
@@ -242,8 +243,11 @@ def simulate_inbound(body: SimIn, bg: BackgroundTasks, request: Request, user: U
     opt_out.on_inbound(db, user.id, contact, body.body)
     # On a live server (platform owner testing) skip the background jobs: no Sheets sync, and no Concierge welcome
     # sent from a real business number to whatever phone number was typed in.
-    create_lead(db, user.id, None if settings.is_production else bg,
-                name=body.name, phone="+" + contact, message=body.body, source="whatsapp")
+    bg_or_none = None if settings.is_production else bg
+    lead = create_lead(db, user.id, bg_or_none, name=body.name, phone="+" + contact, message=body.body, source="whatsapp")
+    # Shows the auto-reply in the inbox. Only without a connected number, so nothing is really sent to a typed-in phone.
+    if bg_or_none is not None and not get_integration(db, user.id, "whatsapp"):
+        queue_reply(bg_or_none, db, user.id, m.id, lead.id)
     return msg_out(m)
 
 
@@ -256,7 +260,7 @@ def verify_webhook(request: Request):
 
 
 @router.post("/api/public/whatsapp/webhook")
-async def receive_webhook(request: Request, bg: BackgroundTasks, db: Session = Depends(get_db)):
+async def receive_webhook(request: Request, bg: BackgroundTasks):
     raw = await request.body()
     check_meta_signature(raw, request.headers.get("x-hub-signature-256", ""))
     try:
@@ -265,30 +269,54 @@ async def receive_webhook(request: Request, bg: BackgroundTasks, db: Session = D
         raise HTTPException(400, "Invalid JSON.")
     if not isinstance(data, dict):
         raise HTTPException(400, "Invalid JSON.")
-    for entry in data.get("entry", []):
-        for change in entry.get("changes", []):
-            v = change.get("value", {})
-            pnid = (v.get("metadata") or {}).get("phone_number_id")
-            integ = next((i for i in db.scalars(select(Integration).where(Integration.provider == "whatsapp"))
-                          if (i.meta or {}).get("phone_number_id") == pnid), None)
-            if not integ:
-                continue
-            names = {c.get("wa_id"): (c.get("profile") or {}).get("name", "") for c in v.get("contacts", [])}
-            for msg in v.get("messages", []):
-                text = (msg.get("text") or {}).get("body") or f"[{msg.get('type')}]"
-                db.add(WaMessage(user_id=integ.user_id, contact=msg["from"], contact_name=names.get(msg["from"], ""),
-                                 direction="in", body=text, status="received", wa_id=msg.get("id", "")))
-                db.commit()
-                # A tapped quick-reply button (e.g. a template's "Stop promotions") arrives as type button/interactive.
-                inter = msg.get("interactive") or {}
-                said = ((msg.get("text") or {}).get("body") or (msg.get("button") or {}).get("text")
-                        or (inter.get("button_reply") or inter.get("list_reply") or {}).get("title") or "")
-                opt_out.on_inbound(db, integ.user_id, msg["from"], said)
-                create_lead(db, integ.user_id, bg, name=names.get(msg["from"], ""), phone="+" + msg["from"],
-                            message=text, source="whatsapp")
-            for st in v.get("statuses", []):
-                m = db.scalar(select(WaMessage).where(WaMessage.wa_id == st.get("id")))
-                if m:
-                    lead_quality.on_status(m, st)
-                    db.commit()
+    # The database work runs in a worker thread: done here, it would hold up every other request on this process.
+    await run_in_threadpool(_handle_webhook, data, bg)
     return {"ok": True}
+
+
+def _handle_webhook(data: dict, bg: BackgroundTasks) -> None:
+    db = SessionLocal()
+    try:
+        for entry in data.get("entry", []):
+            for change in entry.get("changes", []):
+                v = change.get("value", {})
+                pnid = (v.get("metadata") or {}).get("phone_number_id")
+                integ = next((i for i in db.scalars(select(Integration).where(Integration.provider == "whatsapp"))
+                              if (i.meta or {}).get("phone_number_id") == pnid), None)
+                if not integ:
+                    continue
+                names = {c.get("wa_id"): (c.get("profile") or {}).get("name", "") for c in v.get("contacts", [])}
+                for msg in v.get("messages", []):
+                    wid = msg.get("id", "")
+                    # Meta resends a webhook it thinks we missed: the same message must not be saved or answered twice.
+                    if wid and db.scalar(select(WaMessage.id).where(WaMessage.user_id == integ.user_id,
+                                                                    WaMessage.wa_id == wid, WaMessage.direction == "in")):
+                        continue
+                    text = (msg.get("text") or {}).get("body") or f"[{msg.get('type')}]"
+                    saved = WaMessage(user_id=integ.user_id, contact=msg["from"], contact_name=names.get(msg["from"], ""),
+                                      direction="in", body=text, status="received", wa_id=wid)
+                    db.add(saved)
+                    db.commit()
+                    # A tapped quick-reply button (e.g. a template's "Stop promotions") arrives as type button/interactive.
+                    inter = msg.get("interactive") or {}
+                    said = ((msg.get("text") or {}).get("body") or (msg.get("button") or {}).get("text")
+                            or (inter.get("button_reply") or inter.get("list_reply") or {}).get("title") or "")
+                    opt_out.on_inbound(db, integ.user_id, msg["from"], said)
+                    lead = create_lead(db, integ.user_id, bg, name=names.get(msg["from"], ""), phone="+" + msg["from"],
+                                       message=text, source="whatsapp")
+                    if said:  # text or a tapped button; photos and voice notes are left for the owner
+                        queue_reply(bg, db, integ.user_id, saved.id, lead.id)
+                for st in v.get("statuses", []):
+                    m = db.scalar(select(WaMessage).where(WaMessage.wa_id == st.get("id")))
+                    if m:
+                        lead_quality.on_status(m, st)
+                        db.commit()
+    finally:
+        db.close()
+
+
+def queue_reply(bg, db: Session, user_id: int, message_id: int, lead_id: int) -> None:
+    """Answer an incoming message a few seconds from now (app/auto_reply.py), as a job that survives a restart."""
+    from .. import jobs
+    jobs.start(bg, db, "wa_reply", {"user_id": user_id, "message_id": message_id, "lead_id": lead_id},
+               user_id=user_id, key=f"wa_reply:{message_id}", delay_s=settings.wa_reply_wait_s, max_attempts=3)

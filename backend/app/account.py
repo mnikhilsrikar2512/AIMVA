@@ -37,7 +37,7 @@ log = logging.getLogger("aimva.account")
 router = APIRouter(prefix="/api/account", tags=["account"])
 
 OWNER_COLUMNS = ("user_id", "workspace_id", "owner_id")  # the column that says "this row belongs to that account"
-SKIP_TABLES = {"email_codes", "rate_hits", "scheduler_leases", "live_events", "alembic_version"}
+SKIP_TABLES = {"email_codes", "rate_hits", "scheduler_leases", "live_events", "jobs", "alembic_version"}
 SECRET_COLUMNS = {"password_hash", "secret", "code_hash"}
 USER_FIELDS = ("id", "name", "email", "company", "industry", "goal", "kind", "is_verified", "require_approval",
                "onboarding_answers", "created_at")

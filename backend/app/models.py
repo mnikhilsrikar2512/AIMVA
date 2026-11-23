@@ -173,7 +173,8 @@ class WaMessage(Base):
     direction: Mapped[str] = mapped_column(String(4))  # in | out
     body: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(20), default="sent")  # queued | sent | delivered | read | failed | simulated
-    wa_id: Mapped[str] = mapped_column(String(120), default="")
+    wa_id: Mapped[str] = mapped_column(String(120), default="", index=True)
+    sent_by: Mapped[str] = mapped_column(String(12), default="", server_default="")  # out only: "agent" = AIMVA's auto-reply, "" = a person
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
@@ -459,6 +460,26 @@ class RateHit(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     key: Mapped[str] = mapped_column(String(200), index=True)
     at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class Job(Base):
+    """Background work that must not be lost (a new lead's welcome, an auto-reply, fetching a Meta lead).
+    Saved before it runs, retried with backoff when it fails, and picked up by the scheduler if a server restarts
+    halfway (app/jobs.py)."""
+    __tablename__ = "jobs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
+    kind: Mapped[str] = mapped_column(String(30))
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+    key: Mapped[Optional[str]] = mapped_column(String(160), nullable=True, unique=True)  # same key = same job, queued once
+    status: Mapped[str] = mapped_column(String(12), default="pending", index=True)  # pending | running | done | failed
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    max_attempts: Mapped[int] = mapped_column(Integer, default=4)
+    run_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    locked_until: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    last_error: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
 
 
 class SchedulerLease(Base):

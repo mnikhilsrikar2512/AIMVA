@@ -52,7 +52,7 @@ def test_timeline_merges_every_channel(auth_client, client, db, mock_http):
     k = kinds(v)
     for expected in ("created", "form", "whatsapp", "ad", "stage", "value", "note"):
         assert expected in k, (expected, k)
-    assert k.count("whatsapp") == 2
+    assert k.count("whatsapp") == 3  # their message, the (simulated) auto-reply, the owner's answer
     titles = [i["title"] for i in v["timeline"]]
     assert "Submitted the form on Skyline Homes" in titles
     assert "Lead form · Diwali" in titles

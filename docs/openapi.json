@@ -203,6 +203,22 @@
       ],
       "title": "Acquisition"
      },
+     "ads_today": {
+      "anyOf": [
+       {
+        "enum": [
+         "none",
+         "self",
+         "someone"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ads Today"
+     },
      "agency_name": {
       "anyOf": [
        {
@@ -214,6 +230,50 @@
        }
       ],
       "title": "Agency Name"
+     },
+     "customer_area": {
+      "anyOf": [
+       {
+        "maxLength": 300,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Customer Area"
+     },
+     "customer_languages": {
+      "anyOf": [
+       {
+        "items": {
+         "enum": [
+          "en",
+          "hi-IN",
+          "hi-Latn",
+          "bn-IN",
+          "ta-IN",
+          "te-IN",
+          "gu-IN",
+          "kn-IN",
+          "ml-IN",
+          "mr-IN",
+          "pa-IN",
+          "od-IN",
+          "ur-IN",
+          "te-Latn",
+          "ta-Latn"
+         ],
+         "type": "string"
+        },
+        "maxItems": 5,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Customer Languages"
      },
      "for_whom": {
       "anyOf": [
@@ -307,6 +367,22 @@
       ],
       "title": "Presence"
      },
+     "reply_owner": {
+      "anyOf": [
+       {
+        "enum": [
+         "me",
+         "someone",
+         "aimva"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reply Owner"
+     },
      "team_size": {
       "anyOf": [
        {
@@ -397,7 +473,7 @@
    "Body_upload_asset_api_brand_assets_post": {
     "properties": {
      "file": {
-      "format": "binary",
+      "contentMediaType": "application/octet-stream",
       "title": "File",
       "type": "string"
      },
@@ -426,7 +502,7 @@
       "type": "string"
      },
      "file": {
-      "format": "binary",
+      "contentMediaType": "application/octet-stream",
       "title": "File",
       "type": "string"
      }
@@ -440,7 +516,7 @@
    "Body_upload_ref_api_references_post": {
     "properties": {
      "file": {
-      "format": "binary",
+      "contentMediaType": "application/octet-stream",
       "title": "File",
       "type": "string"
      }
@@ -634,6 +710,12 @@
       "title": "Decor",
       "type": "string"
      },
+     "design_match": {
+      "default": "",
+      "maxLength": 80,
+      "title": "Design Match",
+      "type": "string"
+     },
      "distances": {
       "items": {
        "$ref": "#/components/schemas/Distance"
@@ -661,6 +743,7 @@
      "font": {
       "default": "jakarta",
       "enum": [
+       "auto",
        "jakarta",
        "inter",
        "serif",
@@ -668,6 +751,20 @@
        "grotesk"
       ],
       "title": "Font",
+      "type": "string"
+     },
+     "font_body": {
+      "default": "",
+      "maxLength": 40,
+      "pattern": "^[A-Za-z0-9 ]*$",
+      "title": "Font Body",
+      "type": "string"
+     },
+     "font_heading": {
+      "default": "",
+      "maxLength": 40,
+      "pattern": "^[A-Za-z0-9 ]*$",
+      "title": "Font Heading",
       "type": "string"
      },
      "form_fields": {
@@ -784,6 +881,11 @@
       "title": "Map Url",
       "type": "string"
      },
+     "match_colors": {
+      "default": false,
+      "title": "Match Colors",
+      "type": "boolean"
+     },
      "meta_pixel_id": {
       "default": "",
       "pattern": "^(\\d{6,20})?$",
@@ -853,7 +955,7 @@
       "type": "array"
      },
      "primary": {
-      "default": "#6366f1",
+      "default": "#4f46e5",
       "pattern": "^#[0-9a-fA-F]{6}$",
       "title": "Primary",
       "type": "string"
@@ -1145,6 +1247,21 @@
     "title": "CampaignPatch",
     "type": "object"
    },
+   "ChangeIn": {
+    "properties": {
+     "request": {
+      "maxLength": 300,
+      "minLength": 2,
+      "title": "Request",
+      "type": "string"
+     }
+    },
+    "required": [
+     "request"
+    ],
+    "title": "ChangeIn",
+    "type": "object"
+   },
    "ChangePasswordIn": {
     "properties": {
      "current_password": {
@@ -1363,6 +1480,58 @@
     "title": "CopyIn",
     "type": "object"
    },
+   "CreditsIn": {
+    "properties": {
+     "days": {
+      "default": 30,
+      "exclusiveMinimum": 0.0,
+      "maximum": 365.0,
+      "title": "Days",
+      "type": "integer"
+     },
+     "meter": {
+      "title": "Meter",
+      "type": "string"
+     },
+     "quantity": {
+      "exclusiveMinimum": 0.0,
+      "maximum": 100000.0,
+      "title": "Quantity",
+      "type": "integer"
+     },
+     "reason": {
+      "maxLength": 500,
+      "minLength": 5,
+      "title": "Reason",
+      "type": "string"
+     }
+    },
+    "required": [
+     "reason",
+     "meter",
+     "quantity"
+    ],
+    "title": "CreditsIn",
+    "type": "object"
+   },
+   "DeleteAccountIn": {
+    "properties": {
+     "confirm_email": {
+      "title": "Confirm Email",
+      "type": "string"
+     },
+     "password": {
+      "title": "Password",
+      "type": "string"
+     }
+    },
+    "required": [
+     "password",
+     "confirm_email"
+    ],
+    "title": "DeleteAccountIn",
+    "type": "object"
+   },
    "DeleteIn": {
     "properties": {
      "confirm_name": {
@@ -1387,6 +1556,25 @@
      "target"
     ],
     "title": "DeployIn",
+    "type": "object"
+   },
+   "DeviceIn": {
+    "properties": {
+     "endpoint": {
+      "maxLength": 1000,
+      "minLength": 10,
+      "title": "Endpoint",
+      "type": "string"
+     },
+     "keys": {
+      "$ref": "#/components/schemas/Keys"
+     }
+    },
+    "required": [
+     "endpoint",
+     "keys"
+    ],
+    "title": "DeviceIn",
     "type": "object"
    },
    "DialIn": {
@@ -1550,6 +1738,19 @@
      "ref"
     ],
     "title": "EmbedIn",
+    "type": "object"
+   },
+   "EnabledIn": {
+    "properties": {
+     "enabled": {
+      "title": "Enabled",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "enabled"
+    ],
+    "title": "EnabledIn",
     "type": "object"
    },
    "EnhanceIn": {
@@ -1760,6 +1961,11 @@
       ],
       "title": "Height"
      },
+     "keep_product": {
+      "default": false,
+      "title": "Keep Product",
+      "type": "boolean"
+     },
      "logo_position": {
       "default": "bottom-right",
       "enum": [
@@ -1818,6 +2024,16 @@
       "default": "1:1",
       "title": "Size",
       "type": "string"
+     },
+     "size_auto": {
+      "default": false,
+      "title": "Size Auto",
+      "type": "boolean"
+     },
+     "smart_prompt": {
+      "default": true,
+      "title": "Smart Prompt",
+      "type": "boolean"
      },
      "style": {
       "anyOf": [
@@ -1931,6 +2147,28 @@
     "title": "KeyIn",
     "type": "object"
    },
+   "Keys": {
+    "properties": {
+     "auth": {
+      "maxLength": 100,
+      "minLength": 8,
+      "title": "Auth",
+      "type": "string"
+     },
+     "p256dh": {
+      "maxLength": 200,
+      "minLength": 20,
+      "title": "P256Dh",
+      "type": "string"
+     }
+    },
+    "required": [
+     "p256dh",
+     "auth"
+    ],
+    "title": "Keys",
+    "type": "object"
+   },
    "LaunchIn": {
     "properties": {
      "business": {
@@ -2041,6 +2279,18 @@
    },
    "LeadPatch": {
     "properties": {
+     "language": {
+      "anyOf": [
+       {
+        "maxLength": 12,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Language"
+     },
      "name": {
       "anyOf": [
        {
@@ -2137,6 +2387,30 @@
     "title": "LoginIn",
     "type": "object"
    },
+   "MatchIn": {
+    "properties": {
+     "business": {
+      "default": "",
+      "maxLength": 120,
+      "title": "Business",
+      "type": "string"
+     },
+     "industry": {
+      "default": "",
+      "maxLength": 80,
+      "title": "Industry",
+      "type": "string"
+     },
+     "offer": {
+      "default": "",
+      "maxLength": 160,
+      "title": "Offer",
+      "type": "string"
+     }
+    },
+    "title": "MatchIn",
+    "type": "object"
+   },
    "MetaIn": {
     "properties": {
      "meta": {
@@ -2149,6 +2423,31 @@
      "meta"
     ],
     "title": "MetaIn",
+    "type": "object"
+   },
+   "ModulesIn": {
+    "properties": {
+     "modules": {
+      "items": {
+       "enum": [
+        "page",
+        "whatsapp",
+        "calls",
+        "pictures",
+        "campaigns",
+        "videos"
+       ],
+       "type": "string"
+      },
+      "maxItems": 6,
+      "title": "Modules",
+      "type": "array"
+     }
+    },
+    "required": [
+     "modules"
+    ],
+    "title": "ModulesIn",
     "type": "object"
    },
    "NoteIn": {
@@ -2164,6 +2463,18 @@
      "body"
     ],
     "title": "NoteIn",
+    "type": "object"
+   },
+   "OptOutIn": {
+    "properties": {
+     "note": {
+      "default": "",
+      "maxLength": 300,
+      "title": "Note",
+      "type": "string"
+     }
+    },
+    "title": "OptOutIn",
     "type": "object"
    },
    "PageIn": {
@@ -2189,6 +2500,23 @@
    },
    "PagePatch": {
     "properties": {
+     "base_version": {
+      "anyOf": [
+       {
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Base Version"
+     },
+     "force": {
+      "default": false,
+      "title": "Force",
+      "type": "boolean"
+     },
      "html": {
       "anyOf": [
        {
@@ -2200,6 +2528,28 @@
        }
       ],
       "title": "Html"
+     },
+     "note": {
+      "default": "Edited HTML",
+      "enum": [
+       "Edited HTML",
+       "Edited visually",
+       "Edited with AI"
+      ],
+      "title": "Note",
+      "type": "string"
+     },
+     "request": {
+      "anyOf": [
+       {
+        "maxLength": 600,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Request"
      },
      "title": {
       "anyOf": [
@@ -2251,6 +2601,26 @@
      "price"
     ],
     "title": "Plan",
+    "type": "object"
+   },
+   "PlanIn": {
+    "properties": {
+     "plan": {
+      "title": "Plan",
+      "type": "string"
+     },
+     "reason": {
+      "maxLength": 500,
+      "minLength": 5,
+      "title": "Reason",
+      "type": "string"
+     }
+    },
+    "required": [
+     "reason",
+     "plan"
+    ],
+    "title": "PlanIn",
     "type": "object"
    },
    "ProductIn": {
@@ -2315,6 +2685,81 @@
     "title": "ProductIn",
     "type": "object"
    },
+   "ProjectIn": {
+    "properties": {
+     "name": {
+      "default": "",
+      "maxLength": 160,
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "title": "ProjectIn",
+    "type": "object"
+   },
+   "ProjectInviteIn": {
+    "properties": {
+     "email": {
+      "format": "email",
+      "title": "Email",
+      "type": "string"
+     },
+     "project_ids": {
+      "items": {
+       "type": "integer"
+      },
+      "maxItems": 200,
+      "minItems": 1,
+      "title": "Project Ids",
+      "type": "array"
+     },
+     "role": {
+      "default": "editor",
+      "enum": [
+       "admin",
+       "editor"
+      ],
+      "title": "Role",
+      "type": "string"
+     }
+    },
+    "required": [
+     "email",
+     "project_ids"
+    ],
+    "title": "ProjectInviteIn",
+    "type": "object"
+   },
+   "ProjectPatch": {
+    "properties": {
+     "archived": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Archived"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "maxLength": 160,
+        "minLength": 2,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     }
+    },
+    "title": "ProjectPatch",
+    "type": "object"
+   },
    "PublishIn": {
     "properties": {
      "custom_domain": {
@@ -2364,6 +2809,56 @@
      "slug"
     ],
     "title": "PublishIn",
+    "type": "object"
+   },
+   "ReasonIn": {
+    "properties": {
+     "reason": {
+      "maxLength": 500,
+      "minLength": 5,
+      "title": "Reason",
+      "type": "string"
+     }
+    },
+    "required": [
+     "reason"
+    ],
+    "title": "ReasonIn",
+    "type": "object"
+   },
+   "ReplyIn": {
+    "properties": {
+     "intent": {
+      "default": "auto",
+      "enum": [
+       "auto",
+       "welcome",
+       "reply",
+       "follow_up",
+       "visit",
+       "pricing"
+      ],
+      "title": "Intent",
+      "type": "string"
+     },
+     "own_app": {
+      "default": false,
+      "title": "Own App",
+      "type": "boolean"
+     },
+     "template": {
+      "default": false,
+      "title": "Template",
+      "type": "boolean"
+     },
+     "text": {
+      "default": "",
+      "maxLength": 4096,
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "title": "ReplyIn",
     "type": "object"
    },
    "ResetIn": {
@@ -2454,6 +2949,40 @@
     "title": "ResultsIn",
     "type": "object"
    },
+   "RoleIn": {
+    "properties": {
+     "role": {
+      "enum": [
+       "manager",
+       "developer",
+       "support",
+       "accountant"
+      ],
+      "title": "Role",
+      "type": "string"
+     }
+    },
+    "required": [
+     "role"
+    ],
+    "title": "RoleIn",
+    "type": "object"
+   },
+   "RouteIn": {
+    "properties": {
+     "text": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "title": "RouteIn",
+    "type": "object"
+   },
    "RunIn": {
     "properties": {
      "site_id": {
@@ -2515,6 +3044,32 @@
      "send_at"
     ],
     "title": "ScheduleIn",
+    "type": "object"
+   },
+   "ScriptIn": {
+    "properties": {
+     "agent_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Agent Id"
+     },
+     "prompt": {
+      "maxLength": 1000,
+      "minLength": 3,
+      "title": "Prompt",
+      "type": "string"
+     }
+    },
+    "required": [
+     "prompt"
+    ],
+    "title": "ScriptIn",
     "type": "object"
    },
    "SendIn": {
@@ -2645,6 +3200,18 @@
    },
    "SitePatch": {
     "properties": {
+     "base_version": {
+      "anyOf": [
+       {
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Base Version"
+     },
      "custom_domain": {
       "anyOf": [
        {
@@ -2655,6 +3222,11 @@
        }
       ],
       "title": "Custom Domain"
+     },
+     "force": {
+      "default": false,
+      "title": "Force",
+      "type": "boolean"
      },
      "html": {
       "anyOf": [
@@ -2698,6 +3270,18 @@
        }
       ],
       "title": "Published"
+     },
+     "request": {
+      "anyOf": [
+       {
+        "maxLength": 600,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Request"
      }
     },
     "title": "SitePatch",
@@ -2713,6 +3297,46 @@
      }
     },
     "title": "SoundIn",
+    "type": "object"
+   },
+   "StartIn": {
+    "properties": {
+     "idea": {
+      "default": "",
+      "maxLength": 1000,
+      "title": "Idea",
+      "type": "string"
+     },
+     "link": {
+      "default": "",
+      "maxLength": 500,
+      "title": "Link",
+      "type": "string"
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Project Id"
+     },
+     "reference_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reference Id"
+     }
+    },
+    "title": "StartIn",
     "type": "object"
    },
    "Stat": {
@@ -2759,6 +3383,212 @@
      }
     },
     "title": "SuggestIn",
+    "type": "object"
+   },
+   "TaskIn": {
+    "properties": {
+     "assignees": {
+      "items": {
+       "format": "email",
+       "type": "string"
+      },
+      "minItems": 1,
+      "title": "Assignees",
+      "type": "array"
+     },
+     "customer_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Customer Id"
+     },
+     "due_on": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Due On"
+     },
+     "note": {
+      "default": "",
+      "maxLength": 4000,
+      "title": "Note",
+      "type": "string"
+     },
+     "priority": {
+      "default": "normal",
+      "enum": [
+       "normal",
+       "high"
+      ],
+      "title": "Priority",
+      "type": "string"
+     },
+     "title": {
+      "maxLength": 200,
+      "minLength": 3,
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "title",
+     "assignees"
+    ],
+    "title": "TaskIn",
+    "type": "object"
+   },
+   "TaskPatch": {
+    "properties": {
+     "assignees": {
+      "anyOf": [
+       {
+        "items": {
+         "format": "email",
+         "type": "string"
+        },
+        "minItems": 1,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Assignees"
+     },
+     "clear_due": {
+      "default": false,
+      "title": "Clear Due",
+      "type": "boolean"
+     },
+     "due_on": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Due On"
+     },
+     "note": {
+      "anyOf": [
+       {
+        "maxLength": 4000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Note"
+     },
+     "priority": {
+      "anyOf": [
+       {
+        "enum": [
+         "normal",
+         "high"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Priority"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "enum": [
+         "open",
+         "doing",
+         "done",
+         "cancelled"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "minLength": 3,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "version"
+    ],
+    "title": "TaskPatch",
+    "type": "object"
+   },
+   "TaskUpdateIn": {
+    "properties": {
+     "body": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "title": "Body",
+      "type": "string"
+     }
+    },
+    "required": [
+     "body"
+    ],
+    "title": "TaskUpdateIn",
+    "type": "object"
+   },
+   "TeamIn": {
+    "properties": {
+     "email": {
+      "format": "email",
+      "title": "Email",
+      "type": "string"
+     },
+     "role": {
+      "default": "support",
+      "enum": [
+       "manager",
+       "developer",
+       "support",
+       "accountant"
+      ],
+      "title": "Role",
+      "type": "string"
+     }
+    },
+    "required": [
+     "email"
+    ],
+    "title": "TeamIn",
     "type": "object"
    },
    "TemplateIn": {
@@ -2870,6 +3700,78 @@
      "quote"
     ],
     "title": "Testimonial",
+    "type": "object"
+   },
+   "TextIn": {
+    "properties": {
+     "layers": {
+      "items": {
+       "$ref": "#/components/schemas/TextLayerIn"
+      },
+      "maxItems": 8,
+      "title": "Layers",
+      "type": "array"
+     }
+    },
+    "title": "TextIn",
+    "type": "object"
+   },
+   "TextLayerIn": {
+    "properties": {
+     "bg": {
+      "default": "none",
+      "enum": [
+       "none",
+       "band",
+       "pill"
+      ],
+      "title": "Bg",
+      "type": "string"
+     },
+     "color": {
+      "default": "#ffffff",
+      "pattern": "^#[0-9a-fA-F]{6}$",
+      "title": "Color",
+      "type": "string"
+     },
+     "size": {
+      "default": 0.06,
+      "maximum": 0.2,
+      "minimum": 0.02,
+      "title": "Size",
+      "type": "number"
+     },
+     "text": {
+      "default": "",
+      "maxLength": 160,
+      "title": "Text",
+      "type": "string"
+     },
+     "weight": {
+      "default": "bold",
+      "enum": [
+       "regular",
+       "bold"
+      ],
+      "title": "Weight",
+      "type": "string"
+     },
+     "x": {
+      "default": 0.5,
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "X",
+      "type": "number"
+     },
+     "y": {
+      "default": 0.5,
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Y",
+      "type": "number"
+     }
+    },
+    "title": "TextLayerIn",
     "type": "object"
    },
    "TurnIn": {
@@ -3000,11 +3902,52 @@
     "title": "VerifyIn",
     "type": "object"
    },
+   "VideoChange": {
+    "properties": {
+     "t": {
+      "default": 0,
+      "maximum": 600.0,
+      "minimum": 0.0,
+      "title": "T",
+      "type": "number"
+     },
+     "text": {
+      "maxLength": 300,
+      "minLength": 2,
+      "title": "Text",
+      "type": "string"
+     },
+     "x": {
+      "default": 0.5,
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "X",
+      "type": "number"
+     },
+     "y": {
+      "default": 0.5,
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Y",
+      "type": "number"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "title": "VideoChange",
+    "type": "object"
+   },
    "VideoIn": {
     "properties": {
      "add_sound": {
       "default": true,
       "title": "Add Sound",
+      "type": "boolean"
+     },
+     "aspect_auto": {
+      "default": false,
+      "title": "Aspect Auto",
       "type": "boolean"
      },
      "aspect_ratio": {
@@ -3042,6 +3985,14 @@
       ],
       "title": "Camera"
      },
+     "changes": {
+      "items": {
+       "$ref": "#/components/schemas/VideoChange"
+      },
+      "maxItems": 12,
+      "title": "Changes",
+      "type": "array"
+     },
      "duration": {
       "default": "5s",
       "maxLength": 6,
@@ -3071,6 +4022,17 @@
       "title": "Negative Prompt",
       "type": "string"
      },
+     "parent_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Parent Id"
+     },
      "prompt": {
       "maxLength": 2000,
       "minLength": 3,
@@ -3081,6 +4043,12 @@
       "default": "",
       "maxLength": 40,
       "title": "Provider",
+      "type": "string"
+     },
+     "request": {
+      "default": "",
+      "maxLength": 300,
+      "title": "Request",
       "type": "string"
      },
      "resolution": {
@@ -3234,6 +4202,42 @@
     "title": "WorkspacePatch",
     "type": "object"
    },
+   "app__made__DraftIn": {
+    "properties": {
+     "asset_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Asset Id"
+     },
+     "platform": {
+      "default": "meta",
+      "enum": [
+       "meta",
+       "google",
+       "linkedin"
+      ],
+      "title": "Platform",
+      "type": "string"
+     },
+     "prompt": {
+      "maxLength": 1000,
+      "minLength": 3,
+      "title": "Prompt",
+      "type": "string"
+     }
+    },
+    "required": [
+     "prompt"
+    ],
+    "title": "DraftIn",
+    "type": "object"
+   },
    "app__routers__auth__ProfileIn": {
     "properties": {
      "company": {
@@ -3291,6 +4295,25 @@
      "decision"
     ],
     "title": "DecideIn",
+    "type": "object"
+   },
+   "app__routers__leads__DraftIn": {
+    "properties": {
+     "intent": {
+      "default": "auto",
+      "enum": [
+       "auto",
+       "welcome",
+       "reply",
+       "follow_up",
+       "visit",
+       "pricing"
+      ],
+      "title": "Intent",
+      "type": "string"
+     }
+    },
+    "title": "DraftIn",
     "type": "object"
    },
    "app__routers__onboarding__ProfileIn": {
@@ -3364,6 +4387,86 @@
  },
  "openapi": "3.1.0",
  "paths": {
+  "/api/account/delete": {
+   "post": {
+    "description": "Delete the signed-in person's account and everything in it. Cannot be undone.",
+    "operationId": "delete_account_api_account_delete_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DeleteAccountIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Delete Account",
+    "tags": [
+     "account"
+    ]
+   }
+  },
+  "/api/account/delete-preview": {
+   "get": {
+    "description": "What deleting the account would remove, so the confirmation can say it in plain words.",
+    "operationId": "delete_preview_api_account_delete_preview_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Delete Preview",
+    "tags": [
+     "account"
+    ]
+   }
+  },
+  "/api/account/export": {
+   "get": {
+    "description": "Download a ZIP of everything in your account and in the client workspaces you own.",
+    "operationId": "export_api_account_export_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Export",
+    "tags": [
+     "account"
+    ]
+   }
+  },
   "/api/admin/billing/{user_id}/credits": {
    "post": {
     "operationId": "admin_grant_api_admin_billing__user_id__credits_post",
@@ -3416,7 +4519,6 @@
   },
   "/api/admin/billing/{user_id}/plan": {
    "post": {
-    "description": "Put a customer on a plan you invoice yourself (no card needed).",
     "operationId": "admin_set_plan_api_admin_billing__user_id__plan_post",
     "parameters": [
      {
@@ -3632,7 +4734,9 @@
           "concierge",
           "autopilot",
           "weekly_report",
-          "page_fixer"
+          "page_fixer",
+          "lead_alerts",
+          "nightly_summary"
          ],
          "type": "string"
         },
@@ -3816,7 +4920,9 @@
         "concierge",
         "autopilot",
         "weekly_report",
-        "page_fixer"
+        "page_fixer",
+        "lead_alerts",
+        "nightly_summary"
        ],
        "title": "Kind",
        "type": "string"
@@ -3871,7 +4977,8 @@
        "enum": [
         "autopilot",
         "weekly_report",
-        "page_fixer"
+        "page_fixer",
+        "nightly_summary"
        ],
        "title": "Kind",
        "type": "string"
@@ -3911,6 +5018,103 @@
     "summary": "Run Now",
     "tags": [
      "agents"
+    ]
+   }
+  },
+  "/api/alerts/devices": {
+   "post": {
+    "operationId": "add_device_api_alerts_devices_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DeviceIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Add Device",
+    "tags": [
+     "alerts"
+    ]
+   }
+  },
+  "/api/alerts/devices/remove": {
+   "post": {
+    "operationId": "remove_device_api_alerts_devices_remove_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DeviceIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Remove Device",
+    "tags": [
+     "alerts"
+    ]
+   }
+  },
+  "/api/alerts/push-key": {
+   "get": {
+    "operationId": "push_key_api_alerts_push_key_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Push Key",
+    "tags": [
+     "alerts"
     ]
    }
   },
@@ -3989,6 +5193,16 @@
        "title": "Status",
        "type": "string"
       }
+     },
+     {
+      "in": "query",
+      "name": "preview",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Preview",
+       "type": "boolean"
+      }
      }
     ],
     "responses": {
@@ -4049,6 +5263,60 @@
      }
     },
     "summary": "Request Approval",
+    "tags": [
+     "workspaces"
+    ]
+   }
+  },
+  "/api/approvals/status": {
+   "get": {
+    "operationId": "approval_status_api_approvals_status_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "enum": [
+        "campaign",
+        "site",
+        "asset"
+       ],
+       "title": "Kind",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "ref_id",
+      "required": true,
+      "schema": {
+       "title": "Ref Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Approval Status",
     "tags": [
      "workspaces"
     ]
@@ -4262,6 +5530,7 @@
   },
   "/api/auth/profile": {
    "patch": {
+    "description": "Your name always belongs to you. The company is the business you're working in: your own, or the client\nworkspace you switched to (only its owner or an admin may rename that).",
     "operationId": "update_profile_api_auth_profile_patch",
     "requestBody": {
      "content": {
@@ -4476,7 +5745,7 @@
   },
   "/api/billing/checkout": {
    "post": {
-    "description": "Start a Razorpay subscription; the frontend opens the returned short_url (or Razorpay Checkout with its id).",
+    "description": "Start a Razorpay subscription for the account that pays for this project; the frontend opens the returned\nshort_url (or Razorpay Checkout with its id). Only that account's own person can change its plan.",
     "operationId": "checkout_api_billing_checkout_post",
     "requestBody": {
      "content": {
@@ -4748,6 +6017,181 @@
     ]
    }
   },
+  "/api/brand/book": {
+   "get": {
+    "operationId": "brand_book_api_brand_book_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Brand Book",
+    "tags": [
+     "brand"
+    ]
+   },
+   "put": {
+    "operationId": "save_brand_book_api_brand_book_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Save Brand Book",
+    "tags": [
+     "brand"
+    ]
+   }
+  },
+  "/api/brand/book.md": {
+   "get": {
+    "operationId": "brand_book_md_api_brand_book_md_get",
+    "responses": {
+     "200": {
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Brand Book Md",
+    "tags": [
+     "brand"
+    ]
+   }
+  },
+  "/api/calls/script": {
+   "post": {
+    "operationId": "make_script_api_calls_script_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ScriptIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Make Script",
+    "tags": [
+     "made"
+    ]
+   }
+  },
+  "/api/calls/script/change": {
+   "post": {
+    "operationId": "change_script_route_api_calls_script_change_post",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "agent_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Agent Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChangeIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Change Script Route",
+    "tags": [
+     "made"
+    ]
+   }
+  },
   "/api/campaigns": {
    "get": {
     "operationId": "list_campaigns_api_campaigns_get",
@@ -4826,6 +6270,45 @@
     ]
    }
   },
+  "/api/campaigns/draft": {
+   "post": {
+    "operationId": "make_draft_api_campaigns_draft_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/app__made__DraftIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Make Draft",
+    "tags": [
+     "made"
+    ]
+   }
+  },
   "/api/campaigns/meta/ad-accounts": {
    "get": {
     "operationId": "meta_ad_accounts_api_campaigns_meta_ad_accounts_get",
@@ -4847,6 +6330,7 @@
   },
   "/api/campaigns/{cid}": {
    "delete": {
+    "description": "Pause it on the ad platform first: a deleted row can't pause a campaign that keeps spending.\nforce=true deletes it anyway (the owner has stopped it on the platform themselves).",
     "operationId": "delete_campaign_api_campaigns__cid__delete",
     "parameters": [
      {
@@ -4856,6 +6340,16 @@
       "schema": {
        "title": "Cid",
        "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "force",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Force",
+       "type": "boolean"
       }
      }
     ],
@@ -4930,6 +6424,56 @@
     "summary": "Update Campaign",
     "tags": [
      "campaigns"
+    ]
+   }
+  },
+  "/api/campaigns/{cid}/change": {
+   "post": {
+    "operationId": "change_campaign_route_api_campaigns__cid__change_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "cid",
+      "required": true,
+      "schema": {
+       "title": "Cid",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChangeIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Change Campaign Route",
+    "tags": [
+     "made"
     ]
    }
   },
@@ -5064,6 +6608,23 @@
     ]
    }
   },
+  "/api/capabilities": {
+   "get": {
+    "description": "What's switched on, for the app to enable features: booleans and language codes only, never a supplier or key.",
+    "operationId": "capabilities_api_capabilities_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Capabilities"
+   }
+  },
   "/api/command/brief": {
    "get": {
     "description": "An optional AI-written weekly brief over the same numbers (falls back to the rule-based summary).",
@@ -5189,6 +6750,957 @@
     ]
    }
   },
+  "/api/console/activity": {
+   "get": {
+    "operationId": "activity_api_console_activity_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "target_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Target Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "actor",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Actor",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "action",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Action",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "before",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Before"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Activity",
+    "tags": [
+     "console"
+    ]
+   }
+  },
+  "/api/console/billing": {
+   "get": {
+    "description": "Every account's plan and what it's worth a month, plus the credits the team gave away. Nothing here changes data.\nPrices are the list prices in app/billing.py; payments aren't live yet, so this is what plans say, not cash received.",
+    "operationId": "billing_view_api_console_billing_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "days",
+      "required": false,
+      "schema": {
+       "default": 30,
+       "maximum": 365,
+       "minimum": 1,
+       "title": "Days",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Billing View",
+    "tags": [
+     "console"
+    ]
+   }
+  },
+  "/api/console/customers": {
+   "get": {
+    "operationId": "customers_api_console_customers_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Q",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "default": "all",
+       "enum": [
+        "all",
+        "person",
+        "workspace"
+       ],
+       "title": "Kind",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+       "default": "all",
+       "enum": [
+        "all",
+        "trialing",
+        "active",
+        "past_due",
+        "expired",
+        "cancelled",
+        "new"
+       ],
+       "title": "Status",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Customers",
+    "tags": [
+     "console"
+    ]
+   }
+  },
+  "/api/console/customers/{cid}": {
+   "get": {
+    "operationId": "customer_api_console_customers__cid__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "cid",
+      "required": true,
+      "schema": {
+       "title": "Cid",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Customer",
+    "tags": [
+     "console"
+    ]
+   }
+  },
+  "/api/console/customers/{cid}/credits": {
+   "post": {
+    "operationId": "credits_api_console_customers__cid__credits_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "cid",
+      "required": true,
+      "schema": {
+       "title": "Cid",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreditsIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Credits",
+    "tags": [
+     "console"
+    ]
+   }
+  },
+  "/api/console/customers/{cid}/plan": {
+   "post": {
+    "operationId": "plan_api_console_customers__cid__plan_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "cid",
+      "required": true,
+      "schema": {
+       "title": "Cid",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PlanIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Plan",
+    "tags": [
+     "console"
+    ]
+   }
+  },
+  "/api/console/customers/{cid}/sign-out": {
+   "post": {
+    "description": "Ends every session the person has (lost phone, shared password). They sign in again with their password.",
+    "operationId": "sign_out_everywhere_api_console_customers__cid__sign_out_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "cid",
+      "required": true,
+      "schema": {
+       "title": "Cid",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReasonIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sign Out Everywhere",
+    "tags": [
+     "console"
+    ]
+   }
+  },
+  "/api/console/customers/{cid}/unlock": {
+   "post": {
+    "description": "After too many wrong passwords sign-in locks for a while; this lets the person try again now.",
+    "operationId": "unlock_api_console_customers__cid__unlock_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "cid",
+      "required": true,
+      "schema": {
+       "title": "Cid",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReasonIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Unlock",
+    "tags": [
+     "console"
+    ]
+   }
+  },
+  "/api/console/me": {
+   "get": {
+    "operationId": "console_me_api_console_me_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Console Me",
+    "tags": [
+     "console"
+    ]
+   }
+  },
+  "/api/console/overview": {
+   "get": {
+    "description": "How the platform is doing and what each teammate has been doing, for the owner and managers.",
+    "operationId": "overview_api_console_overview_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "days",
+      "required": false,
+      "schema": {
+       "default": 7,
+       "maximum": 90,
+       "minimum": 1,
+       "title": "Days",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Overview",
+    "tags": [
+     "console"
+    ]
+   }
+  },
+  "/api/console/tasks": {
+   "get": {
+    "description": "Mine = tasks I'm on (alone or with others). All = everyone's (owners and managers).",
+    "operationId": "tasks_api_console_tasks_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "scope",
+      "required": false,
+      "schema": {
+       "default": "mine",
+       "enum": [
+        "mine",
+        "all"
+       ],
+       "title": "Scope",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+       "default": "active",
+       "enum": [
+        "active",
+        "done",
+        "all"
+       ],
+       "title": "Status",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "assignee",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Assignee",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "customer_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Customer Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Tasks",
+    "tags": [
+     "console"
+    ]
+   },
+   "post": {
+    "operationId": "create_task_api_console_tasks_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TaskIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Create Task",
+    "tags": [
+     "console"
+    ]
+   }
+  },
+  "/api/console/tasks/{tid}": {
+   "get": {
+    "operationId": "get_task_api_console_tasks__tid__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tid",
+      "required": true,
+      "schema": {
+       "title": "Tid",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Task",
+    "tags": [
+     "console"
+    ]
+   },
+   "patch": {
+    "operationId": "update_task_api_console_tasks__tid__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tid",
+      "required": true,
+      "schema": {
+       "title": "Tid",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TaskPatch"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Update Task",
+    "tags": [
+     "console"
+    ]
+   }
+  },
+  "/api/console/tasks/{tid}/updates": {
+   "post": {
+    "description": "A progress note from anyone on the task (or a manager). Never clashes: it only ever adds a line.",
+    "operationId": "add_task_update_api_console_tasks__tid__updates_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tid",
+      "required": true,
+      "schema": {
+       "title": "Tid",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TaskUpdateIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Add Task Update",
+    "tags": [
+     "console"
+    ]
+   }
+  },
+  "/api/console/team": {
+   "get": {
+    "operationId": "team_api_console_team_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Team",
+    "tags": [
+     "console"
+    ]
+   },
+   "post": {
+    "operationId": "add_member_api_console_team_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TeamIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Add Member",
+    "tags": [
+     "console"
+    ]
+   }
+  },
+  "/api/console/team/{mid}/remove": {
+   "post": {
+    "operationId": "remove_member_api_console_team__mid__remove_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "mid",
+      "required": true,
+      "schema": {
+       "title": "Mid",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Remove Member",
+    "tags": [
+     "console"
+    ]
+   }
+  },
+  "/api/console/team/{mid}/role": {
+   "post": {
+    "operationId": "change_role_api_console_team__mid__role_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "mid",
+      "required": true,
+      "schema": {
+       "title": "Mid",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RoleIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Change Role",
+    "tags": [
+     "console"
+    ]
+   }
+  },
   "/api/content/ad-copy": {
    "post": {
     "description": "Headline/primary text variants for ads, in the Brand Kit's voice. Gemini when configured, templates otherwise.",
@@ -5250,6 +7762,7 @@
   },
   "/api/content/assets": {
    "get": {
+    "description": "`by` names the teammate who made each one, or is null when it was the viewer.",
     "operationId": "list_assets_api_content_assets_get",
     "parameters": [
      {
@@ -5698,6 +8211,57 @@
     ]
    }
   },
+  "/api/content/image/{asset_id}/text": {
+   "post": {
+    "description": "Typeset headlines, prices and buttons on the image ourselves, so they're always spelled right (any Indian script\ntoo). Text is drawn on the image underneath the last text version, so editing it again replaces the old text.",
+    "operationId": "set_text_api_content_image__asset_id__text_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "asset_id",
+      "required": true,
+      "schema": {
+       "title": "Asset Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TextIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Set Text",
+    "tags": [
+     "content"
+    ]
+   }
+  },
   "/api/content/image/{asset_id}/upscale": {
    "post": {
     "description": "Bigger, sharper copy: AI upscaling with fal.ai, or a basic high-quality resize without a key (labelled as such).",
@@ -6098,6 +8662,7 @@
   },
   "/api/integrations/{provider}": {
    "delete": {
+    "description": "Forget the stored token, and tell Meta / Google / LinkedIn to drop AIMVA's access too (best effort).",
     "operationId": "disconnect_api_integrations__provider__delete",
     "parameters": [
      {
@@ -6349,6 +8914,7 @@
   },
   "/api/leads": {
    "get": {
+    "description": "Everyone who asked. sort=needs (default) puts leads waiting on you first; each row says who is waiting and since when.",
     "operationId": "list_leads_api_leads_get",
     "parameters": [
      {
@@ -6378,6 +8944,20 @@
       "schema": {
        "default": "",
        "title": "Stage",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "sort",
+      "required": false,
+      "schema": {
+       "default": "needs",
+       "enum": [
+        "needs",
+        "newest"
+       ],
+       "title": "Sort",
        "type": "string"
       }
      }
@@ -6464,6 +9044,25 @@
     ]
    }
   },
+  "/api/leads/meta/languages": {
+   "get": {
+    "operationId": "languages_api_leads_meta_languages_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Languages",
+    "tags": [
+     "leads"
+    ]
+   }
+  },
   "/api/leads/seen": {
    "post": {
     "operationId": "mark_seen_api_leads_seen_post",
@@ -6478,6 +9077,26 @@
      }
     },
     "summary": "Mark Seen",
+    "tags": [
+     "leads"
+    ]
+   }
+  },
+  "/api/leads/summary": {
+   "get": {
+    "description": "Last night's summary (spend, real and junk leads) in the owner's language, with a fresh link to hear it.",
+    "operationId": "day_summary_api_leads_summary_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Day Summary",
     "tags": [
      "leads"
     ]
@@ -6544,6 +9163,7 @@
   },
   "/api/leads/{lead_id}": {
    "delete": {
+    "description": "Deletes the lead with its history: timeline, follow-ups, and the WhatsApp messages and calls with that\nnumber, so a person who asks to be erased is erased (DPDP). Conversations stay when another lead in this\naccount has the same number.",
     "operationId": "delete_lead_api_leads__lead_id__delete",
     "parameters": [
      {
@@ -6766,6 +9386,246 @@
     "summary": "Add Note",
     "tags": [
      "leads"
+    ]
+   }
+  },
+  "/api/leads/{lead_id}/opt-out": {
+   "delete": {
+    "description": "Allow messages and calls again. Only when the customer asked for it (they can also reply START themselves).",
+    "operationId": "resume_api_leads__lead_id__opt_out_delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "lead_id",
+      "required": true,
+      "schema": {
+       "title": "Lead Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Resume",
+    "tags": [
+     "leads"
+    ]
+   },
+   "post": {
+    "description": "The customer asked the business not to contact them (on a call, in person...): stop all messages and calls.",
+    "operationId": "mark_opted_out_api_leads__lead_id__opt_out_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "lead_id",
+      "required": true,
+      "schema": {
+       "title": "Lead Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OptOutIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Mark Opted Out",
+    "tags": [
+     "leads"
+    ]
+   }
+  },
+  "/api/leads/{lead_id}/reply": {
+   "post": {
+    "description": "Send a WhatsApp reply to a lead. A new lead moves to \"contacted\" so it leaves the waiting list.",
+    "operationId": "reply_api_leads__lead_id__reply_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "lead_id",
+      "required": true,
+      "schema": {
+       "title": "Lead Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReplyIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Reply",
+    "tags": [
+     "leads"
+    ]
+   }
+  },
+  "/api/leads/{lead_id}/reply-draft": {
+   "post": {
+    "description": "A WhatsApp reply in the lead's language, and whether WhatsApp will take free text or only a template now.",
+    "operationId": "reply_draft_api_leads__lead_id__reply_draft_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "lead_id",
+      "required": true,
+      "schema": {
+       "title": "Lead Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/app__routers__leads__DraftIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Reply Draft",
+    "tags": [
+     "leads"
+    ]
+   }
+  },
+  "/api/modules/{key}/prompt": {
+   "get": {
+    "operationId": "get_prompt_api_modules__key__prompt_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "key",
+      "required": true,
+      "schema": {
+       "enum": [
+        "page",
+        "whatsapp",
+        "calls",
+        "pictures",
+        "campaigns",
+        "videos"
+       ],
+       "title": "Key",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Prompt",
+    "tags": [
+     "projects"
     ]
    }
   },
@@ -7089,6 +9949,312 @@
     ]
    }
   },
+  "/api/projects": {
+   "get": {
+    "operationId": "list_projects_api_projects_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "archived",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Archived",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "List Projects",
+    "tags": [
+     "projects"
+    ]
+   },
+   "post": {
+    "description": "A new project, opened straight away so /start fills it. Starts with the current project's brand kit (P-6).",
+    "operationId": "create_project_api_projects_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ProjectIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Create Project",
+    "tags": [
+     "projects"
+    ]
+   }
+  },
+  "/api/projects/invite": {
+   "post": {
+    "description": "Invite one teammate to the projects the owner ticks (any number, from one to all of them), with one email.\nEvery project must be one this person manages; otherwise nothing is changed.",
+    "operationId": "invite_to_projects_api_projects_invite_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ProjectInviteIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Invite To Projects",
+    "tags": [
+     "projects"
+    ]
+   }
+  },
+  "/api/projects/{pid}": {
+   "delete": {
+    "description": "Delete one project. The owner's own account is never deleted here; that is account deletion in Settings.",
+    "operationId": "delete_project_api_projects__pid__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pid",
+      "required": true,
+      "schema": {
+       "title": "Pid",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DeleteIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Delete Project",
+    "tags": [
+     "projects"
+    ]
+   },
+   "patch": {
+    "operationId": "update_project_api_projects__pid__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pid",
+      "required": true,
+      "schema": {
+       "title": "Pid",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ProjectPatch"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Update Project",
+    "tags": [
+     "projects"
+    ]
+   }
+  },
+  "/api/projects/{pid}/modules": {
+   "get": {
+    "operationId": "get_modules_api_projects__pid__modules_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pid",
+      "required": true,
+      "schema": {
+       "title": "Pid",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Modules",
+    "tags": [
+     "projects"
+    ]
+   },
+   "put": {
+    "operationId": "put_modules_api_projects__pid__modules_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pid",
+      "required": true,
+      "schema": {
+       "title": "Pid",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ModulesIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Put Modules",
+    "tags": [
+     "projects"
+    ]
+   }
+  },
   "/api/providers": {
    "get": {
     "operationId": "list_connections_api_providers_get",
@@ -7147,7 +10313,7 @@
   },
   "/api/providers/options": {
    "get": {
-    "description": "Everything the user can pick in a generator: built-ins plus their own providers.",
+    "description": "Everything the user can pick in a generator: AIMVA's engines, plus (owner only) extra engines they connected.",
     "operationId": "options_api_providers_options_get",
     "parameters": [
      {
@@ -7357,6 +10523,42 @@
     ]
    }
   },
+  "/api/public/meta/webhook": {
+   "get": {
+    "operationId": "verify_api_public_meta_webhook_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Verify",
+    "tags": [
+     "meta"
+    ]
+   },
+   "post": {
+    "operationId": "receive_api_public_meta_webhook_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Receive",
+    "tags": [
+     "meta"
+    ]
+   }
+  },
   "/api/public/sites/{slug}/lead": {
    "post": {
     "operationId": "public_lead_api_public_sites__slug__lead_post",
@@ -7394,6 +10596,47 @@
     "summary": "Public Lead",
     "tags": [
      "sites"
+    ]
+   }
+  },
+  "/api/public/voice/audio/{token}": {
+   "get": {
+    "description": "Short-lived, signed audio for the phone network to <Play>. Nothing else is reachable here.",
+    "operationId": "voice_audio_api_public_voice_audio__token__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "token",
+      "required": true,
+      "schema": {
+       "title": "Token",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Voice Audio",
+    "tags": [
+     "voice"
     ]
    }
   },
@@ -7663,6 +10906,45 @@
     ]
    }
   },
+  "/api/route": {
+   "post": {
+    "operationId": "route_prompt_api_route_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RouteIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Route Prompt",
+    "tags": [
+     "projects"
+    ]
+   }
+  },
   "/api/sites": {
    "get": {
     "operationId": "list_sites_api_sites_get",
@@ -7714,6 +10996,46 @@
      }
     },
     "summary": "Create Site",
+    "tags": [
+     "sites"
+    ]
+   }
+  },
+  "/api/sites/design-match": {
+   "post": {
+    "description": "The design the data suggests for this kind of business (instant, offline), or null when nothing fits well.",
+    "operationId": "design_match_api_sites_design_match_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MatchIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Design Match",
     "tags": [
      "sites"
     ]
@@ -8117,6 +11439,47 @@
     ]
    }
   },
+  "/api/sites/{site_id}/autofix": {
+   "post": {
+    "description": "One tap: the Page Fixer applies every fix that has one right answer, as a new version (so it can be undone).",
+    "operationId": "autofix_api_sites__site_id__autofix_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "site_id",
+      "required": true,
+      "schema": {
+       "title": "Site Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Autofix",
+    "tags": [
+     "sites"
+    ]
+   }
+  },
   "/api/sites/{site_id}/checks": {
    "get": {
     "operationId": "checks_api_sites__site_id__checks_get",
@@ -8284,6 +11647,67 @@
     "summary": "Verify Domain",
     "tags": [
      "domains"
+    ]
+   }
+  },
+  "/api/sites/{site_id}/ideas": {
+   "get": {
+    "description": "Ideas for the editor's change box, written for this business and this page (app/page_ideas.py). quick=true\nanswers at once from the rules; the editor shows those, then swaps in the writer's when they arrive.",
+    "operationId": "ideas_api_sites__site_id__ideas_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "site_id",
+      "required": true,
+      "schema": {
+       "title": "Site Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "page",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Page",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "quick",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Quick",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Ideas",
+    "tags": [
+     "sites"
     ]
    }
   },
@@ -8589,6 +12013,7 @@
   },
   "/api/sites/{site_id}/versions": {
    "get": {
+    "description": "The page's history, newest first. `page` (an extra page's slug, or \"\" for the main page) narrows it to one page.\n`by` is the teammate who saved a version, or null when it was the viewer or an agent; `request` is what the owner\nasked the AI for, in their own words.",
     "operationId": "list_versions_api_sites__site_id__versions_get",
     "parameters": [
      {
@@ -8598,6 +12023,22 @@
       "schema": {
        "title": "Site Id",
        "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "page",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Page"
       }
      }
     ],
@@ -8722,6 +12163,64 @@
     "summary": "Restore Version",
     "tags": [
      "sites"
+    ]
+   }
+  },
+  "/api/start": {
+   "post": {
+    "operationId": "start_api_start_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StartIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Start",
+    "tags": [
+     "projects"
+    ]
+   }
+  },
+  "/api/story": {
+   "get": {
+    "operationId": "story_api_story_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Story",
+    "tags": [
+     "story"
     ]
    }
   },
@@ -9058,6 +12557,187 @@
     ]
    }
   },
+  "/api/today": {
+   "get": {
+    "operationId": "today_api_today_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "since",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Since"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Today",
+    "tags": [
+     "today"
+    ]
+   }
+  },
+  "/api/versions/{kind}/{ref_id}": {
+   "get": {
+    "description": "`by` is the teammate who asked, or null when it was the viewer; `request` is their own words.",
+    "operationId": "list_versions_api_versions__kind___ref_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "enum": [
+        "call_script",
+        "campaign"
+       ],
+       "title": "Kind",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "ref_id",
+      "required": true,
+      "schema": {
+       "title": "Ref Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "List Versions",
+    "tags": [
+     "made"
+    ]
+   }
+  },
+  "/api/versions/{vid}": {
+   "get": {
+    "operationId": "get_version_api_versions__vid__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vid",
+      "required": true,
+      "schema": {
+       "title": "Vid",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Version",
+    "tags": [
+     "made"
+    ]
+   }
+  },
+  "/api/versions/{vid}/restore": {
+   "post": {
+    "operationId": "restore_api_versions__vid__restore_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vid",
+      "required": true,
+      "schema": {
+       "title": "Vid",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Restore",
+    "tags": [
+     "made"
+    ]
+   }
+  },
   "/api/voice/agents": {
    "get": {
     "operationId": "list_agents_api_voice_agents_get",
@@ -9292,6 +12972,56 @@
     ]
    }
   },
+  "/api/voice/agents/{aid}/enabled": {
+   "patch": {
+    "operationId": "set_enabled_api_voice_agents__aid__enabled_patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "aid",
+      "required": true,
+      "schema": {
+       "title": "Aid",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EnabledIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Set Enabled",
+    "tags": [
+     "made"
+    ]
+   }
+  },
   "/api/voice/calls": {
    "get": {
     "operationId": "list_calls_api_voice_calls_get",
@@ -9403,6 +13133,7 @@
   },
   "/api/voice/languages": {
    "get": {
+    "description": "Codes and names only. The list grows on its own when the multilingual voice engine is switched on.",
     "operationId": "languages_api_voice_languages_get",
     "responses": {
      "200": {

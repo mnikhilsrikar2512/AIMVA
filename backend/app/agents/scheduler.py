@@ -68,8 +68,18 @@ def tick(now=None) -> dict:
     from . import autopilot, concierge, nightly, report
     now = now or utcnow()
     db = SessionLocal()
-    out = {"follow_ups": 0, "autopilot": 0, "reports": 0, "whatsapp": 0, "calls": 0, "nightly": 0}
+    out = {"jobs": 0, "follow_ups": 0, "autopilot": 0, "reports": 0, "whatsapp": 0, "calls": 0, "nightly": 0}
     try:
+        from .. import jobs
+        try:  # first: welcomes and auto-replies that a request couldn't finish, and retries
+            out["jobs"] = jobs.run_due(now)
+        except Exception:
+            log.exception("Background jobs failed")
+        from .. import meta_leads
+        try:  # backup for missed Meta lead webhooks (every 5 minutes)
+            out["meta_leads"] = meta_leads.poll_forms(now)
+        except Exception:
+            log.exception("Meta lead forms poll failed")
         out["follow_ups"] = concierge.run_due(db, now)
         from ..routers.whatsapp import send_due
         try:

@@ -95,8 +95,11 @@ def create_lead(db: Session, user_id: int, bg: Optional[BackgroundTasks] = None,
     if bg:
         bg.add_task(auto_sync, user_id, lead.id)
         if is_new:
-            bg.add_task(_concierge, lead.id)
-            bg.add_task(_alert, lead.id)
+            # Saved as jobs first, so a restart between saving the lead and welcoming them can't lose the welcome.
+            from .. import jobs
+            jobs.start(bg, db, "lead_welcome", {"lead_id": lead.id}, user_id=user_id, key=f"lead_welcome:{lead.id}")
+            jobs.start(bg, db, "lead_alert", {"lead_id": lead.id}, user_id=user_id, key=f"lead_alert:{lead.id}",
+                       max_attempts=2)
     return lead
 
 
@@ -117,9 +120,7 @@ def _concierge(lead_id: int) -> None:
     from ..agents.concierge import on_new_lead
     db = SessionLocal()
     try:
-        on_new_lead(db, lead_id)
-    except Exception:
-        logging.getLogger("aimva.agents").exception("Lead concierge failed for lead %s", lead_id)
+        on_new_lead(db, lead_id)  # an error is raised, so the job is retried (app/jobs.py)
     finally:
         db.close()
 

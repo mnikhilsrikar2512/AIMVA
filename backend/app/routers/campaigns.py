@@ -207,15 +207,7 @@ def sync_insights(cid: int, bg: BackgroundTasks, user: User = Depends(current_us
     if rows:
         c.spend, c.impressions, c.clicks = float(rows[0].get("spend", 0)), int(rows[0].get("impressions", 0)), int(rows[0].get("clicks", 0))
         record_stat(db, c, "meta")
-    new = 0
-    form_id = (c.lead_form or {}).get("form_id")
-    if form_id:
-        lr = httpx.get(f"{GRAPH}/{form_id}/leads", params={"access_token": token}, timeout=30)
-        for item in lr.json().get("data", []) if lr.status_code < 400 else []:
-            f = {d["name"]: (d.get("values") or [""])[0] for d in item.get("field_data", [])}
-            create_lead(db, user.id, bg, name=f.get("full_name", ""), email=f.get("email", ""),
-                        phone=f.get("phone_number", ""), source="meta", source_ref=item.get("id", ""),
-                        event={"title": f"Lead form · {c.name}"}, campaign_id=c.id, product_id=c.product_id)
-            new += 1
+    from ..meta_leads import import_form
+    new = import_form(db, c, token, bg)  # only leads not imported before (by webhook, poll or an earlier sync)
     db.commit()
     return {**campaign_out(c), "new_leads": new}
