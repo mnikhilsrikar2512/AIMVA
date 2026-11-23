@@ -115,3 +115,25 @@
 .mk-dark .mk-wa { background: linear-gradient(180deg, #0b141a, #0e1b21) !important; box-shadow: 0 0 0 1px rgb(255 255 255 / .06); }
 .mk-dark .mk-wa-in { background: #202c33; color: #e9edef; box-shadow: none; }
 .mk-dark .mk-wa-out { background: #005c4b; color: #e9edef; }
+
+/* Feature hub: each tool's wire carries a pulse of light toward the lead card in the middle. */
+.fx-wire::after { content: ""; position: absolute; top: 30px; height: 1px; width: 3.5rem; display: none;
+  background: linear-gradient(90deg, rgb(95 227 240 / .15), rgb(95 227 240 / .15)); }
+.fx-wire::before { content: ""; position: absolute; top: 28px; width: 18px; height: 5px; border-radius: 9999px; display: none; z-index: 1;
+  background: radial-gradient(closest-side, #9ff5ff, rgb(95 227 240 / 0)); animation: fx-pulse 2.6s ease-in-out infinite; }
+.fx-wire:nth-child(2)::before { animation-delay: .8s; }
+.fx-wire:nth-child(3)::before { animation-delay: 1.6s; }
+@media (min-width: 768px) {
+  .fx-wire::after, .fx-wire::before { display: block; }
+  .fx-wire[data-side="left"]::after { right: 0; }
+  .fx-wire[data-side="right"]::after { left: 0; }
+  .fx-wire[data-side="left"]::before { right: 3.5rem; --fx-run: 3.5rem; }
+  .fx-wire[data-side="right"]::before { left: 3.5rem; --fx-run: -3.5rem; }
+}
+@keyframes fx-pulse { 0% { transform: translateX(0); opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { transform: translateX(var(--fx-run, 0)); opacity: 0; } }
+/* Phones: one wire down the left with a light running down it; each tool hangs off it. */
+.fx-spine { background: linear-gradient(180deg, rgb(95 227 240 / .5), rgb(95 227 240 / .1)); }
+@media (max-width: 767px) {
+  .fx-wire::after { display: block; left: 18px; width: 14px; top: 30px; background: rgb(95 227 240 / .35); }
+}
+@media (prefers-reduced-motion: reduce) { .fx-wire::before { animation: none; display: none; } }

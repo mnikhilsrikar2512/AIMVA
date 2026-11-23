@@ -6,7 +6,7 @@
 // Scroll is always native; WebGL only reads scroll position.
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, AudioLines, BarChart3, Globe, Image, Megaphone, MessageCircle } from "lucide-react";
 import * as THREE from "three";
 import { Mascot } from "../Mascot";
 import { signupHref } from "./Site";
@@ -306,6 +306,84 @@ export function AuroraFinale({ user }) {
           <Link to="/tour" className="inline-flex h-12 items-center justify-center rounded-full border border-white/15 bg-white/5 px-6 text-[15px] text-white/85 backdrop-blur transition-colors hover:bg-white/10">Take the product tour</Link>
         </div>
         <p className="mt-5 text-sm text-white/45">Free during early access. No card needed.</p>
+      </div>
+    </section>
+  );
+}
+
+/* ---------------- What's inside: six tools wired into one lead ---------------- */
+// Replaces the plain feature list (owner 2026-11-23: "i dont like this section"). The point of the section is that
+// every tool feeds the same lead, so it shows that literally: tools on both sides, light running along their wires
+// into one lead card in the middle. Phones: the lead card first, then the tools on one glowing wire.
+const HUB_LEFT = [
+  { icon: Globe, name: "Pages", text: "Landing pages with a lead form, on your own domain.", tour: "page" },
+  { icon: Image, name: "Pictures and videos", text: "Ad pictures and promo videos from one sentence.", tour: "page" },
+  { icon: Megaphone, name: "Campaigns", text: "Meta, Google and LinkedIn ads, drafted in your account.", tour: "page" },
+];
+const HUB_RIGHT = [
+  { icon: MessageCircle, name: "WhatsApp", text: "A welcome in seconds, follow-ups on day 2 and day 7.", tour: "reply" },
+  { icon: AudioLines, name: "Calls", text: "Your AI assistant rings new leads back.", tour: "reply" },
+  { icon: BarChart3, name: "Results", text: "Spend, leads and sales per campaign, with a PDF report.", tour: "results" },
+];
+const TRAIL = [["Ad", "Sat 8:41 pm"], ["Page", "8:44 pm"], ["WhatsApp", "replied in 6 s"], ["Call", "2 min later"], ["Sale", "₹4,500"]];
+
+function HubTool({ t, side }) {
+  return (
+    <li className={`fx-wire relative ${side === "left" ? "md:pr-14 md:text-right" : "md:pl-14"}`} data-side={side}>
+      <Link to={`/tour#${t.tour}`} className={`group flex items-start gap-3 rounded-xl py-3 pl-8 md:pl-0 ${side === "left" ? "md:flex-row-reverse" : ""}`}>
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-white/5 text-[#5FE3F0] ring-1 ring-white/10 transition-colors group-hover:bg-[#5FE3F0]/15"><t.icon className="size-[18px]" /></span>
+        <span className="min-w-0">
+          <span className="block font-semibold text-white">{t.name}</span>
+          <span className="mt-0.5 block text-[14px] leading-snug text-white/60">{t.text}</span>
+        </span>
+      </Link>
+    </li>
+  );
+}
+
+export function FeatureHub() {
+  return (
+    <section id="features" className="scroll-mt-20">
+      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:py-20">
+        <div className="mx-auto max-w-2xl text-center">
+          <p className="font-mono text-[12px] uppercase tracking-[0.2em] text-cyan-300/80">What's inside</p>
+          <h2 className="mt-3 text-[clamp(32px,4.6vw,56px)] font-semibold leading-[1.02] tracking-[-0.04em] text-white">Seven tools. <span className="fx-grad">One lead list.</span></h2>
+          <p className="mt-4 text-[16px] leading-relaxed text-white/60 sm:text-[17px]">Whether she came from an ad, your page, WhatsApp or a call, she is one person with one history.</p>
+        </div>
+        <div className="relative mt-10 grid items-center gap-2 md:mt-14 md:grid-cols-[1fr_minmax(280px,340px)_1fr] md:gap-0">
+          {/* Phones: the single wire the tools hang from. */}
+          <span aria-hidden className="fx-spine absolute bottom-0 left-[18px] top-[300px] w-px md:hidden" />
+          <ul className="order-2 grid gap-1 md:order-1 md:gap-6">{HUB_LEFT.map((t) => <HubTool key={t.name} t={t} side="left" />)}</ul>
+          <div className="order-1 mb-6 md:order-2 md:mb-0">
+            <div className="fx-glow rounded-2xl p-px">
+              <div className="rounded-[15px] bg-[#0a1220]/80 p-5 backdrop-blur-xl">
+                <div className="flex items-center gap-3">
+                  <span className="grid size-10 place-items-center rounded-full bg-gradient-to-br from-[#5FE3F0] to-[#0FB5AE] text-[15px] font-bold text-[#03060b]">L</span>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold text-white">Lakshmi R.</p>
+                    <p className="text-[12px] text-white/50">Free check-up · Telugu</p>
+                  </div>
+                  <span className="rounded-full bg-emerald-400/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300 ring-1 ring-emerald-300/30">Real</span>
+                </div>
+                <ol className="relative mt-5 space-y-3 pl-5">
+                  <span aria-hidden className="absolute bottom-1 left-[5px] top-1 w-px bg-gradient-to-b from-[#5FE3F0] via-[#5FE3F0]/60 to-[#F4A21C]" />
+                  {TRAIL.map(([a, b], i) => (
+                    <li key={a} className="relative flex items-baseline justify-between gap-3 text-[13px]">
+                      <span aria-hidden className={`absolute -left-[19px] top-[5px] size-[9px] rounded-full ring-2 ring-[#0a1220] ${i === TRAIL.length - 1 ? "bg-[#F4A21C]" : "bg-[#5FE3F0]"}`} />
+                      <span className="text-white/85">{a}</span>
+                      <span className={`font-mono text-[11px] ${i === TRAIL.length - 1 ? "font-semibold text-[#F4A21C]" : "text-white/45"}`}>{b}</span>
+                    </li>
+                  ))}
+                </ol>
+                <p className="mt-5 border-t border-white/10 pt-3 text-[12px] text-white/50">Leads · one record, every tool</p>
+              </div>
+            </div>
+          </div>
+          <ul className="order-3 grid gap-1 md:gap-6">{HUB_RIGHT.map((t) => <HubTool key={t.name} t={t} side="right" />)}</ul>
+        </div>
+        <div className="mt-8 text-center md:mt-12">
+          <Link to="/tour" className="mk-go inline-flex items-center gap-1.5 text-[15px] font-semibold text-[#F4B44A] hover:underline">Walk through it in the product tour <ArrowRight className="size-4" /></Link>
+        </div>
       </div>
     </section>
   );

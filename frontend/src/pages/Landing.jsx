@@ -1,26 +1,15 @@
 // Home: one promise, how it works, what's inside, who it's for, questions. Each section says something new.
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, MotionConfig, motion, useReducedMotion, useScroll, useTransform } from "framer-motion";
+import { MotionConfig, motion, useReducedMotion, useScroll, useTransform } from "framer-motion";
 import { Link } from "react-router-dom";
-import { ArrowRight, AudioLines, BarChart3, ChevronDown, Globe, Image, Megaphone, MessageCircle, Users } from "lucide-react";
+import { ArrowRight, ChevronDown } from "lucide-react";
 import { Heading, MarketingLayout, cx, signupHref, useSeo } from "../components/marketing/Site";
 import { USE_CASES } from "../components/marketing/useCases";
 import { useAuth } from "../lib/auth";
 import { LanguageStrip } from "../components/marketing/SkyHero";
-import { AuroraBackdrop, AuroraFinale, AuroraHero, SignalStory } from "../components/marketing/Futuristic";
-import { Mascot } from "../components/Mascot";
+import { AuroraBackdrop, AuroraFinale, AuroraHero, FeatureHub, SignalStory } from "../components/marketing/Futuristic";
 import ReplyScene from "../components/marketing/ReplyScene";
 
-
-const FEATURES = [
-  { icon: Globe, name: "Pages", text: "Landing pages with a lead form, written for your business. Your domain, Netlify or Vercel.", tour: "page" },
-  { icon: Image, name: "Pictures and videos", text: "Ad pictures and short promo videos from a sentence, in your brand's colours.", tour: "page" },
-  { icon: Megaphone, name: "Campaigns", text: "AI-written ads for Meta, Google and LinkedIn, created in your ad account as paused drafts to finish and launch. Spend syncs back.", tour: "page" },
-  { icon: AudioLines, name: "Calls", text: "Practise in your browser, then connect Twilio and it rings new leads back, asks your questions and hands over to you.", tour: "reply" },
-  { icon: MessageCircle, name: "WhatsApp", text: "Connect your WhatsApp Business number: a welcome within seconds, follow-ups on day 2 and day 7, and one inbox for replies.", tour: "reply" },
-  { icon: Users, name: "Leads", text: "Every lead in one list, de-duplicated and scored, synced to Google Sheets or OneDrive.", tour: "pipeline" },
-  { icon: BarChart3, name: "Results", text: "Spend, leads and sales per campaign, what to fix next, and a PDF report in one click.", tour: "results" },
-];
 
 const FAQ = [
   ["How much does it cost?", "Nothing while AIMVA is in early access. Paid plans will come later, and we'll tell you well before anything changes."],
@@ -40,43 +29,6 @@ function Scene({ children }) {
   const opacity = useTransform(scrollYProgress, [0, 0.7], [0, 1]);
   if (reduce) return <div ref={ref}>{children}</div>;
   return <motion.div ref={ref} style={{ y, opacity }}>{children}</motion.div>;
-}
-
-// He travels down the page with you (owner: "an animated story when scrolling down"): one small companion in the
-// corner who reacts to the part you are reading. He steps aside where he is already on stage (the hero, the film, the end).
-const BEATS = {
-  features: { mood: "data", say: "Every lead, one list. Tidy." },
-  who: { mood: "wink", say: "If you'd rather do the work, I'm yours." },
-  faq: { mood: "thinking", say: "Ask me anything. Really." },
-};
-function Companion() {
-  const [beat, setBeat] = useState(null);
-  useEffect(() => {
-    // Whichever section crosses the middle line of the screen is the one being read. We keep track of every section
-    // on that line, not just the ones in the latest batch of changes: before, leaving "How it works" for the film sent
-    // no new winner, so his "Three steps" line stayed up through the whole film (seen in the owner's recording).
-    const ids = ["hero", "how", "reply", "features", "who", "faq", "finale"];
-    const els = ids.map((id) => document.getElementById(id)).filter(Boolean);
-    const on = new Set();
-    const io = new IntersectionObserver((entries) => {
-      entries.forEach((e) => (e.isIntersecting ? on.add(e.target.id) : on.delete(e.target.id)));
-      const id = ids.find((x) => on.has(x));
-      setBeat(id && BEATS[id] ? id : null);
-    }, { rootMargin: "-50% 0px -50% 0px" });
-    els.forEach((e) => io.observe(e));
-    return () => io.disconnect();
-  }, []);
-  const b = beat && BEATS[beat];
-  return (
-    <AnimatePresence>
-      {b && (
-        <motion.div key="companion" initial={{ opacity: 0, y: 60 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 60 }}
-          transition={{ type: "spring", stiffness: 160, damping: 18 }} className="pointer-events-none fixed bottom-6 right-6 z-30 hidden md:block">
-          <Mascot mood={b.mood} say={b.say} size={92} key={beat} arrive="hop" />
-        </motion.div>
-      )}
-    </AnimatePresence>
-  );
 }
 
 function Faq() {
@@ -111,7 +63,6 @@ export default function Landing() {
         <AuroraBackdrop />
         <AuroraHero user={user} />
         <LanguageStrip />
-        <Companion />
 
         {/* How it works: one lead's story, told by the particles as you scroll */}
         <SignalStory user={user} />
@@ -127,33 +78,8 @@ export default function Landing() {
           </Scene>
         </section>
 
-        {/* What's inside: a list, not a grid of boxes */}
-        <section id="features" className="scroll-mt-20">
-          <Scene>
-          <div className="mx-auto grid max-w-6xl gap-8 px-4 py-12 sm:gap-12 sm:px-6 sm:py-16 lg:grid-cols-[0.8fr_1.2fr] lg:py-20">
-            <div className="lg:sticky lg:top-28 lg:self-start">
-              <Heading label="What's inside" title="Seven tools that share one lead list." sub="A lead from an ad, a page, a call or a WhatsApp message is the same person in every tool, with one history." />
-              <Link to="/tour" className="mt-6 inline-flex items-center gap-1.5 text-[15px] font-semibold text-warm hover:underline">Walk through it in the product tour <ArrowRight className="size-4" /></Link>
-            </div>
-            <ul className="divide-y divide-line border-y border-line">
-              {FEATURES.map((f) => (
-                <li key={f.name}>
-                  <Link to={`/tour#${f.tour}`} className="group relative flex items-start gap-4 py-5">
-                    {/* Hover changes colour only, nothing moves: in Safari, rows sliding under the pointer while scrolling stopped the page from scrolling (owner's recording). */}
-                    <span className="absolute bottom-4 left-0 top-4 w-[2px] rounded-full bg-peach opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden />
-                    <f.icon className="mt-0.5 size-5 shrink-0 text-warm transition-colors duration-200 group-hover:text-brand" />
-                    <span className="min-w-0 flex-1 pl-1">
-                      <span className="block font-semibold text-strong">{f.name}</span>
-                      <span className="mt-1 block text-[15px] leading-relaxed text-muted">{f.text}</span>
-                    </span>
-                    <ArrowRight className="mt-1 size-4 shrink-0 text-faint opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-          </Scene>
-        </section>
+        {/* What's inside: six tools wired into one lead */}
+        <FeatureHub />
 
         {/* Who it's for: a teaser, the detail lives on /use-cases */}
         <section id="who">
