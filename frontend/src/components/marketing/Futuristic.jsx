@@ -89,8 +89,8 @@ function GlowCard({ children, className = "", drift }) {
   );
 }
 
-const WORDS = ["Every", "lead", "answered", "in", "seconds.", "In", "their", "language."];
-const GRAD_FROM = 5;
+const WORDS = ["Your", "leads,", "answered", "while", "you", "work."];
+const GRAD_FROM = 3;
 
 export function AuroraHero({ user }) {
   const sec = useRef(null);
@@ -110,7 +110,7 @@ export function AuroraHero({ user }) {
             ))}
           </h1>
           <p className="fx-in mt-6 max-w-xl text-[16px] leading-relaxed text-white/65 sm:text-[17px]" style={{ animationDelay: "850ms" }}>
-            Describe your business in one line. AIMVA builds your page and ads, replies to every lead on WhatsApp in Telugu, Hindi, Hinglish or English, then calls them back. You close the sale.
+            AIMVA replies to every lead on WhatsApp within seconds, in Telugu, Hindi, Hinglish or English, then calls them back. Describe your business in one line and it builds your page and ads too. You close the sale.
           </p>
           <div className="fx-in mt-8 flex flex-col gap-3 sm:flex-row" style={{ animationDelay: "1000ms" }}>
             <Link to={user ? "/app" : signupHref("home")} className="mk-go inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#F4A21C] px-7 text-[15px] font-semibold text-[#1d1100] shadow-[0_0_40px_-6px_rgba(244,162,28,.75)] transition-colors hover:bg-[#ffb751]">
