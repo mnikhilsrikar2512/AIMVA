@@ -126,7 +126,7 @@ function HomeSide({ waiting = 0 }) {
   return (
     <aside aria-label="Live now and this week" className="lg:sticky lg:top-6 lg:pt-10">
       <div className="relative z-10 -mb-5 flex justify-end pr-6">
-        {data && <Mascot mood={line.mood} say={line.say} sayAlign="side" size={taps % 5 === 4 ? 128 : 92} arrive="hop" watch onTap={() => setTaps((n) => n + 1)} label="Poke the mascot" />}
+        {data && <Mascot mood={line.mood} say={line.say} sayAlign="side" size={taps % 5 === 4 ? 150 : 120} arrive="hop" watch onTap={() => setTaps((n) => n + 1)} label="Poke the mascot" />}
       </div>
       <div className="rounded-2xl bg-surface p-5 pt-7 ring-1 ring-line">
         {rows.length > 0 ? (

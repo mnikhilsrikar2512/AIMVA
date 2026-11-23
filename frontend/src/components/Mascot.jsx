@@ -434,3 +434,6 @@ export function homeLine({ waiting = 0, live = 0, leads = 0, hour = new Date().g
   lines.push({ mood: "wink", say: "Stop poking me. Go make something." }, { mood: "confused", say: "You keep poking. Is something wrong?" }, { mood: "cheer", say: "Fine, one jump. Happy now?" });
   return lines[taps % lines.length];
 }
+
+/** Size for a centre-stage mascot: bigger on laptops, smaller on phones. */
+export const stageSize = (wide = 190, narrow = 125) => (typeof window !== "undefined" && window.innerWidth >= 768 ? wide : narrow);

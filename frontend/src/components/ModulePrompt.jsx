@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { get } from "../lib/api";
 import { Button, cx } from "./ui";
-import { Mascot } from "./Mascot";
+import { Mascot, stageSize } from "./Mascot";
 
 const AUTO_KEY = "aimva_autorun";
 /** Home calls this before opening a module with ?prompt=: that module then runs the sentence without a second press. */
@@ -60,7 +60,7 @@ export function ModulePrompt({ moduleKey, given, outcome, submitLabel, onSubmit,
       {/* He stands centre stage in the empty space above the box (owner 2026-11-23: "is there any better placement"),
           and shows his work there: a "Making it..." screen while busy, a coin burst when it's done. */}
       <div className="flex flex-1 flex-col items-center justify-center gap-3 pb-5 text-center">
-        <Mascot stage watch={!busy && !done} mood={busy ? "busy" : done ? "cheer" : "idle"} size={typeof window !== "undefined" && window.innerWidth >= 768 ? 200 : 130} />
+        <Mascot stage watch={!busy && !done} mood={busy ? "busy" : done ? "cheer" : "idle"} size={stageSize(200, 130)} />
         <p className="max-w-md text-[15px] leading-relaxed text-ink" role={busy || done ? "status" : undefined}>
           {busy ? "On it…" : done ? "Here it is." : (outcome || line || "Tell me what you want, the way you'd tell a friend.")}
         </p>
