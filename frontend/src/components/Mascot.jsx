@@ -37,7 +37,9 @@ const FACES = {
   pointing: () => oval(18, 26, 12, 6),  // looking right, at the words and the button beside him
   sleepy: () => arc("M-20 4 Q0 14 20 4"),
   shy: () => arc("M-22 2 Q0 16 22 2"),  // eyes politely shut while you type a password
-  focused: () => <path d="M-20 -6 L20 -6 Q22 20 0 22 Q-22 20 -20 -6Z" fill={GLOW} />,  // concentrating while he works
+  // concentrating while he works: full bright eyes with the top edge slanting down toward his nose, so he reads as
+  // determined (the old flat-topped eyes read as bored).
+  focused: (s) => <path d={`M${20 * s} -16 L${-20 * s} -8 Q${-23 * s} 20 0 23 Q${23 * s} 20 ${20 * s} -16Z`} fill={GLOW} />,
   confused: (side) => (side < 0 ? oval(15, 22) : oval(19, 30, 0, -6)),
 };
 
