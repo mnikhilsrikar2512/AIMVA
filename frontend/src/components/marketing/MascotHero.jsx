@@ -286,7 +286,7 @@ export function Finale({ user }) {
  *  direct function of scroll position, so it moves exactly as fast as you scroll and never jumps. */
 function FilmStep({ step, i, n, p }) {
   const a = i / n, b = (i + 1) / n, w = b - a;
-  const inS = [a, a + w * 0.25, b - w * 0.25, b];
+  const inS = [a, a + w * 0.1, b - w * 0.1, b];  // short fades: stop anywhere and it reads sharp (owner saw it washed out mid-fade)
   const first = i === 0, last = i === n - 1;
   const opacity = useTransform(p, inS, [first ? 1 : 0, 1, 1, last ? 1 : 0]);
   const textY = useTransform(p, inS, [first ? 0 : 60, 0, 0, last ? 0 : -60]);
@@ -302,7 +302,7 @@ function FilmStep({ step, i, n, p }) {
 /** The thing he made in that step: slides in from the right, tilts as it settles, leaves to the left. */
 function FilmCard({ step, i, n, p }) {
   const a = i / n, b = (i + 1) / n, w = b - a;
-  const inS = [a, a + w * 0.25, b - w * 0.25, b];
+  const inS = [a, a + w * 0.1, b - w * 0.1, b];  // short fades: stop anywhere and it reads sharp (owner saw it washed out mid-fade)
   const first = i === 0, last = i === n - 1;
   const opacity = useTransform(p, inS, [first ? 1 : 0, 1, 1, last ? 1 : 0]);
   const x = useTransform(p, inS, [first ? 0 : 180, 0, 0, last ? 0 : -180]);
