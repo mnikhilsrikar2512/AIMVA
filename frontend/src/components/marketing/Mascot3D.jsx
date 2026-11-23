@@ -10,7 +10,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { Mascot } from "../Mascot";
+import { MascotFlat } from "../Mascot";
 import { hasWebGL, prefersReduced } from "./gl";
 
 const CYAN = "#7ff6ff";
@@ -141,6 +141,12 @@ const ACTIONS = {
   shrug: { dur: 1.9, pose: (t) => { const k = Math.sin(Math.min(1, t / 1.7) * Math.PI); return { rz: k * 0.22, y: k * 0.05, eye: "sad", gx: -0.3 * k }; } },
   // Slow blink... then a pop.
   peekabo: { dur: 2.2, pose: (t) => t < 1.2 ? { sq: Math.max(0.05, 1 - t / 1.1), y: -0.05 * t, eye: "open" } : { eye: "wide", y: hop(t - 1.2, 0.5, 0.3), s: 1 + hop(t - 1.2, 0.5, 0.06) } },
+  // Making something (a picture, a video, a page): turned to a screen where a progress bar fills and sparkles.
+  make: { dur: Infinity, prop: "make", pose: (t) => ({ y: Math.abs(wave(t, 2.2)) * 0.03, rx: 0.08, ry: 0.42, eye: "scan", gx: 0.4 + wave(t, 0.8) * 0.5, gy: 0.3 }) },
+  puzzled: { dur: Infinity, pose: (t) => ({ rz: 0.18 + wave(t, 0.3) * 0.03, y: wave(t, 0.3) * 0.03, eye: "sad", gx: -0.3 }) },
+  sorry: { dur: Infinity, pose: (t) => ({ y: -0.08 + wave(t, 0.25) * 0.03, rx: 0.14, rz: -0.05, eye: "sad", gy: 0.5, ring: 0.7 }) },
+  winkIdle: { dur: Infinity, pose: (t) => ({ y: wave(t, 0.4) * 0.06, rz: 0.06 + wave(t, 0.4) * 0.03, eye: "wink" }) },
+  shy: { dur: Infinity, pose: (t) => ({ y: wave(t, 0.3) * 0.03, rx: 0.12, ry: -0.3, eye: "happy", sq: 0.5 }) },
   doze: { dur: Infinity, pose: (t) => ({ y: -0.14 + wave(t, 0.18) * 0.05, rz: 0.12, rx: 0.15, eye: "sleepy", ring: 0.55 }) },
   startle: { dur: 1.0, pose: (t) => ({ y: hop(t, 0.6, 0.4), s: 1 + hop(t, 0.6, 0.08), eye: "wide", ring: 1.5 }) },
   giggle: { dur: 1.6, pose: (t) => ({ ry: ease(Math.min(1, t / 1.2)) * Math.PI * 2, rz: wave(t, 5) * 0.09, y: Math.abs(wave(t, 2.5)) * 0.15, eye: "laugh" }) },
@@ -153,12 +159,30 @@ const MOODS = {
   thinking: { enter: null, base: "think" },
   working: { enter: null, base: "work" },
   calling: { enter: null, base: "call" },
+  // The app's moods (the flat mascot's names), so every screen can use him.
+  calm: { enter: null, base: "idle" },
+  sit: { enter: null, base: "idle" },
+  data: { enter: null, base: "think" },
+  busy: { enter: null, base: "make" },
+  sorry: { enter: null, base: "sorry" },
+  surprised: { enter: "startle", base: "idle" },
+  wink: { enter: null, base: "winkIdle" },
+  cheeky: { enter: "giggle", base: "winkIdle" },
+  pointing: { enter: null, base: "idle" },
+  sleepy: { enter: null, base: "doze" },
+  confused: { enter: "shrug", base: "puzzled" },
+  peek: { enter: "peekabo", base: "idle" },
+  shy: { enter: null, base: "shy" },
   focused: { enter: null, base: "work" },
   cheer: { enter: "cheer", base: "happyIdle" },
 };
 const BORED = ["lookAround", "spin", "stretch", "shrug", "peekabo"];
 
-export function Mascot3D({ mood = "idle", size = 220, className = "", label = "AIMVA's helper" }) {
+export function Mascot3D({ mood = "idle", size = 220, className = "", label = "AIMVA's helper", compact = false, onTap: tapCb, gaze = null }) {
+  const tapRef = useRef(tapCb);
+  tapRef.current = tapCb;
+  const gazeRef = useRef(gaze);
+  gazeRef.current = gaze;
   const ref = useRef(null);
   const moodRef = useRef(mood);
   const [ok] = useState(() => typeof window !== "undefined" && hasWebGL());
@@ -192,7 +216,8 @@ export function Mascot3D({ mood = "idle", size = 220, className = "", label = "A
     const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = env;
     const cam = new THREE.PerspectiveCamera(28, 1, 0.1, 50);
-    cam.position.set(0, 0.25, 9.2);
+    // Compact (inside the app): framed tight on him, no room beside him for props.
+    cam.position.set(0, 0.25, compact ? 7.4 : 9.2);
     cam.lookAt(0, 0.2, 0);
 
     // Frosted glass: soft, milky, with a cool sheen at the edges.
@@ -270,7 +295,14 @@ export function Mascot3D({ mood = "idle", size = 220, className = "", label = "A
       x.fillStyle = "rgba(6,24,32,.78)"; rr(x, 4, 4, W - 8, H - 8, 26); x.fill();
       x.strokeStyle = "rgba(127,246,255,.75)"; x.lineWidth = 3; x.stroke();
       x.font = "600 26px Geist, Inter, sans-serif"; x.fillStyle = "rgba(127,246,255,.9)";
-      if (kind === "call") {
+      if (kind === "make") {
+        x.fillText("Making it\u2026", 32, 52);
+        const k = (t * 0.18) % 1;
+        x.fillStyle = "rgba(255,255,255,.12)"; rr(x, 32, 140, W - 64, 22, 11); x.fill();
+        x.fillStyle = "#7ff6ff"; rr(x, 32, 140, Math.max(22, (W - 64) * k), 22, 11); x.fill();
+        for (let i = 0; i < 6; i++) { const a = t * 2 + i; x.globalAlpha = 0.5 + 0.5 * Math.sin(a * 3); x.fillRect(60 + ((i * 67 + t * 40) % (W - 120)), 210 + Math.sin(a) * 20, 6, 6); }
+        x.globalAlpha = 1;
+      } else if (kind === "call") {
         const sec = 4 + Math.floor(t);
         x.fillText("Calling Lakshmi back", 32, 52);
         x.font = "500 20px 'Geist Mono', monospace"; x.fillStyle = "rgba(255,255,255,.55)"; x.fillText(`0:${String(sec % 60).padStart(2, "0")}`, W - 92, 52);
@@ -301,7 +333,7 @@ export function Mascot3D({ mood = "idle", size = 220, className = "", label = "A
       x.fillStyle = "#0b3a44"; x.fillText(THOUGHTS[Math.floor(t / 1.3) % THOUGHTS.length], c.width / 2, c.height / 2);
       thought.tex.needsUpdate = true;
     };
-    const propK = { chat: 0, call: 0, cloud: 0 };
+    const propK = { chat: 0, call: 0, cloud: 0, make: 0 };
     let lastProp = null, drawT = 0;
     const key = new THREE.DirectionalLight("#ffffff", 1.5); key.position.set(2.5, 4, 5); scene.add(key);
     const cool = new THREE.DirectionalLight("#7ff6ff", 0.9); cool.position.set(-4, 1, -2); scene.add(cool);
@@ -325,7 +357,7 @@ export function Mascot3D({ mood = "idle", size = 220, className = "", label = "A
       pointer.y = Math.max(-1, Math.min(1, (e.clientY - (r.top + r.height / 2)) / (window.innerHeight / 2)));
       pointer.has = true; wake();
     };
-    const onTap = () => { wake(); play("giggle"); };
+    const onTap = () => { wake(); play("giggle"); tapRef.current?.(); };
     window.addEventListener("pointermove", onMove, { passive: true });
     window.addEventListener("scroll", wake, { passive: true });
     canvas.addEventListener("pointerdown", onTap);
@@ -350,6 +382,9 @@ export function Mascot3D({ mood = "idle", size = 220, className = "", label = "A
         else if (aT > 4 + (Math.sin(t * 13.7) + 1) * 1.5) play(BORED[(Math.random() * BORED.length) | 0]);
       }
       const target = { ...REST, ...ACTIONS[action].pose(aT) };
+      // Where the page wants him to look (the result beside him), in the flat mascot's units (about -18..18).
+      const gz = gazeRef.current;
+      if (gz && !target.gx) { target.gx = gz[0] / 18; target.gy = gz[1] / 14; }
       // Blink every few seconds for open eyes.
       if (t > blinkAt) { blinkT = 0; blinkAt = t + 2.5 + Math.random() * 3.5; }
       let open = 1;
@@ -357,20 +392,20 @@ export function Mascot3D({ mood = "idle", size = 220, className = "", label = "A
       const k = 1 - Math.pow(0.0015, dt); // frame-rate independent smoothing
       ["y", "ry", "rx", "rz", "s", "ring", "gx", "gy", "sq"].forEach((f) => { pose[f] = lerp(pose[f], target[f], k); });
       // Turn toward the pointer on top of whatever he is doing.
-      const look = pointer.has && !/spin|giggle|cheer|work|call/.test(action) && !dozing;
+      const look = pointer.has && !/spin|giggle|cheer|work|call|make/.test(action) && !dozing;
       const yaw = pose.ry + (look ? pointer.x * 0.45 : 0), pitch = pose.rx + (look ? pointer.y * 0.18 : 0);
       bob.position.y = pose.y; bob.rotation.set(pitch, yaw, pose.rz); bob.scale.set(1 / Math.sqrt(pose.s), pose.s, 1 / Math.sqrt(pose.s));
       ring.position.y = -1.48 + pose.y * 0.25; ring.rotation.z = t * 0.6;
       // Props grow in when the action needs them and shrink away after.
-      const want = ACTIONS[action].prop || null;
+      const want = compact && ACTIONS[action].prop !== "coins" ? null : ACTIONS[action].prop || null;
       if (want === "coins" && lastProp !== "coins") burst();
       lastProp = want;
-      ["chat", "call", "cloud"].forEach((p) => { propK[p] = lerp(propK[p], want === p ? 1 : 0, 1 - Math.pow(0.002, dt)); });
-      const scr = Math.max(propK.chat, propK.call);
+      ["chat", "call", "cloud", "make"].forEach((p) => { propK[p] = lerp(propK[p], want === p ? 1 : 0, 1 - Math.pow(0.002, dt)); });
+      const scr = Math.max(propK.chat, propK.call, propK.make);
       screenG.visible = scr > 0.02; screenG.scale.setScalar(scr); screenG.position.y = 0.2 + wave(t, 0.3) * 0.05;
       cloudG.visible = propK.cloud > 0.02; cloudG.scale.setScalar(propK.cloud * 1.35); cloudG.position.y = 1.6 + wave(t, 0.25) * 0.06;
       drawT += dt;
-      if (drawT > 1 / 15) { drawT = 0; if (screenG.visible) drawScreen(propK.call > propK.chat ? "call" : "chat", t); if (cloudG.visible) drawThought(t); }
+      if (drawT > 1 / 15) { drawT = 0; if (screenG.visible) drawScreen(propK.make > 0.5 ? "make" : propK.call > propK.chat ? "call" : "chat", t); if (cloudG.visible) drawThought(t); }
       coins.forEach((c) => {
         if (!c.m.visible) return;
         c.life -= dt; c.v.y -= 6 * dt; c.m.position.addScaledVector(c.v, dt);
@@ -413,7 +448,9 @@ export function Mascot3D({ mood = "idle", size = 220, className = "", label = "A
     }
   }, [ok]);
 
-  if (!ok || failed) return <Mascot mood={mood === "working" || mood === "calling" ? "focused" : mood} size={Math.round(size * 0.6)} label={label} />;
+  if (!ok || failed) return <MascotFlat mood={mood === "working" || mood === "calling" ? "focused" : mood} size={compact ? size : Math.round(size * 0.6)} label={label} />;
   // Wider than him: room beside him for his screen and thought cloud, and above for jumps.
-  return <canvas ref={ref} role="img" aria-label={label} className={`block cursor-pointer touch-manipulation ${className}`} style={{ width: size * 1.6, height: size * 1.2 }} />;
+  return <canvas ref={ref} role="img" aria-label={label} className={`block cursor-pointer touch-manipulation ${className}`} style={compact ? { width: size, height: size * 1.2 } : { width: size * 1.6, height: size * 1.2 }} />;
 }
+
+export default Mascot3D;
