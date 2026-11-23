@@ -69,9 +69,9 @@ const HANDS = {
   sit: { l: ["sit-l", 292, 557, 0], r: ["sit-r", 748, 554, 0] },
   shy: { l: ["up-l", 465, 390, 10], r: ["up-r", 600, 380, -10] },
   confused: { r: ["raise-r", 700, 220, -35] },
-  // typing at his floating screen: fists rest on its top edge, in front of him. Before, they sat down on the ring and
-  // read as legs (owner: "it got new legs and hands are gone").
-  busy: { l: ["fist-r", 385, 585, 0, true], r: ["fist-r", 695, 585, 0] },
+  // typing behind his floating screen (owner: "the hand should be behind the screen"); the glass sits in front of them.
+  // Not down on the ring, where they read as legs.
+  busy: { l: ["fist-r", 410, 588, 0, true], r: ["fist-r", 670, 588, 0] },
   peek: { l: ["raise-r", 300, 470, 0, true] },
 };
 // A small flourish played after the hand arrives (relative movement, about the wrist).
@@ -359,9 +359,10 @@ export function Mascot({ mood = "hello", size = 96, arrive = null, watch = false
                 <Ring busy={shown === "busy"} cheer={shown === "cheer"} />
                 <image href="/mascot/body.webp" width={W} height={H} />
                 <Face face={face} look={typing === "secret" ? [0, 6] : shown === "busy" && !watch ? [-4, 12] : look} blink={blink} />
-                <AnimatePresence>{shown === "busy" && <Workbench key="bench" />}</AnimatePresence>
                 <Hand spec={hands.l || L0} flourish={left} />
                 <Hand spec={hands.r || R0} flourish={right} />
+                {/* after the hands, so the screen is in front of them while he works */}
+                <AnimatePresence>{shown === "busy" && <Workbench key="bench" />}</AnimatePresence>
               </svg>
             </span>
           </Tag>
