@@ -112,7 +112,7 @@ function Footer({ from, dark = false }) {
       <div className="mx-auto grid max-w-6xl grid-cols-2 gap-x-6 gap-y-8 px-4 py-10 sm:gap-10 sm:px-6 sm:py-14 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
         <div className="col-span-2 md:col-span-1">
           <Logo dark={dark} />
-          <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted">Pages, ads, calls and WhatsApp replies, and every lead in one list. Free while in early access.</p>
+          <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted">Pages, ads, calls and WhatsApp replies, and every lead in one list. Free during early access.</p>
         </div>
         {col("Product", [["/tour", "Product tour"], ["/#features", "Features"], ["/#faq", "Questions"]])}
         {col("Use cases", USE_CASES.map((u) => [`/use-cases/${u.slug}`, u.short]))}

@@ -89,7 +89,8 @@ function GlowCard({ children, className = "", drift }) {
   );
 }
 
-const WORDS = ["Every", "lead,", "answered", "in", "their", "language."];
+const WORDS = ["Every", "lead", "answered", "in", "seconds.", "In", "their", "language."];
+const GRAD_FROM = 5;
 
 export function AuroraHero({ user }) {
   const sec = useRef(null);
@@ -99,17 +100,17 @@ export function AuroraHero({ user }) {
       <div className="relative mx-auto flex min-h-[100svh] max-w-6xl flex-col items-center px-4 pb-10 pt-28 text-center sm:px-6 sm:pt-36">
         <div className="fx-lift flex flex-col items-center">
           <p className="fx-in rounded-full border border-white/10 bg-white/5 px-3 py-1 font-mono text-[11px] uppercase tracking-[0.2em] text-cyan-200/80 backdrop-blur" style={{ animationDelay: "60ms" }}>
-            Free while in early access<span className="hidden sm:inline"> · 10 Indian languages</span>
+            Free during early access<span className="hidden sm:inline"> · 10 Indian languages</span>
           </p>
-          <h1 className="mt-6 max-w-4xl text-[clamp(42px,7.4vw,104px)] font-semibold leading-[0.95] tracking-[-0.045em] text-white">
+          <h1 className="mt-6 max-w-5xl text-[clamp(40px,6.4vw,88px)] font-semibold leading-[0.95] tracking-[-0.045em] text-white">
             {WORDS.map((w, i) => (
               <span key={i} className="fx-word inline-block pr-[0.22em]" style={{ animationDelay: `${160 + i * 100}ms` }}>
-                {i >= 4 ? <span className="fx-grad">{w}</span> : w}
+                {i >= GRAD_FROM ? <span className="fx-grad">{w}</span> : w}
               </span>
             ))}
           </h1>
           <p className="fx-in mt-6 max-w-xl text-[16px] leading-relaxed text-white/65 sm:text-[17px]" style={{ animationDelay: "850ms" }}>
-            Tell AIMVA about your business in one sentence. It writes your page and ads, replies to every lead on WhatsApp in their language within seconds, and calls them back. You just close.
+            Describe your business in one line. AIMVA builds your page and ads, replies to every lead on WhatsApp in Telugu, Hindi, Hinglish or English, then calls them back. You close the sale.
           </p>
           <div className="fx-in mt-8 flex flex-col gap-3 sm:flex-row" style={{ animationDelay: "1000ms" }}>
             <Link to={user ? "/app" : signupHref("home")} className="mk-go inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#F4A21C] px-7 text-[15px] font-semibold text-[#1d1100] shadow-[0_0_40px_-6px_rgba(244,162,28,.75)] transition-colors hover:bg-[#ffb751]">
@@ -237,10 +238,10 @@ function StreamCanvas({ kRef }) {
 }
 
 const BEATS = [
-  { k: "9:02 pm", h: <>A lead messages you.</>, s: "In Telugu, on WhatsApp, from your ad or your page, while you're closing the shop.", mood: "hello" },
-  { k: "6 seconds later", h: <>AIMVA replies in her language.</>, s: "It reads the ask, checks your timings and answers in Telugu, Hindi, Hinglish or English.", mood: "thinking" },
-  { k: "2 minutes later", h: <>Then it calls her back.</>, s: "Your AI assistant confirms the visit on the phone, and the summary lands in Leads.", mood: "focused" },
-  { k: "Saturday", h: <>You just <span className="fx-grad">close.</span></>, s: "₹4,500, traced back to the ad that found her.", mood: "cheer" },
+  { k: "9:02 pm", h: <>A lead messages you.</>, s: "In Telugu, on WhatsApp, long after you've closed for the day.", mood: "hello" },
+  { k: "Seconds later", h: <>AIMVA answers in her language.</>, s: "It understands the question, checks your timings and offers her a slot.", mood: "thinking" },
+  { k: "Two minutes later", h: <>Then it calls her back.</>, s: "A friendly voice confirms the visit. The summary waits for you in Leads.", mood: "focused" },
+  { k: "Saturday", h: <>She walks in. <span className="fx-grad">You close.</span></>, s: "₹4,500, and you can see exactly which ad brought her.", mood: "cheer" },
 ];
 
 export function SignalStory({ user }) {
@@ -296,15 +297,15 @@ export function AuroraFinale({ user }) {
     <section id="finale" aria-labelledby="finale-h" className="relative">
       <div className="mx-auto flex max-w-3xl flex-col items-center px-4 pb-20 pt-10 text-center sm:px-6 sm:pb-28">
         <Mascot mood="happy" size={110} watch label="AIMVA's helper" />
-        <h2 id="finale-h" className="mt-5 text-[clamp(36px,6vw,72px)] font-semibold leading-[1] tracking-[-0.045em] text-white">Your next lead could be <span className="fx-grad">in today.</span></h2>
-        <p className="mx-auto mt-5 max-w-lg text-[16px] text-white/65 sm:text-lg">Create a free account, tell him about your business in one sentence, and your first page is written for you.</p>
+        <h2 id="finale-h" className="mt-5 text-[clamp(36px,6vw,72px)] font-semibold leading-[1] tracking-[-0.045em] text-white">Your next customer is <span className="fx-grad">already typing.</span></h2>
+        <p className="mx-auto mt-5 max-w-lg text-[16px] text-white/65 sm:text-lg">Create a free account, describe your business in one line, and AIMVA writes your first page.</p>
         <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
           <Link to={user ? "/app" : signupHref("home")} className="mk-go inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#F4A21C] px-7 text-[15px] font-semibold text-[#1d1100] shadow-[0_0_40px_-6px_rgba(244,162,28,.75)] transition-colors hover:bg-[#ffb751]">
             {user ? "Open app" : "Start free"} <ArrowRight className="size-4" />
           </Link>
           <Link to="/tour" className="inline-flex h-12 items-center justify-center rounded-full border border-white/15 bg-white/5 px-6 text-[15px] text-white/85 backdrop-blur transition-colors hover:bg-white/10">Take the product tour</Link>
         </div>
-        <p className="mt-5 text-sm text-white/45">Free while in early access. No card needed.</p>
+        <p className="mt-5 text-sm text-white/45">Free during early access. No card needed.</p>
       </div>
     </section>
   );
