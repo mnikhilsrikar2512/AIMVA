@@ -297,10 +297,21 @@ export function Mascot3D({ mood = "idle", size = 220, className = "", label = "A
       x.font = "600 26px Geist, Inter, sans-serif"; x.fillStyle = "rgba(127,246,255,.9)";
       if (kind === "make") {
         x.fillText("Making it\u2026", 32, 52);
-        const k = (t * 0.18) % 1;
-        x.fillStyle = "rgba(255,255,255,.12)"; rr(x, 32, 140, W - 64, 22, 11); x.fill();
-        x.fillStyle = "#7ff6ff"; rr(x, 32, 140, Math.max(22, (W - 64) * k), 22, 11); x.fill();
-        for (let i = 0; i < 6; i++) { const a = t * 2 + i; x.globalAlpha = 0.5 + 0.5 * Math.sin(a * 3); x.fillRect(60 + ((i * 67 + t * 40) % (W - 120)), 210 + Math.sin(a) * 20, 6, 6); }
+        // No progress bar here (owner 2026-11-23: the page already has one). He sketches a little picture instead:
+        // a frame, hills and a sun draw themselves in, sparkle, then start over.
+        const k = (t * 0.22) % 1, ease = (v) => Math.min(1, Math.max(0, v));
+        const fx = 40, fy = 78, fw = W - 80, fh = H - 112;
+        x.strokeStyle = "rgba(127,246,255,.55)"; x.lineWidth = 3; x.setLineDash([fw * 2 + fh * 2]);
+        x.lineDashOffset = (fw * 2 + fh * 2) * (1 - ease(k / 0.25)); rr(x, fx, fy, fw, fh, 14); x.stroke(); x.setLineDash([]);
+        x.save(); rr(x, fx, fy, fw, fh, 14); x.clip();
+        const hill = ease((k - 0.2) / 0.3);
+        x.fillStyle = "rgba(127,246,255,.35)"; x.beginPath(); x.moveTo(fx, fy + fh);
+        for (let i = 0; i <= 40 * hill; i++) { const u = i / 40; x.lineTo(fx + fw * u, fy + fh * (0.72 - 0.22 * Math.sin(u * Math.PI * 1.6))); }
+        x.lineTo(fx + fw * hill, fy + fh); x.closePath(); x.fill();
+        const sun = ease((k - 0.45) / 0.2);
+        if (sun > 0) { x.fillStyle = "#f4b23c"; x.beginPath(); x.arc(fx + fw * 0.76, fy + fh * 0.32, 26 * sun, 0, Math.PI * 2); x.fill(); }
+        x.restore();
+        if (k > 0.7) for (let i = 0; i < 5; i++) { x.globalAlpha = Math.max(0, Math.sin((k - 0.7) * 10 + i)); x.fillStyle = "#fff"; x.fillRect(fx + 30 + i * (fw - 60) / 4, fy + 20 + (i % 2) * 30, 5, 5); }
         x.globalAlpha = 1;
       } else if (kind === "call") {
         const sec = 4 + Math.floor(t);
