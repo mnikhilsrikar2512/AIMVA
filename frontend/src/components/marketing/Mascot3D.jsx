@@ -1,6 +1,7 @@
 // The mascot in real 3D for the landing page (owner 2026-11-23: "make it 3D and it can rotate, move, make funny
 // gestures according to the work being done or if it is just staying at the side without doing anything").
-// Same approved character: frosted-glass body, dark folded-corner visor, cyan light eyes, detached glass hands,
+// Same approved character: frosted-glass body, dark folded-corner visor, cyan light eyes (hands removed on the
+// owner's ask, 2026-11-23),
 // marigold light ring. No feet, no mouth, nothing on the chest.
 // - mood: what the page is doing (hello, idle, happy, thinking, working, cheer). Each mood has its own body language.
 // - Left alone, he gets bored: looks around, spins, stretches, shrugs, and dozes off after a while. Scrolling or the
@@ -46,79 +47,100 @@ function visorShape(w, h, r, cut) {
   return s;
 }
 
-function handGroup(mat, side) {
-  // A soft mitten: palm plus a thumb on the inner side. `side` -1 = his right (viewer's left).
-  const g = new THREE.Group();
-  const palm = new THREE.Mesh(new THREE.SphereGeometry(0.27, 32, 24), mat);
-  palm.scale.set(0.95, 1.22, 0.6);
-  const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.13, 8, 16), mat);
-  thumb.position.set(-side * 0.2, -0.04, 0.03);
-  thumb.rotation.z = side * 0.75;
-  const fingers = new THREE.Mesh(new THREE.SphereGeometry(0.2, 24, 16), mat);
-  fingers.position.set(side * 0.02, 0.2, 0);
-  fingers.scale.set(1, 0.9, 0.55);
-  g.add(palm, thumb, fingers);
-  return g;
-}
-
 /* ---------- eyes, drawn as light on the visor ---------- */
 function drawEyes(ctx, e) {
+  // Every expression is light drawn on the visor. `e.t` animates the moving ones (hearts beat, stars turn, spirals spin).
   const W = ctx.canvas.width, H = ctx.canvas.height;
   ctx.clearRect(0, 0, W, H);
   ctx.save();
+  ctx.translate(W / 2, H / 2); ctx.scale(1.18, 1.18); ctx.translate(-W / 2, -H / 2); // big, readable eyes
   ctx.shadowColor = "rgba(95,227,240,.95)";
   ctx.shadowBlur = 18;
-  ctx.fillStyle = CYAN; ctx.strokeStyle = CYAN; ctx.lineCap = "round";
-  const gx = e.gx * 22, gy = e.gy * 14;
+  ctx.fillStyle = CYAN; ctx.strokeStyle = CYAN; ctx.lineCap = "round"; ctx.lineJoin = "round";
+  const gx = e.gx * 18, gy = e.gy * 14, t = e.t || 0;
+  const pill = (cx, cy, w, h) => { h = Math.max(6, h); ctx.beginPath(); ctx.roundRect(cx - w / 2, cy - h / 2, w, h, Math.min(w, h) / 2); ctx.fill(); };
+  const heart = (cx, cy, r) => {
+    ctx.beginPath(); ctx.moveTo(cx, cy + r * 0.9);
+    ctx.bezierCurveTo(cx - r * 1.4, cy - r * 0.1, cx - r * 0.8, cy - r * 1.2, cx, cy - r * 0.45);
+    ctx.bezierCurveTo(cx + r * 0.8, cy - r * 1.2, cx + r * 1.4, cy - r * 0.1, cx, cy + r * 0.9); ctx.fill();
+  };
+  const star = (cx, cy, r, a) => {
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) { const rr = i % 2 ? r * 0.32 : r, an = a + (i * Math.PI) / 4; ctx[i ? "lineTo" : "moveTo"](cx + Math.cos(an) * rr, cy + Math.sin(an) * rr); }
+    ctx.closePath(); ctx.fill();
+  };
   [-1, 1].forEach((side) => {
     const cx = W / 2 + side * 66 + gx, cy = H / 2 + gy;
-    const kind = side === 1 && e.wink ? "happy" : e.kind;
-    const open = e.open;
-    if (kind === "happy") {
-      ctx.lineWidth = 15; ctx.beginPath(); ctx.arc(cx, cy + 12, 29, Math.PI * 1.12, Math.PI * 1.88); ctx.stroke();
-    } else if (kind === "sleepy") {
-      ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(cx - 20, cy + 4); ctx.quadraticCurveTo(cx, cy + 12, cx + 20, cy + 4); ctx.stroke();
-    } else if (kind === "focused") {
-      // Determined: the top edge slants down toward his nose.
-      const h = 48 * open, w = 36;
-      ctx.beginPath();
-      ctx.moveTo(cx - w / 2, cy - h / 2 + (side === 1 ? 10 : 0) * open);
-      ctx.lineTo(cx + w / 2, cy - h / 2 + (side === -1 ? 10 : 0) * open);
-      ctx.lineTo(cx + w / 2, cy + h / 2); ctx.lineTo(cx - w / 2, cy + h / 2); ctx.closePath(); ctx.fill();
-    } else {
-      const big = kind === "wide" ? 1.3 : 1;
-      const w = 34 * big, h = Math.max(6, 56 * big * open), r = Math.min(w, h) / 2;
-      ctx.beginPath(); ctx.roundRect(cx - w / 2, cy - h / 2, w, h, r); ctx.fill();
+    let kind = e.kind;
+    if (kind === "wink") kind = side === 1 ? "happy" : "open";
+    if (kind === "think") kind = side === -1 ? "squint" : "open";
+    const open = e.open * (e.sq || 1);
+    switch (kind) {
+      case "happy": ctx.lineWidth = 15; ctx.beginPath(); ctx.arc(cx, cy + 12, 29, Math.PI * 1.12, Math.PI * 1.88); ctx.stroke(); break;
+      case "laugh": // > <  squeezed shut with laughter
+        ctx.lineWidth = 13; ctx.beginPath(); ctx.moveTo(cx - side * 18, cy - 20); ctx.lineTo(cx + side * 14, cy); ctx.lineTo(cx - side * 18, cy + 20); ctx.stroke(); break;
+      case "heart": heart(cx, cy + 4, 27 + Math.sin(t * 12) * 3); break;
+      case "star": star(cx, cy, 34, t * 2.5 * side); break;
+      case "wide": pill(cx, cy, 46, 66 * e.open); break;
+      case "sleepy": ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(cx - 22, cy + 4); ctx.quadraticCurveTo(cx, cy + 14, cx + 22, cy + 4); ctx.stroke(); break;
+      case "squint": ctx.lineWidth = 11; ctx.beginPath(); ctx.moveTo(cx - 20, cy + 4); ctx.lineTo(cx + 18, cy - 6); ctx.stroke(); break;
+      case "scan": pill(cx, cy, 40, 13); break;
+      case "dizzy": {
+        ctx.lineWidth = 7; ctx.beginPath();
+        for (let i = 0; i <= 40; i++) { const an = i * 0.42 + t * 9 * side, r = 3 + i * 0.62; ctx[i ? "lineTo" : "moveTo"](cx + Math.cos(an) * r, cy + Math.sin(an) * r); }
+        ctx.stroke(); break;
+      }
+      case "focused": { // determined: top edge slants down toward his nose
+        const h = 48 * open, w = 36;
+        ctx.beginPath(); ctx.moveTo(cx - w / 2, cy - h / 2 + (side === 1 ? 12 : 0) * open); ctx.lineTo(cx + w / 2, cy - h / 2 + (side === -1 ? 12 : 0) * open);
+        ctx.lineTo(cx + w / 2, cy + h / 2); ctx.lineTo(cx - w / 2, cy + h / 2); ctx.closePath(); ctx.fill(); break;
+      }
+      case "sad": { // outer top corners droop
+        const h = 50 * open, w = 34;
+        ctx.beginPath(); ctx.moveTo(cx - w / 2, cy - h / 2 + (side === -1 ? 12 : 0) * open); ctx.lineTo(cx + w / 2, cy - h / 2 + (side === 1 ? 12 : 0) * open);
+        ctx.lineTo(cx + w / 2, cy + h / 2 - 6); ctx.quadraticCurveTo(cx, cy + h / 2 + 4, cx - w / 2, cy + h / 2 - 6); ctx.closePath(); ctx.fill(); break;
+      }
+      default: pill(cx, cy, 34, 56 * open);
     }
   });
+  if (e.kind === "sleepy") { // little z's drifting up from the corner
+    ctx.font = "bold 22px Geist, Inter, sans-serif"; ctx.shadowBlur = 10;
+    for (let i = 0; i < 3; i++) { const k = (t * 0.35 + i / 3) % 1; ctx.globalAlpha = Math.sin(k * Math.PI); ctx.fillText("z", W / 2 + 92 + k * 26, H / 2 - 8 - k * 46); }
+    ctx.globalAlpha = 1;
+  }
+  if (e.kind === "think") { // dots blink on in turn, like he is working it out
+    for (let i = 0; i < 3; i++) { ctx.globalAlpha = ((t * 2.2) | 0) % 4 > i ? 1 : 0.25; ctx.beginPath(); ctx.arc(W / 2 - 16 + i * 16, H / 2 + 38, 5.5, 0, 7); ctx.fill(); }
+    ctx.globalAlpha = 1;
+  }
   ctx.restore();
 }
+const ANIMATED = new Set(["heart", "star", "dizzy", "sleepy", "think"]);
 
 /* ---------- body language ---------- */
-// Each action returns a pose for its local time `t` (seconds). Missing fields fall back to the rest pose.
-const REST = { y: 0, ry: 0, rx: 0, rz: 0, s: 1, lh: [-1.18, -0.2, 0.25, 0, 0, 0.15], rh: [1.18, -0.2, 0.25, 0, 0, -0.15], eye: "open", ring: 1 };
+// No hands (owner 2026-11-23): everything is said with the whole body (hops, tilts, spins, squash and stretch) and
+// the eyes. Each action returns a pose for its local time `t` in seconds; missing fields fall back to REST.
+const REST = { y: 0, ry: 0, rx: 0, rz: 0, s: 1, eye: "open", ring: 1, gx: 0, gy: 0, sq: 1 };
+const hop = (t, d, h) => Math.max(0, Math.sin(Math.min(1, t / d) * Math.PI)) * h;
 const ACTIONS = {
-  idle: { dur: Infinity, pose: (t) => ({ y: wave(t, 0.35) * 0.06, lh: [-1.18, -0.2 + wave(t + 0.3, 0.35) * 0.07, 0.25, 0, 0, 0.15], rh: [1.18, -0.2 + wave(t + 0.6, 0.35) * 0.07, 0.25, 0, 0, -0.15] }) },
-  happyIdle: { dur: Infinity, pose: (t) => ({ ...ACTIONS.idle.pose(t), rz: wave(t, 0.5) * 0.05, eye: "happy" }) },
-  wave: { dur: 2.4, pose: (t) => ({ y: wave(t, 0.5) * 0.05, rz: -0.08, eye: "happy", rh: [1.15, 0.75, 0.3, 0, 0, -0.3 + wave(t, 2.2) * 0.45] }) },
-  cheer: { dur: 1.8, pose: (t) => {
-    const j = Math.max(0, Math.sin(Math.min(1, t / 0.9) * Math.PI)) * 0.55;
-    return { y: j, s: 1 + j * 0.05, eye: "happy", ring: 1.6, lh: [-1.05, 0.95 + wave(t, 3) * 0.08, 0.2, 0, 0, 0.5], rh: [1.05, 0.95 + wave(t + 0.2, 3) * 0.08, 0.2, 0, 0, -0.5] };
-  } },
-  think: { dur: Infinity, pose: (t) => ({ y: wave(t, 0.3) * 0.04, rz: 0.12, ry: -0.25, eye: "focused", gx: 0.5, gy: -0.6, rh: [0.45, -0.05, 0.85, -0.4, 0, -0.5 + wave(t, 1.4) * 0.12] }) },
-  work: { dur: Infinity, pose: (t) => ({
-    // Typing on an invisible screen in front of him, eyes on the work.
-    y: wave(t, 0.4) * 0.03, rx: 0.12, eye: "focused", gy: 0.6,
-    lh: [-0.55, -0.55 + Math.max(0, wave(t, 3.4)) * 0.12, 0.85, -1.1, 0, 0.1],
-    rh: [0.55, -0.55 + Math.max(0, wave(t + 0.15, 3.4)) * 0.12, 0.85, -1.1, 0, -0.1] }) },
-  lookAround: { dur: 3.2, pose: (t) => { const k = t / 3.2; const yaw = k < 0.3 ? ease(k / 0.3) * -0.7 : k < 0.65 ? lerp(-0.7, 0.7, ease((k - 0.3) / 0.35)) : lerp(0.7, 0, ease((k - 0.65) / 0.35)); return { ry: yaw, gx: yaw * 1.2, rh: [1.12, 0.35, 0.55, 0, 0, -1.2] }; } },
-  spin: { dur: 1.6, pose: (t) => ({ ry: ease(Math.min(1, t / 1.4)) * Math.PI * 2, y: Math.sin(Math.min(1, t / 1.4) * Math.PI) * 0.3, eye: "happy", lh: [-1.3, 0.15, 0.1, 0, 0, 0.9], rh: [1.3, 0.15, 0.1, 0, 0, -0.9] }) },
-  stretch: { dur: 2.6, pose: (t) => { const k = Math.sin(Math.min(1, t / 2.4) * Math.PI); return { s: 1 + k * 0.06, y: k * 0.12, eye: k > 0.5 ? "happy" : "open", lh: [-0.7 - k * 0.1, -0.2 + k * 1.45, 0.1, 0, 0, 0.15 + k * 0.4], rh: [0.7 + k * 0.1, -0.2 + k * 1.45, 0.1, 0, 0, -0.15 - k * 0.4] }; } },
-  shrug: { dur: 1.8, pose: (t) => { const k = Math.sin(Math.min(1, t / 1.6) * Math.PI); return { rz: k * 0.1, eye: "open", gx: -0.4, lh: [-1.3, -0.2 + k * 0.35, 0.35, 0, -k * 0.6, 0.15 + k * 0.9], rh: [1.3, -0.2 + k * 0.35, 0.35, 0, k * 0.6, -0.15 - k * 0.9] }; } },
-  peekabo: { dur: 2.4, pose: (t) => { const k = Math.sin(Math.min(1, t / 2.2) * Math.PI); return { eye: k > 0.8 ? "wide" : "happy", lh: [-0.3 - (1 - k) * 0.9, 0.45 * k - 0.2 * (1 - k), 0.9 * k + 0.25 * (1 - k), 0, 0, 0.15], rh: [0.3 + (1 - k) * 0.9, 0.45 * k - 0.2 * (1 - k), 0.9 * k + 0.25 * (1 - k), 0, 0, -0.15] }; } },
-  doze: { dur: Infinity, pose: (t) => ({ y: -0.12 + wave(t, 0.18) * 0.05, rz: 0.1, rx: 0.15, eye: "sleepy", ring: 0.55, lh: [-1.1, -0.42, 0.25, 0, 0, 0.3], rh: [1.1, -0.42, 0.25, 0, 0, -0.3] }) },
-  startle: { dur: 0.9, pose: (t) => ({ y: Math.sin(Math.min(1, t / 0.6) * Math.PI) * 0.35, eye: "wide", ring: 1.5, lh: [-1.35, 0.3, 0.3, 0, 0, 0.8], rh: [1.35, 0.3, 0.3, 0, 0, -0.8] }) },
-  giggle: { dur: 1.5, pose: (t) => ({ ry: ease(Math.min(1, t / 1.2)) * Math.PI * 2, rz: wave(t, 4) * 0.08, y: Math.abs(wave(t, 2)) * 0.15, eye: "happy", lh: [-0.55, 0.3, 0.75, 0, 0, 0.2], rh: [0.55, 0.3, 0.75, 0, 0, -0.2] }) },
+  idle: { dur: Infinity, pose: (t) => ({ y: wave(t, 0.35) * 0.06, rz: wave(t, 0.2) * 0.03, gx: Math.sin(t * 0.7) > 0.85 ? 0.7 : Math.sin(t * 0.7) < -0.9 ? -0.6 : 0 }) },
+  happyIdle: { dur: Infinity, pose: (t) => ({ y: wave(t, 0.4) * 0.07, rz: wave(t, 0.5) * 0.06, eye: "happy" }) },
+  // Hello: a happy little wiggle-hop and a wink.
+  wave: { dur: 2.4, pose: (t) => ({ y: hop(t, 0.5, 0.25) + hop(t - 0.6, 0.5, 0.15), rz: wave(t, 1.6) * 0.14 * Math.max(0, 1 - t / 2.2), eye: t > 1.3 && t < 2 ? "wink" : "happy" }) },
+  cheer: { dur: 2.2, pose: (t) => ({ y: hop(t, 0.9, 0.6), s: 1 + hop(t, 0.9, 0.08), ry: ease(Math.min(1, t / 0.9)) * Math.PI * 2, eye: t < 1.1 ? "star" : "heart", ring: 1.7 }) },
+  think: { dur: Infinity, pose: (t) => ({ y: wave(t, 0.3) * 0.04, rz: 0.14 + wave(t, 0.25) * 0.04, ry: -0.2, eye: "think", gx: 0.5, gy: -0.7 }) },
+  // Working: leaning in, a quick busy bounce, eyes scanning the screen line by line.
+  work: { dur: Infinity, pose: (t) => ({ y: Math.abs(wave(t, 2.6)) * 0.03, rx: 0.14, eye: "scan", gx: wave(t, 0.9) * 0.8, gy: 0.5 + (((t * 0.9) | 0) % 3) * 0.15 }) },
+  lookAround: { dur: 3.2, pose: (t) => { const k = t / 3.2; const yaw = k < 0.3 ? ease(k / 0.3) * -0.7 : k < 0.65 ? lerp(-0.7, 0.7, ease((k - 0.3) / 0.35)) : lerp(0.7, 0, ease((k - 0.65) / 0.35)); return { ry: yaw, gx: yaw * 1.3, eye: Math.abs(yaw) > 0.6 ? "focused" : "open" }; } },
+  // Spins for fun, then wobbles, dizzy.
+  spin: { dur: 2.8, pose: (t) => t < 1.2 ? { ry: ease(t / 1.2) * Math.PI * 2, y: hop(t, 1.2, 0.3), eye: "happy" } : { rz: wave(t, 1.8) * 0.12 * (2.8 - t), eye: "dizzy" } },
+  stretch: { dur: 2.6, pose: (t) => { const k = Math.sin(Math.min(1, t / 2.4) * Math.PI); return { s: 1 + k * 0.1, y: k * 0.15, eye: k > 0.5 ? "happy" : "open", sq: 1 - k * 0.4 }; } },
+  // "Huh?": a head tilt with sad, puzzled eyes.
+  shrug: { dur: 1.9, pose: (t) => { const k = Math.sin(Math.min(1, t / 1.7) * Math.PI); return { rz: k * 0.22, y: k * 0.05, eye: "sad", gx: -0.3 * k }; } },
+  // Slow blink... then a pop.
+  peekabo: { dur: 2.2, pose: (t) => t < 1.2 ? { sq: Math.max(0.05, 1 - t / 1.1), y: -0.05 * t, eye: "open" } : { eye: "wide", y: hop(t - 1.2, 0.5, 0.3), s: 1 + hop(t - 1.2, 0.5, 0.06) } },
+  doze: { dur: Infinity, pose: (t) => ({ y: -0.14 + wave(t, 0.18) * 0.05, rz: 0.12, rx: 0.15, eye: "sleepy", ring: 0.55 }) },
+  startle: { dur: 1.0, pose: (t) => ({ y: hop(t, 0.6, 0.4), s: 1 + hop(t, 0.6, 0.08), eye: "wide", ring: 1.5 }) },
+  giggle: { dur: 1.6, pose: (t) => ({ ry: ease(Math.min(1, t / 1.2)) * Math.PI * 2, rz: wave(t, 5) * 0.09, y: Math.abs(wave(t, 2.5)) * 0.15, eye: "laugh" }) },
 };
 // What he settles into for each page mood, and the one-off he plays on arrival.
 const MOODS = {
@@ -208,8 +230,6 @@ export function Mascot3D({ mood = "idle", size = 220, className = "", label = "A
     const eyes = new THREE.Mesh(bendGeo(new THREE.PlaneGeometry(1.3, 0.65, 24, 1), 0.62, 0.8), new THREE.MeshBasicMaterial({ map: eyeTex, transparent: true, toneMapped: false, depthWrite: false }));
     face.add(eyes);
 
-    const lh = handGroup(glass, -1), rh = handGroup(glass, 1);
-    root.add(lh, rh);
     const ringMat = new THREE.MeshPhysicalMaterial({ color: "#e8962a", emissive: "#f08a12", emissiveIntensity: 0.6, roughness: 0.22, metalness: 0.9, clearcoat: 1, envMapIntensity: 1.2 });
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.045, 16, 96), ringMat);
     ring.rotation.x = Math.PI / 2; ring.position.y = -1.48; root.add(ring);
@@ -266,23 +286,15 @@ export function Mascot3D({ mood = "idle", size = 220, className = "", label = "A
       let open = 1;
       if (blinkT >= 0) { blinkT += dt; open = Math.abs(1 - blinkT / 0.08); if (blinkT > 0.16) { blinkT = -1; open = 1; } }
       const k = 1 - Math.pow(0.0015, dt); // frame-rate independent smoothing
-      ["y", "ry", "rx", "rz", "s", "ring"].forEach((f) => { pose[f] = lerp(pose[f], target[f], k); });
-      ["lh", "rh"].forEach((h) => { for (let i = 0; i < 6; i++) pose[h][i] = lerp(pose[h][i], target[h][i], k); });
+      ["y", "ry", "rx", "rz", "s", "ring", "gx", "gy", "sq"].forEach((f) => { pose[f] = lerp(pose[f], target[f], k); });
       // Turn toward the pointer on top of whatever he is doing.
-      const look = pointer.has && action !== "spin" && action !== "giggle" && !dozing;
+      const look = pointer.has && !/spin|giggle|cheer|work/.test(action) && !dozing;
       const yaw = pose.ry + (look ? pointer.x * 0.45 : 0), pitch = pose.rx + (look ? pointer.y * 0.18 : 0);
       bob.position.y = pose.y; bob.rotation.set(pitch, yaw, pose.rz); bob.scale.set(1 / Math.sqrt(pose.s), pose.s, 1 / Math.sqrt(pose.s));
-      const hand = (g, v) => {
-        // Hands follow the body's turn so they stay at his sides when he rotates.
-        const c = Math.cos(yaw), s = Math.sin(yaw);
-        g.position.set(v[0] * c + v[2] * s, v[1] + pose.y, -v[0] * s + v[2] * c);
-        g.rotation.set(v[3] + pitch * 0.5, v[4] + yaw, v[5]);
-      };
-      hand(lh, pose.lh); hand(rh, pose.rh);
       ring.position.y = -1.48 + pose.y * 0.25; ring.rotation.z = t * 0.6;
       ringMat.emissiveIntensity = 0.55 * pose.ring + wave(t, 0.5) * 0.08; warm.intensity = 10 * pose.ring;
-      const ex = { kind: target.eye, open, gx: (target.gx || 0) + (look ? pointer.x * 0.6 : 0), gy: (target.gy || 0) + (look ? pointer.y * 0.5 : 0), wink: action === "giggle" };
-      const sig = `${ex.kind}|${ex.open.toFixed(2)}|${ex.gx.toFixed(2)}|${ex.gy.toFixed(2)}|${ex.wink}`;
+      const ex = { kind: target.eye, open, sq: pose.sq, t, gx: pose.gx + (look ? pointer.x * 0.6 : 0), gy: pose.gy + (look ? pointer.y * 0.5 : 0) };
+      const sig = `${ex.kind}|${ex.open.toFixed(2)}|${ex.sq.toFixed(2)}|${ex.gx.toFixed(2)}|${ex.gy.toFixed(2)}|${ANIMATED.has(ex.kind) ? t.toFixed(2) : ""}`;
       if (sig !== drawn) { drawn = sig; eyeState = ex; drawEyes(ectx, eyeState); eyeTex.needsUpdate = true; }
     };
 
