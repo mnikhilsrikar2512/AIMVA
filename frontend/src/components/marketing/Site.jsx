@@ -65,7 +65,7 @@ function TopBar({ from, dark = false }) {
     // Always a background (never see-through over the page); a hairline appears once you scroll.
     <header className={cx("sticky top-0 z-40 border-b transition-[background-color,border-color,box-shadow] duration-300",
       dark
-        ? scrolled || open ? "border-white/10 bg-[#03060b]/95" : "border-transparent bg-transparent"
+        ? scrolled || open ? "border-white/10 bg-[#03060b]" : "border-transparent bg-transparent"
         : scrolled || open ? "border-white/60 bg-white/95 shadow-[0_8px_30px_-18px_rgba(15,40,47,0.35)]" : "border-transparent bg-transparent [&_.mk-nav]:text-[#0f282f] [&_.btn-subtle]:text-[#0f282f]")}>
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-4 sm:h-16 sm:gap-4 sm:px-6">
         <Logo dark={dark} />
@@ -129,7 +129,8 @@ function Footer({ from, dark = false }) {
 }
 
 /** Wrap every public page. `from` names the page for sign-up links (?from=…). */
-export function MarketingLayout({ from, children, dark = false }) {
+// Owner 2026-11-23: every marketing page is dark like the landing page (Use cases was still white).
+export function MarketingLayout({ from, children, dark = true }) {
   const { hash, pathname } = useLocation();
   // Same-page anchors (/#faq) after navigation: scroll once the page has rendered.
   useEffect(() => {
@@ -137,6 +138,15 @@ export function MarketingLayout({ from, children, dark = false }) {
     const t = setTimeout(() => document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
     return () => clearTimeout(t);
   }, [hash, pathname]);
+  // Dark pages paint the browser's own background too, so Safari's overscroll bounce shows no white edge.
+  useEffect(() => {
+    if (!dark) return undefined;
+    const html = document.documentElement, body = document.body;
+    const prev = [html.style.backgroundColor, body.style.backgroundColor];
+    html.style.backgroundColor = "#03060b";
+    body.style.backgroundColor = "transparent"; // the landing's fixed light-field sits behind the body
+    return () => { [html.style.backgroundColor, body.style.backgroundColor] = prev; };
+  }, [dark]);
   return (
     <div className={cx("mk min-h-dvh overflow-x-clip bg-bg text-ink", dark && "mk-dark")}>
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-3 focus:py-2">Skip to content</a>

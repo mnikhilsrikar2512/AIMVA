@@ -74,6 +74,8 @@
   --color-faint: rgb(230 238 240 / 0.5);
   --color-brand: #5fe3f0;
   --color-warm: #f4b44a;
+  --color-warm-soft: rgb(244 180 74 / 0.12);
+  --color-accent-soft: rgb(95 227 240 / 0.12);
   --color-peach: #5fe3f0;
   --shadow-soft: 0 0 0 1px rgb(255 255 255 / 0.1);
 }

@@ -50,14 +50,6 @@ function Faq() {
 export default function Landing() {
   useSeo(null, "AIMVA writes your landing page and ad drafts, welcomes every new lead on WhatsApp in seconds, calls them back with an AI assistant, and shows what's working. Free while in early access.");
   const { user } = useAuth();
-  // Dark page: paint the browser's own background dark too, so Safari's overscroll bounce shows no white edge.
-  useEffect(() => {
-    const html = document.documentElement, body = document.body;
-    const prev = [html.style.backgroundColor, body.style.backgroundColor];
-    html.style.backgroundColor = "#03060b";
-    body.style.backgroundColor = "transparent"; // the fixed light-field sits behind the body
-    return () => { [html.style.backgroundColor, body.style.backgroundColor] = prev; };
-  }, []);
   return (
     <MotionConfig reducedMotion="user">
       <MarketingLayout from="home" dark>

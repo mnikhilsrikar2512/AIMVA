@@ -73,7 +73,6 @@ function CallCard({ on, still }) {
 
 export default function ReplyScene() {
   const ref = useRef(null);
-  const near = useInView(ref, { margin: "200px 0px" });
   const visible = useInView(ref, { amount: 0.35 });
   const [still] = useState(prefersReducedMotion);
   const [i, setI] = useState(0);
@@ -99,7 +98,7 @@ export default function ReplyScene() {
       onPointerEnter={(e) => e.pointerType === "mouse" && setHeld(true)} onPointerLeave={() => setHeld(false)}>
       {/* The mascot on the call */}
       <div className="mx-auto w-full max-w-[300px] md:max-w-[340px]">
-        {near ? <CallCard on={visible} still={still} /> : <div className="aspect-[4/5] rounded-3xl bg-[#0f2a30]" />}
+        <CallCard on={visible} still={still} />
       </div>
 
       {/* WhatsApp thread */}
@@ -115,6 +114,15 @@ export default function ReplyScene() {
         </div>
         <div className="mk-wa mt-4 rounded-2xl p-3 sm:p-4" style={{ background: "linear-gradient(180deg, #e9eeeb, #e2ebe6)" }} aria-live="polite">
           <p className="pb-2 text-center text-xs text-muted">Example conversation</p>
+          {/* Every language stacked invisibly in the same cell, so the box is always as tall as the longest one and
+              nothing below it jumps when the language or the typing dots change (owner's Safari recording 2026-11-23). */}
+          <div className="grid [&>*]:[grid-area:1/1]">
+          {TALK.map((x) => (
+            <div key={x.code} aria-hidden className="invisible space-y-2">
+              <p className="mr-10 w-fit px-3.5 py-2.5 text-[15px] leading-relaxed"><span className="block text-xs">Lakshmi R.</span>{x.lead}</p>
+              <div className="ml-10 px-3.5 py-2.5 text-[15px] leading-relaxed">{x.reply}<span className="mt-1 flex h-3 text-xs">Replied in {x.name}</span></div>
+            </div>
+          ))}
           <AnimatePresence mode="wait" initial={false}>
             <motion.div key={t.code} initial={still ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.15 } }} className="space-y-2">
               <motion.p initial={still ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease }}
@@ -136,6 +144,7 @@ export default function ReplyScene() {
               )}
             </motion.div>
           </AnimatePresence>
+          </div>
         </div>
         <p className="mt-3 text-xs leading-relaxed text-muted">Calls are in English today. Hindi, Telugu and Tamil voices are coming.</p>
       </div>

@@ -84,7 +84,7 @@ function GlowCard({ children, className = "", drift }) {
     <div className={`fx-card absolute hidden md:block ${className}`} style={{ "--dx": drift[0], "--dy": drift[1], "--r": drift[2] }}>
       <div className="fx-in" style={{ animationDelay: "1100ms" }}>
         <div className="fx-glow rounded-2xl p-px">
-          <div className="rounded-[15px] bg-[#0a1220]/90 px-4 py-3 text-left text-white">{children}</div>
+          <div className="rounded-[15px] bg-[#0a1220] px-4 py-3 text-left text-white">{children}</div>
         </div>
       </div>
     </div>
@@ -358,7 +358,7 @@ export function FeatureHub() {
           <ul className="order-2 grid gap-1 md:order-1 md:gap-6">{HUB_LEFT.map((t) => <HubTool key={t.name} t={t} side="left" />)}</ul>
           <div className="order-1 mb-6 md:order-2 md:mb-0">
             <div className="fx-glow rounded-2xl p-px">
-              <div className="rounded-[15px] bg-[#0a1220]/92 p-5">
+              <div className="rounded-[15px] bg-[#0a1220] p-5">
                 <div className="flex items-center gap-3">
                   <span className="grid size-10 place-items-center rounded-full bg-gradient-to-br from-[#5FE3F0] to-[#0FB5AE] text-[15px] font-bold text-[#03060b]">L</span>
                   <div className="min-w-0 flex-1">
