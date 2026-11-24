@@ -75,7 +75,7 @@ def console_me(person: User = Depends(require_staff), db: Session = Depends(get_
     return {"email": person.email.lower(), "team": team, "role": role, "role_label": staff.ROLE_LABEL[role], "permissions": sorted(staff.PERMISSIONS[role]),
             "support_credit_limit": staff.SUPPORT_CREDIT_LIMIT, "support_credit_days": staff.SUPPORT_CREDIT_DAYS,
             "plans": [{"id": k, "name": v["name"], "price_inr": v["price_inr"]} for k, v in billing.PLANS.items() if k != "expired"],
-            "meters": [{"id": k, "label": v} for k, v in billing.METERS.items() if k != "sites"]}
+            "meters": [{"id": k, "label": v} for k, v in billing.METERS.items() if k not in billing.STANDING]}
 
 
 # ---- customers -------------------------------------------------------------------------------------------------

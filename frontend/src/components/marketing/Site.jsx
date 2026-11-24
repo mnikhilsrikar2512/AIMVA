@@ -30,6 +30,7 @@ export const signupHref = (from, extra = "") => `/signup?from=${encodeURICompone
 const LINKS = [
   { to: "/tour", label: "Product tour" },
   { to: "/use-cases", label: "Use cases" },
+  { to: "/pricing", label: "Pricing" },
   { to: "/#features", label: "Features" },
   { to: "/#faq", label: "FAQ" },
 ];
@@ -114,7 +115,7 @@ function Footer({ from, dark = false }) {
           <Logo dark={dark} />
           <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted">Pages, ads, calls and WhatsApp replies, and every lead in one list. Free during early access.</p>
         </div>
-        {col("Product", [["/tour", "Product tour"], ["/#features", "Features"], ["/#faq", "Questions"]])}
+        {col("Product", [["/tour", "Product tour"], ["/pricing", "Pricing"], ["/#features", "Features"], ["/#faq", "Questions"]])}
         {col("Use cases", USE_CASES.map((u) => [`/use-cases/${u.slug}`, u.short]))}
         {col("Account", user ? [["/app", "Open app"]] : [["/login", "Log in"], [signupHref(from), "Start free"]])}
       </div>

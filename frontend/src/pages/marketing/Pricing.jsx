@@ -1,0 +1,164 @@
+// Pricing: the three public plans, what every plan includes, the free trial, and the money questions.
+// Plan names, prices and limits come from the backend (GET /api/billing/plans, defined once in backend/app/billing.py).
+// FALLBACK mirrors it so the page paints at once and still works if the API is down; the fetched list wins.
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { ArrowRight, Check, ChevronDown } from "lucide-react";
+import { FinalCta, MarketingLayout, cx, signupHref, useSeo } from "../../components/marketing/Site";
+import { useAuth } from "../../lib/auth";
+import { get } from "../../lib/api";
+
+const FALLBACK = [
+  { id: "starter", name: "Starter", price_inr: 1999, limits: { projects: 1, seats: 2, sites: 3, images: 150, videos: 5, voice_minutes: 60, ai_actions: 1000 } },
+  { id: "growth", name: "Growth", price_inr: 4999, limits: { projects: 3, seats: 5, sites: 10, images: 600, videos: 25, voice_minutes: 300, ai_actions: 5000 } },
+  { id: "agency", name: "Pro", price_inr: 12999, limits: { projects: 10, seats: 15, sites: 50, images: 2000, videos: 100, voice_minutes: 1000, ai_actions: null } },
+];
+const TRIAL = { days: 14, limits: { sites: 1, images: 30, videos: 2, voice_minutes: 15, ai_actions: 100 } };
+
+const FOR = {
+  starter: "One business getting its first steady leads.",
+  growth: "Running ads every week, more than one page or branch.",
+  agency: "Several businesses, or a lot of video and calls.",
+};
+const RECOMMENDED = "growth";
+
+// [meter, label, monthly?]
+const ROWS = [
+  ["projects", ["business", "businesses"], false],
+  ["seats", ["person on the team", "people on the team"], false],
+  ["sites", "live pages", false],
+  ["images", "AI pictures and edits", true],
+  ["videos", "AI videos", true],
+  ["voice_minutes", "call assistant minutes", true],
+  ["ai_actions", "AI writing and agent runs", true],
+];
+
+const EVERY_PLAN = [
+  "No cap on WhatsApp replies: every new lead is welcomed in seconds, in 10 Indian languages",
+  "Every lead from every ad, page and call in one list",
+  "Ad drafts for Meta, Google and LinkedIn",
+  "Invite your team to any project as Admin or Editor",
+  "One bill for all your businesses, with what each one used",
+  "Download your leads as Excel, CSV or PDF any time",
+];
+
+const FAQ = [
+  ["Is AIMVA free right now?", "Yes. While AIMVA is in early access everything is free and nothing asks for a card. The prices on this page apply once paid plans start, and we'll tell you at least 30 days before that happens."],
+  ["Does one plan cover more than one business?", "Yes. Starter covers one business, Growth three and Pro ten. They share one allowance and one bill, and you see what each one used."],
+  ["What happens when I run out?", "The thing you ran out of, say pictures or call minutes, pauses until your month resets or you move up a plan. Your pages stay live and new leads keep coming in."],
+  ["What isn't included?", "Your ad spend goes straight to Meta, Google or LinkedIn. Messages from your own WhatsApp Business number and calls from your own phone number are billed by those providers."],
+  ["Can I change or cancel?", "Any time. Cancelling stops the next renewal and you keep your plan to the end of the month you paid for. Part-months aren't refunded; the refund policy has the details."],
+];
+
+const num = (n) => n.toLocaleString("en-IN");
+const inr = (n) => `₹${num(n)}`;
+
+function usePlans() {
+  const [plans, setPlans] = useState(FALLBACK);
+  useEffect(() => {
+    let live = true;
+    get("/api/billing/plans").then((p) => { if (live && Array.isArray(p) && p.length) setPlans(p); }).catch(() => {});
+    return () => { live = false; };
+  }, []);
+  return plans;
+}
+
+function Plan({ plan, user }) {
+  const hot = plan.id === RECOMMENDED;
+  return (
+    <div className={cx("relative flex flex-col px-0 py-8 sm:px-8 lg:py-10", hot && "lg:bg-white/[0.03]")}>
+      {/* A single bright hairline marks the recommended plan; no boxes. */}
+      {hot && <span aria-hidden className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#5fe3f0] to-transparent" />}
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-xl font-semibold text-strong">{plan.name}</h2>
+        {hot && <span className="text-xs font-semibold uppercase tracking-wider text-brand">Recommended</span>}
+      </div>
+      <p className="mt-2 min-h-[2.75rem] text-[15px] leading-snug text-muted">{FOR[plan.id] || ""}</p>
+      <p className="mt-6 flex items-baseline gap-1.5">
+        <span className="font-display text-[44px] font-semibold leading-none tracking-tight text-strong tabular-nums">{inr(plan.price_inr)}</span>
+        <span className="text-sm text-muted">a month + GST</span>
+      </p>
+      <p className="mt-2 text-xs text-faint">After early access. Free until then.</p>
+      <ul className="mt-7 space-y-3 text-[15px]">
+        {ROWS.filter(([k]) => k in plan.limits).map(([k, label, monthly]) => (
+          <li key={k} className="flex items-baseline gap-2.5">
+            <span className="min-w-[4.5rem] text-right font-semibold tabular-nums text-strong">{plan.limits[k] == null ? "Unlimited" : num(plan.limits[k])}</span>
+            <span className="text-ink">{Array.isArray(label) ? label[plan.limits[k] === 1 ? 0 : 1] : label}{monthly && <span className="text-faint"> / month</span>}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-9 flex flex-1 items-end">
+        <Link to={user ? "/app" : signupHref("pricing", `&plan=${plan.id}`)}
+          className={cx("h-12 w-full justify-center text-[15px]", hot ? "mk-go btn-primary" : "btn-ghost")}>
+          {user ? "Open app" : "Start free"} <ArrowRight className="size-4" />
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+export default function Pricing() {
+  const { user } = useAuth();
+  const plans = usePlans();
+  useSeo("Pricing", "AIMVA is free during early access. After that: Starter ₹1,999, Growth ₹4,999 and Pro ₹12,999 a month plus GST, one bill for all your businesses.");
+  return (
+    <MarketingLayout from="pricing">
+      {/* A still glow instead of the landing's live light-field: nothing to animate here, so scrolling stays light. */}
+      <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 bg-[#03060b] bg-[radial-gradient(70%_45%_at_50%_0%,rgba(15,181,174,.28),transparent_70%),radial-gradient(45%_35%_at_85%_25%,rgba(244,162,28,.10),transparent_70%)]" />
+
+      <section className="mx-auto max-w-6xl px-4 pb-10 pt-10 text-center sm:px-6 sm:pt-16 lg:pt-24">
+        <p className="text-sm font-semibold text-warm">Pricing</p>
+        <h1 className="serif-moment mx-auto mt-3 max-w-3xl text-[36px] leading-[1.05] text-strong sm:text-6xl">
+          Every lead answered, <span className="fx-grad">on every plan.</span>
+        </h1>
+        <p className="mx-auto mt-5 max-w-xl text-lg leading-relaxed text-muted">
+          Free while AIMVA is in early access, with no card. These are the plans that start after, and you'll hear from us at least 30 days before.
+        </p>
+      </section>
+
+      <section className="mx-auto max-w-6xl px-4 pb-6 sm:px-6">
+        <div className="grid divide-y divide-line border-y border-line lg:grid-cols-3 lg:divide-x lg:divide-y-0">
+          {plans.map((p) => <Plan key={p.id} plan={p} user={user} />)}
+        </div>
+        <p className="mt-5 text-center text-sm text-muted">
+          Every account starts with a {TRIAL.days}-day free trial: {TRIAL.limits.sites} live page, {TRIAL.limits.images} pictures, {TRIAL.limits.videos} videos, {TRIAL.limits.voice_minutes} call minutes and {TRIAL.limits.ai_actions} AI runs. Billed monthly in rupees, plus GST.
+        </p>
+      </section>
+
+      <section className="border-t border-line">
+        <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-[0.8fr_1.2fr]">
+          <div>
+            <p className="text-sm font-semibold text-warm">In every plan</p>
+            <h2 className="serif-moment mt-2 text-[30px] leading-[1.1] text-strong sm:text-[40px]">The part that wins the lead isn't extra.</h2>
+          </div>
+          <ul className="divide-y divide-line border-y border-line">
+            {EVERY_PLAN.map((t) => (
+              <li key={t} className="flex items-start gap-3 py-4 text-[16px] leading-relaxed text-ink">
+                <Check className="mt-1 size-4 shrink-0 text-brand" /> {t}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      <section id="faq" className="border-t border-line">
+        <div className="mx-auto max-w-3xl px-4 py-14 sm:px-6 sm:py-20">
+          <h2 className="serif-moment text-[30px] leading-[1.1] text-strong sm:text-[40px]">Money questions</h2>
+          <div className="mt-8 divide-y divide-line border-y border-line">
+            {FAQ.map(([q, a]) => (
+              <details key={q} className="mk-faq group py-1">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 text-[17px] font-medium text-strong [&::-webkit-details-marker]:hidden">
+                  {q}<ChevronDown className="size-5 shrink-0 text-faint transition group-open:rotate-180" />
+                </summary>
+                <p className="max-w-2xl pb-5 text-[15px] leading-relaxed text-muted">{a}</p>
+              </details>
+            ))}
+          </div>
+          <p className="mt-6 text-sm text-muted">More in the <Link to="/terms" className="text-strong underline-offset-4 hover:underline">terms</Link> and the <Link to="/refund" className="text-strong underline-offset-4 hover:underline">refund policy</Link>, or <Link to="/contact" className="text-strong underline-offset-4 hover:underline">ask us</Link>.</p>
+        </div>
+      </section>
+
+      <FinalCta from="pricing" title="Start free. Decide later." />
+    </MarketingLayout>
+  );
+}

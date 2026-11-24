@@ -75,7 +75,7 @@ def test_admin_plans_and_credits(auth_client, other_client, db, admin):
     b = auth_client.post(f"/api/admin/billing/{other.id}/plan", json={"plan": "growth", "note": "Invoice #12"}).json()
     assert b["plan"] == "growth" and b["status"] == "active" and b["processor"] == "manual"
     b = auth_client.post(f"/api/admin/billing/{other.id}/credits", json={"meter": "videos", "quantity": 25}).json()
-    assert next(u for u in b["usage"] if u["meter"] == "videos")["limit"] == 75
+    assert next(u for u in b["usage"] if u["meter"] == "videos")["limit"] == billing.PLANS["growth"]["limits"]["videos"] + 25
     agency = auth_client.post(f"/api/admin/billing/{other.id}/plan", json={"plan": "agency"}).json()
     assert next(u for u in agency["usage"] if u["meter"] == "ai_actions")["limit"] is None
     s = billing.subscription(db, other.id, utcnow() + timedelta(days=65))  # invoiced plans roll on
@@ -104,7 +104,7 @@ def test_razorpay_checkout_and_webhooks(auth_client, client, db, razorpay, mock_
     assert signed(client, ev).status_code == 200
     b = auth_client.get("/api/billing").json()
     assert b["plan"] == "growth" and b["status"] == "active" and b["processor"] == "razorpay"
-    assert next(u for u in b["usage"] if u["meter"] == "images")["limit"] == 1000
+    assert next(u for u in b["usage"] if u["meter"] == "images")["limit"] == billing.PLANS["growth"]["limits"]["images"]
 
     signed(client, {"event": "subscription.halted", "payload": {"subscription": {"entity": {"id": "sub_1"}}}})
     b = auth_client.get("/api/billing").json()
@@ -118,3 +118,23 @@ def test_missed_renewal_falls_back_after_grace(auth_client, db):
     db.commit()
     assert billing.subscription(db, u.id, utcnow() + timedelta(days=1)).status == "active"
     assert billing.subscription(db, u.id, utcnow() + timedelta(days=4)).status == "past_due"
+
+
+def test_public_plans_have_every_meter_and_rise_with_price(client):
+    plans = client.get("/api/billing/plans").json()
+    assert [p["id"] for p in plans] == ["starter", "growth", "agency"]
+    assert [p["name"] for p in plans] == ["Starter", "Growth", "Pro"]
+    for lo, hi in zip(plans, plans[1:]):
+        assert lo["price_inr"] < hi["price_inr"]
+        for m in billing.METERS:
+            assert m in lo["limits"] and m in hi["limits"]
+            assert hi["limits"][m] is None or (lo["limits"][m] is not None and lo["limits"][m] < hi["limits"][m]), m
+
+
+def test_projects_and_seats_are_counted_not_recorded(auth_client, db):
+    u = me(db)
+    b = auth_client.get("/api/billing").json()
+    usage = {x["meter"]: x for x in b["usage"]}
+    assert usage["projects"]["used"] == 1 and usage["seats"]["used"] == 1
+    billing.charge(db, u, "seats")
+    assert db.query(billing.UsageEvent).filter_by(meter="seats").count() == 0

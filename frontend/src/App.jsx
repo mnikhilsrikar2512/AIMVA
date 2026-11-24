@@ -7,6 +7,7 @@ import { useAuth } from "./lib/auth";
 const AppLayout = lazy(() => import("./components/AppLayout"));
 const Landing = lazy(() => import("./pages/Landing"));
 const Tour = lazy(() => import("./pages/marketing/Tour"));
+const Pricing = lazy(() => import("./pages/marketing/Pricing"));
 const UseCasesIndex = lazy(() => import("./pages/marketing/UseCases").then((m) => ({ default: m.UseCasesIndex })));
 const UseCasePage = lazy(() => import("./pages/marketing/UseCases").then((m) => ({ default: m.UseCasePage })));
 const legal = (name) => lazy(() => import("./pages/marketing/Legal").then((m) => ({ default: m[name] })));
@@ -80,6 +81,7 @@ export default function App() {
     <Routes>
       <Route path="/" element={page(<Landing />)} />
       <Route path="/tour" element={page(<Tour />)} />
+      <Route path="/pricing" element={page(<Pricing />)} />
       <Route path="/use-cases" element={page(<UseCasesIndex />)} />
       <Route path="/use-cases/:slug" element={page(<UseCasePage />)} />
       <Route path="/privacy" element={page(<PrivacyPage />)} />

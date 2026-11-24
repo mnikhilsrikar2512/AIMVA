@@ -41,24 +41,31 @@ TRIAL_DAYS = 14
 PERIOD = timedelta(days=30)
 GRACE = timedelta(days=3)  # a failed renewal keeps working this long before limits fall back to the free allowance
 METERS = {
+    "projects": "Businesses (projects)",
+    "seats": "People on the team",
+    "sites": "Published websites",
     "images": "AI images and image edits",
     "videos": "AI videos",
     "voice_minutes": "AI voice call minutes",
-    "sites": "Published websites",
     "ai_actions": "AI writing and agent runs",
 }
-# price_inr is per month. None = unlimited.
+# Standing counts (how many exist right now), not monthly usage: never recorded as UsageEvents.
+STANDING = {"projects", "seats", "sites"}
+# price_inr is per month, plus GST. None = unlimited. Sample prices (owner 2026-11-23: keep them, plans and limits proper).
+# Not metered on any plan, on purpose: answering leads (WhatsApp replies, lead list, follow-ups) is the product's edge,
+# and each reply costs well under a rupee. Limits sit on the expensive work: pictures, video and voice minutes.
 PLANS = {
     "trial":   {"name": "Free trial", "price_inr": 0, "public": False,
-                "limits": {"images": 30, "videos": 2, "voice_minutes": 15, "sites": 1, "ai_actions": 100}},
+                "limits": {"projects": 1, "seats": 1, "sites": 1, "images": 30, "videos": 2, "voice_minutes": 15, "ai_actions": 100}},
     "starter": {"name": "Starter", "price_inr": 1999, "public": True,
-                "limits": {"images": 200, "videos": 10, "voice_minutes": 100, "sites": 3, "ai_actions": 1000}},
+                "limits": {"projects": 1, "seats": 2, "sites": 3, "images": 150, "videos": 5, "voice_minutes": 60, "ai_actions": 1000}},
     "growth":  {"name": "Growth", "price_inr": 4999, "public": True,
-                "limits": {"images": 1000, "videos": 50, "voice_minutes": 500, "sites": 10, "ai_actions": 5000}},
-    "agency":  {"name": "Agency", "price_inr": 12999, "public": True,
-                "limits": {"images": 5000, "videos": 200, "voice_minutes": 2000, "sites": 50, "ai_actions": None}},
+                "limits": {"projects": 3, "seats": 5, "sites": 10, "images": 600, "videos": 25, "voice_minutes": 300, "ai_actions": 5000}},
+    # Key stays "agency" (RAZORPAY_PLAN_AGENCY, existing subscriptions); there is no agency product since 2026-11-15.
+    "agency":  {"name": "Pro", "price_inr": 12999, "public": True,
+                "limits": {"projects": 10, "seats": 15, "sites": 50, "images": 2000, "videos": 100, "voice_minutes": 1000, "ai_actions": None}},
     "expired": {"name": "No active plan", "price_inr": 0, "public": False,
-                "limits": {"images": 0, "videos": 0, "voice_minutes": 0, "sites": 1, "ai_actions": 20}},
+                "limits": {"projects": 1, "seats": 1, "sites": 1, "images": 0, "videos": 0, "voice_minutes": 0, "ai_actions": 20}},
 }
 
 
@@ -133,7 +140,13 @@ def effective_plan(s: Subscription) -> str:
 
 def used(db: Session, ids: list, meter: str, since: datetime) -> int:
     """Usage across every account in `ids` (one plan's projects)."""
-    if meter == "sites":  # a standing count, not a monthly one
+    if meter == "projects":  # standing counts from here down, not monthly ones
+        return len(ids)
+    if meter == "seats":  # everyone who can work in any of these projects, the payer included
+        from .models import Membership
+        members = set(db.scalars(select(Membership.member_id).where(Membership.workspace_id.in_(ids))))
+        return len(members | {ids[0]})
+    if meter == "sites":
         from .models import Site
         return db.scalar(select(func.count()).select_from(Site).where(Site.user_id.in_(ids), Site.published.is_(True))) or 0
     return db.scalar(select(func.coalesce(func.sum(UsageEvent.quantity), 0)).where(
@@ -168,7 +181,7 @@ def charge(db: Session, user: User, meter: str, quantity: int = 1, ref: str = ""
     if enforce() and a["remaining"] is not None and a["remaining"] < quantity:
         raise HTTPException(402, f"You've used all {a['limit']} {a['label'].lower()} in your plan this month. "
                                  "Upgrade or add credits in Settings → Plan.")
-    if meter != "sites":
+    if meter not in STANDING:
         db.add(UsageEvent(user_id=user.id, meter=meter, quantity=quantity, ref=ref[:120]))
         db.commit()
 
