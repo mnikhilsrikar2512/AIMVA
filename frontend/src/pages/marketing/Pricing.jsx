@@ -13,6 +13,16 @@ const FALLBACK = [
   { id: "growth", name: "Growth", price_inr: 4999, limits: { projects: 3, seats: 5, sites: 10, images: 600, videos: 25, voice_minutes: 300, ai_actions: 5000 } },
   { id: "agency", name: "Pro", price_inr: 12999, limits: { projects: 10, seats: 15, sites: 50, images: 2000, videos: 100, voice_minutes: 1000, ai_actions: null } },
 ];
+const ADDONS_FALLBACK = [
+  { id: "pictures_100", name: "100 more pictures", price_inr: 599, kind: "pack" },
+  { id: "videos_10", name: "10 more videos", price_inr: 999, kind: "pack" },
+  { id: "minutes_100", name: "100 more call minutes", price_inr: 899, kind: "pack" },
+  { id: "ai_2000", name: "2,000 more AI runs", price_inr: 299, kind: "pack" },
+  { id: "business_1", name: "One more business", price_inr: 999, kind: "monthly" },
+  { id: "seat_1", name: "One more team member", price_inr: 299, kind: "monthly" },
+  { id: "pages_5", name: "5 more live pages", price_inr: 499, kind: "monthly" },
+];
+const ADDON_GROUPS = [["pack", "Packs", "One-time. Use within 60 days, after your plan's own allowance."], ["monthly", "Monthly", "Renews with your plan. Cancel any time."]];
 const TRIAL = { days: 14, limits: { sites: 1, images: 30, videos: 2, voice_minutes: 15, ai_actions: 100 } };
 
 const FOR = {
@@ -45,7 +55,7 @@ const EVERY_PLAN = [
 const FAQ = [
   ["Is AIMVA free right now?", "Yes. While AIMVA is in early access everything is free and nothing asks for a card. The prices on this page apply once paid plans start, and we'll tell you at least 30 days before that happens."],
   ["Does one plan cover more than one business?", "Yes. Starter covers one business, Growth three and Pro ten. They share one allowance and one bill, and you see what each one used."],
-  ["What happens when I run out?", "The thing you ran out of, say pictures or call minutes, pauses until your month resets or you move up a plan. Your pages stay live and new leads keep coming in."],
+  ["What happens when I run out?", "The thing you ran out of, say pictures or call minutes, pauses until your month resets, you add a pack, or you move up a plan. Your pages stay live and new leads keep coming in."],
   ["What isn't included?", "Your ad spend goes straight to Meta, Google or LinkedIn. Messages from your own WhatsApp Business number and calls from your own phone number are billed by those providers."],
   ["Can I change or cancel?", "Any time. Cancelling stops the next renewal and you keep your plan to the end of the month you paid for. Part-months aren't refunded; the refund policy has the details."],
 ];
@@ -53,14 +63,46 @@ const FAQ = [
 const num = (n) => n.toLocaleString("en-IN");
 const inr = (n) => `₹${num(n)}`;
 
-function usePlans() {
-  const [plans, setPlans] = useState(FALLBACK);
+/** A public list from the backend, shown from `fallback` until it arrives (or if it never does). */
+function useLive(path, fallback) {
+  const [list, setList] = useState(fallback);
   useEffect(() => {
     let live = true;
-    get("/api/billing/plans").then((p) => { if (live && Array.isArray(p) && p.length) setPlans(p); }).catch(() => {});
+    get(path).then((p) => { if (live && Array.isArray(p) && p.length) setList(p); }).catch(() => {});
     return () => { live = false; };
-  }, []);
-  return plans;
+  }, [path]);
+  return list;
+}
+
+function AddOns({ addons }) {
+  return (
+    <section id="add-ons" className="border-t border-line">
+      <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-[0.8fr_1.2fr]">
+        <div>
+          <p className="text-sm font-semibold text-warm">Add-ons</p>
+          <h2 className="serif-moment mt-2 text-[30px] leading-[1.1] text-strong sm:text-[40px]">Need more of one thing? Add just that.</h2>
+          <p className="mt-4 max-w-sm text-[15px] leading-relaxed text-muted">On top of any paid plan. If you need several every month, the next plan up usually costs less.</p>
+        </div>
+        <div className="space-y-10">
+          {ADDON_GROUPS.map(([kind, title, sub]) => (
+            <div key={kind}>
+              <p className="text-sm font-semibold text-strong">{title}</p>
+              <p className="mt-1 text-sm text-muted">{sub}</p>
+              <ul className="mt-3 divide-y divide-line border-y border-line">
+                {addons.filter((a) => a.kind === kind).map((a) => (
+                  <li key={a.id} className="flex items-baseline justify-between gap-4 py-3.5 text-[16px]">
+                    <span className="text-ink">{a.name}</span>
+                    <span className="whitespace-nowrap font-semibold tabular-nums text-strong">{inr(a.price_inr)}{kind === "monthly" && <span className="font-normal text-faint"> / month</span>}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+          <p className="text-xs text-faint">Plus GST. Available after early access.</p>
+        </div>
+      </div>
+    </section>
+  );
 }
 
 function Plan({ plan, user }) {
@@ -99,7 +141,8 @@ function Plan({ plan, user }) {
 
 export default function Pricing() {
   const { user } = useAuth();
-  const plans = usePlans();
+  const plans = useLive("/api/billing/plans", FALLBACK);
+  const addons = useLive("/api/billing/addons", ADDONS_FALLBACK);
   useSeo("Pricing", "AIMVA is free during early access. After that: Starter ₹1,999, Growth ₹4,999 and Pro ₹12,999 a month plus GST, one bill for all your businesses.");
   return (
     <MarketingLayout from="pricing">
@@ -140,6 +183,8 @@ export default function Pricing() {
           </ul>
         </div>
       </section>
+
+      <AddOns addons={addons} />
 
       <section id="faq" className="border-t border-line">
         <div className="mx-auto max-w-3xl px-4 py-14 sm:px-6 sm:py-20">

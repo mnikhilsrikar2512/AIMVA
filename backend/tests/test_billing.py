@@ -138,3 +138,23 @@ def test_projects_and_seats_are_counted_not_recorded(auth_client, db):
     assert usage["projects"]["used"] == 1 and usage["seats"]["used"] == 1
     billing.charge(db, u, "seats")
     assert db.query(billing.UsageEvent).filter_by(meter="seats").count() == 0
+
+
+def test_addons_are_public_and_well_formed(client):
+    addons = {a["id"]: a for a in client.get("/api/billing/addons").json()}
+    assert set(addons) == set(billing.ADDONS)
+    for a in addons.values():
+        assert a["meter"] in billing.METERS and a["price_inr"] > 0 and a["quantity"] > 0
+        assert (a["kind"], a["days"]) in (("pack", 60), ("monthly", 30))
+
+
+def test_admin_addon_needs_a_paid_plan_and_adds_to_the_limit(auth_client, other_client, db, admin):
+    other = me(db, "intruder@example.com")
+    assert other_client.post(f"/api/admin/billing/{other.id}/addon", json={"addon": "videos_10"}).status_code == 403
+    r = auth_client.post(f"/api/admin/billing/{other.id}/addon", json={"addon": "videos_10"})
+    assert r.status_code == 400 and "paid plan" in r.json()["detail"]
+    auth_client.post(f"/api/admin/billing/{other.id}/plan", json={"plan": "starter"})
+    assert auth_client.post(f"/api/admin/billing/{other.id}/addon", json={"addon": "nope"}).status_code == 400
+    b = auth_client.post(f"/api/admin/billing/{other.id}/addon", json={"addon": "business_1"}).json()
+    usage = {u["meter"]: u for u in b["usage"]}
+    assert usage["projects"]["limit"] == billing.PLANS["starter"]["limits"]["projects"] + 1

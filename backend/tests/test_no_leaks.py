@@ -14,7 +14,7 @@ KEY_LIKE = re.compile(r"(sk-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{35}|[0-9a-f]{8}-[
                       r"[0-9a-f]{12}:[0-9a-f]{20,}|\$argon2)")
 # Meant to be public: health checks, published sites, lead forms, webhooks, sign-in plumbing.
 PUBLIC = ("/api/health", "/api/ready", "/api/public/", "/api/auth/", "/api/webhooks", "/api/whatsapp/webhook",
-          "/api/voice/", "/api/billing/plans", "/api/integrations/oauth")
+          "/api/voice/", "/api/billing/plans", "/api/billing/addons", "/api/integrations/oauth")
 STREAMS = ("/api/events",)  # live-update stream never ends; covered by the signed-out check
 
 

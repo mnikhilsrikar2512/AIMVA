@@ -27,7 +27,7 @@ const STATUS = {
   past_due: ["Past due", "text-warm"], expired: ["Expired", "text-warm"], cancelled: ["Cancelled", "text-muted"],
 };
 const ROLE_LABEL = { owner: "Owner", manager: "Management", developer: "Development", support: "Support", accountant: "Accounts" };
-const METER_LABEL = { images: "pictures", videos: "videos", voice_minutes: "call minutes", ai_actions: "AI writing runs", sites: "pages" };
+const METER_LABEL = { images: "pictures", videos: "videos", voice_minutes: "call minutes", ai_actions: "AI writing runs", sites: "pages", projects: "businesses", seats: "team seats" };
 
 const TASK_STATUS_WORD = { open: "to do", doing: "doing", done: "done", cancelled: "cancelled" };
 
@@ -43,6 +43,7 @@ function describe(a) {
   switch (a.action) {
     case "customer.view": return ["opened", who];
     case "credits.grant": return [`granted ${d.quantity} ${METER_LABEL[d.meter] || d.meter} to`, who];
+    case "addon.grant": return [`added the ${d.addon} add-on for`, who];
     case "plan.change": return [`moved the plan from ${d.from} to ${d.to} for`, who];
     case "signin.unlock": return ["unlocked sign-in for", who];
     case "signin.revoke": return ["signed out everywhere", who];
