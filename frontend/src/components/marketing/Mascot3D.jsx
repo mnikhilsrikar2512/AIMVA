@@ -315,13 +315,13 @@ export function Mascot3D({ mood = "idle", size = 220, className = "", label = "A
         x.globalAlpha = 1;
       } else if (kind === "call") {
         const sec = 4 + Math.floor(t);
-        x.fillText("Calling Lakshmi back", 32, 52);
+        x.fillText("Calling back", 32, 52);
         x.font = "500 20px 'Geist Mono', monospace"; x.fillStyle = "rgba(255,255,255,.55)"; x.fillText(`0:${String(sec % 60).padStart(2, "0")}`, W - 92, 52);
         // A voice waveform that moves while he talks.
         x.fillStyle = "#7ff6ff";
         for (let i = 0; i < 26; i++) { const h = 14 + Math.abs(Math.sin(t * 7 + i * 0.9) * Math.sin(t * 2.3 + i)) * 110; rr(x, 34 + i * 16, 170 - h / 2, 8, h, 4); x.fill(); }
         x.font = "500 21px Geist, Inter, sans-serif"; x.fillStyle = "rgba(255,255,255,.8)";
-        x.fillText(((t * 0.5) | 0) % 2 ? "“Saturday 11 am works for you?”" : "“Hi Lakshmi, this is Smile Studio…”", 32, 272);
+        x.fillText(((t * 0.5) | 0) % 2 ? "“Saturday 11 am works for you?”" : "“Hi, this is Smile Studio…”", 32, 272);
       } else {
         x.fillText("WhatsApp · Lakshmi R.", 32, 52);
         x.font = "500 22px 'Noto Sans Telugu', Geist, sans-serif";
@@ -333,7 +333,7 @@ export function Mascot3D({ mood = "idle", size = 220, className = "", label = "A
         x.fillStyle = "rgba(0,92,75,.9)"; rr(x, W - 330, 150, 300, 52, 16); x.fill();
         x.fillStyle = "#e9edef"; x.fillText(reply.slice(0, n) + (n < reply.length && ((t * 3) | 0) % 2 ? "▍" : ""), W - 314, 184);
         x.font = "500 16px Geist, Inter, sans-serif"; x.fillStyle = n >= reply.length ? "rgba(127,246,255,.9)" : "rgba(255,255,255,.35)";
-        x.fillText(n >= reply.length ? "Replied in Telugu · 6 s ✓✓" : "typing…", W - 314, 236);
+        x.fillText(n >= reply.length ? "Same language · 6 s ✓✓" : "typing…", W - 314, 236);
       }
       screen.tex.needsUpdate = true;
     };
