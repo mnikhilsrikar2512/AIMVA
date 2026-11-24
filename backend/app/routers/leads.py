@@ -276,7 +276,8 @@ def add_lead(body: LeadIn, bg: BackgroundTasks, user: User = Depends(current_use
 
 
 @router.patch("/{lead_id}")
-def patch_lead(lead_id: int, body: LeadPatch, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def patch_lead(lead_id: int, body: LeadPatch, bg: BackgroundTasks, user: User = Depends(current_user),
+               db: Session = Depends(get_db)):
     lead = db.get(Lead, lead_id)
     if not lead or lead.user_id != user.id:
         raise HTTPException(404, "Not found.")
@@ -290,6 +291,10 @@ def patch_lead(lead_id: int, body: LeadPatch, user: User = Depends(current_user)
     for k, v in changes.items():
         setattr(lead, k, v)
     db.commit()
+    if changes.get("stage") == "won" and lead_quality.wants_signals(db, lead):
+        from .. import jobs  # Meta hears about the win now, so its targeting learns from it the same day
+        jobs.start(bg, db, "meta_won", {"user_id": user.id, "lead_id": lead.id}, user_id=user.id,
+                   key=f"meta_won:{lead.id}", max_attempts=5)
     return with_activity(db, user.id, [lead])[0]
 
 

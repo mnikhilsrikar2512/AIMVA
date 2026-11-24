@@ -112,6 +112,9 @@ def restore(vid: int, req: Request, user: User = Depends(current_user), db: Sess
     obj = _target(db, user, v.kind, v.ref_id)
     for k, val in v.data.items():
         if k in (SCRIPT_KEYS if v.kind == "call_script" else CAMPAIGN_KEYS):
+            if k == "lead_form":
+                from .meta_ads import keep_ids
+                val = keep_ids(obj.lead_form, val)
             setattr(obj, k, val)
     record(db, v.kind, obj, _person(req), note=f"Back to v{v.number}")
     db.commit()

@@ -80,6 +80,12 @@ def tick(now=None) -> dict:
             out["meta_leads"] = meta_leads.poll_forms(now)
         except Exception:
             log.exception("Meta lead forms poll failed")
+        from .. import meta_health
+        try:  # is each launched Meta ad really running (rejected, payment, paused in Ads Manager)? Every 30 minutes
+            out["meta_status"] = meta_health.sync_all(now)
+            out["meta_reconnect"] = meta_health.remind_tokens(now)
+        except Exception:
+            log.exception("Meta status check failed")
         out["follow_ups"] = concierge.run_due(db, now)
         from ..routers.whatsapp import send_due
         try:

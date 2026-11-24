@@ -29,6 +29,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from .brand import UPLOADS
+from .config import settings
 from .db import Base, get_db
 from .models import Campaign, Integration, Lead, Membership, Site, Subscription, Template, User, utcnow
 from .security import clear_session, client_ip, current_person, decrypt_json, rate_limit, verify_password
@@ -181,7 +182,7 @@ def revoke_integration(integ: Integration) -> bool:
     p = OAUTH[integ.provider]
     try:
         if integ.provider == "meta":
-            r = httpx.delete("https://graph.facebook.com/v21.0/me/permissions",
+            r = httpx.delete(f"{settings.meta_graph}/me/permissions",
                              params={"access_token": tok.get("access_token") or token}, timeout=REVOKE_TIMEOUT)
         elif integ.provider == "google":
             r = httpx.post("https://oauth2.googleapis.com/revoke", data={"token": token}, timeout=REVOKE_TIMEOUT)

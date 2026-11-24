@@ -1673,6 +1673,31 @@ def site_brochure(slug: str, db: Session = Depends(get_db)):
                         headers={"X-Content-Type-Options": "nosniff", "Content-Disposition": f'inline; filename="{re.sub(r"[^A-Za-z0-9._-]", "_", r.filename)}"'})
 
 
+@router.get("/s/{slug}/privacy", response_class=HTMLResponse)
+def site_privacy(slug: str, db: Session = Depends(get_db)):
+    """The business's privacy notice. Meta lead forms must link one, so every published page has it at /privacy.
+    A page of the site the owner called "privacy" wins over this plain notice."""
+    s = db.scalar(select(Site).where(Site.slug == slug))
+    if s and s.published and any(p["slug"] == "privacy" for p in (s.pages or [])):
+        return serve_page(slug, "privacy", db)
+    if not s or not s.published:
+        return HTMLResponse("<h1 style='font-family:sans-serif;padding:40px'>Page not found</h1>", 404)
+    b = s.brief or {}
+    biz = H.escape(b.get("business") or s.name)
+    reach = H.escape(b.get("whatsapp") or b.get("phone") or "")
+    contact = f" You can also reach us on {reach}." if reach else ""
+    html = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Privacy notice · {biz}</title><style>body{{font:16px/1.6 system-ui,sans-serif;max-width:680px;margin:0 auto;padding:40px 20px;color:#1d1d1f}}h1{{font-size:28px}}h2{{font-size:18px;margin-top:28px}}</style></head>
+<body><h1>Privacy notice</h1><p><b>{biz}</b> collects the details you share with us through our forms and ads.</p>
+<h2>What we collect</h2><p>Your name, phone number and anything else you choose to tell us (for example your email or city).</p>
+<h2>Why</h2><p>Only to answer your enquiry: we contact you on WhatsApp, by phone or by email about what you asked for. We don't sell your details.</p>
+<h2>Who handles it</h2><p>Your details are stored by AIMVA, the software we use to manage enquiries. If you came from a Facebook or Instagram ad,
+Meta passes your answers to us, and we may tell Meta whether your enquiry turned into a customer so our ads reach the right people.</p>
+<h2>Your choices</h2><p>Reply STOP on WhatsApp to stop messages. Ask us any time to see or delete your details.{contact}</p>
+<p><a href="/s/{H.escape(slug)}">Back to {biz}</a></p></body></html>"""
+    return HTMLResponse(html, headers={"X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin"})
+
+
 @router.get("/s/{slug}/{page}", response_class=HTMLResponse)
 def serve_page(slug: str, page: str, db: Session = Depends(get_db)):
     s = db.scalar(select(Site).where(Site.slug == slug))

@@ -14,11 +14,12 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .config import settings
 from .models import Campaign, Site, User
 
 log = logging.getLogger("aimva.teardown")
 TIMEOUT = 15
-GRAPH = "https://graph.facebook.com/v21.0"
+GRAPH = settings.meta_graph
 
 
 def pause_campaign(db: Session, c: Campaign) -> bool:
@@ -36,6 +37,8 @@ def pause_campaign(db: Session, c: Campaign) -> bool:
             if r.status_code >= 400:
                 log.warning("Meta pause for campaign %s returned %s", c.id, r.status_code)
                 return False
+            from .meta_leads import mark_paused
+            mark_paused(c)
         else:
             from . import ad_platforms
             set_status = ad_platforms.google_set_status if c.platform == "google" else ad_platforms.linkedin_set_status

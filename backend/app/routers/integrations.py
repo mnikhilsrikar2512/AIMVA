@@ -35,9 +35,10 @@ OAUTH_TTL_S = 600
 OAUTH = {
     "meta": {
         "label": "Meta (Facebook & Instagram Ads)",
-        "auth_url": "https://www.facebook.com/v21.0/dialog/oauth",
-        "token_url": "https://graph.facebook.com/v21.0/oauth/access_token",
-        "scope": "ads_management,ads_read,leads_retrieval,pages_show_list,pages_manage_ads,business_management",
+        "auth_url": f"https://www.facebook.com/{settings.meta_graph_version}/dialog/oauth",
+        "token_url": f"{settings.meta_graph}/oauth/access_token",
+        "scope": "ads_management,ads_read,leads_retrieval,pages_show_list,pages_manage_ads,pages_read_engagement,"
+                 "pages_manage_metadata,business_management",
         "client_id": lambda: settings.meta_app_id, "client_secret": lambda: settings.meta_app_secret,
         "docs": "https://developers.facebook.com/docs/marketing-apis/get-started",
     },
@@ -222,6 +223,8 @@ def oauth_callback(request: Request, provider: str, code: str = "", state: str =
     if r.status_code >= 400:
         return _oauth_done(f"{back}&error=token_exchange_failed")
     tokens = r.json()
+    if provider == "meta":
+        tokens = _meta_long_lived(tokens)
     integ = get_integration(db, st["uid"], provider) or Integration(user_id=st["uid"], provider=provider)
     integ.secret = encrypt_json(tokens)
     integ.account_name = p["label"]
@@ -229,6 +232,20 @@ def oauth_callback(request: Request, provider: str, code: str = "", state: str =
     db.add(integ)
     db.commit()
     return _oauth_done(f"{back}&connected={provider}")
+
+
+def _meta_long_lived(tokens: dict) -> dict:
+    """Meta's login gives a token that lasts about an hour; swap it for the 60-day one, so the lead webhook, the
+    5-minute lead poll and Launch keep working after the owner closes the tab. Page tokens made from it don't expire."""
+    try:
+        r = httpx.get(f"{settings.meta_graph}/oauth/access_token", params={
+            "grant_type": "fb_exchange_token", "client_id": settings.meta_app_id, "client_secret": settings.meta_app_secret,
+            "fb_exchange_token": tokens.get("access_token", "")}, timeout=30)
+    except httpx.HTTPError:
+        return tokens
+    if r.status_code >= 400 or not r.json().get("access_token"):
+        return tokens
+    return {**tokens, **r.json(), "long_lived": True}
 
 
 def _oauth_done(url: str) -> RedirectResponse:

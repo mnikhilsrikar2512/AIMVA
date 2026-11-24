@@ -290,6 +290,8 @@ def test_poll_backs_up_missed_webhooks_and_sync_counts_only_new(auth_client, db,
     meta_leads._last_poll = None
     assert meta_leads.poll_forms() == 1
     assert meta_leads.poll_forms() == 0  # within 5 minutes: not polled again
+    mock_http.get(f"{GRAPH}/C1", params={"fields": "effective_status,issues_info"}).respond(json={"effective_status": "ACTIVE"})
+    mock_http.get(f"{GRAPH}/C1/ads").respond(json={"data": []})
     mock_http.get(f"{GRAPH}/C1/insights").respond(json={"data": []})
     r = auth_client.post(f"/api/campaigns/{c.id}/sync")
     assert r.status_code == 200 and r.json()["new_leads"] == 0
