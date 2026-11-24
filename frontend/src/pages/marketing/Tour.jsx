@@ -94,7 +94,7 @@ function MockReply() {
         <p className="text-xs text-faint">WhatsApp · sent 12 seconds after the form</p>
         <div className="flex items-center gap-3 rounded-xl bg-surface-2/70 px-3.5 py-3">
           <span className="grid size-8 place-items-center rounded-full bg-strong text-white"><PhoneCall className="size-4" /></span>
-          <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-strong">Call assistant · English</p><p className="truncate text-xs text-muted">Budget ₹80 L to ₹1 Cr · wants a Saturday visit</p></div>
+          <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-strong">Call assistant</p><p className="truncate text-xs text-muted">Budget ₹80 L to ₹1 Cr · wants a Saturday visit</p></div>
           <span className="text-xs text-muted">2:41</span>
         </div>
         <p className="text-xs text-muted">Follow-ups on day 2 and day 7 until they reply.</p>

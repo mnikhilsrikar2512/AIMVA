@@ -40,7 +40,7 @@ export const USE_CASES = [
     how: [
       ["Start from one sentence", "Paste your website or describe what you sell. The Launch agent drafts the page, the ads and the call-back script in one go."],
       ["Pictures and short videos", "Ad pictures and short promo videos from a sentence, in your brand's colours."],
-      ["Your own name, your voice", "Pages and scripts speak as you, not as a company. Practise calls in your browser in English, Hindi, Telugu, Tamil and more; phone calls are in English today."],
+      ["Your own name, your voice", "Pages and scripts speak as you, not as a company. Practise calls in your browser; phone call-backs are in English for now, with more Indian languages on the way."],
       ["Small, clear numbers", "Home tells you in one sentence how the week went; Results shows which ad or page brought the leads."],
     ],
     signup: "&for=personal",

@@ -112,7 +112,7 @@ export function AuroraHero({ user }) {
             ))}
           </h1>
           <p className="fx-in mt-6 max-w-xl text-[16px] leading-relaxed text-white/65 sm:text-[17px]" style={{ animationDelay: "850ms" }}>
-            AIMVA replies to every lead on WhatsApp within seconds, in Telugu, Hindi, Hinglish or English, then calls them back. Describe your business in one line and it builds your page and ads too. You close the sale.
+            AIMVA replies to every lead on WhatsApp within seconds, in the language they wrote in, then calls them back. Describe your business in one line and it builds your page and ads too. You close the sale.
           </p>
           <div className="fx-in mt-8 flex flex-col gap-3 sm:flex-row" style={{ animationDelay: "1000ms" }}>
             <Link to={user ? "/app" : signupHref("home")} className="mk-go inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#F4A21C] px-7 text-[15px] font-semibold text-[#1d1100] shadow-[0_0_40px_-6px_rgba(244,162,28,.75)] transition-colors hover:bg-[#ffb751]">
@@ -129,7 +129,7 @@ export function AuroraHero({ user }) {
       <GlowCard className="left-[4%] top-[50%] w-64 lg:left-[6%]" drift={["-220px", "-260px", "-4deg"]}>
         <div className="font-mono text-[10px] uppercase tracking-widest text-white/40">WhatsApp · 9:02 pm</div>
         <div className="mt-1 text-[13px]">నమస్తే లక్ష్మి గారు! శనివారం ఉదయం 11 గంటలకా, సాయంత్రం 4 గంటలకా?</div>
-        <div className="mt-1 text-[11px] text-cyan-300">Replied in Telugu · 6 s</div>
+        <div className="mt-1 text-[11px] text-cyan-300">Same language · 6 s</div>
       </GlowCard>
       <GlowCard className="right-[4%] top-[44%] w-60 lg:right-[7%]" drift={["240px", "-220px", "3deg"]}>
         <div className="flex items-center justify-between"><span className="text-[13px]">Calling Lakshmi back</span><span className="font-mono text-[11px] text-white/40">0:14</span></div>
@@ -240,7 +240,7 @@ function StreamCanvas({ kRef }) {
 }
 
 const BEATS = [
-  { k: "9:02 pm", h: <>A lead messages you.</>, s: "In Telugu, on WhatsApp, long after you've closed for the day.", mood: "hello" },
+  { k: "9:02 pm", h: <>A lead messages you.</>, s: "In their own language, on WhatsApp, long after you've closed for the day.", mood: "hello" },
   { k: "Seconds later", h: <>AIMVA answers in their language.</>, s: "It understands the question, checks your timings and offers a slot.", mood: "thinking" },
   { k: "Two minutes later", h: <>Then it calls back.</>, s: "A friendly voice confirms the visit. The summary waits for you in Leads.", mood: "calling" },
   { k: "Saturday", h: <>They walk in. <span className="fx-grad">You close.</span></>, s: "₹4,500, and you can see exactly which ad brought them in.", mood: "cheer" },
@@ -365,7 +365,7 @@ export function FeatureHub() {
                   <span className="grid size-10 place-items-center rounded-full bg-gradient-to-br from-[#5FE3F0] to-[#0FB5AE] text-[15px] font-bold text-[#03060b]">L</span>
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold text-white">Lakshmi R.</p>
-                    <p className="text-[12px] text-white/50">Free check-up · Telugu</p>
+                    <p className="text-[12px] text-white/50">Free check-up · WhatsApp</p>
                   </div>
                   <span className="rounded-full bg-emerald-400/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300 ring-1 ring-emerald-300/30">Real</span>
                 </div>
