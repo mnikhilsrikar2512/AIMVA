@@ -35,6 +35,28 @@ never starts spending without that press.
 - **Interests Meta doesn't know** (for example "parents of school kids") are skipped. The owner sees a note saying so.
 - **Place Meta can't find:** Launch stops before anything is spent and asks for a place Meta knows.
 
+## Checks before and after launch
+
+- **WhatsApp ads:** before anything is made, AIMVA asks Meta whether the page has a WhatsApp number linked. If it
+  doesn't, Launch stops and shows the steps (Page settings → Linked accounts → WhatsApp). If Meta refuses that question,
+  launch carries on, and a refusal at the ad set gives the same steps.
+- **Special ad categories:** Meta requires ads about housing, jobs, or loans and insurance to say so, in India too, and then
+  limits targeting. AIMVA picks the category from the business's industry (real estate → `HOUSING`, recruitment →
+  `EMPLOYMENT`, loans/insurance/finance → `FINANCIAL_PRODUCTS_SERVICES`). The campaign's `targeting.special_category`
+  (`housing` / `employment` / `financial` / `none`) overrides that. With a category, the ages become 18 to 65, the
+  smallest area is 25 km, PIN codes and interests aren't used, and the owner sees a note for each change. If Meta still
+  says a category is missing, the owner is told how to set it.
+- **Is it really running?** Every 30 minutes, and on each Sync, AIMVA asks Meta for the campaign's and ads' status and
+  the ad account's status. It shows on the campaign: in review, rejected (with Meta's reason), stopped for payment,
+  ad account disabled, a problem Meta reports, or paused in Ads Manager (AIMVA then shows it as paused too). The owner
+  gets one email when an ad needs them.
+  [Guessing] A prepaid account that runs out of funds may show only as a Meta "issue" rather than a payment status.
+  Confirm this in the sandbox.
+- **Reconnect reminder:** 10 days before the 60-day Meta login runs out, the owner gets one email asking them to press
+  Connect again.
+- **Late leads:** the 5-minute lead poll keeps reading a campaign's form for 48 hours after it is paused. The webhook
+  works whatever the campaign's state.
+
 ## Lead outcomes back to Meta (Conversions API)
 
 | Event | Sent when | How fast |
@@ -43,7 +65,7 @@ never starts spending without that press.
 | `Won` | The owner marks the lead **Won**. Carries the deal value in INR when one is set | Seconds after (a retried job), nightly backup |
 | `Junk` | The number can't be real, or it isn't on WhatsApp, and the lead is over a day old | Nightly |
 
-Each event is sent once per lead. Only leads from Meta lead forms are sent, identified by Meta's lead id, so no phone
+Each event is sent once per lead, and only for leads from the last 28 days. Only leads from Meta lead forms are sent, identified by Meta's lead id, so no phone
 number or email leaves AIMVA. A lead marked Lost is not sent, because a lost lead may still be a real person.
 
 **This needs a Meta dataset (pixel) ID.** It comes from the Meta integration's `dataset_id`, or else the Meta Pixel ID on
@@ -110,8 +132,8 @@ map the CRM stages as above. Only digits are accepted.
 
 ## Known limits
 
-- Meta's login token lasts about 60 days. AIMVA now swaps the 1-hour login token for the 60-day one. After 60 days, the
-  owner has to press Connect again until there's a reconnect reminder. The page token made from it does not expire.
+- Meta's login token lasts about 60 days. AIMVA swaps the 1-hour login token for the 60-day one and emails the owner 10
+  days before it runs out. The page token made from it does not expire.
 - Click-to-WhatsApp ads need the Facebook page linked to the business's WhatsApp Business number (Page settings →
   Linked accounts). WhatsApp chats from these ads arrive like any other WhatsApp lead. Sending "won" back for them
   (it uses `ctwa_clid`) is not built yet.

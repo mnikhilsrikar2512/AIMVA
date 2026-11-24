@@ -262,6 +262,11 @@ export default function Ads() {
                   <dd className="px-2"><video src={cr.video_url} controls className="max-h-40 rounded-md bg-strong" /></dd>
                 </div>
               )}
+              {sel.meta_health && sel.meta_health.state !== "ok" && (
+                <p className={cx("border-b border-line py-3 text-sm", ["rejected", "payment", "account_disabled", "issues"].includes(sel.meta_health.state) ? "text-danger" : "text-muted")}>
+                  <b className="font-medium">{sel.meta_health.label}.</b> {sel.meta_health.why}
+                </p>
+              )}
               {sel.external_id && (
                 <p className="py-3 text-sm text-muted"><span className="tabular-nums text-strong">{rupees(sel.spend)}</span> spent · <span className="tabular-nums text-strong">{sel.clicks}</span> clicks · <span className="tabular-nums text-strong">{sel.impressions}</span> views</p>
               )}

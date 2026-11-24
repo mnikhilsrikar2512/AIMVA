@@ -6,7 +6,7 @@ owner's alert like any other lead. Each fetch is a job (app/jobs.py), so a Meta 
 is never imported twice (the Meta lead id is kept as the lead's source_ref).
 
 Backup: webhooks can be missed or not subscribed yet, so the scheduler also reads every live campaign's lead form
-every POLL_EVERY (poll_forms). The Sync button uses the same import.
+every POLL_EVERY (poll_forms), and a paused one's for 48 hours after it stopped. The Sync button uses the same import.
 
 Set the webhook in the Meta app dashboard: Webhooks -> Page -> leadgen, same callback verify token as WhatsApp.
 Nothing arrives until a campaign is published with a Meta lead form (its id is saved as campaign.lead_form.form_id).
@@ -31,6 +31,7 @@ log = logging.getLogger("aimva.meta_leads")
 router = APIRouter(tags=["meta"])
 GRAPH = settings.meta_graph
 POLL_EVERY = timedelta(minutes=5)
+PAUSED_GRACE = timedelta(hours=48)  # a paused campaign's form is still read this long (late submissions)
 MAX_PAGES = 5  # 25 leads a page: a busy form's backlog comes in over a few polls instead of one long one
 _last_poll: Optional[datetime] = None
 
@@ -45,13 +46,20 @@ def import_lead(db: Session, user_id: int, item: dict, campaign: Optional[Campai
     lid = str(item.get("id") or "")
     if not lid or db.scalar(select(Lead.id).where(Lead.user_id == user_id, Lead.source == "meta", Lead.source_ref == lid)):
         return None
+    from .lead_reply import detect
     f = _fields(item)
-    extras = [f"{k.replace('_', ' ').capitalize()}: {v}" for k, v in f.items()
-              if k not in ("full_name", "email", "phone_number") and v]
-    return create_lead(db, user_id, bg, name=f.get("full_name", ""), email=f.get("email", ""),
+    answers = {k: v for k, v in f.items() if k not in ("full_name", "email", "phone_number") and v}
+    # The language comes from what the person typed, before English labels ("City: ...") are added: the labels would
+    # outnumber a short Hinglish or Telugu answer and hide it from the detector.
+    lang = detect(" ".join([*answers.values(), f.get("full_name", "")]).strip())
+    extras = [f"{k.replace('_', ' ').capitalize()}: {v}" for k, v in answers.items()]
+    lead = create_lead(db, user_id, bg, name=f.get("full_name", ""), email=f.get("email", ""),
                        phone=f.get("phone_number", ""), message="\n".join(extras)[:2400] or None, source="meta",
                        source_ref=lid[:120], event={"title": f"Lead form · {campaign.name}" if campaign else "Meta lead form"},
                        campaign_id=campaign.id if campaign else None, product_id=campaign.product_id if campaign else None)
+    if lang:
+        lead.language = lang
+    return lead
 
 
 def import_form(db: Session, campaign: Campaign, token: str, bg=None) -> int:
@@ -70,7 +78,9 @@ def import_form(db: Session, campaign: Campaign, token: str, bg=None) -> int:
         fresh = [item for item in page if import_lead(db, campaign.user_id, item, campaign, bg)]
         new += len(fresh)
         nxt = (body.get("paging") or {}).get("next")
-        if not nxt or len(fresh) < len(page):  # reached leads we already have
+        # Stop at a page that is all known. A page with some known leads isn't enough: the webhook may have brought
+        # in the newest one while older ones further back were missed.
+        if not nxt or not fresh:
             break
         url, params = nxt, None
     return new
@@ -100,14 +110,17 @@ def fetch_lead(user_id: int, leadgen_id: str, campaign_id: Optional[int] = None)
 def _owner_of(db: Session, form_id: str, page_id: str) -> tuple:
     """(user_id, campaign_id) for a leadgen event: the campaign whose lead form it is, else the account whose Meta
     connection is for that Facebook page."""
+    # Matched inside the database (JSON lookups work on Postgres and SQLite), not by loading every row per webhook.
     if form_id:
-        for c in db.scalars(select(Campaign).where(Campaign.platform == "meta", Campaign.external_id != "")):
-            if str((c.lead_form or {}).get("form_id") or "") == form_id:
-                return c.user_id, c.id
+        row = db.execute(select(Campaign.user_id, Campaign.id).where(
+            Campaign.platform == "meta", Campaign.lead_form["form_id"].as_string() == form_id).limit(1)).first()
+        if row:
+            return row[0], row[1]
     if page_id:
-        for i in db.scalars(select(Integration).where(Integration.provider == "meta")):
-            if str((i.meta or {}).get("page_id") or "") == page_id:
-                return i.user_id, None
+        uid = db.scalar(select(Integration.user_id).where(
+            Integration.provider == "meta", Integration.meta["page_id"].as_string() == page_id).limit(1))
+        if uid:
+            return uid, None
     return None, None
 
 
@@ -157,6 +170,21 @@ async def receive(request: Request, bg: BackgroundTasks):
     return {"ok": True}
 
 
+def mark_paused(c: Campaign, now: Optional[datetime] = None) -> None:
+    """Remember when a Meta campaign stopped: people who opened its form just before can still send it."""
+    meta = dict((c.lead_form or {}).get("meta") or {})
+    meta["paused_at"] = (now or utcnow()).isoformat()
+    c.lead_form = {**(c.lead_form or {}), "meta": meta}
+
+
+def recently_paused(c: Campaign, now: Optional[datetime] = None) -> bool:
+    at = ((c.lead_form or {}).get("meta") or {}).get("paused_at")
+    try:
+        return bool(at) and (now or utcnow()) - datetime.fromisoformat(at) <= PAUSED_GRACE
+    except ValueError:
+        return False
+
+
 def poll_forms(now: Optional[datetime] = None) -> int:
     """Backup for missed webhooks: every POLL_EVERY, read the lead forms of live Meta campaigns. Returns new leads."""
     global _last_poll
@@ -169,9 +197,11 @@ def poll_forms(now: Optional[datetime] = None) -> int:
     db = SessionLocal()
     new = 0
     try:
-        for c in list(db.scalars(select(Campaign).where(Campaign.platform == "meta", Campaign.status == "active",
+        for c in list(db.scalars(select(Campaign).where(Campaign.platform == "meta", Campaign.status.in_(("active", "paused")),
                                                         Campaign.external_id != ""))):
             if not (c.lead_form or {}).get("form_id"):
+                continue
+            if c.status == "paused" and not recently_paused(c, now):
                 continue
             try:
                 later = jobs.Later()

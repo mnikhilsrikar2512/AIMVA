@@ -71,6 +71,7 @@ class Account:
     page_id: str
     currency: str = "INR"
     privacy_url: str = ""  # the business's privacy notice when the lead form doesn't name one
+    special: str = ""      # Meta special ad category (HOUSING, EMPLOYMENT, FINANCIAL_PRODUCTS_SERVICES) or ""
     page_token: str = ""  # fetched during publish
     notes: list = field(default_factory=list)  # things the owner should know (an interest Meta doesn't know...)
 
@@ -81,14 +82,26 @@ def _act(account: str) -> str:
     return a if a.startswith("act_") else f"act_{a}"
 
 
+SPECIAL_HELP = ("Meta treats ads about homes, jobs, loans or insurance as a special ad category, with fewer targeting "
+                "choices. Set the campaign's special category (targeting.special_category: housing, employment or "
+                "financial) and press Launch again. Meta said: ")
+WHATSAPP_HELP = ("WhatsApp ads need your Facebook page linked to your WhatsApp Business number. On Facebook open your "
+                 "page → Settings → Linked accounts → WhatsApp, link the number, then press Launch again.")
+
+
 def _fail(r: httpx.Response, what: str) -> MetaError:
     try:
         err = (r.json() or {}).get("error") or {}
     except ValueError:
         err = {}
-    msg = err.get("error_user_msg") or err.get("message") or r.text[:200] or f"HTTP {r.status_code}"
+    msg = str(err.get("error_user_msg") or err.get("message") or r.text[:200] or f"HTTP {r.status_code}")
     log.warning("Meta refused %s: %s", what, json.dumps(err)[:500] if err else r.text[:300])
-    return MetaError(f"Meta didn't accept the {what}: {str(msg)[:300]}")
+    low = f"{msg} {err.get('message', '')} {err.get('error_user_title', '')}".lower()
+    if "special ad categor" in low or "special_ad_categor" in low:
+        return MetaError(SPECIAL_HELP + msg[:200], 400)
+    if "whatsapp" in low and what in ("audience and budget", "ad"):
+        return MetaError(WHATSAPP_HELP, 400)
+    return MetaError(f"Meta didn't accept the {what}: {msg[:300]}")
 
 
 def _call(method: str, path: str, token: str, what: str, **kw) -> dict:
@@ -129,6 +142,35 @@ def destination(c: Campaign) -> str:
     return "form" if c.objective == "leads" else "page"
 
 
+# ---- special ad categories ----------------------------------------------------------------------------------------
+# Meta requires ads for housing, jobs and financial products to say so (in India too), and then limits their targeting:
+# all ages 18-65, no PIN codes, at least about 25 km around a place, no detailed interests.
+SPECIAL = {"housing": "HOUSING", "employment": "EMPLOYMENT", "financial": "FINANCIAL_PRODUCTS_SERVICES"}
+_SPECIAL_WORDS = [
+    (r"real[\s_-]?estate|propert|apartment|flat|villa|plot|housing|builder|realtor|rent(al)?\b|pg\b|hostel", "housing"),
+    (r"recruit|hiring|\bjobs?\b|placement|staffing|vacanc", "employment"),
+    (r"\bloans?\b|credit card|insurance|nbfc|finance|lending|mutual fund|investment", "financial"),
+]
+SPECIAL_MIN_KM = 25
+
+
+def special_category(c: Campaign, industry: str = "") -> str:
+    """The Meta special category this campaign falls under: the owner's choice on the campaign, else from the
+    business's industry. "none" on the campaign turns it off."""
+    chosen = str((c.targeting or {}).get("special_category") or "").strip().lower()
+    if chosen in ("none", "no"):
+        return ""
+    if chosen in SPECIAL:
+        return SPECIAL[chosen]
+    if chosen.upper() in SPECIAL.values():
+        return chosen.upper()
+    text = (industry or "").lower()
+    for pattern, key in _SPECIAL_WORDS:
+        if re.search(pattern, text):
+            return SPECIAL[key]
+    return ""
+
+
 # ---- targeting --------------------------------------------------------------------------------------------------
 def _search(acct: Account, kind: str, q: str, **params) -> list:
     return _call("GET", "search", acct.token, "location search" if kind == "adgeolocation" else "interest search",
@@ -151,11 +193,18 @@ def targeting(c: Campaign, acct: Account) -> dict:
     country = str(t.get("country") or "IN").upper()[:2]
     age_min = max(18, min(65, int(t.get("age_min") or 18)))
     age_max = max(age_min, min(65, int(t.get("age_max") or 65)))
+    where = str(t.get("locations") or "").strip()
+    radius = float(t.get("radius_km") or 0)
+    if acct.special:
+        if (age_min, age_max) != (18, 65):
+            acct.notes.append("Meta shows ads in this category to all adults, so the age range is 18 to 65.")
+        age_min, age_max = 18, 65
+        if radius and radius < SPECIAL_MIN_KM:
+            acct.notes.append(f"Meta's smallest area for this category is {SPECIAL_MIN_KM} km, so the ad covers {SPECIAL_MIN_KM} km.")
+            radius = SPECIAL_MIN_KM
     out = {"age_min": age_min, "age_max": age_max,
            # The owner's area, ages and interests are what they chose: Meta must not widen them on its own.
            "targeting_automation": {"advantage_audience": 0}}
-    where = str(t.get("locations") or "").strip()
-    radius = float(t.get("radius_km") or 0)
     if not where:
         out["geo_locations"] = {"countries": [country]}
     else:
@@ -176,11 +225,17 @@ def targeting(c: Campaign, acct: Account) -> dict:
         elif kind == "region":
             out["geo_locations"] = {"regions": [{"key": str(p["key"])}]}
         elif kind == "zip":
+            if acct.special:
+                raise MetaError("Meta doesn't allow PIN-code targeting for this kind of ad. Write the city or area instead.", 400)
             out["geo_locations"] = {"zips": [{"key": str(p["key"])}]}
         else:  # neighborhood / subcity
             out["geo_locations"] = {"neighborhoods" if kind == "neighborhood" else "subcities": [{"key": str(p["key"])}]}
     wanted = t.get("interests") or ""
     wanted = wanted if isinstance(wanted, list) else re.split(r",|;|\band\b|\n", str(wanted))
+    if acct.special:
+        if any(str(w).strip() for w in wanted):
+            acct.notes.append("Meta doesn't allow interest targeting for this kind of ad, so it reaches everyone in the area.")
+        return out
     interests, missing = [], []
     for w in [str(x).strip() for x in wanted if str(x).strip()][:MAX_INTERESTS]:
         if w.lower() in ("anyone", "everyone", "all"):
@@ -256,6 +311,19 @@ def _thumbnail(acct: Account, video_id: str) -> str:
     thumbs = _call("GET", f"{video_id}/thumbnails", acct.token, "video cover").get("data", [])
     best = next((t for t in thumbs if t.get("is_preferred")), thumbs[0] if thumbs else {})
     return best.get("uri", "")
+
+
+def whatsapp_linked(acct: Account) -> None:
+    """Before anything is made for a click-to-WhatsApp ad: is the page linked to a WhatsApp number? The Graph API leaves
+    an empty field out of its answer, so a page with no whatsapp_number is treated as not linked. If Meta refuses the
+    question itself, carry on: a missing link is then caught when Meta refuses the ad set (_fail gives the same steps)."""
+    try:
+        info = _call("GET", acct.page_id, acct.page_token or acct.token, "WhatsApp check", params={"fields": "whatsapp_number"})
+    except MetaError as e:
+        log.info("WhatsApp link check skipped for page %s: %s", acct.page_id, e)
+        return
+    if not str(info.get("whatsapp_number") or "").strip():
+        raise MetaError(WHATSAPP_HELP, 400)
 
 
 # ---- the chain --------------------------------------------------------------------------------------------------
@@ -340,6 +408,9 @@ def publish(c: Campaign, acct: Account, load: Optional[Callable] = None, video_w
 
     page = _call("GET", acct.page_id, acct.token, "Facebook page", params={"fields": "access_token,name"})
     acct.page_token = page.get("access_token") or ""
+    if dest == "whatsapp" and not ids.get("whatsapp_checked"):
+        whatsapp_linked(acct)
+        ids["whatsapp_checked"] = True
     if dest == "form" and not ids.get("subscribed"):
         try:  # so each new lead reaches the webhook within seconds (the 5-minute poll is the backup)
             _call("POST", f"{acct.page_id}/subscribed_apps", acct.page_token or acct.token, "lead alerts",
@@ -362,10 +433,13 @@ def publish(c: Campaign, acct: Account, load: Optional[Callable] = None, video_w
              lambda: {"form_id": _form(c, acct, link)})
 
     objective = {"form": "OUTCOME_LEADS", "whatsapp": "OUTCOME_ENGAGEMENT", "page": "OUTCOME_TRAFFIC"}[dest]
-    step("campaign_id", _sig(objective), lambda: {"campaign_id": str(_call(
-        "POST", f"{_act(acct.ad_account)}/campaigns", acct.token, "campaign", data={
-            "name": c.name, "objective": objective, "status": "PAUSED", "special_ad_categories": [],
-            "buying_type": "AUCTION", "is_adset_budget_sharing_enabled": "false"})["id"])})
+    camp = {"name": c.name, "objective": objective, "status": "PAUSED",
+            "special_ad_categories": [acct.special] if acct.special else [],
+            "buying_type": "AUCTION", "is_adset_budget_sharing_enabled": "false"}
+    if acct.special:
+        camp["special_ad_category_country"] = [str((c.targeting or {}).get("country") or "IN").upper()[:2]]
+    step("campaign_id", _sig(objective, acct.special), lambda: {"campaign_id": str(_call(
+        "POST", f"{_act(acct.ad_account)}/campaigns", acct.token, "campaign", data=camp)["id"])})
 
     target = targeting(c, acct)
     goal = {"form": ("LEAD_GENERATION", "ON_AD"), "whatsapp": ("CONVERSATIONS", "WHATSAPP"),

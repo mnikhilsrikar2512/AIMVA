@@ -73,6 +73,9 @@ def test_meta_publish_pause_and_sync(auth_client, db, mock_http):
     auth_client.patch(f"/api/campaigns/{c['id']}", json={"status": "active"})
     assert b"status=ACTIVE" in status.calls[0].request.content
 
+    mock_http.get(f"{GRAPH}/C123", params={"fields": "effective_status,issues_info"}).respond(json={"effective_status": "ACTIVE"})
+    mock_http.get(f"{GRAPH}/C123/ads").respond(json={"data": [{"effective_status": "ACTIVE"}]})
+    mock_http.get(f"{GRAPH}/act_1").respond(json={"account_status": 1})
     mock_http.get(f"{GRAPH}/C123/insights").respond(json={"data": [{"spend": "12.5", "impressions": "1000", "clicks": "40"}]})
     mock_http.get(f"{GRAPH}/F1/leads").respond(json={"data": [{"id": "L1", "field_data": [
         {"name": "full_name", "values": ["Meera"]}, {"name": "email", "values": ["meera@x.com"]},

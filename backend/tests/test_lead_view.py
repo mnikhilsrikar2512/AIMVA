@@ -36,6 +36,9 @@ def test_timeline_merges_every_channel(auth_client, client, db, mock_http):
     # 3. Meta lead form for the same person (dedupes into the same lead)
     connect(db, "owner@example.com", "meta", {"access_token": "EAA"}, {"ad_account_id": "act_1"})
     camp = auth_client.post("/api/campaigns", json={"platform": "meta", "name": "Diwali", "lead_form": {"form_id": "F1"}}).json()
+    mock_http.get(f"{GRAPH}/C1", params={"fields": "effective_status,issues_info"}).respond(json={"effective_status": "ACTIVE"})
+    mock_http.get(f"{GRAPH}/C1/ads").respond(json={"data": []})
+    mock_http.get(f"{GRAPH}/act_1").respond(json={"account_status": 1})
     mock_http.get(f"{GRAPH}/C1/insights").respond(json={"data": []})
     mock_http.get(f"{GRAPH}/F1/leads").respond(json={"data": [{"id": "L1", "field_data": [
         {"name": "full_name", "values": ["Ravi"]}, {"name": "phone_number", "values": [PHONE]}]}]})

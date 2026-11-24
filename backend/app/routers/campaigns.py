@@ -4,6 +4,7 @@ Campaigns are drafted in AIMVA. Publishing to Meta uses the Marketing API (Graph
 connected account; Google Ads and LinkedIn go through app/ad_platforms.py, which needs approved
 developer access on those platforms. Every platform gets the campaign paused: AIMVA never starts spending.
 """
+import logging
 from typing import Literal, Optional
 
 import httpx
@@ -21,6 +22,7 @@ from .integrations import oauth_access_token
 from .leads import create_lead
 
 router = APIRouter(prefix="/api/campaigns", tags=["campaigns"])
+log = logging.getLogger("aimva.campaigns")
 GRAPH = settings.meta_graph
 PLATFORMS = ("meta", "google", "linkedin", "other")  # other: offline, influencer, YouTube… (results entered by hand)
 
@@ -41,7 +43,8 @@ def campaign_out(c: Campaign) -> dict:
     return {"id": c.id, "platform": c.platform, "name": c.name, "objective": c.objective,
             "daily_budget": c.daily_budget, "status": c.status, "creative": c.creative, "targeting": c.targeting,
             "lead_form": c.lead_form, "external_id": c.external_id, "spend": c.spend, "product_id": c.product_id, "started_on": c.started_on,
-            "impressions": c.impressions, "clicks": c.clicks, "ctr": ctr, "created_at": c.created_at.isoformat()}
+            "impressions": c.impressions, "clicks": c.clicks, "ctr": ctr, "created_at": c.created_at.isoformat(),
+            "meta_health": ((c.lead_form or {}).get("meta") or {}).get("health")}
 
 
 class CampaignIn(BaseModel):
@@ -130,6 +133,9 @@ def update_campaign(cid: int, body: CampaignPatch, user: User = Depends(current_
         if r.status_code >= 400:  # before: ignored, so AIMVA said "paused" while Meta kept spending
             db.rollback()
             raise HTTPException(502, "Meta didn't accept the change. Try again, or change it in Meta Ads Manager.")
+        if body.status == "paused":
+            from ..meta_leads import mark_paused
+            mark_paused(c)
     elif c.external_id and c.platform in ("google", "linkedin") and body.status in ("active", "paused"):
         from .. import ad_platforms
         set_status = ad_platforms.google_set_status if c.platform == "google" else ad_platforms.linkedin_set_status
@@ -194,6 +200,8 @@ def publish(cid: int, user: User = Depends(current_user), db: Session = Depends(
         raise HTTPException(400, "Connect Meta and choose an ad account first.")
     acct = meta_ads.Account(token=token, ad_account=account, page_id=_meta_page(db, integ, token),
                             currency=(integ.meta or {}).get("currency") or "INR", privacy_url=_privacy(db, user))
+    from ..made import _profile
+    acct.special = meta_ads.special_category(c, f"{user.industry or ''} {_profile(user).get('industry', '')}")
     try:
         ids = meta_ads.publish(c, acct)
     except meta_ads.MetaError as e:
@@ -262,6 +270,11 @@ def sync_insights(cid: int, bg: BackgroundTasks, user: User = Depends(current_us
     if rows:
         c.spend, c.impressions, c.clicks = float(rows[0].get("spend", 0)), int(rows[0].get("impressions", 0)), int(rows[0].get("clicks", 0))
         record_stat(db, c, "meta")
+    from .. import meta_ads, meta_health
+    try:  # rejected, out of funds, paused in Ads Manager: shown on the campaign instead of a quiet "active"
+        meta_health.sync_status(db, c, token)
+    except meta_ads.MetaError as e:
+        log.warning("Meta status check for campaign %s failed: %s", c.id, e)
     from ..meta_leads import import_form
     new = import_form(db, c, token, bg)  # only leads not imported before (by webhook, poll or an earlier sync)
     db.commit()

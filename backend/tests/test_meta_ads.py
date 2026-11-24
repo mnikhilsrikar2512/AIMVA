@@ -200,6 +200,7 @@ def test_click_to_whatsapp_ad(auth_client, db, mock_http):
                                             "destination": "whatsapp", "image_url": "/api/files/1/a.png"},
                      targeting={"locations": ""})
     r = mock_chain(mock_http)
+    r["page"].respond(json={"id": "PG1", "access_token": "PAGE-TOK", "whatsapp_number": "+919845012345"})
     assert auth_client.post(f"/api/campaigns/{c['id']}/publish").status_code == 200
     assert form(r["campaign"].calls[0])["objective"] == "OUTCOME_ENGAGEMENT"
     adset = form(r["adset"].calls[0])
@@ -375,3 +376,201 @@ def test_editing_or_restoring_the_form_keeps_the_live_ids(auth_client, db, mock_
     before = next(v for v in versions if "form_id" not in ((v.get("data") or {}).get("lead_form") or auth_client.get(f"/api/versions/{v['id']}").json()["data"]["lead_form"]))
     r = auth_client.post(f"/api/versions/{before['id']}/restore").json()
     assert r["lead_form"]["form_id"] == "FORM9" and r["lead_form"]["meta"]["ad_id"] == "AD1"
+
+
+# ---- edge cases before live launch --------------------------------------------------------------------------
+def _published(db, user, status="active", **lead_form):
+    c = Campaign(user_id=user.id, platform="meta", name="Diwali", external_id="C9", status=status,
+                 lead_form={"form_id": "F9", "meta": {"campaign_id": "C9"}, **lead_form})
+    db.add(c)
+    db.commit()
+    return c
+
+
+def test_form_language_comes_from_the_answers_not_the_english_labels(auth_client, db):
+    from app import meta_leads
+    u = _owner(db)
+    item = {"id": "8801", "field_data": [
+        {"name": "full_name", "values": ["Ravi"]}, {"name": "phone_number", "values": ["+919845011111"]},
+        {"name": "what_would_you_like_to_know", "values": ["Enta"]}, {"name": "which_city_are_you_in", "values": ["Hyderabad"]},
+        {"name": "preferred_time_to_call", "values": ["Evening"]}]}
+    lead = meta_leads.import_lead(db, u.id, item, None)
+    db.commit()
+    assert lead.language == "te-Latn"
+    assert "What would you like to know: Enta" in lead.message  # the owner still sees labelled answers
+
+
+def test_poll_reads_past_a_page_the_webhook_already_started(auth_client, db, mock_http):
+    from app import meta_leads
+    u = _owner(db)
+    c = _published(db, u)
+    known = meta_leads.import_lead(db, u.id, {"id": "L3", "field_data": [{"name": "phone_number", "values": ["+919845000003"]}]}, c)
+    db.commit()
+    lead = lambda i: {"id": f"L{i}", "field_data": [{"name": "phone_number", "values": [f"+91984500000{i}"]}]}
+    mock_http.get(f"{GRAPH}/F9/leads", params={"limit": "25"}).respond(json={"data": [lead(3), lead(2)], "paging": {"next": "https://graph.facebook.com/v21.0/F9/leads?after=X"}})
+    mock_http.get("https://graph.facebook.com/v21.0/F9/leads?after=X").respond(json={"data": [lead(1)], "paging": {"next": "https://graph.facebook.com/v21.0/F9/leads?after=Y"}})
+    last = mock_http.get("https://graph.facebook.com/v21.0/F9/leads?after=Y").respond(json={"data": [lead(1)]})
+    assert meta_leads.import_form(db, c, "EAA") == 2  # L2 on page 1, L1 on page 2 (missed by the webhook)
+    assert known.id and last.called  # page 2 had new leads, so page 3 was read; it was all known, so reading stopped
+
+
+def test_recently_paused_forms_are_still_polled(auth_client, db, mock_http):
+    from app import meta_leads
+    u = _owner(db)
+    connect(db, "owner@example.com", "meta", {"access_token": "EAA"})
+    fresh = _published(db, u, status="paused")
+    meta_leads.mark_paused(fresh)
+    stale = Campaign(user_id=u.id, platform="meta", name="Old", external_id="C8", status="paused",
+                     lead_form={"form_id": "F8", "meta": {"paused_at": (utcnow() - timedelta(hours=50)).isoformat()}})
+    db.add(stale)
+    db.commit()
+    recent = mock_http.get(f"{GRAPH}/F9/leads").respond(json={"data": []})
+    old = mock_http.get(f"{GRAPH}/F8/leads").respond(json={"data": []})
+    meta_leads._last_poll = None
+    meta_leads.poll_forms()
+    assert recent.called and not old.called
+
+
+def test_pausing_in_aimva_remembers_when(auth_client, db, mock_http):
+    setup_owner(db)
+    c = new_campaign(auth_client)
+    mock_chain(mock_http)
+    auth_client.post(f"/api/campaigns/{c['id']}/publish")
+    mock_http.post(f"{GRAPH}/C77").respond(json={"success": True})
+    p = auth_client.patch(f"/api/campaigns/{c['id']}", json={"status": "paused"}).json()
+    assert p["lead_form"]["meta"]["paused_at"]
+
+
+def test_webhook_owner_is_found_in_the_database(auth_client, db):
+    from app import meta_leads
+    u = _owner(db)
+    connect(db, "owner@example.com", "meta", {"access_token": "EAA"}, {"page_id": "PG7"})
+    c = _published(db, u)
+    assert meta_leads._owner_of(db, "F9", "") == (u.id, c.id)
+    assert meta_leads._owner_of(db, "nope", "PG7") == (u.id, None)
+    assert meta_leads._owner_of(db, "nope", "nope") == (None, None)
+
+
+def test_whatsapp_ad_stops_before_anything_is_made_when_the_page_has_no_number(auth_client, db, mock_http):
+    setup_owner(db)
+    c = new_campaign(auth_client, creative={"headline": "Ask us", "cta": "Send message", "destination": "whatsapp",
+                                            "image_url": "/api/files/1/a.png"}, targeting={"locations": ""})
+    r = mock_chain(mock_http)  # the page answers without a whatsapp_number
+    out = auth_client.post(f"/api/campaigns/{c['id']}/publish")
+    assert out.status_code == 400 and "Linked accounts" in out.json()["detail"]
+    assert not r["image"].called and not r["campaign"].called
+
+
+def test_whatsapp_refusal_from_meta_gives_the_same_steps(auth_client, db, mock_http):
+    setup_owner(db)
+    c = new_campaign(auth_client, creative={"headline": "Ask us", "cta": "Send message", "destination": "whatsapp",
+                                            "image_url": "/api/files/1/a.png"}, targeting={"locations": ""})
+    r = mock_chain(mock_http)
+    r["page"].respond(json={"id": "PG1", "access_token": "PAGE-TOK", "whatsapp_number": "+919845012345"})
+    r["adset"].respond(400, json={"error": {"message": "Invalid parameter", "error_user_msg": "The WhatsApp number isn't connected to this Page."}})
+    out = auth_client.post(f"/api/campaigns/{c['id']}/publish")
+    assert out.status_code == 400 and "Linked accounts" in out.json()["detail"]
+
+
+def test_real_estate_ads_are_a_housing_special_category(auth_client, db, mock_http):
+    u = setup_owner(db)
+    u.industry = "Real estate"
+    db.commit()
+    c = new_campaign(auth_client)  # 8 km, ages 25-55, interests
+    r = mock_chain(mock_http)
+    p = auth_client.post(f"/api/campaigns/{c['id']}/publish").json()
+    camp = form(r["campaign"].calls[0])
+    assert camp["special_ad_categories"] == ["HOUSING"] and camp["special_ad_category_country"] == ["IN"]
+    t = form(r["adset"].calls[0])["targeting"]
+    assert (t["age_min"], t["age_max"]) == (18, 65) and "flexible_spec" not in t
+    assert t["geo_locations"]["cities"][0]["radius"] == 25
+    assert not r["interest"].called
+    assert any("18 to 65" in n for n in p["notes"]) and any("interest" in n for n in p["notes"])
+
+
+@pytest.mark.parametrize("industry,chosen,want", [("Home loans and insurance", "", "FINANCIAL_PRODUCTS_SERVICES"),
+                                                  ("Staffing and recruitment", "", "EMPLOYMENT"), ("Dental clinic", "", ""),
+                                                  ("Real estate", "none", ""), ("Dental clinic", "housing", "HOUSING")])
+def test_special_category_from_industry_or_choice(industry, chosen, want):
+    c = Campaign(targeting={"special_category": chosen} if chosen else {})
+    assert meta_ads.special_category(c, industry) == want
+
+
+def test_special_category_refusal_says_what_to_do(auth_client, db, mock_http):
+    setup_owner(db)
+    c = new_campaign(auth_client)
+    r = mock_chain(mock_http)
+    r["campaign"].respond(400, json={"error": {"message": "(#100) special_ad_categories: This ad must declare a Special Ad Category"}})
+    out = auth_client.post(f"/api/campaigns/{c['id']}/publish")
+    assert out.status_code == 400 and "special category" in out.json()["detail"]
+
+
+def _health_mocks(m, camp=None, ads=None, account=None):
+    m.get(f"{GRAPH}/C9", params={"fields": "effective_status,issues_info"}).respond(json=camp or {"effective_status": "ACTIVE"})
+    m.get(f"{GRAPH}/C9/ads").respond(json={"data": ads if ads is not None else [{"effective_status": "ACTIVE"}]})
+    m.get(f"{GRAPH}/act_1").respond(json=account or {"account_status": 1})
+
+
+@pytest.mark.parametrize("camp,ads,account,state", [
+    (None, None, None, "ok"),
+    (None, [{"effective_status": "PENDING_REVIEW"}], None, "in_review"),
+    (None, [{"effective_status": "DISAPPROVED", "ad_review_feedback": {"global": {"Personal attributes": "Don't imply health conditions."}}}], None, "rejected"),
+    (None, None, {"account_status": 3}, "payment"),
+    (None, [{"effective_status": "PENDING_BILLING_INFO"}], None, "payment"),
+    (None, None, {"account_status": 2}, "account_disabled"),
+    ({"effective_status": "WITH_ISSUES", "issues_info": [{"error_summary": "Ad account has no funds"}]}, None, None, "issues"),
+])
+def test_status_sync_reads_meta(auth_client, db, mock_http, monkeypatch, camp, ads, account, state):
+    from app import mailer, meta_health
+    mails = []
+    monkeypatch.setattr(mailer, "send_email", lambda to, subject, text, html="": mails.append((subject, text)) or True)
+    connect(db, "owner@example.com", "meta", {"access_token": "EAA"}, {"ad_account_id": "act_1"})
+    c = _published(db, _owner(db))
+    _health_mocks(mock_http, camp, ads, account)
+    h = meta_health.sync_status(db, c, "EAA")
+    assert h["state"] == state
+    assert bool(mails) == (state in meta_health.ALERT_STATES)
+    if state == "rejected":
+        assert "health conditions" in h["why"]
+    meta_health.sync_status(db, c, "EAA")
+    assert len(mails) <= 1  # told once, not every 30 minutes
+
+
+def test_paused_in_ads_manager_shows_as_paused(auth_client, db, mock_http):
+    from app import meta_health
+    connect(db, "owner@example.com", "meta", {"access_token": "EAA"}, {"ad_account_id": "act_1"})
+    c = _published(db, _owner(db))
+    _health_mocks(mock_http, camp={"effective_status": "PAUSED"})
+    meta_health.sync_status(db, c, "EAA")
+    db.commit()
+    assert c.status == "paused" and c.lead_form["meta"]["paused_at"]
+    out = auth_client.get("/api/campaigns").json()[0]
+    assert out["meta_health"]["state"] == "paused_on_meta"
+
+
+def test_old_leads_outcomes_are_not_sent(auth_client, db, mock_http):
+    connect(db, "owner@example.com", "meta", {"access_token": "meta-tok"}, meta={"dataset_id": "555000111"})
+    l = _lead(db, _owner(db), created_at=utcnow() - timedelta(days=40))
+    route = mock_http.post(url__regex=r".*/events").mock(return_value=httpx.Response(200, json={}))
+    auth_client.patch(f"/api/leads/{l.id}", json={"stage": "won"})
+    assert not route.called
+
+
+def test_reconnect_reminder_ten_days_before_meta_expires(auth_client, db, monkeypatch):
+    from app import mailer, meta_health
+    mails = []
+    monkeypatch.setattr(mailer, "send_email", lambda to, subject, text, html="": mails.append(subject) or True)
+    integ = connect(db, "owner@example.com", "meta", {"access_token": "EAA", "expires_in": 60 * 86400})
+    integ.connected_at = utcnow() - timedelta(days=52)  # 8 days left
+    db.commit()
+    meta_health._last_remind = None
+    assert meta_health.remind_tokens() == 1 and "Reconnect Meta" in mails[0]
+    meta_health._last_remind = None
+    assert meta_health.remind_tokens() == 0  # once per connection
+
+    integ = db.get(Integration, integ.id)
+    db.refresh(integ)
+    integ.connected_at = utcnow() - timedelta(days=5)  # reconnected: plenty of time, no reminder
+    db.commit()
+    meta_health._last_remind = None
+    assert meta_health.remind_tokens() == 0

@@ -144,6 +144,7 @@ def dataset_id(db: Session, user_id: int) -> str:
 
 WON_EVENT = "Won"    # the owner marked the lead won: the strongest "find more people like this" signal
 JUNK_EVENT = "Junk"  # the number can't be real or can't get WhatsApp: "find fewer like this"
+SIGNAL_WINDOW = timedelta(days=28)  # how old a lead can be for its outcome to still go to Meta
 JUNK_AFTER = timedelta(hours=24)  # a junk grade from a missing WhatsApp is only trusted once the lead had a day to reply
 _JUNK_WHY = {WHY["fake_number"], WHY["no_whatsapp"]}
 
@@ -174,6 +175,10 @@ def _post(db: Session, user_id: int, pairs: list, now: Optional[datetime] = None
     """Send [(lead, event)] to the owner's Meta dataset in one call and mark each sent. Returns how many Meta took.
     0 without a dataset or Meta connection. Raises httpx.HTTPError, or RuntimeError when Meta refuses."""
     from .routers.integrations import oauth_access_token
+    # Only leads from the last 28 days: older outcomes teach Meta little and risk the batch being refused. (event_time is
+    # always now, so Meta's 7-day limit on event_time is met.) Dropped here, not sent.
+    cutoff = (now or utcnow()) - SIGNAL_WINDOW
+    pairs = [(l, e) for l, e in pairs if l.created_at and l.created_at >= cutoff]
     if not pairs:
         return 0
     ds, token = dataset_id(db, user_id), oauth_access_token(db, user_id, "meta")
@@ -199,7 +204,7 @@ def send_quality(db: Session, user: User, leads: Optional[list] = None, now: Opt
     now = now or utcnow()
     if leads is None:
         leads = list(db.scalars(select(Lead).where(Lead.user_id == user.id, Lead.source == "meta", Lead.source_ref != "",
-                                                   Lead.created_at >= utcnow() - timedelta(days=28))))
+                                                   Lead.created_at >= now - SIGNAL_WINDOW)))
     todo = [l for l in leads if l.source == "meta" and l.source_ref.isdigit()]
     if not todo:
         return 0
