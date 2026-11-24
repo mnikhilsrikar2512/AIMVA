@@ -1,0 +1,119 @@
+# Meta ads: real publishing and lead outcomes back to Meta
+
+**Launch** on a Meta campaign builds the whole ad: campaign, ad set (budget, place, ages, interests), the picture or
+video, an instant lead form (or a WhatsApp button) and the ad. New leads then arrive by themselves through the lead
+webhook, and AIMVA tells Meta which leads were real, won or junk, so Meta finds more people like the good ones.
+
+Nothing shows in the app until the Meta app is set up: the Launch button needs a connected Meta account, and the
+Connect button needs `META_APP_ID` / `META_APP_SECRET`. The token stays on the server; the browser never sees it.
+
+Code: `backend/app/meta_ads.py` (publishing), `backend/app/meta_leads.py` (leads in), `backend/app/lead_quality.py`
+(outcomes out). Tests: `backend/tests/test_meta_ads.py` (every Meta call mocked).
+
+## What Launch does on Meta
+
+| Step | Meta object | Notes |
+| --- | --- | --- |
+| 1 | Facebook page | The page the owner chose (Campaigns → ⋯ → Choose the Facebook page), or their only page. Subscribed to the app for `leadgen`, so leads come in within seconds. |
+| 2 | Picture / video | Picture uploaded to the ad account. A video is uploaded, then Meta prepares it. If that takes over 90 seconds, the owner is asked to press Launch again a minute later. |
+| 3 | Instant lead form | The fields from the campaign (name and phone by default), the business's privacy notice, and a thank-you screen. Its id is saved as `lead_form.form_id`. |
+| 4 | Campaign | `OUTCOME_LEADS` (form), `OUTCOME_ENGAGEMENT` (WhatsApp button) or `OUTCOME_TRAFFIC` (page visits). Created **PAUSED**. |
+| 5 | Ad set | Daily budget (in paise), the place (city with a 17 to 80 km radius, area, region or PIN code), ages 18 to 65, and interests Meta knows. Advantage+ audience is off, so Meta doesn't widen what the owner picked. |
+| 6 | Creative | Headline, text and a button that matches the owner's words ("Book an appointment" → Book now, "Get a quote" → Get quote...). |
+| 7 | Ad | Active under the paused campaign. Meta reviews it before it shows. |
+
+Then the app switches the campaign on, which is the "Spend ₹X a day" confirmation the owner already presses. AIMVA
+never starts spending without that press.
+
+- **Retry-safe:** each id is saved as soon as Meta returns it (`campaign.lead_form.meta`). If one step fails, pressing
+  Launch again continues from there. A step is redone only when what it was built from changed.
+- **Budget changes** after launch go to the ad set straight away. Other edits after launch (text, picture, place) stay
+  in AIMVA only for now. Change those in Ads Manager, or make a new campaign.
+- **Privacy notice:** Meta lead forms must link one. Every published AIMVA page now has one at `/s/<page>/privacy`,
+  naming the business. A page of the site called "privacy" replaces it, and `lead_form.privacy_url` overrides both.
+  Have a lawyer check the wording along with the rest of the legal text.
+- **Interests Meta doesn't know** (for example "parents of school kids") are skipped. The owner sees a note saying so.
+- **Place Meta can't find:** Launch stops before anything is spent and asks for a place Meta knows.
+
+## Lead outcomes back to Meta (Conversions API)
+
+| Event | Sent when | How fast |
+| --- | --- | --- |
+| `QualifiedLead` | The lead is real: they replied on WhatsApp, talked to the assistant, or the owner moved them on | Nightly |
+| `Won` | The owner marks the lead **Won**. Carries the deal value in INR when one is set | Seconds after (a retried job), nightly backup |
+| `Junk` | The number can't be real, or it isn't on WhatsApp, and the lead is over a day old | Nightly |
+
+Each event is sent once per lead. Only leads from Meta lead forms are sent, identified by Meta's lead id, so no phone
+number or email leaves AIMVA. A lead marked Lost is not sent, because a lost lead may still be a real person.
+
+**This needs a Meta dataset (pixel) ID.** It comes from the Meta integration's `dataset_id`, or else the Meta Pixel ID on
+the owner's published page (Websites → page settings → Meta Pixel ID). Without one, nothing is sent and everything else
+works the same. In Events Manager, open that dataset → Settings → **CRM** (or "Conversion leads"), and map the stages:
+`QualifiedLead` → qualified, `Won` → converted, `Junk` → disqualified. After about 1 to 2 weeks of events, switch the
+ad set's optimisation to **conversion leads**.
+
+## Setup, step by step
+
+### 1. Meta Business and app (only the owner can do this)
+
+1. **Verify the business** at business.facebook.com → Settings → Business info → Start verification (GST certificate or
+   company documents). This usually takes 2 to 10 working days.
+2. At developers.facebook.com, **create an app** (type *Business*). Add **Facebook Login for Business**, **Marketing
+   API** and **Webhooks**.
+3. Facebook Login → Settings → Valid OAuth redirect URIs: `PUBLIC_URL/api/integrations/meta/callback`.
+4. In `backend/.env`: `META_APP_ID`, `META_APP_SECRET`. Restart. Settings → Integrations → Meta → **Connect** now works
+   for anyone with a role on the app (admins, developers and testers), before App Review.
+5. Webhooks → **Page** → callback `PUBLIC_URL/api/public/meta/webhook`, verify token = `WHATSAPP_VERIFY_TOKEN`, then
+   subscribe to `leadgen`.
+6. **App Review**, so other businesses can connect. Request *Advanced access* for `ads_management`, `ads_read`,
+   `leads_retrieval`, `pages_show_list`, `pages_manage_ads`, `pages_read_engagement`, `pages_manage_metadata`,
+   `business_management`. Meta asks for a screencast of each one in use. Record Connect → Launch → a lead arriving,
+   using the sandbox below. Review usually takes a few days to a few weeks, and the business must be verified first.
+   Also apply for **Ads Management Standard Access** (Marketing API → Access level), or the rate limits stay at
+   development level.
+
+### 2. Sandbox: try it without spending
+
+1. App dashboard → **Marketing API → Tools → Sandbox ad account → Create**. Copy the account id (`act_…`) and
+   generate a token with `ads_management`, `ads_read`, `pages_manage_ads`, `pages_read_engagement`, `leads_retrieval`.
+2. Make (or use) a Facebook page you admin. A sandbox account still needs a real page for the lead form and the ad.
+   Copy its id from the page's About → Page transparency.
+3. In `backend/.env`:
+
+   ```
+   META_SANDBOX_ACCESS_TOKEN=EAA...
+   META_SANDBOX_AD_ACCOUNT_ID=act_...
+   META_SANDBOX_PAGE_ID=...
+   ```
+
+4. From `backend/`: `.venv/bin/python scripts/meta_sandbox.py --image ~/Desktop/ad.png --place Hyderabad --radius 20`.
+   It runs the same publish code as Launch and prints every id. Then `--whatsapp` tries a click-to-WhatsApp ad, and
+   `--delete <campaign id>` removes a test campaign. It never writes to AIMVA's database and refuses to run in production.
+5. For leads coming in, use Meta's **Lead Ads Testing Tool** (developers.facebook.com/tools/lead-ads-testing). Pick the
+   page and the form the script made, and submit a test lead. With the webhook set up, it appears in AIMVA within seconds.
+
+[Guessing] Meta documents sandbox accounts for campaigns, ad sets, creatives and ads. Creating a lead form on a page
+and the `leadgen` subscription are page actions, so they really run on your page (they cost nothing). If the sandbox
+refuses a step, the script prints Meta's exact words. Tell me and I'll adjust the code.
+
+### 3. Turn on lead outcomes
+
+Create a dataset in Events Manager (Connect data → Web, or CRM), and put its id into the page's **Meta Pixel ID**. Then
+map the CRM stages as above. Only digits are accepted.
+
+## Settings
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `META_GRAPH_VERSION` | `v24.0` | The Graph API version for every Meta call (ads, leads, WhatsApp, Conversions API). Meta retires each version about 2 years after release, so check developers.facebook.com/docs/graph-api/changelog and bump it then. |
+| `META_SANDBOX_*` | empty | Only for `scripts/meta_sandbox.py`. |
+
+## Known limits
+
+- Meta's login token lasts about 60 days. AIMVA now swaps the 1-hour login token for the 60-day one. After 60 days, the
+  owner has to press Connect again until there's a reconnect reminder. The page token made from it does not expire.
+- Click-to-WhatsApp ads need the Facebook page linked to the business's WhatsApp Business number (Page settings →
+  Linked accounts). WhatsApp chats from these ads arrive like any other WhatsApp lead. Sending "won" back for them
+  (it uses `ctwa_clid`) is not built yet.
+- The minimum daily budget is set by Meta, not AIMVA. Meta's own error is shown when a budget is too low.
+- Only checked against mocked Meta answers so far. Run the sandbox script before the first real launch.

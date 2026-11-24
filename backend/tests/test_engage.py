@@ -65,10 +65,9 @@ def test_meta_publish_requires_ad_account(auth_client, db):
 def test_meta_publish_pause_and_sync(auth_client, db, mock_http):
     connect(db, "owner@example.com", "meta", {"access_token": "EAA"}, {"ad_account_id": "act_1"})
     c = new_campaign(auth_client, lead_form={"form_id": "F1"})
-    create = mock_http.post(f"{GRAPH}/act_1/campaigns").respond(json={"id": "C123"})
-    p = auth_client.post(f"/api/campaigns/{c['id']}/publish").json()
-    assert p["external_id"] == "C123" and p["status"] == "paused"
-    assert b"OUTCOME_LEADS" in create.calls[0].request.content
+    row = db.get(Campaign, c["id"])  # published (the whole publish chain: tests/test_meta_ads.py)
+    row.external_id, row.status = "C123", "paused"
+    db.commit()
 
     status = mock_http.post(f"{GRAPH}/C123").respond(json={"success": True})
     auth_client.patch(f"/api/campaigns/{c['id']}", json={"status": "active"})

@@ -29,7 +29,7 @@ from .webhooks import check_meta_signature
 
 log = logging.getLogger("aimva.meta_leads")
 router = APIRouter(tags=["meta"])
-GRAPH = "https://graph.facebook.com/v21.0"
+GRAPH = settings.meta_graph
 POLL_EVERY = timedelta(minutes=5)
 MAX_PAGES = 5  # 25 leads a page: a busy form's backlog comes in over a few polls instead of one long one
 _last_poll: Optional[datetime] = None

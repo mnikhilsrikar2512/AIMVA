@@ -13,9 +13,9 @@ Webhooks (WhatsApp, Twilio) need a public URL. Locally, use `cloudflared tunnel 
 
 1. Go to https://developers.facebook.com, create an app (type **Business**), and add **Facebook Login for Business** and **Marketing API**.
 2. Add the redirect URI shown above, then put `META_APP_ID` and `META_APP_SECRET` in `.env`.
-3. In AIMVA: **Settings → Integrations → Meta → Connect**, then go to Meta Ads and click **Choose ad account**.
-4. To pull leads into AIMVA, paste a Lead Ads form ID into a campaign and click **Sync**.
-5. Scopes requested: `ads_management, ads_read, leads_retrieval, pages_show_list, pages_manage_ads, business_management`. Using them with accounts you don't own requires Meta App Review.
+3. In AIMVA: **Settings → Integrations → Meta → Connect**, then in Campaigns → ⋯ choose the ad account (and the Facebook page, when the login has more than one).
+4. **Launch** builds the whole ad on Meta (campaign, ad set, picture or video, instant lead form, ad) and leads arrive by themselves. Full setup, App Review and the sandbox: [META_ADS.md](META_ADS.md).
+5. Scopes requested: `ads_management, ads_read, leads_retrieval, pages_show_list, pages_manage_ads, pages_read_engagement, pages_manage_metadata, business_management`. Using them with accounts you don't own requires Meta App Review.
 
 ## Google (Ads + Sheets)
 
@@ -56,7 +56,7 @@ Webhooks (WhatsApp, Twilio) need a public URL. Locally, use `cloudflared tunnel 
 1. In the same Meta app, go to **Webhooks → Page**, set the callback URL to `{PUBLIC_URL}/api/public/meta/webhook` with the same verify token, and subscribe to `leadgen`. The app needs the `leads_retrieval` and `pages_manage_metadata` permissions, and each Facebook page has to be subscribed to the app.
 2. Each new lead is fetched with the owner's Meta token and created within seconds. It gets the Concierge welcome and the owner alert like any other lead. A lead is matched to the campaign whose `lead_form.form_id` it came from, or else to the account whose Meta connection has that `page_id`.
 3. As a backup for missed webhooks, the scheduler also reads the lead forms of active Meta campaigns every 5 minutes. The **Sync** button uses the same import, so no lead is created twice.
-4. Nothing arrives until a campaign is published with a real Meta lead form, so its `form_id` is saved. Publishing today only creates the campaign.
+4. Launching a lead campaign makes its Meta lead form, saves its `form_id` and subscribes the page to `leadgen`, so this switches on by itself (see [META_ADS.md](META_ADS.md)).
 
 ## Twilio (voice agent phone calls)
 

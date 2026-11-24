@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..config import settings
 from ..db import get_db
 from ..models import Campaign, User
 from ..security import current_user
@@ -20,7 +21,7 @@ from .integrations import oauth_access_token
 from .leads import create_lead
 
 router = APIRouter(prefix="/api/campaigns", tags=["campaigns"])
-GRAPH = "https://graph.facebook.com/v21.0"
+GRAPH = settings.meta_graph
 PLATFORMS = ("meta", "google", "linkedin", "other")  # other: offline, influencer, YouTube… (results entered by hand)
 
 
@@ -104,14 +105,25 @@ def update_campaign(cid: int, body: CampaignPatch, user: User = Depends(current_
     from .. import made
     c = _own(db, user, cid)
     before = made.snapshot("campaign", c)
+    before_budget = c.daily_budget
     changes = body.model_dump(exclude_none=True)
     if "product_id" in changes:
         changes["product_id"] = changes["product_id"] or None
         _check_product(db, user, changes["product_id"])
     if changes.get("daily_budget") is not None and changes["daily_budget"] < 0:
         raise HTTPException(400, "Budget can't be negative.")
+    if "lead_form" in changes:
+        from ..meta_ads import keep_ids
+        changes["lead_form"] = keep_ids(c.lead_form, changes["lead_form"])
     for k, v in changes.items():
         setattr(c, k, v)
+    if c.external_id and c.platform == "meta" and "daily_budget" in changes and changes["daily_budget"] != before_budget:
+        from .. import meta_ads
+        try:
+            meta_ads.set_budget(c, oauth_access_token(db, user.id, "meta"))
+        except meta_ads.MetaError as e:
+            db.rollback()
+            raise HTTPException(502, f"{e} Your budget stays as it was.")
     if c.external_id and c.platform == "meta" and body.status in ("active", "paused"):
         token = oauth_access_token(db, user.id, "meta")
         r = httpx.post(f"{GRAPH}/{c.external_id}", data={"status": body.status.upper(), "access_token": token}, timeout=30)
@@ -172,19 +184,62 @@ def publish(cid: int, user: User = Depends(current_user), db: Session = Depends(
         publish_to(db, c, oauth_access_token(db, user.id, c.platform))
         db.commit()
         return campaign_out(c)
+    from .. import meta_ads
+    if c.external_id:
+        raise HTTPException(400, "This campaign is already published.")
     token = oauth_access_token(db, user.id, "meta")
     integ = get_integration(db, user.id, "meta")
     account = (integ.meta or {}).get("ad_account_id") if integ else None
     if not token or not account:
         raise HTTPException(400, "Connect Meta and choose an ad account first.")
-    r = httpx.post(f"{GRAPH}/{account}/campaigns", data={
-        "name": c.name, "objective": "OUTCOME_LEADS" if c.objective == "leads" else "OUTCOME_TRAFFIC",
-        "status": "PAUSED", "special_ad_categories": "[]", "access_token": token}, timeout=30)
-    if r.status_code >= 400:
-        raise HTTPException(502, f"Meta error: {r.text[:300]}")
-    c.external_id, c.status = r.json()["id"], "paused"
+    acct = meta_ads.Account(token=token, ad_account=account, page_id=_meta_page(db, integ, token),
+                            currency=(integ.meta or {}).get("currency") or "INR", privacy_url=_privacy(db, user))
+    try:
+        ids = meta_ads.publish(c, acct)
+    except meta_ads.MetaError as e:
+        db.commit()  # keep what Meta already made, so pressing Launch again carries on from there
+        raise HTTPException(e.status, str(e))
+    c.external_id, c.status = ids["campaign_id"], "paused"
     db.commit()
-    return campaign_out(c)
+    return {**campaign_out(c), "notes": acct.notes}
+
+
+def _privacy(db: Session, user: User) -> str:
+    """The privacy notice AIMVA serves for the owner's newest published page (Meta lead forms must link one)."""
+    from ..models import Site
+    s = db.scalar(select(Site).where(Site.user_id == user.id, Site.published.is_(True)).order_by(Site.id.desc()))
+    return f"{settings.public_url}/s/{s.slug}/privacy" if s else ""
+
+
+def _meta_page(db: Session, integ, token: str) -> str:
+    """The Facebook page the ads run from: the one the owner chose, else their only page (remembered)."""
+    from .. import meta_ads
+    chosen = str((integ.meta or {}).get("page_id") or "")
+    if chosen:
+        return chosen
+    try:
+        found = meta_ads.pages(token)
+    except meta_ads.MetaError as e:
+        raise HTTPException(e.status, str(e))
+    if not found:
+        raise HTTPException(400, "Meta ads run from a Facebook page, and this Meta login has none. Create a page for "
+                                 "your business on Facebook, then press Launch again.")
+    if len(found) > 1:
+        raise HTTPException(400, "Choose which Facebook page the ad runs from first, from ⋯ → Choose the Facebook page.")
+    integ.meta = {**(integ.meta or {}), "page_id": found[0]["id"], "page_name": found[0]["name"]}
+    return found[0]["id"]
+
+
+@router.get("/meta/pages")
+def meta_pages(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    from .. import meta_ads
+    token = oauth_access_token(db, user.id, "meta")
+    if not token:
+        raise HTTPException(400, "Connect your Meta account first.")
+    try:
+        return meta_ads.pages(token)
+    except meta_ads.MetaError as e:
+        raise HTTPException(e.status, str(e))
 
 
 @router.post("/{cid}/sync")

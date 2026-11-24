@@ -63,6 +63,7 @@ export default function Ads() {
   const [launching, setLaunching] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [accounts, setAccounts] = useState(null);
+  const [fbPages, setFbPages] = useState(null);
   const [acting, act] = useAction();
   const integ = integrations.find((i) => i.provider === platform);
   const live = sites.find((s) => s.published);
@@ -122,7 +123,10 @@ export default function Ads() {
 
   const launch = () => act(async () => {
     let c = sel;
-    if (!c.external_id) c = await post(`/api/campaigns/${c.id}/publish`);
+    if (!c.external_id) {
+      c = await post(`/api/campaigns/${c.id}/publish`);
+      if (c.notes?.length) toast(c.notes.join(" "), { duration: 8000 });  // e.g. an interest Meta doesn't know
+    }
     c = await patch(`/api/campaigns/${c.id}`, { status: "active" });
     replace(c); setLaunching(false);
     navigate(`/app/command?campaign=${c.id}`);  // straight to this campaign's overview (owner, 2026-11-21)
@@ -211,6 +215,7 @@ export default function Ads() {
         <DropdownMenuContent align="end">
           <DropdownMenuItem onSelect={() => setView("all")}>All campaigns</DropdownMenuItem>
           {connected && platform === "meta" && <DropdownMenuItem onSelect={() => act(async () => setAccounts(await get("/api/campaigns/meta/ad-accounts")))}>Choose the ad account</DropdownMenuItem>}
+          {connected && platform === "meta" && <DropdownMenuItem onSelect={() => act(async () => setFbPages(await get("/api/campaigns/meta/pages")))}>Choose the Facebook page</DropdownMenuItem>}
         </DropdownMenuContent>
       </DropdownMenu>
       <Button variant="ghost" size="sm" onClick={() => setView("prompt")}><Plus className="size-3.5" /> New</Button>
@@ -293,6 +298,17 @@ export default function Ads() {
             }, "Ad account chosen.")}><span className="text-strong">{a.name}</span><span className="text-xs text-muted">{a.id} · {a.currency}</span></button></li>
           ))}
           {accounts?.length === 0 && <li className="py-2 text-sm text-muted">No ad accounts on this Meta login.</li>}
+        </ul>
+      </Modal>
+      <Modal open={!!fbPages} onClose={() => setFbPages(null)} title="Choose the Facebook page">
+        <p className="mb-2 text-sm text-muted">Your ads and lead forms run from this page.</p>
+        <ul className="divide-y divide-line">
+          {(fbPages || []).map((pg) => (
+            <li key={pg.id}><button type="button" className="flex w-full items-center justify-between py-2.5 text-left text-sm hover:bg-surface-2" onClick={() => act(async () => {
+              await patch("/api/integrations/meta/meta", { meta: { page_id: pg.id, page_name: pg.name } }); setFbPages(null); reloadInteg();
+            }, "Page chosen.")}><span className="text-strong">{pg.name}</span>{integ?.meta?.page_id === pg.id && <span className="text-xs text-muted">In use</span>}</button></li>
+          ))}
+          {fbPages?.length === 0 && <li className="py-2 text-sm text-muted">This Meta login has no Facebook pages. Make one for your business on Facebook first.</li>}
         </ul>
       </Modal>
     </>

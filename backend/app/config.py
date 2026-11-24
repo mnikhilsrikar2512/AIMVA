@@ -102,6 +102,15 @@ class Settings:
     # OAuth apps (connect later)
     meta_app_id = _env("META_APP_ID")
     meta_app_secret = _env("META_APP_SECRET")
+    # One Graph API version for every Meta call (ads, lead forms, WhatsApp, Conversions API). Meta retires a version
+    # about two years after release, so bump this when Meta's changelog says the current one is going away.
+    meta_graph_version = _env("META_GRAPH_VERSION", "v24.0")
+    meta_graph = f"https://graph.facebook.com/{meta_graph_version}"
+    # Meta's sandbox ad account, for trying real publishing without spending (docs/META_ADS.md). Developer use only:
+    # scripts/meta_sandbox.py reads these; the app itself always uses each owner's own connected Meta account.
+    meta_sandbox_token = _env("META_SANDBOX_ACCESS_TOKEN")
+    meta_sandbox_ad_account = _env("META_SANDBOX_AD_ACCOUNT_ID")
+    meta_sandbox_page = _env("META_SANDBOX_PAGE_ID")
     google_client_id = _env("GOOGLE_CLIENT_ID")
     google_client_secret = _env("GOOGLE_CLIENT_SECRET")
     google_ads_developer_token = _env("GOOGLE_ADS_DEVELOPER_TOKEN")

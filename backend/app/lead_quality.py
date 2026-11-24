@@ -6,9 +6,10 @@ Every new lead gets an instant WhatsApp welcome (agents/concierge.py). What What
   junk   the number can't be real (9999999999, 1234567890...) or WhatsApp couldn't deliver to it
   None   too early to say (no chip is shown; nothing to act on yet)
 
-Real leads from Meta lead forms go back to Meta through the Conversions API, so its targeting learns to find more people
-who answer instead of more form-fillers (needs a Meta dataset: the Meta integration's `dataset_id`, else the pixel on a
-page). Each evening the owner gets a short summary in their customers' language, spoken when an Indian-language voice is
+What happens to Meta lead-form leads goes back to Meta through the Conversions API, so its targeting learns to find more
+people who answer and buy instead of more form-fillers: QualifiedLead (a real person), Won (the owner marked it won, sent
+within seconds, with the deal value) and Junk (a number that can't be real). Needs a Meta dataset: the Meta integration's
+`dataset_id`, else the pixel on a page; without one nothing is sent. Setup: docs/META_ADS.md. Each evening the owner gets a short summary in their customers' language, spoken when an Indian-language voice is
 set up (agents/nightly.py).
 """
 import logging
@@ -25,7 +26,7 @@ from .lead_reply import _contacts
 from .models import Call, Campaign, CampaignStat, Integration, Lead, Site, User, WaMessage, utcnow
 
 log = logging.getLogger("aimva.lead_quality")
-GRAPH = "https://graph.facebook.com/v21.0"
+GRAPH = settings.meta_graph
 COLD_AFTER = timedelta(hours=24)
 UNDELIVERABLE = "undeliverable"  # WaMessage.status when WhatsApp says the number can't get messages
 NO_WHATSAPP_CODES = {131026}  # Meta: "Message undeliverable" (not on WhatsApp, or hasn't accepted its terms)
@@ -141,39 +142,102 @@ def dataset_id(db: Session, user_id: int) -> str:
     return ""
 
 
-def send_quality(db: Session, user: User, leads: Optional[list] = None, now: Optional[datetime] = None) -> int:
-    """Send each real Meta lead-form lead to Meta once, as a qualified lead. Returns how many Meta accepted.
-    Quietly does nothing without a Meta connection or a dataset: the grades still work without it."""
+WON_EVENT = "Won"    # the owner marked the lead won: the strongest "find more people like this" signal
+JUNK_EVENT = "Junk"  # the number can't be real or can't get WhatsApp: "find fewer like this"
+JUNK_AFTER = timedelta(hours=24)  # a junk grade from a missing WhatsApp is only trusted once the lead had a day to reply
+_JUNK_WHY = {WHY["fake_number"], WHY["no_whatsapp"]}
+
+
+def _sent(l: Lead, event: str) -> bool:
+    synced = l.synced or {}
+    return event in (synced.get("meta_events") or []) or (event == QUALITY_EVENT and bool(synced.get("meta_quality")))
+
+
+def _mark(l: Lead, event: str) -> None:
+    synced = dict(l.synced or {})
+    synced["meta_events"] = sorted(set(synced.get("meta_events") or []) | {event})
+    if event == QUALITY_EVENT:
+        synced["meta_quality"] = QUALITY_EVENT
+    l.synced = synced
+
+
+def _event(l: Lead, event: str, at: int, currency: str) -> dict:
+    out = {"event_name": event, "event_time": at, "action_source": "system_generated",
+           "user_data": {"lead_id": int(l.source_ref)},
+           "custom_data": {"event_source": "crm", "lead_event_source": "AIMVA"}}
+    if event == WON_EVENT and (l.value or 0) > 0:
+        out["custom_data"].update(value=round(float(l.value), 2), currency=currency)
+    return out
+
+
+def _post(db: Session, user_id: int, pairs: list, now: Optional[datetime] = None) -> int:
+    """Send [(lead, event)] to the owner's Meta dataset in one call and mark each sent. Returns how many Meta took.
+    0 without a dataset or Meta connection. Raises httpx.HTTPError, or RuntimeError when Meta refuses."""
     from .routers.integrations import oauth_access_token
+    if not pairs:
+        return 0
+    ds, token = dataset_id(db, user_id), oauth_access_token(db, user_id, "meta")
+    if not (ds and token):
+        return 0
+    integ = db.scalar(select(Integration).where(Integration.user_id == user_id, Integration.provider == "meta"))
+    currency = str(((integ.meta if integ else None) or {}).get("currency") or "INR")
+    at = int((now or utcnow()).timestamp())
+    events = [_event(l, e, at, currency) for l, e in pairs]
+    r = httpx.post(f"{GRAPH}/{ds}/events", json={"data": events, "access_token": token}, timeout=30)
+    if r.status_code >= 400:
+        raise RuntimeError(f"Meta refused the lead signal: {r.text[:300]}")
+    for l, e in pairs:
+        _mark(l, e)
+    db.commit()
+    return len(pairs)
+
+
+def send_quality(db: Session, user: User, leads: Optional[list] = None, now: Optional[datetime] = None) -> int:
+    """Tell Meta what happened to each Meta lead-form lead, once per signal: QualifiedLead for real people, Won for
+    leads the owner won (a backup for the instant send_won), Junk for numbers that can't be real. Returns how many
+    signals Meta accepted. Quietly does nothing without a Meta connection or a dataset: the grades still work."""
+    now = now or utcnow()
     if leads is None:
         leads = list(db.scalars(select(Lead).where(Lead.user_id == user.id, Lead.source == "meta", Lead.source_ref != "",
                                                    Lead.created_at >= utcnow() - timedelta(days=28))))
-    todo = [l for l in leads if l.source == "meta" and l.source_ref.isdigit() and not (l.synced or {}).get("meta_quality")]
+    todo = [l for l in leads if l.source == "meta" and l.source_ref.isdigit()]
     if not todo:
         return 0
     g = grades(db, user.id, todo, now)
-    todo = [l for l in todo if g[l.id]["grade"] == "real"]
-    if not todo:
-        return 0
-    ds, token = dataset_id(db, user.id), oauth_access_token(db, user.id, "meta")
-    if not (ds and token):
-        return 0
-    at = int((now or utcnow()).timestamp())
-    events = [{"event_name": QUALITY_EVENT, "event_time": at, "action_source": "system_generated",
-               "user_data": {"lead_id": int(l.source_ref)},
-               "custom_data": {"event_source": "crm", "lead_event_source": "AIMVA"}} for l in todo]
-    try:
-        r = httpx.post(f"{GRAPH}/{ds}/events", json={"data": events, "access_token": token}, timeout=30)
-    except httpx.HTTPError as e:
-        log.warning("Meta quality signal failed: %s", type(e).__name__)
-        return 0
-    if r.status_code >= 400:
-        log.warning("Meta refused the quality signal: %s", r.text[:300])
-        return 0
+    pairs = []
     for l in todo:
-        l.synced = {**(l.synced or {}), "meta_quality": QUALITY_EVENT}
-    db.commit()
-    return len(todo)
+        if g[l.id]["grade"] == "real" and not _sent(l, QUALITY_EVENT):
+            pairs.append((l, QUALITY_EVENT))
+        if l.stage == "won" and not _sent(l, WON_EVENT):
+            pairs.append((l, WON_EVENT))
+        if (g[l.id]["grade"] == "junk" and g[l.id]["why"] in _JUNK_WHY and l.created_at + JUNK_AFTER <= now
+                and l.stage not in ("qualified", "won") and not _sent(l, JUNK_EVENT)):
+            pairs.append((l, JUNK_EVENT))
+    try:
+        return _post(db, user.id, pairs, now)
+    except (httpx.HTTPError, RuntimeError) as e:
+        db.rollback()
+        log.warning("Meta lead signals failed: %s", str(e)[:300] if isinstance(e, RuntimeError) else type(e).__name__)
+        return 0
+
+
+def wants_signals(db: Session, lead: Lead) -> bool:
+    """True when this lead's outcome can go back to Meta: it came from a Meta lead form and the owner set a dataset."""
+    return lead.source == "meta" and lead.source_ref.isdigit() and bool(dataset_id(db, lead.user_id))
+
+
+def send_won(user_id: int, lead_id: int) -> None:
+    """Job (queued when the owner marks a Meta lead won): tell Meta within seconds, so the ads learn from it today.
+    Raises on a Meta error so the job is retried; the nightly send_quality is the last backup."""
+    from .db import SessionLocal
+    db = SessionLocal()
+    try:
+        l = db.get(Lead, lead_id)
+        if not l or l.user_id != user_id or l.stage != "won" or _sent(l, WON_EVENT) or not l.source_ref.isdigit():
+            return
+        _post(db, user_id, [(l, WON_EVENT)])
+    finally:
+        db.close()
 
 
 # ---- the day in numbers ----------------------------------------------------------------------------------------

@@ -14,11 +14,12 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .config import settings
 from .models import Campaign, Site, User
 
 log = logging.getLogger("aimva.teardown")
 TIMEOUT = 15
-GRAPH = "https://graph.facebook.com/v21.0"
+GRAPH = settings.meta_graph
 
 
 def pause_campaign(db: Session, c: Campaign) -> bool:

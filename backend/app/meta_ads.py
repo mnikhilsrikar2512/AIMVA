@@ -1,0 +1,416 @@
+"""Publishing a real Meta ad: campaign, ad set, picture or video, instant lead form and the ad itself.
+
+Until now publishing to Meta made an empty campaign, so nothing could run. This builds the whole chain with the
+Marketing API, from the campaign AIMVA drafted:
+
+  page token  the owner's Facebook page (lead forms and ads run from a page), subscribed to the app for `leadgen`
+  media       the picture (uploaded, Meta gives an image hash) or the video (uploaded, then Meta prepares it)
+  lead form   name / phone / ... from campaign.lead_form, with the business's privacy notice (leads objective only)
+  campaign    PAUSED: AIMVA never starts spending. The owner's Launch switches it on (routers/campaigns.py)
+  ad set      daily budget, place (with a radius), ages, interests; ACTIVE, so the campaign switch alone runs it
+  creative    headline, text, button, and where the button goes (the form, the page, or WhatsApp)
+  ad          ACTIVE under the paused campaign; Meta reviews it before it can show
+
+Every id Meta returns is kept in campaign.lead_form["meta"] as soon as it exists, so a publish that fails halfway
+(a refused picture, a video Meta is still preparing) picks up where it stopped instead of making duplicates. A step is
+redone only when what it was made from changed (each keeps a short fingerprint). The form id is also saved as
+campaign.lead_form["form_id"], which switches on the lead webhook and the 5-minute poll in app/meta_leads.py.
+
+Needs the owner's Meta connection with ads_management, pages_manage_ads, pages_read_engagement, leads_retrieval and
+pages_manage_metadata (approved for AIMVA's Meta app in App Review before other businesses can use it), an ad account
+and a Facebook page. Try it without spending on Meta's sandbox ad account: scripts/meta_sandbox.py, docs/META_ADS.md.
+"""
+import base64
+import hashlib
+import json
+import logging
+import re
+import time
+from dataclasses import dataclass, field
+from typing import Callable, Optional
+
+import httpx
+
+from .config import settings
+from .models import Campaign
+
+log = logging.getLogger("aimva.meta_ads")
+TIMEOUT = 60
+VIDEO_WAIT_S = 90  # how long one publish waits for Meta to prepare an uploaded video before asking to try again
+MAX_INTERESTS = 10
+
+# What the owner wrote on the button -> Meta's call-to-action types (each list is checked in order).
+_CTA_WORDS = [
+    (r"quote|estimate", "GET_QUOTE"),
+    (r"apply|admission|enrol", "APPLY_NOW"),
+    (r"subscribe", "SUBSCRIBE"),
+    (r"download|brochure", "DOWNLOAD"),
+    (r"offer|claim|discount|deal", "GET_OFFER"),
+    (r"book|appointment|visit|reserve|slot", "BOOK_NOW"),
+    (r"sign|register|join|trial|demo|enquire|enquiry", "SIGN_UP"),
+    (r"call|contact|talk|reach", "CONTACT_US"),
+    (r"shop|buy|order", "SHOP_NOW"),
+]
+_LEAD_CTAS = {"GET_QUOTE", "APPLY_NOW", "SUBSCRIBE", "DOWNLOAD", "GET_OFFER", "BOOK_NOW", "SIGN_UP", "LEARN_MORE", "CONTACT_US"}
+QUESTIONS = {"full_name": "FULL_NAME", "phone_number": "PHONE", "email": "EMAIL", "city": "CITY",
+             "company_name": "COMPANY_NAME", "job_title": "JOB_TITLE"}
+
+
+class MetaError(Exception):
+    """Something the owner can act on (or a refusal from Meta, in Meta's words). status is the HTTP status to answer."""
+
+    def __init__(self, message: str, status: int = 502):
+        super().__init__(message)
+        self.status = status
+
+
+@dataclass
+class Account:
+    token: str            # the owner's Meta user token
+    ad_account: str       # act_123...
+    page_id: str
+    currency: str = "INR"
+    privacy_url: str = ""  # the business's privacy notice when the lead form doesn't name one
+    page_token: str = ""  # fetched during publish
+    notes: list = field(default_factory=list)  # things the owner should know (an interest Meta doesn't know...)
+
+
+# ---- small helpers ----------------------------------------------------------------------------------------------
+def _act(account: str) -> str:
+    a = str(account or "").strip()
+    return a if a.startswith("act_") else f"act_{a}"
+
+
+def _fail(r: httpx.Response, what: str) -> MetaError:
+    try:
+        err = (r.json() or {}).get("error") or {}
+    except ValueError:
+        err = {}
+    msg = err.get("error_user_msg") or err.get("message") or r.text[:200] or f"HTTP {r.status_code}"
+    log.warning("Meta refused %s: %s", what, json.dumps(err)[:500] if err else r.text[:300])
+    return MetaError(f"Meta didn't accept the {what}: {str(msg)[:300]}")
+
+
+def _call(method: str, path: str, token: str, what: str, **kw) -> dict:
+    url = path if path.startswith("http") else f"{settings.meta_graph}/{path.lstrip('/')}"
+    try:
+        if method == "GET":
+            r = httpx.get(url, params={**kw.pop("params", {}), "access_token": token}, timeout=TIMEOUT)
+        else:
+            data = {k: (json.dumps(v) if isinstance(v, (dict, list)) else v) for k, v in kw.pop("data", {}).items()}
+            r = httpx.post(url, data={**data, "access_token": token}, files=kw.pop("files", None), timeout=TIMEOUT)
+    except httpx.HTTPError as e:
+        raise MetaError(f"Couldn't reach Meta for the {what} ({type(e).__name__}). Try again in a minute.")
+    if r.status_code >= 400:
+        raise _fail(r, what)
+    return r.json() if r.content else {}
+
+
+def _sig(*parts) -> str:
+    return hashlib.sha256(json.dumps(parts, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+
+def cta_type(cta: str, destination: str = "form") -> str:
+    if destination == "whatsapp":
+        return "WHATSAPP_MESSAGE"
+    words = (cta or "").lower()
+    for pattern, kind in _CTA_WORDS:
+        if re.search(pattern, words):
+            if destination == "form" and kind not in _LEAD_CTAS:
+                break
+            return kind
+    return "LEARN_MORE"
+
+
+def destination(c: Campaign) -> str:
+    """form (instant lead form), whatsapp (click to WhatsApp) or page (traffic to the business's page)."""
+    if (c.creative or {}).get("destination") == "whatsapp":
+        return "whatsapp"
+    return "form" if c.objective == "leads" else "page"
+
+
+# ---- targeting --------------------------------------------------------------------------------------------------
+def _search(acct: Account, kind: str, q: str, **params) -> list:
+    return _call("GET", "search", acct.token, "location search" if kind == "adgeolocation" else "interest search",
+                 params={"type": kind, "q": q, **params}).get("data", [])
+
+
+def _place(acct: Account, text: str, country: str) -> Optional[dict]:
+    """Meta's best match for a place the owner typed ("Kukatpally, Hyderabad"), trying the whole text, then each part."""
+    tries = [text] + [p.strip() for p in re.split(r"[,/]", text) if p.strip() and p.strip() != text]
+    for q in tries:
+        found = _search(acct, "adgeolocation", q, country_code=country,
+                        location_types=json.dumps(["city", "subcity", "neighborhood", "region", "zip"]))
+        if found:
+            return found[0]
+    return None
+
+
+def targeting(c: Campaign, acct: Account) -> dict:
+    t = c.targeting or {}
+    country = str(t.get("country") or "IN").upper()[:2]
+    age_min = max(18, min(65, int(t.get("age_min") or 18)))
+    age_max = max(age_min, min(65, int(t.get("age_max") or 65)))
+    out = {"age_min": age_min, "age_max": age_max,
+           # The owner's area, ages and interests are what they chose: Meta must not widen them on its own.
+           "targeting_automation": {"advantage_audience": 0}}
+    where = str(t.get("locations") or "").strip()
+    radius = float(t.get("radius_km") or 0)
+    if not where:
+        out["geo_locations"] = {"countries": [country]}
+    else:
+        p = _place(acct, where, country)
+        if not p:
+            raise MetaError(f"Meta doesn't know the place “{where}”. Write a city or area Meta can find, like “Hyderabad”.", 400)
+        kind = p.get("type")
+        if radius and p.get("latitude") is not None and p.get("longitude") is not None:
+            out["geo_locations"] = {"custom_locations": [{"latitude": p["latitude"], "longitude": p["longitude"],
+                                                          "radius": max(1, min(80, round(radius))), "distance_unit": "kilometer"}]}
+        elif kind == "city":
+            city = {"key": str(p["key"])}
+            if radius:  # Meta takes 17-80 km around a city
+                city.update(radius=max(17, min(80, round(radius))), distance_unit="kilometer")
+                if radius < 17:
+                    acct.notes.append(f"Meta's smallest area around a city is 17 km, so the ad covers 17 km around {p.get('name', where)}.")
+            out["geo_locations"] = {"cities": [city]}
+        elif kind == "region":
+            out["geo_locations"] = {"regions": [{"key": str(p["key"])}]}
+        elif kind == "zip":
+            out["geo_locations"] = {"zips": [{"key": str(p["key"])}]}
+        else:  # neighborhood / subcity
+            out["geo_locations"] = {"neighborhoods" if kind == "neighborhood" else "subcities": [{"key": str(p["key"])}]}
+    wanted = t.get("interests") or ""
+    wanted = wanted if isinstance(wanted, list) else re.split(r",|;|\band\b|\n", str(wanted))
+    interests, missing = [], []
+    for w in [str(x).strip() for x in wanted if str(x).strip()][:MAX_INTERESTS]:
+        if w.lower() in ("anyone", "everyone", "all"):
+            continue
+        hit = _search(acct, "adinterest", w)
+        if hit:
+            if not any(i["id"] == str(hit[0]["id"]) for i in interests):
+                interests.append({"id": str(hit[0]["id"]), "name": hit[0].get("name", w)})
+        else:
+            missing.append(w)
+    if interests:
+        out["flexible_spec"] = [{"interests": interests}]
+    if missing:
+        acct.notes.append("Meta has no interest called " + ", ".join(f"“{m}”" for m in missing) +
+                          (", so the ad reaches everyone else you picked." if interests else ", so the ad reaches everyone in the area and age range."))
+    return out
+
+
+# ---- media ------------------------------------------------------------------------------------------------------
+def load_media(url: str, kind: str) -> bytes:
+    """The bytes of a picture or video AIMVA made or the owner uploaded (stored files, or an https URL)."""
+    from . import providers as P
+    from .brand import UPLOADS
+    if url.startswith("/api/files/"):
+        f = (UPLOADS / url[len("/api/files/"):]).resolve()
+        if UPLOADS.resolve() not in f.parents or not f.is_file():
+            raise MetaError(f"The ad's {'video' if kind == 'video' else 'picture'} file is missing. Pick another one.", 400)
+        return f.read_bytes()
+    if not url.startswith("https://"):
+        raise MetaError("The ad's picture has no address Meta can use. Pick another picture.", 400)
+    try:
+        return P.download(url, P.MAX_VIDEO_BYTES if kind == "video" else P.MAX_IMAGE_BYTES, "the picture host")
+    except P.ProviderError as e:
+        raise MetaError(f"Couldn't fetch the ad's picture: {e}", 400)
+
+
+def _image_hash(acct: Account, data: bytes) -> str:
+    body = _call("POST", f"{_act(acct.ad_account)}/adimages", acct.token, "picture",
+                 data={"bytes": base64.b64encode(data).decode()})
+    images = body.get("images") or {}
+    first = next(iter(images.values()), {}) if isinstance(images, dict) else {}
+    if not first.get("hash"):
+        raise MetaError("Meta didn't return the uploaded picture. Try again.")
+    return first["hash"]
+
+
+def _video_id(acct: Account, url: str, load: Callable) -> str:
+    path = f"{_act(acct.ad_account)}/advideos"
+    if url.startswith("https://"):
+        body = _call("POST", path, acct.token, "video", data={"file_url": url, "name": "AIMVA ad video"})
+    else:
+        body = _call("POST", path, acct.token, "video", data={"name": "AIMVA ad video"},
+                     files={"source": ("ad.mp4", load(url, "video"), "video/mp4")})
+    if not body.get("id"):
+        raise MetaError("Meta didn't return the uploaded video. Try again.")
+    return str(body["id"])
+
+
+def _video_ready(acct: Account, video_id: str, wait_s: float) -> None:
+    deadline = time.monotonic() + wait_s
+    while True:
+        st = (_call("GET", video_id, acct.token, "video", params={"fields": "status"}).get("status") or {}).get("video_status")
+        if st == "ready":
+            return
+        if st == "error":
+            raise MetaError("Meta couldn't use this video. Try another video or a picture.", 400)
+        if time.monotonic() >= deadline:
+            raise MetaError("Meta is still preparing the video. Press Launch again in a minute.", 409)
+        time.sleep(3)
+
+
+def _thumbnail(acct: Account, video_id: str) -> str:
+    thumbs = _call("GET", f"{video_id}/thumbnails", acct.token, "video cover").get("data", [])
+    best = next((t for t in thumbs if t.get("is_preferred")), thumbs[0] if thumbs else {})
+    return best.get("uri", "")
+
+
+# ---- the chain --------------------------------------------------------------------------------------------------
+def privacy_url(c: Campaign, link: str, default: str = "") -> str:
+    """The business's privacy notice for the lead form: one the owner gave, else the one AIMVA serves for their page."""
+    given = str((c.lead_form or {}).get("privacy_url") or "").strip()
+    if given.startswith("https://") or given.startswith("http://localhost"):
+        return given
+    if default:
+        return default
+    m = re.match(r"^(https?://[^?#]+?/s/[a-z0-9-]+)", link or "")
+    if m:
+        return f"{m.group(1)}/privacy"
+    raise MetaError("Meta lead forms need a privacy policy link. Publish your page first (AIMVA adds a privacy notice "
+                    "to it), or add your own privacy policy link to the lead form.", 400)
+
+
+def _form(c: Campaign, acct: Account, link: str) -> str:
+    lf = c.lead_form or {}
+    fields = [f for f in (lf.get("fields") or ["full_name", "phone_number"]) if f in QUESTIONS] or ["full_name", "phone_number"]
+    biz = (c.name.split(" · ")[0] or c.name)[:60]
+    body = {
+        "name": f"{c.name[:80]} · form #{c.id}",
+        "locale": lf.get("locale") or "en_US",
+        "questions": [{"type": QUESTIONS[f]} for f in fields],
+        "privacy_policy": {"url": privacy_url(c, link, acct.privacy_url), "link_text": "Privacy notice"},
+        "thank_you_page": {"title": (lf.get("thank_you") or "Thanks, we'll be in touch soon")[:60],
+                           "body": f"{biz} will message you on WhatsApp shortly."[:200],
+                           **({"button_type": "VIEW_WEBSITE", "button_text": "Visit our page", "website_url": link}
+                              if link.startswith("https://") else {"button_type": "NONE"})},
+        "block_display_for_non_targeted_viewer": True,
+    }
+    if lf.get("higher_intent"):  # an extra "review your answers" screen: fewer, more serious leads
+        body["is_optimized_for_quality"] = True
+    out = _call("POST", f"{acct.page_id}/leadgen_forms", acct.page_token or acct.token, "lead form", data=body)
+    return str(out["id"])
+
+
+def _creative_spec(c: Campaign, acct: Account, dest: str, ids: dict, link: str) -> dict:
+    cr = c.creative or {}
+    cta_value = ({"lead_gen_form_id": ids["form_id"]} if dest == "form"
+                 else {"app_destination": "WHATSAPP"} if dest == "whatsapp" else {"link": link})
+    cta = {"type": cta_type(cr.get("cta", ""), dest), "value": cta_value}
+    text, headline = str(cr.get("text") or "")[:2000], str(cr.get("headline") or c.name)[:255]
+    # Lead and WhatsApp ads still need a link on the creative; the business's page (else their Facebook page) is used.
+    fallback = link if link.startswith("https://") else f"https://www.facebook.com/{acct.page_id}"
+    if ids.get("video_id"):
+        video = {"video_id": ids["video_id"], "message": text, "title": headline, "call_to_action": cta}
+        video.update({"image_hash": ids["image_hash"]} if ids.get("image_hash") else {"image_url": ids.get("video_thumb", "")})
+        return {"page_id": acct.page_id, "video_data": video}
+    return {"page_id": acct.page_id, "link_data": {"image_hash": ids["image_hash"], "link": fallback, "message": text,
+                                                   "name": headline, "call_to_action": cta}}
+
+
+def publish(c: Campaign, acct: Account, load: Optional[Callable] = None, video_wait_s: Optional[float] = None) -> dict:
+    """Make the campaign, ad set, creative and ad on Meta. Returns the ids (also saved in c.lead_form["meta"]).
+
+    Raises MetaError; the ids made so far are already on the campaign, so the caller should commit before answering."""
+    cr, dest, load = c.creative or {}, destination(c), load or load_media
+    if c.daily_budget <= 0:
+        raise MetaError("Set a daily budget before launching on Meta.", 400)
+    image_url, video_url = str(cr.get("image_url") or ""), str(cr.get("video_url") or "")
+    if not (image_url or video_url):
+        raise MetaError("Add a picture or video to the ad before launching.", 400)
+    link = str(cr.get("link") or "")
+    if dest == "page" and not link.startswith("https://"):
+        raise MetaError("This ad sends people to your page, but the page isn't online yet. Publish it first.", 400)
+    ids = dict((c.lead_form or {}).get("meta") or {})
+
+    def save():
+        lf = {**(c.lead_form or {}), "meta": dict(ids)}
+        if ids.get("form_id"):
+            lf["form_id"] = ids["form_id"]
+        c.lead_form = lf
+
+    def step(name: str, sig: str, make: Callable[[], dict]) -> None:
+        if ids.get(name) and ids.get(f"{name}_sig") == sig:
+            return
+        ids.update(make())
+        ids[f"{name}_sig"] = sig
+        save()
+
+    page = _call("GET", acct.page_id, acct.token, "Facebook page", params={"fields": "access_token,name"})
+    acct.page_token = page.get("access_token") or ""
+    if dest == "form" and not ids.get("subscribed"):
+        try:  # so each new lead reaches the webhook within seconds (the 5-minute poll is the backup)
+            _call("POST", f"{acct.page_id}/subscribed_apps", acct.page_token or acct.token, "lead alerts",
+                  data={"subscribed_fields": "leadgen"})
+            ids["subscribed"] = True
+        except MetaError as e:
+            log.warning("Page %s not subscribed to leadgen: %s", acct.page_id, e)
+
+    if image_url:
+        step("image_hash", _sig(image_url), lambda: {"image_hash": _image_hash(acct, load(image_url, "image"))})
+    if video_url:
+        step("video_id", _sig(video_url), lambda: {"video_id": _video_id(acct, video_url, load)})
+        _video_ready(acct, ids["video_id"], VIDEO_WAIT_S if video_wait_s is None else video_wait_s)
+        if not ids.get("image_hash"):
+            ids["video_thumb"] = ids.get("video_thumb") or _thumbnail(acct, ids["video_id"])
+            save()
+    if dest == "form":
+        lf = c.lead_form or {}
+        step("form_id", _sig(lf.get("fields"), lf.get("privacy_url"), lf.get("thank_you"), lf.get("higher_intent"), link),
+             lambda: {"form_id": _form(c, acct, link)})
+
+    objective = {"form": "OUTCOME_LEADS", "whatsapp": "OUTCOME_ENGAGEMENT", "page": "OUTCOME_TRAFFIC"}[dest]
+    step("campaign_id", _sig(objective), lambda: {"campaign_id": str(_call(
+        "POST", f"{_act(acct.ad_account)}/campaigns", acct.token, "campaign", data={
+            "name": c.name, "objective": objective, "status": "PAUSED", "special_ad_categories": [],
+            "buying_type": "AUCTION", "is_adset_budget_sharing_enabled": "false"})["id"])})
+
+    target = targeting(c, acct)
+    goal = {"form": ("LEAD_GENERATION", "ON_AD"), "whatsapp": ("CONVERSATIONS", "WHATSAPP"),
+            "page": ("LINK_CLICKS", "WEBSITE")}[dest]
+    adset = {"name": f"{c.name} · people", "campaign_id": ids["campaign_id"],
+             "daily_budget": int(round(c.daily_budget * 100)),  # in paise (the account currency's smallest unit)
+             "billing_event": "IMPRESSIONS", "optimization_goal": goal[0], "destination_type": goal[1],
+             "bid_strategy": "LOWEST_COST_WITHOUT_CAP", "targeting": target, "status": "ACTIVE"}
+    if dest != "page":
+        adset["promoted_object"] = {"page_id": acct.page_id}
+    step("adset_id", _sig(ids["campaign_id"], adset), lambda: {"adset_id": str(_call(
+        "POST", f"{_act(acct.ad_account)}/adsets", acct.token, "audience and budget", data=adset)["id"])})
+
+    spec = _creative_spec(c, acct, dest, ids, link)
+    step("creative_id", _sig(spec), lambda: {"creative_id": str(_call(
+        "POST", f"{_act(acct.ad_account)}/adcreatives", acct.token, "ad", data={
+            "name": f"{c.name} · ad", "object_story_spec": spec})["id"])})
+
+    step("ad_id", _sig(ids["adset_id"], ids["creative_id"]), lambda: {"ad_id": str(_call(
+        "POST", f"{_act(acct.ad_account)}/ads", acct.token, "ad", data={
+            "name": f"{c.name} · ad", "adset_id": ids["adset_id"], "creative": {"creative_id": ids["creative_id"]},
+            "status": "ACTIVE"})["id"])})
+    save()
+    return ids
+
+
+def keep_ids(old: Optional[dict], new: Optional[dict]) -> dict:
+    """A lead form edited or restored from an older version keeps the ids of what is live on Meta: losing form_id
+    would stop new leads coming in, and losing the rest would make a second campaign on the next Launch."""
+    new, old = dict(new or {}), old or {}
+    for k in ("meta", "form_id"):
+        if k in old:
+            new[k] = old[k]
+    return new
+
+
+def set_budget(c: Campaign, token: str) -> None:
+    """Send a new daily budget to the published ad set."""
+    adset = ((c.lead_form or {}).get("meta") or {}).get("adset_id")
+    if adset:
+        _call("POST", adset, token, "new budget", data={"daily_budget": int(round(c.daily_budget * 100))})
+
+
+def pages(token: str) -> list:
+    """The Facebook pages this Meta login can run ads for: [{id, name}] (never their page tokens)."""
+    rows = _call("GET", "me/accounts", token, "list of Facebook pages", params={"fields": "id,name,tasks", "limit": 100}).get("data", [])
+    return [{"id": str(p["id"]), "name": p.get("name", "")} for p in rows
+            if not p.get("tasks") or {"ADVERTISE", "MANAGE"} & set(p.get("tasks") or [])]

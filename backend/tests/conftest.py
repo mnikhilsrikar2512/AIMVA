@@ -16,7 +16,7 @@ os.environ.update({
     "SMTP_USER": "", "SMTP_PASSWORD": "",
     "GEMINI_API_KEY": "", "FAL_KEY": "", "GOOGLE_MEDIA_API_KEY": "", "GOOGLE_MEDIA_FALLBACK": "",
     "GOOGLE_IMAGE_MODEL": "", "GOOGLE_VIDEO_MODEL": "", "GOOGLE_PICTURE_MODEL": "", "PICTURE_ENGINE": "", "FREE_AI": "false", "AGENTS_SCHEDULER": "false", "WA_REPLY_WAIT_S": "0", "POLLINATIONS_TOKEN": "",
-    "META_APP_ID": "", "META_APP_SECRET": "test-meta-app-secret", "GOOGLE_CLIENT_ID": "", "LINKEDIN_CLIENT_ID": "", "MICROSOFT_CLIENT_ID": "",
+    "META_APP_ID": "", "META_GRAPH_VERSION": "v21.0", "META_APP_SECRET": "test-meta-app-secret", "GOOGLE_CLIENT_ID": "", "LINKEDIN_CLIENT_ID": "", "MICROSOFT_CLIENT_ID": "",
     "TWILIO_ACCOUNT_SID": "", "TWILIO_AUTH_TOKEN": "", "TWILIO_FROM_NUMBER": "",
     "PUBLIC_URL": "http://testserver", "FRONTEND_URL": "http://frontend.test",
     # Platform AI keys (app/ai_registry.py): none by default; tests set what they need.

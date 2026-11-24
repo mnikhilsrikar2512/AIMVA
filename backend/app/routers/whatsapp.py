@@ -26,7 +26,7 @@ from ..webhooks import check_meta_signature
 from .leads import create_lead
 
 router = APIRouter(tags=["whatsapp"])
-GRAPH = "https://graph.facebook.com/v21.0"
+GRAPH = settings.meta_graph
 
 
 def msg_out(m: WaMessage) -> dict:
