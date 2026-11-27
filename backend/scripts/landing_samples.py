@@ -7,7 +7,10 @@ Then take the screenshots:  cd ../frontend && node scripts/sample-shots.cjs
 import re
 from pathlib import Path
 
-from app.routers.sites import Brief, build_html
+import json
+
+from app import site_studio as ST
+from app.routers.sites import FIELD_LABELS, Brief, _form_script, build_html
 from app.site_motion import add_motion
 from scripts.sample_images import PICTURES, path_for
 
@@ -63,10 +66,20 @@ var b=document.getElementById('aimva-sample');if(b){b.textContent='This is a sam
 BAR = """<style>@media(max-width:820px){#aimva-sample{bottom:84px!important}}</style><div id="aimva-sample" style="position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147483647;max-width:calc(100% - 32px);background:#0f2b2d;color:#fff;font:500 13px/1.4 system-ui,sans-serif;padding:10px 16px;border-radius:999px;box-shadow:0 10px 30px rgba(0,0,0,.25);text-align:center">Sample page made with AIMVA's page builder · <a href="/" style="color:#f4a21c;font-weight:600">Back to AIMVA</a></div>"""
 
 
+# Studio pages (the default design since 2026-11-27) with words the AI writer wrote once from these briefs, kept here
+# so the samples rebuild without keys. Real estate keeps the Showcase microsite.
+COPY = json.loads((Path(__file__).with_name("landing_samples_copy.json")).read_text())
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     for key, brief in briefs.items():
-        html, how = build_html(brief, key, media=media(key))
+        if key in COPY:
+            html = ST.render(brief, key, COPY[key], media(key), ST.preset_for(brief.industry, brief.business),
+                             _form_script(key, brief.thank_you), "", FIELD_LABELS)
+            how = "studio"
+        else:
+            html, how = build_html(brief, key, media=media(key))
         html = add_motion(html)  # what visitors get when a page is served
         html = html.replace("<head>", "<head>" + GUARD + '<meta name="robots" content="noindex">', 1)
         html = re.sub(r"</body>", lambda _: BAR + "</body>", html, count=1)

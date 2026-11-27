@@ -1,65 +1,146 @@
 <!doctype html><html lang="en"><head><script>/* AIMVA sample: forms here don't send anything */
 document.addEventListener('submit',function(e){e.preventDefault();e.stopImmediatePropagation();
 var b=document.getElementById('aimva-sample');if(b){b.textContent='This is a sample page, so nothing was sent. Your own page sends leads straight to AIMVA.';b.style.background='#a35700';}},true);
-</script><meta name="robots" content="noindex"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Annapurna Tiffins</title>
-<meta name="description" content="Idli, dosa and pongal in Indiranagar. Order on WhatsApp for pickup.">
-<meta property="og:title" content="Annapurna Tiffins"><meta property="og:description" content="10% off your first order">
-<meta name="aimva:layout" content="centered">
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
-<style>
-:root{--p:#7c2d12;--a:#f4a21c;--on-p:#ffffff;--r:28px;--ln:#e2e8f0}*{box-sizing:border-box;margin:0}
-body{font-family:'Plus Jakarta Sans',system-ui,sans-serif;color:#0f172a;background:#f8fafc;line-height:1.6}
-h1,h2,h3{font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-weight:900}
-.wrap{max-width:1120px;margin:0 auto;padding:0 20px}
-nav{display:flex;justify-content:space-between;align-items:center;padding:20px 0}nav b{font-size:20px}.logo{max-height:44px}
-.btn,.wa,.ghost,.btn-inline{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:12px 22px;border-radius:var(--r);font-weight:600;text-decoration:none}
-.ghost svg,.wa-float svg{flex:none}
-.btn{background:var(--p);color:var(--on-p);border:0;cursor:pointer;font-size:16px;width:100%}.btn-inline{background:var(--p);color:var(--on-p)}
-.wa{background:#25d366;color:#fff}.ghost{border:1.5px solid #e2e8f0;color:#0f172a}
-h1{font-size:clamp(34px,5vw,56px);line-height:1.1;letter-spacing:-.02em}
-h1 span{background:linear-gradient(90deg,var(--p),var(--a));-webkit-background-clip:text;color:transparent}
-.sub{font-size:19px;color:#475569;margin:20px 0 28px}.row{display:flex;gap:12px;flex-wrap:wrap}
-.card{background:#ffffff;border-radius:var(--r);padding:28px;box-shadow:0 18px 40px -18px rgba(236,72,153,.35)}
-.card h2{font-size:22px;margin-bottom:16px}
-input,textarea{width:100%;font-size:16px;padding:13px 14px;border:1.5px solid #e2e8f0;border-radius:calc(var(--r)/2);font:inherit;margin-bottom:12px;background:#f8fafc;color:#0f172a}
-input:focus,textarea:focus{outline:2px solid var(--p);border-color:transparent}
-a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--p);outline-offset:3px}
-.cb{display:flex;gap:10px;align-items:center;font-size:14px;color:#475569;margin:2px 0 14px;cursor:pointer}.cb input{width:18px;height:18px;margin:0;accent-color:var(--p)}
-.hero-img{width:100%;border-radius:var(--r);margin-top:28px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
-.block{padding-bottom:72px}.block h2{font-size:30px;margin-bottom:20px}
-.f{background:#ffffff;border-radius:var(--r);padding:24px;border:1px solid #e2e8f0}.f h3{font-size:17px}.f.hl{border:2px solid var(--p)}
-.dot{width:44px;height:44px;border-radius:calc(var(--r)/2);display:grid;place-items:center;color:var(--p);background:color-mix(in srgb,var(--p) 12%,transparent);margin-bottom:14px}
-.price{font-size:28px;font-weight:800;margin:8px 0}.f ul{padding-left:18px;color:#475569}
-blockquote{font-size:16px}figcaption{margin-top:10px;color:#475569;font-size:14px}
-.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}.gallery img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:var(--r)}
-details{border-bottom:1px solid #e2e8f0;padding:14px 0}summary{font-weight:600;cursor:pointer}details p{margin-top:8px;color:#475569}
-.wa-float{position:fixed;right:20px;bottom:20px;width:56px;height:56px;border-radius:50%;background:#25d366;display:grid;place-items:center;color:#fff;text-decoration:none;box-shadow:0 10px 30px rgba(0,0,0,.25)}
-footer{padding:32px 0;color:#475569;font-size:14px;border-top:1px solid #e2e8f0;display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between}
-footer b{color:#0f172a}footer a{color:inherit}footer .fc{display:flex;flex-wrap:wrap;gap:6px 18px}
-.trust{display:flex;flex-wrap:wrap;gap:10px;padding:8px 0 56px;list-style:none;padding-left:0}
-.trust li{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:#ffffff;border:1px solid #e2e8f0;font-size:14px;font-weight:600}
-.trust li::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--a);flex:none}
-.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;counter-reset:st;list-style:none;padding:0}
-.steps li{position:relative;background:#ffffff;border:1px solid #e2e8f0;border-radius:var(--r);padding:24px 24px 24px 76px;counter-increment:st}
-.steps li::before{content:counter(st);position:absolute;left:22px;top:22px;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;
-font-weight:800;background:var(--p);color:var(--on-p)}.steps h3{font-size:17px;margin-bottom:4px}.steps p{color:#475569;font-size:15px}
-.cta-band{border-radius:calc(var(--r) * 1.5);padding:44px 32px;text-align:center;color:var(--on-p);background:radial-gradient(circle at 88% 12%,color-mix(in srgb,var(--a) 45%,transparent),transparent 42%),linear-gradient(135deg,var(--p),color-mix(in srgb,var(--p) 72%,#000));margin-bottom:72px}
-.cta-band h2{font-size:clamp(26px,3.6vw,38px);margin-bottom:10px;color:inherit}.cta-band p{opacity:.9;margin-bottom:22px}
-.cta-band .row{justify-content:center}.cta-band .btn-inline{background:var(--on-p);color:var(--p)}.cta-band .ghost{border-color:currentColor;color:inherit}
-.top{margin:0 -20px;padding:0 20px;position:relative;isolation:isolate}.top::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none}
-.top::before{background-image:radial-gradient(40% 55% at 12% 8%,color-mix(in srgb,var(--p) 16%,transparent),transparent 70%),radial-gradient(35% 50% at 92% 0%,color-mix(in srgb,var(--a) 18%,transparent),transparent 70%)}
-
-.hero{text-align:center;max-width:860px;margin:0 auto;padding:72px 0 56px}.hero .sub{margin-left:auto;margin-right:auto;max-width:640px}
-.hero .row{justify-content:center}.hero-img{max-width:1040px;display:block;margin:40px auto 0}
-.form-sec{max-width:560px;margin:0 auto;padding-bottom:80px}
-.feats{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:28px;text-align:center}
-.feats .f{background:none;border:0;padding:8px}.tick{width:44px;height:44px;border-radius:50%;margin:0 auto 12px;display:grid;place-items:center;
-background:color-mix(in srgb,var(--p) 14%,transparent);color:var(--p);font-weight:800}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
-@media(max-width:820px){.hero{grid-template-columns:1fr!important;padding-top:24px;min-height:0}.cols{grid-template-columns:1fr!important}.cols aside{position:static}}
-</style><style id="aimva-motion">
+</script><meta name="robots" content="noindex"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Annapurna Tiffins</title><meta name="description" content="Fresh South Indian tiffin ready for pickup from 7 am on 12th Main. Order ahead on WhatsApp and your breakfast is ready in 10 minutes.">
+<meta property="og:title" content="Annapurna Tiffins"><meta property="og:description" content="Fresh South Indian tiffin ready for pickup from 7 am on 12th Main. Order ahead on WhatsApp and your breakfast is ready in 10 minutes.">
+<meta name="aimva:layout" content="studio"><meta name="aimva:preset" content="food">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Work+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>:root{--paper:#FBEEDB;--ink:#7A1F2B;--ink2:#3E0D16;--mark:#F2A900;--pop:#2F6B3B;--text:#2A1418;
+--muted:#6E5458;--card:#FFFFFF;--r:22px;--line:color-mix(in srgb,var(--ink) 9%,transparent);--p:var(--ink);--a:var(--mark)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:400 1.0625rem/1.65 'Work Sans',system-ui,sans-serif;color:var(--text);background:var(--paper);-webkit-font-smoothing:antialiased}
+h1,h2,h3,.big,.statement,.brand{font-family:'Young Serif',Georgia,serif;color:var(--ink2);letter-spacing:-.02em}
+img{max-width:100%;display:block}a{color:inherit}
+.wrap{width:min(1180px,100% - 40px);margin-inline:auto}.narrow{width:min(760px,100% - 40px)}
+header.top{position:relative;z-index:2}.top .wrap{display:flex;justify-content:space-between;align-items:center;padding:22px 0}
+.brand{font-size:1.35rem;font-weight:700}.logo{max-height:46px;width:auto}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:52px;padding:14px 26px;border-radius:min(var(--r),14px);
+background:var(--ink);color:#fff;font-weight:600;text-decoration:none;border:2px solid var(--ink);cursor:pointer;font:inherit;font-weight:600}
+.btn.ghost{background:transparent;color:var(--ink)}.btn.wide{width:100%}
+.btn.on-dark{background:var(--mark);border-color:var(--mark);color:var(--ink2)}
+.hero{position:relative;padding:28px 0 96px;overflow:hidden}.hero::before{content:"";position:absolute;inset:0;background-image:repeating-linear-gradient(115deg,transparent 0 22px,var(--line) 22px 23px);
+-webkit-mask-image:linear-gradient(180deg,#000 30%,transparent);mask-image:linear-gradient(180deg,#000 30%,transparent);z-index:-1}
+.hero-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(320px,.8fr);gap:56px;align-items:start;padding-top:40px}
+.note{margin-bottom:22px;font-weight:600;color:var(--ink2)}
+.note mark{background:linear-gradient(transparent 52%,var(--mark) 52%,var(--mark) 92%,transparent 92%) no-repeat 0 0/100% 100%;color:inherit;padding:0 4px}
+h1{font-size:clamp(2.7rem,6.2vw,5.6rem);line-height:.98;font-weight:800;max-width:13ch}
+.lede{font-size:clamp(1.1rem,1.5vw,1.3rem);color:var(--muted);max-width:52ch;margin:26px 0 34px}
+.actions{display:flex;flex-wrap:wrap;gap:12px}
+.facts{list-style:none;display:flex;flex-wrap:wrap;gap:10px 26px;margin-top:40px;color:var(--ink2);font-weight:600;font-size:.98rem}
+.facts li{display:flex;align-items:center;gap:8px}.facts svg{color:var(--ink)}
+.hero-pic{margin-top:56px}.hero-pic img{border-radius:min(var(--r),28px);aspect-ratio:21/9;object-fit:cover;width:100%;
+box-shadow:0 40px 80px -40px color-mix(in srgb,var(--ink2) 55%,transparent);animation:rise 1.1s .35s cubic-bezier(.2,.7,.2,1) both}
+.sheet{position:relative;background:var(--card);border-radius:min(var(--r),24px);padding:34px 30px 26px;
+box-shadow:0 1px 0 color-mix(in srgb,var(--ink) 12%,transparent),0 30px 60px -30px color-mix(in srgb,var(--ink2) 45%,transparent)}
+.sheet h2{font-size:1.6rem;line-height:1.15;margin-bottom:20px}
+.fld{display:block;margin-bottom:14px}.fld span{display:block;font-size:.85rem;font-weight:600;color:var(--muted);margin-bottom:6px}
+.fld input,.fld textarea{width:100%;font:inherit;font-size:1rem;padding:13px 14px;border:1.5px solid color-mix(in srgb,var(--ink) 18%,transparent);
+border-radius:12px;background:var(--paper);color:var(--text)}
+.fld input:focus,.fld textarea:focus{outline:none;border-color:var(--ink)}
+.cb{display:flex;gap:10px;align-items:flex-start;font-size:.9rem;color:var(--muted);margin:4px 0 16px}.cb input{margin-top:4px;accent-color:var(--ink)}
+.small{font-size:.8rem;color:var(--muted);margin-top:12px;text-align:center}
+.moment{background:var(--ink2);color:#fff;padding:88px 0;position:relative;overflow:hidden}
+.moment::before{content:"";position:absolute;inset:0;background-image:repeating-linear-gradient(115deg,transparent 0 22px,var(--line) 22px 23px);--line:rgba(255,255,255,.06)}
+.moment .wrap{position:relative}.moment-grid{display:grid;grid-template-columns:auto 1fr;gap:48px;align-items:center}
+.big{font-size:clamp(7rem,20vw,15rem);line-height:.8;font-weight:800;color:var(--mark);letter-spacing:-.05em}
+.moment-label{font-family:'Young Serif',serif;font-size:clamp(1.6rem,3vw,2.4rem);line-height:1.15;color:#fff;max-width:22ch}
+.moment-text{color:rgba(255,255,255,.75);margin-top:14px;max-width:52ch}
+.statement{font-size:clamp(1.9rem,4vw,3.2rem);line-height:1.12;color:#fff;max-width:24ch}
+.feats{padding:112px 0}.feats-grid{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:64px;align-items:start}
+.feats-head{position:sticky;top:96px}.feats-head h2,.steps h2,.quotes h2,.prices h2,.faq h2{font-size:clamp(2rem,3.6vw,3rem);line-height:1.05}
+.feats-head p{color:var(--muted);margin:18px 0 28px;max-width:40ch}
+.rows{list-style:none}.rows li{display:grid;grid-template-columns:52px 1fr;gap:20px;padding:28px 0;border-top:1px solid color-mix(in srgb,var(--ink) 14%,transparent)}
+.rows li:last-child{border-bottom:1px solid color-mix(in srgb,var(--ink) 14%,transparent)}
+.ic{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--mark) 55%,#fff);color:var(--ink2)}
+.rows h3{font-size:1.45rem;line-height:1.2;margin-bottom:6px}.rows p{color:var(--muted);max-width:56ch}
+.gallery{padding:0 0 112px}.gallery h2{font-size:clamp(2rem,3.6vw,3rem);line-height:1.05;margin-bottom:32px}.pics{display:grid;grid-template-columns:1.5fr 1fr;grid-auto-rows:clamp(180px,22vw,290px);gap:14px}.pics img{width:100%;height:100%;object-fit:cover;border-radius:min(var(--r),20px)}
+.pics img:first-child{grid-row:span 2}
+.quotes,.prices{padding:0 0 112px}.qgrid,.pgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;margin-top:36px}
+.qgrid figure{background:var(--card);padding:30px;border-radius:min(var(--r),20px)}blockquote{font-size:1.15rem;color:var(--ink2)}figcaption{margin-top:14px;color:var(--muted)}
+.plan{background:var(--card);padding:30px;border-radius:min(var(--r),20px);border:1.5px solid color-mix(in srgb,var(--ink) 12%,transparent)}.plan.hl{border-color:var(--ink)}
+.price{font-family:'Young Serif',serif;font-size:2.2rem;color:var(--ink2);margin:6px 0 14px}.plan ul{padding-left:18px;color:var(--muted)}
+.faq{padding:0 0 112px}.faq details{border-top:1px solid color-mix(in srgb,var(--ink) 14%,transparent);padding:20px 0}.faq summary{font-weight:600;font-size:1.1rem;cursor:pointer}.faq details p{color:var(--muted);margin-top:10px}
+.steps{padding:0 0 112px}.steps ol{list-style:none;display:grid;grid-template-columns:repeat(3,1fr);gap:32px;margin-top:44px;counter-reset:s}
+.steps li{position:relative;padding-top:26px;border-top:3px solid var(--ink)}.n{font-family:'Young Serif',serif;font-size:3.2rem;line-height:1;color:var(--mark);font-weight:800;display:block;margin-bottom:12px;
+-webkit-text-stroke:1.5px var(--ink2)}.steps h3{font-size:1.35rem;margin-bottom:6px}.steps p{color:var(--muted)}
+.band{padding:0 0 96px}.band-in{background:var(--ink);color:#fff;border-radius:min(var(--r),32px);padding:56px clamp(28px,5vw,64px);display:flex;justify-content:space-between;
+align-items:center;gap:32px;position:relative;overflow:hidden;isolation:isolate}.band-in::before{content:"";position:absolute;inset:0;background-image:repeating-linear-gradient(115deg,transparent 0 22px,var(--line) 22px 23px);--line:rgba(255,255,255,.08);z-index:-1}
+.band h2{color:#fff;font-size:clamp(1.9rem,3.4vw,2.8rem);line-height:1.08;max-width:20ch}.band p{color:rgba(255,255,255,.8);margin-top:12px;max-width:50ch}
+footer{border-top:1px solid color-mix(in srgb,var(--ink) 12%,transparent)}.foot{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px 32px;padding:32px 0;color:var(--muted)}
+.foot .brand{font-size:1.1rem}.contact{display:flex;flex-wrap:wrap;gap:6px 22px}
+.center{text-align:center}.center .lede,.center .intro{margin-inline:auto}.center .actions,.center .facts{justify-content:center}
+.intro{color:var(--muted);max-width:56ch;margin-top:14px}
+.hero-arch{padding-bottom:0}.hero-arch .center{padding:56px 0 48px}.hero-arch h1{margin-inline:auto;max-width:16ch}
+.arch-stage{position:relative;padding-bottom:40px}.arch-pic img{width:100%;aspect-ratio:16/8;object-fit:cover;border-radius:360px 360px 32px 32px}
+.float{position:absolute;right:clamp(16px,5vw,64px);bottom:0;background:var(--card);border-radius:24px;padding:22px 24px;max-width:320px;
+box-shadow:0 30px 60px -30px color-mix(in srgb,var(--ink2) 50%,transparent)}.float p{font-family:'Young Serif',serif;font-size:1.25rem;color:var(--ink2);margin-bottom:14px;line-height:1.2}
+.feats-cards{padding:112px 0}.cards{display:flex;flex-wrap:wrap;justify-content:center;gap:18px;margin-top:48px}.cards .card{flex:1 1 300px;max-width:380px}
+.card{background:var(--card);border-radius:24px;padding:30px 28px;border:1px solid color-mix(in srgb,var(--ink) 10%,transparent)}
+.card:nth-child(even){background:color-mix(in srgb,var(--mark) 22%,var(--card))}.card .ic{margin-bottom:18px}.card h3{font-size:1.4rem;margin-bottom:8px}.card p{color:var(--muted)}
+.s-clinic .moment{background:color-mix(in srgb,var(--mark) 30%,var(--paper));color:var(--ink2)}.s-clinic .moment::before{--line:color-mix(in srgb,var(--ink) 10%,transparent)}
+.s-clinic .statement{color:var(--ink2);margin-inline:auto;text-align:center}
+.hero-full{min-height:min(88vh,760px);display:flex;align-items:flex-end;padding:0 0 72px;color:#fff;background:var(--ink2)}
+.hero-full.has-pic{background:linear-gradient(180deg,rgba(0,0,0,.05) 20%,color-mix(in srgb,var(--ink2) 92%,transparent) 88%),var(--hero-img) center/cover}
+.hero-full::before{opacity:.5;--line:rgba(255,255,255,.08)}.hero-full.has-pic::before{display:none}
+.hero-full h1,.hero-full .lede,.hero-full .note,.hero-full .facts{color:#fff}.hero-full .lede{color:rgba(255,255,255,.85)}.hero-full .facts svg{color:var(--mark)}
+.hero-full .btn{background:var(--mark);border-color:var(--mark);color:var(--ink2)}.hero-full .btn.ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.6)}
+.hero-full .note mark{color:var(--ink2)}.full-in{max-width:1180px}.full-in h1{max-width:14ch}
+.menu{list-style:none;columns:2 340px;column-gap:72px;margin-top:52px}.menu li{break-inside:avoid;padding:18px 0}
+.mline{display:flex;align-items:baseline;gap:12px}.mline h3{font-size:1.45rem;white-space:nowrap}.leader{flex:1;border-bottom:2px dotted color-mix(in srgb,var(--ink) 30%,transparent);transform:translateY(-6px)}
+.mic{color:var(--mark)}.menu p{color:var(--muted);margin-top:6px;max-width:48ch}.feats-menu,.feats-service-menu{padding:112px 0}
+.feats-service-menu .menu{columns:1;max-width:760px;margin-inline:auto}.feats-service-menu .mline h3{font-size:1.9rem}.feats-service-menu .leader{border-bottom:1px solid color-mix(in srgb,var(--mark) 70%,transparent)}
+.hero-portrait{padding:24px 0 96px}.portrait-grid{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:64px;align-items:center}
+.portrait-pic img,.portrait-pic[art]{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:999px 999px 28px 28px;
+background:linear-gradient(160deg,var(--ink),var(--ink2))}.portrait-copy h1{font-weight:600;font-size:clamp(3rem,6vw,5.6rem);line-height:.95}
+.s-beauty h1,.s-beauty h2,.s-beauty h3{font-weight:600;letter-spacing:-.01em}.s-beauty .btn{border-radius:999px}
+.hero-poster{padding:20px 0 0}.hero-poster h1{font-size:clamp(3.6rem,10.5vw,9.5rem);line-height:.86;max-width:none;text-transform:uppercase;letter-spacing:-.01em;margin-bottom:36px}
+.poster-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(320px,.75fr);gap:40px;align-items:start;padding-bottom:72px}
+.poster-pic img{width:100%;aspect-ratio:16/10;object-fit:cover;clip-path:polygon(0 0,100% 0,100% 86%,88% 100%,0 100%);border-radius:4px}
+.hero-poster .lede{margin:24px 0 26px}.s-fitness .btn{background:var(--mark);border-color:var(--mark);color:#fff;text-transform:uppercase;letter-spacing:.04em}
+.s-fitness .btn.ghost{background:transparent;color:var(--ink2);border-color:var(--ink2)}
+.marquee{background:var(--ink2);color:#fff;overflow:hidden;padding:18px 0;white-space:nowrap}.marquee div{display:inline-flex;gap:56px;animation:slide 30s linear infinite}
+.marquee span{font-family:'Young Serif',sans-serif;font-size:1.8rem;text-transform:uppercase}.marquee span::after{content:"";display:inline-block;width:12px;height:12px;background:var(--mark);margin-left:56px;transform:rotate(45deg) translateY(-4px)}
+@keyframes slide{to{transform:translateX(-50%)}}
+.feats-tiles{padding:104px 0}.feats-tiles h2{font-size:clamp(2.4rem,5vw,4rem);text-transform:uppercase}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;margin-top:40px}
+.tile{background:var(--ink2);color:#fff;padding:32px 28px;border-radius:6px;min-height:220px;display:flex;flex-direction:column;justify-content:flex-end}
+.tile:nth-child(3n+2){background:var(--mark)}.tile h3{color:#fff;font-size:1.9rem;text-transform:uppercase;margin:16px 0 6px}.tile p{color:rgba(255,255,255,.82)}.tile .ic{background:rgba(255,255,255,.14);color:#fff}
+.book{padding:0 0 112px}.book-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,440px);gap:64px;align-items:center;
+background:color-mix(in srgb,var(--ink) 7%,var(--paper));border-radius:min(var(--r),36px);padding:clamp(28px,5vw,64px)}
+.book-copy h2{font-size:clamp(2rem,3.6vw,3rem);line-height:1.05}.book-copy p{color:var(--muted);margin-top:14px;max-width:46ch}
+.s-beauty .book-grid{background:var(--ink2)}.s-beauty .book-copy h2,.s-beauty .book-copy .facts{color:#fff}.s-beauty .book-copy p{color:rgba(255,255,255,.75)}.s-beauty .facts svg{color:var(--mark)}
+.s-food .book-grid{background:var(--ink2)}.s-food .book-copy h2,.s-food .book-copy .facts{color:#fff}.s-food .book-copy p{color:rgba(255,255,255,.78)}.s-food .book-copy .facts svg{color:var(--mark)}
+/* colour down the page, not white on white: a tinted hero, then sections that alternate tint, white and dark */
+main>section:not(.hero):not(.moment):not(.band):not(.book){padding:104px 0}
+.hero:not(.hero-full){background:radial-gradient(55% 75% at 92% 0%,color-mix(in srgb,var(--mark) 42%,transparent),transparent 62%),
+radial-gradient(45% 60% at 0% 100%,color-mix(in srgb,var(--ink) 16%,transparent),transparent 62%),var(--paper)}
+.feats{background:color-mix(in srgb,var(--mark) 20%,var(--paper))}
+.feats .rows li,.feats .card{border-color:color-mix(in srgb,var(--ink) 16%,transparent)}
+.gallery{background:var(--ink2)}.gallery h2{color:#fff}
+.steps{background:#fff}.steps li{border-top-color:var(--ink)}
+.quotes,.prices{background:color-mix(in srgb,var(--ink) 8%,var(--paper))}
+.faq{background:color-mix(in srgb,var(--mark) 14%,var(--paper))}
+.band,.book{background:#fff;padding:0 0 104px}.steps+.band,.steps+.book{padding-top:0}
+footer{background:var(--ink2);color:rgba(255,255,255,.75);border:0}footer .brand{color:#fff}footer a{color:#fff}
+.s-fitness .feats{background:var(--paper)}.s-fitness .gallery{background:var(--mark)}
+.s-clinic .feats{background:color-mix(in srgb,var(--mark) 34%,var(--paper))}.s-clinic .card{background:#fff}.s-clinic .card:nth-child(even){background:color-mix(in srgb,var(--mark) 18%,#fff)}
+.s-beauty .feats{background:color-mix(in srgb,var(--pop) 38%,var(--paper))}
+.s-food .feats{background:color-mix(in srgb,var(--mark) 26%,var(--paper))}
+.s-food .gallery{background:color-mix(in srgb,var(--pop) 16%,var(--paper))}.s-beauty .gallery{background:color-mix(in srgb,var(--mark) 22%,var(--paper))}
+.s-food .gallery h2,.s-beauty .gallery h2{color:var(--ink2)}
+@keyframes rise{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:none}}
+@keyframes sweep{from{background-size:0 100%}to{background-size:100% 100%}}
+@keyframes settle{from{opacity:0;transform:translateY(40px) rotate(1.5deg)}to{opacity:1;transform:none}}
+.hero-copy>*{animation:rise .9s cubic-bezier(.2,.7,.2,1) both}.hero-copy>*:nth-child(2){animation-delay:.08s}.hero-copy>*:nth-child(3){animation-delay:.16s}
+.hero-copy>*:nth-child(4){animation-delay:.24s}.hero-copy>*:nth-child(5){animation-delay:.32s}
+.note mark{animation:sweep 1.1s .5s cubic-bezier(.6,0,.2,1) both}.sheet{animation:settle 1s .25s cubic-bezier(.2,.7,.2,1) both}
+@media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}.marquee div{animation:none}}
+@media(max-width:900px){.hero-grid,.feats-grid,.moment-grid,.portrait-grid,.poster-grid,.book-grid{grid-template-columns:1fr}
+.float{position:static;margin-top:-40px;margin-inline:16px}.arch-pic img{border-radius:200px 200px 24px 24px;aspect-ratio:4/3}.portrait-pic img{aspect-ratio:1}
+.hero-full{min-height:640px}.menu{columns:1}.mline h3{white-space:normal}.feats-head{position:static}.steps ol{grid-template-columns:1fr}
+.band-in{flex-direction:column;align-items:flex-start}.pics{grid-template-columns:1fr 1fr}.pics img:first-child{grid-column:span 2;grid-row:auto}.hero{padding-bottom:64px}
+.feats{padding:80px 0}.moment{padding:64px 0}}</style><style id="aimva-motion">
 html{scroll-behavior:smooth}
 section[id],[id=contact],form[data-aimva-lead]{scroll-margin-top:84px}
 a,button,summary,input,textarea,select{-webkit-tap-highlight-color:transparent}
@@ -122,9 +203,9 @@ details[open]>:not(summary){animation:am-open .3s ease both}
  .am-js .am-in,.am-js .am-hero>*{opacity:1!important;transform:none!important;animation:none!important;transition:none!important}
  a[class]:hover,button:hover,.f:hover,.t-feat:hover,.plan:hover,.hl:hover,figure:hover img,.gallery img:hover{transform:none!important}
 }
-</style></head><body><div class="wrap">
-<div class="top"><nav><b>Annapurna Tiffins</b><a class="ghost" href="#contact"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3.1-8.7A2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg>Request a call back</a></nav><section class="hero" data-aimva-section="hero"><h1><span>Fresh filter coffee and tiffin from 7 am</span></h1><p class="sub">Idli, dosa and pongal in Indiranagar. Order on WhatsApp for pickup.</p><div class="row"><a class="btn-inline" href="#contact">Order on WhatsApp</a><a class="wa" href="https://wa.me/919000011004" target="_blank" rel="noopener">WhatsApp us</a></div><img class="hero-img" src="img/cafe-hero.webp" alt="Annapurna Tiffins"></section></div><section data-aimva-section="trust"><ul class="trust"><li>10% off your first order</li><li>Quick call back</li><li>Chat on WhatsApp</li></ul></section><section class="block" data-aimva-section="features"><h2>Why Annapurna Tiffins</h2><div class="feats"><div class="f"><div class="tick">✓</div><h3>Filter coffee</h3></div><div class="f"><div class="tick">✓</div><h3>Ghee dosa</h3></div><div class="f"><div class="tick">✓</div><h3>Open 7 am</h3></div><div class="f"><div class="tick">✓</div><h3>Pickup in 10 min</h3></div></div></section><section class="block" data-aimva-section="steps"><h2>How it works</h2><ol class="steps"><li><h3>Tell us what you need</h3><p>Fill in the short form. It takes less than a minute.</p></li><li><h3>We get back to you</h3><p>You hear from Annapurna Tiffins shortly, by phone or WhatsApp.</p></li><li><h3>10% off your first order</h3><p>Pick a time that suits you.</p></li></ol></section><section class="block" data-aimva-section="gallery"><h2>Gallery</h2><div class="gallery"><img src="img/cafe-g1.webp" alt="Annapurna Tiffins photo" loading="lazy"><img src="img/cafe-g2.webp" alt="Annapurna Tiffins photo" loading="lazy"><img src="img/cafe-g3.webp" alt="Annapurna Tiffins photo" loading="lazy"></div></section><section class="form-sec" data-aimva-section="form"><div class="card" id="contact"><h2>Order on WhatsApp</h2><form data-aimva-lead><input name="name" type="text" placeholder="Full name" aria-label="Full name" required><input name="phone" type="tel" placeholder="Phone" aria-label="Phone" required><input name="email" type="email" placeholder="Email" aria-label="Email"><textarea name="message" rows="3" placeholder="How can we help?" aria-label="How can we help?"></textarea><label class="cb"><input type="checkbox" name="callback" value="yes"> Call me now: our assistant will ring you within a minute</label><button class="btn" type="submit">Order on WhatsApp</button></form></div></section>
-<footer data-aimva-section="footer"><span>© <b>Annapurna Tiffins</b></span><span class="fc"><span>12th Main, Indiranagar, Bengaluru</span><a href="https://wa.me/919000011004" target="_blank" rel="noopener">WhatsApp</a></span></footer></div><a class="wa-float" href="https://wa.me/919000011004" target="_blank" rel="noopener" aria-label="Chat on WhatsApp"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z"/></svg></a><script>
+</style></head><body class="s-food">
+<header class="top"><div class="wrap"><p class="brand">Annapurna Tiffins</p><a class="btn ghost" href="#contact">Order on WhatsApp</a></div></header>
+<main><section class="hero hero-full has-pic" data-aimva-section="hero" style="--hero-img:url(&quot;img/cafe-hero.webp&quot;)"><div class="wrap full-in"><p class="note"><mark>Get 10% off your first order</mark></p><h1>Idli, dosa and filter coffee in Indiranagar</h1><p class="lede">Fresh South Indian tiffin ready for pickup from 7 am on 12th Main. Order ahead on WhatsApp and your breakfast is ready in 10 minutes.</p><div class="actions"><a class="btn" href="#contact">Order on WhatsApp</a><a class="btn ghost" href="https://wa.me/919000011004" target="_blank" rel="noopener">WhatsApp us</a></div><ul class="facts"><li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5Z"/><path d="M17 9h1.5a2.5 2.5 0 0 1 0 5H17M8 2v3M12 2v3"/></svg><span>Filter coffee</span></li><li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13h18a9 9 0 0 1-18 0Z"/><path d="M8 9c0-2 2-2 2-4M13 9c0-2 2-2 2-4"/></svg><span>Ghee dosa</span></li><li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Open 7 am</span></li></ul></div></section><section class="feats feats-menu" data-aimva-section="features"><div class="wrap"><div class="center"><h2>Morning staples made fresh daily</h2><p class="intro">Stop by for a quick morning meal or order ahead on WhatsApp for fast pickup on 12th Main.</p></div><ul class="menu"><li><div class="mline"><h3>Filter coffee</h3><span class="leader"></span><span class="mic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5Z"/><path d="M17 9h1.5a2.5 2.5 0 0 1 0 5H17M8 2v3M12 2v3"/></svg></span></div><p>Freshly brewed South Indian filter coffee served hot every morning.</p></li><li><div class="mline"><h3>Ghee dosa</h3><span class="leader"></span><span class="mic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13h18a9 9 0 0 1-18 0Z"/><path d="M8 9c0-2 2-2 2-4M13 9c0-2 2-2 2-4"/></svg></span></div><p>Crisp dosas made fresh with ghee, served alongside idli and pongal.</p></li><li><div class="mline"><h3>Open 7 am</h3><span class="leader"></span><span class="mic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span></div><p>Early morning tiffin ready from 7 am for your commute or breakfast.</p></li><li><div class="mline"><h3>Pickup in 10 min</h3><span class="leader"></span><span class="mic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h11v9H3ZM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg></span></div><p>Order on WhatsApp before you leave and collect your warm food in 10 minutes.</p></li></ul></div></section><section class="gallery" data-aimva-section="gallery"><div class="wrap"><h2>A look inside</h2><div class="pics"><img src="img/cafe-g1.webp" alt="Annapurna Tiffins" loading="lazy"><img src="img/cafe-g2.webp" alt="Annapurna Tiffins" loading="lazy"><img src="img/cafe-g3.webp" alt="Annapurna Tiffins" loading="lazy"></div></div></section><section class="moment" data-aimva-section="proof"><div class="wrap moment-grid"><p class="big">10</p><div><p class="moment-label">Pickup in 10 min</p><p class="moment-text">We serve hot breakfast and fresh South Indian filter coffee every morning on 12th Main, Indiranagar.</p></div></div></section><section class="steps" data-aimva-section="steps"><div class="wrap"><h2>How to get 10% off your first order</h2><ol><li><span class="n">1</span><h3>Send the form</h3><p>Enter your details to request your first-order discount.</p></li><li><span class="n">2</span><h3>Hear back from the business</h3><p>We will confirm your details on WhatsApp so you can place your order.</p></li><li><span class="n">3</span><h3>Get the offer</h3><p>Enjoy 10% off your first order of fresh tiffin and coffee.</p></li></ol></div></section><section class="book" data-aimva-section="form"><div class="wrap book-grid"><div class="book-copy"><h2>Order your morning tiffin on WhatsApp</h2><p>Send us your order for fresh idli, ghee dosa, pongal and filter coffee. Pick up your hot breakfast at our Indiranagar outlet in 10 minutes.</p><ul class="facts"><li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5Z"/><path d="M17 9h1.5a2.5 2.5 0 0 1 0 5H17M8 2v3M12 2v3"/></svg><span>Filter coffee</span></li><li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13h18a9 9 0 0 1-18 0Z"/><path d="M8 9c0-2 2-2 2-4M13 9c0-2 2-2 2-4"/></svg><span>Ghee dosa</span></li><li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Open 7 am</span></li></ul></div><div class="sheet" id="contact"><h2>Claim 10% off your first tiffin order</h2><form data-aimva-lead><label class="fld"><span>Full name</span><input name="name" type="text" required></label><label class="fld"><span>Phone</span><input name="phone" type="tel" required></label><label class="fld"><span>Email</span><input name="email" type="email"></label><label class="fld"><span>How can we help?</span><textarea name="message" rows="3"></textarea></label><label class="cb"><input type="checkbox" name="callback" value="yes"> Call me now: our assistant will ring you within a minute</label><button class="btn wide" type="submit">Order on WhatsApp</button></form><p class="small">We only use your details to reply to you.</p></div></div></section></main><footer data-aimva-section="footer"><div class="wrap foot"><p class="brand">Annapurna Tiffins</p><p class="contact"><span>12th Main, Indiranagar, Bengaluru</span><span><a href="https://wa.me/919000011004" target="_blank" rel="noopener">WhatsApp</a></span></p></div></footer><script>
 document.querySelectorAll('form[data-aimva-lead]').forEach(function(f){
   f.addEventListener('submit',function(e){e.preventDefault();
     var d=new URLSearchParams(new FormData(f));new URLSearchParams(location.search).forEach(function(v,k){if(k==='aimva_c'||k.indexOf('utm_')===0)d.set(k,v.slice(0,100))});
