@@ -1,0 +1,298 @@
+"""Studio pages: AIMVA's art-directed page design. The AI writes only the words (as JSON, checked against the brief);
+the design comes from a preset made for the kind of business, so every page has a real type scale, a palette with
+depth, varied section rhythm and one memorable device, instead of whatever CSS a writer improvises.
+
+Presets (chosen from the industry): education, clinic, food, beauty, fitness, general. Each sets the palette, the
+typefaces, a background texture and the hero's signature device. Nothing on the page is invented: numbers, prices,
+reviews and contact details come only from the brief.
+"""
+import html as H
+import json
+import re
+from typing import Optional
+
+from .site_showcase import icon
+
+E = H.escape
+
+PRESETS = {
+    # paper, ink (deep brand), ink2 (darker), mark (accent), pop (second accent), text, muted, card
+    "education": {"paper": "#F5F6FB", "ink": "#1F2E78", "ink2": "#111A4A", "mark": "#FFD84D", "pop": "#E2553A",
+                  "text": "#1E2340", "muted": "#596079", "card": "#FFFFFF",
+                  "fonts": "Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600",
+                  "display": "'Bricolage Grotesque'", "body": "'Instrument Sans'", "radius": "18px", "texture": "graph"},
+    "clinic": {"paper": "#F2F7F6", "ink": "#0F6F68", "ink2": "#08393A", "mark": "#9FE0D2", "pop": "#F4A65D",
+               "text": "#10302F", "muted": "#4D6866", "card": "#FFFFFF",
+               "fonts": "Fraunces:opsz,wght@9..144,500;9..144,650&family=Manrope:wght@400;500;700",
+               "display": "'Fraunces'", "body": "'Manrope'", "radius": "28px", "texture": "rings"},
+    "food": {"paper": "#FFFBF3", "ink": "#7A1F2B", "ink2": "#3E0D16", "mark": "#F2A900", "pop": "#2F6B3B",
+             "text": "#2A1418", "muted": "#6E5458", "card": "#FFFFFF",
+             "fonts": "Young+Serif&family=Work+Sans:wght@400;500;700",
+             "display": "'Young Serif'", "body": "'Work Sans'", "radius": "22px", "texture": "leaf"},
+    "beauty": {"paper": "#F8F4F1", "ink": "#1F3B2D", "ink2": "#11231A", "mark": "#D9B45A", "pop": "#E6C3B8",
+               "text": "#1B241F", "muted": "#5D665F", "card": "#FFFFFF",
+               "fonts": "Cormorant+Garamond:wght@500;600;700&family=Jost:wght@400;500;600",
+               "display": "'Cormorant Garamond'", "body": "'Jost'", "radius": "999px", "texture": "arcs"},
+    "fitness": {"paper": "#F3F3EF", "ink": "#1B1B3A", "ink2": "#0E0E22", "mark": "#FF5A1F", "pop": "#3D4BFF",
+                "text": "#15152B", "muted": "#55556B", "card": "#FFFFFF",
+                "fonts": "Barlow+Condensed:wght@700;800&family=Barlow:wght@400;500;600",
+                "display": "'Barlow Condensed'", "body": "'Barlow'", "radius": "6px", "texture": "stripes"},
+    "general": {"paper": "#F4F6FA", "ink": "#22356B", "ink2": "#141F40", "mark": "#F6B93B", "pop": "#2BB3A3",
+                "text": "#1A2236", "muted": "#566079", "card": "#FFFFFF",
+                "fonts": "Sora:wght@500;600;700&family=DM+Sans:wght@400;500;700",
+                "display": "'Sora'", "body": "'DM Sans'", "radius": "16px", "texture": "dots"},
+}
+
+_PRESET_WORDS = [
+    ("education", r"coach|tuition|school|class|academy|institute|tutor|exam|jee|neet|learning|course|training centre"),
+    ("clinic", r"dent|clinic|doctor|health|physio|hospital|skin|derma|eye|care|pharma|diagnostic|ayur|wellness"),
+    ("food", r"cafe|café|restaurant|tiffin|food|bakery|kitchen|sweets|catering|cloud kitchen|biryani|dhaba|tea|coffee"),
+    ("beauty", r"salon|spa|beauty|makeup|bridal|parlour|parlor|nail|hair|boutique|fashion"),
+    ("fitness", r"gym|fitness|yoga|crossfit|sport|dance|martial|zumba|pilates|studio fit"),
+]
+
+
+def preset_for(industry: str, business: str = "") -> str:
+    text = f"{industry} {business}".lower()
+    return next((k for k, pat in _PRESET_WORDS if re.search(pat, text)), "general")
+
+
+# ---- copy -------------------------------------------------------------------------------------------------------
+COPY_LIMITS = {"headline": 72, "subheadline": 190, "hero_note": 48, "statement": 120, "features_title": 60,
+               "features_intro": 180, "steps_title": 50, "band_title": 70, "band_text": 170, "form_title": 44}
+
+
+def copy_prompt(b, playbook_rules: str = "", reference: str = "") -> str:
+    facts = {k: v for k, v in b.model_dump(include={"business", "industry", "audience", "offer", "headline", "subheadline",
+                                                     "features", "about", "address", "location_line", "chips"}).items() if v}
+    return (f"Write the words for a landing page in {b.language}. Facts: {json.dumps(facts, ensure_ascii=False)}. "
+            "Return ONLY a JSON object with: " + ", ".join(f"{k} (max {n} chars)" for k, n in COPY_LIMITS.items())
+            + ', features (one object {"title": max 40 chars, "text": max 130 chars} for each fact in features, in order), '
+            'steps (exactly 3 objects {"title": max 34, "text": max 110}: send the form, hear back from the business, get the '
+            'offer; mention no codes, vouchers, apps, payments or rules that aren\'t in the facts), '
+            'proof (an object {"value": a number or short figure copied exactly from the facts, "label": max 60 chars} '
+            "only if the facts contain a meaningful count such as a batch size, years or number of branches, never a time "
+            "of day or a price; otherwise null). "
+            "Voice: plain, specific, warm; sentence case; no exclamation marks; no clichés like 'unlock', 'elevate', "
+            "'journey', 'world-class'. Never invent numbers, prices, awards, reviews, contact details or facts not given, "
+            "and no claims nobody can check (best, premier, leading, No. 1). The headline names what the customer gets."
+            + playbook_rules + (f"\n\nBackground from the business:\n{reference[:5000]}" if reference else ""))
+
+
+def parse_copy(out: str, b) -> dict:
+    """The writer's JSON, trimmed to the limits; anything malformed or not grounded in the brief is dropped."""
+    m = re.search(r"\{.*\}", out or "", re.S)
+    try:
+        data = json.loads(m.group(0)) if m else {}
+    except ValueError:
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    c: dict = {k: str(data[k]).strip()[:n] for k, n in COPY_LIMITS.items() if isinstance(data.get(k), str) and data[k].strip()}
+    feats = [f for f in data.get("features") or [] if isinstance(f, dict) and isinstance(f.get("title"), str) and f["title"].strip()]
+    if feats:
+        c["features"] = [{"title": f["title"].strip()[:40], "text": str(f.get("text") or "").strip()[:130]} for f in feats[:6]]
+    steps = [s for s in data.get("steps") or [] if isinstance(s, dict) and isinstance(s.get("title"), str)]
+    if len(steps) == 3:
+        c["steps"] = [{"title": s["title"].strip()[:34], "text": str(s.get("text") or "").strip()[:110]} for s in steps]
+    p = data.get("proof")
+    if isinstance(p, dict) and str(p.get("value") or "").strip():
+        value = str(p["value"]).strip()[:12]
+        known = json.dumps(b.model_dump(), ensure_ascii=False).lower()
+        clock = re.search(rf"{re.escape(value.lower())}\s*(?:am|pm|a\.m|p\.m|:\d|o'clock)", known)
+        if value.lower() in known and not clock:  # a count the owner gave, never a made-up one or a time of day
+            c["proof"] = {"value": value, "label": str(p.get("label") or "").strip()[:60]}
+    return c
+
+
+def default_copy(b) -> dict:
+    """Words built from the brief alone, used when there's no writer or a field is missing."""
+    feats = [x for x in b.features if x.strip()][:6]
+    counts = [(re.search(r"\d[\d,]*\+?", f), f) for f in feats if not re.search(r"\d\s*(?:am|pm|a\.m|p\.m|:\d)|₹|rs\.?\s*\d|%", f, re.I)]
+    num, num_fact = next(((m.group(0), f) for m, f in counts if m), ("", ""))
+    return {
+        "headline": b.headline or (b.offer and f"{b.offer} at {b.business}") or b.business,
+        "subheadline": b.subheadline or (f"For {b.audience}." if b.audience else f"{b.business}, {b.industry}".strip(", ")),
+        "hero_note": b.offer or "", "statement": "", "features_title": f"Why {b.business}", "features_intro": "",
+        "features": [{"title": f, "text": ""} for f in feats], "steps_title": "How it works",
+        "steps": [{"title": "Tell us what you need", "text": "Fill in the short form. It takes less than a minute."},
+                  {"title": "Hear back quickly", "text": f"{b.business} gets back to you shortly."},
+                  {"title": b.offer or b.cta, "text": "Pick a time that suits you."}],
+        "band_title": b.offer or "Ready when you are", "band_text": b.subheadline or "",
+        "form_title": b.form_title or b.cta, **({"proof": {"value": num, "label": num_fact}} if num else {}),
+    }
+
+
+# ---- page ------------------------------------------------------------------------------------------------------
+TEXTURES = {
+    "graph": "background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:28px 28px",
+    "rings": "background-image:repeating-radial-gradient(circle at 85% 20%,transparent 0 38px,var(--line) 38px 39px)",
+    "leaf": "background-image:repeating-linear-gradient(115deg,transparent 0 22px,var(--line) 22px 23px)",
+    "arcs": "background-image:radial-gradient(circle at 100% 0,transparent 0 140px,var(--line) 140px 141px,transparent 141px 220px,var(--line) 220px 221px,transparent 221px)",
+    "stripes": "background-image:repeating-linear-gradient(-55deg,transparent 0 14px,var(--line) 14px 16px)",
+    "dots": "background-image:radial-gradient(var(--line) 1.2px,transparent 1.6px);background-size:22px 22px",
+}
+
+
+def _fields(b, labels: dict) -> str:
+    out = []
+    for f in b.form_fields:
+        req = " required" if f in ("name", "phone") or (f == "email" and "phone" not in b.form_fields) else ""
+        label = labels.get(f, f.title())
+        if f == "message":
+            out.append(f'<label class="fld"><span>{E(label)}</span><textarea name="message" rows="3"></textarea></label>')
+        else:
+            typ = {"phone": "tel", "email": "email", "preferred_date": "date"}.get(f, "text")
+            out.append(f'<label class="fld"><span>{E(label)}</span><input name="{f}" type="{typ}"{req}></label>')
+    if b.contact_mode != "own_phone":
+        out.append('<label class="cb"><input type="checkbox" name="callback" value="yes"> '
+                   'Call me now: our assistant will ring you within a minute</label>')
+    return "".join(out)
+
+
+def render(b, slug: str, copy: dict, media: dict, preset: str, form_script: str, tracking: str, labels: dict,
+           lang: str = "en") -> str:
+    p = PRESETS.get(preset, PRESETS["general"])
+    if getattr(b, "palette", "auto") == "brand":
+        p = {**p, "ink": b.primary, "mark": b.accent}
+    c = {**default_copy(b), **{k: v for k, v in copy.items() if v}}
+    wa = re.sub(r"\D", "", b.whatsapp)
+    second = (f'<a class="btn ghost" href="tel:{E(b.phone)}">Call {E(b.phone)}</a>' if b.shows_phone
+              else f'<a class="btn ghost" href="https://wa.me/{wa}" target="_blank" rel="noopener">WhatsApp us</a>' if wa
+              else '<a class="btn ghost" href="#contact">Request a call back</a>' if b.contact_mode != "own_phone" else "")
+    facts = [f["title"] for f in c.get("features", [])][:3]
+    hero_img = media.get("hero") or ""
+    note = f'<p class="note"><mark>{E(c["hero_note"])}</mark></p>' if c.get("hero_note") else ""
+    hero = (f'<section class="hero" data-aimva-section="hero"><div class="wrap hero-grid"><div class="hero-copy">{note}'
+            f'<h1>{E(c["headline"])}</h1><p class="lede">{E(c["subheadline"])}</p>'
+            f'<div class="actions"><a class="btn" href="#contact">{E(b.cta)}</a>{second}</div>'
+            + (f'<ul class="facts">{"".join(f"<li>{icon(x, 18)}<span>{E(x)}</span></li>" for x in facts)}</ul>' if facts else "")
+            + (f'<figure class="hero-pic"><img src="{E(hero_img)}" alt="{E(b.business)}"></figure>' if hero_img else "")
+            + f'</div><div class="sheet" id="contact"><h2>{E(c["form_title"])}</h2>'
+            f'<form data-aimva-lead>{_fields(b, labels)}<button class="btn wide" type="submit">{E(b.cta)}</button></form>'
+            '<p class="small">We only use your details to reply to you.</p></div></div></section>')
+    proof = c.get("proof")
+    moment = ""
+    if proof:
+        moment = (f'<section class="moment" data-aimva-section="proof"><div class="wrap moment-grid"><p class="big">{E(proof["value"])}</p>'
+                  f'<div><p class="moment-label">{E(proof["label"])}</p>'
+                  + (f'<p class="moment-text">{E(c["statement"])}</p>' if c.get("statement") else "") + "</div></div></section>")
+    elif c.get("statement"):
+        moment = f'<section class="moment" data-aimva-section="statement"><div class="wrap"><p class="statement">{E(c["statement"])}</p></div></section>'
+    rows = "".join(f'<li><span class="ic">{icon(f["title"], 22)}</span><div><h3>{E(f["title"])}</h3>'
+                   + (f'<p>{E(f["text"])}</p>' if f.get("text") else "") + "</div></li>" for f in c.get("features", []))
+    features = (f'<section class="feats" data-aimva-section="features"><div class="wrap feats-grid"><div class="feats-head">'
+                f'<h2>{E(c["features_title"])}</h2>' + (f'<p>{E(c["features_intro"])}</p>' if c.get("features_intro") else "")
+                + f'<a class="btn" href="#contact">{E(b.cta)}</a></div><ul class="rows">{rows}</ul></div></section>') if rows else ""
+    gallery = ""
+    if media.get("gallery"):
+        gallery = ('<section class="gallery" data-aimva-section="gallery"><div class="wrap"><div class="pics">'
+                   + "".join(f'<img src="{E(g)}" alt="{E(b.business)}" loading="lazy">' for g in media["gallery"][:6]) + "</div></div></section>")
+    quotes = ""
+    if b.testimonials:
+        quotes = ('<section class="quotes" data-aimva-section="testimonials"><div class="wrap"><h2>What people say</h2><div class="qgrid">'
+                  + "".join(f'<figure><blockquote>{E(t.quote)}</blockquote><figcaption>{E(t.name)}</figcaption></figure>' for t in b.testimonials)
+                  + "</div></div></section>")
+    prices = ""
+    if b.pricing:
+        prices = ('<section class="prices" data-aimva-section="pricing"><div class="wrap"><h2>Plans</h2><div class="pgrid">'
+                  + "".join(f'<div class="plan{" hl" if x.highlight else ""}"><h3>{E(x.name)}</h3><p class="price">{E(x.price)}</p><ul>'
+                            + "".join(f"<li>{E(i)}</li>" for i in x.features) + "</ul></div>" for x in b.pricing)
+                  + "</div></div></section>")
+    faq = ""
+    if b.faqs:
+        faq = ('<section class="faq" data-aimva-section="faq"><div class="wrap narrow"><h2>Questions</h2>'
+               + "".join(f"<details><summary>{E(q.q)}</summary><p>{E(q.a)}</p></details>" for q in b.faqs) + "</div></section>")
+    steps = ('<section class="steps" data-aimva-section="steps"><div class="wrap"><h2>' + E(c.get("steps_title") or "How it works")
+             + '</h2><ol>' + "".join(f'<li><span class="n">{i}</span><h3>{E(s["title"])}</h3><p>{E(s["text"])}</p></li>'
+                                     for i, s in enumerate(c["steps"], 1)) + "</ol></div></section>")
+    band = (f'<section class="band" data-aimva-section="cta"><div class="wrap band-in"><div><h2>{E(c["band_title"])}</h2>'
+            + (f'<p>{E(c["band_text"])}</p>' if c.get("band_text") else "")
+            + f'</div><div class="actions"><a class="btn on-dark" href="#contact">{E(b.cta)}</a></div></div></section>')
+    contact = [x for x in (E(b.address) if b.address else "",
+                           f'<a href="tel:{E(b.phone)}">{E(b.phone)}</a>' if b.shows_phone else "",
+                           f'<a href="https://wa.me/{wa}" target="_blank" rel="noopener">WhatsApp</a>' if wa else "",
+                           f'<a href="mailto:{E(b.contact_email)}">{E(b.contact_email)}</a>' if b.contact_email else "") if x]
+    footer = (f'<footer data-aimva-section="footer"><div class="wrap foot"><p class="brand">{E(b.business)}</p>'
+              f'<p class="contact">{"".join(f"<span>{x}</span>" for x in contact)}</p></div></footer>')
+    tex = TEXTURES[p["texture"]]
+    css = f""":root{{--paper:{p['paper']};--ink:{p['ink']};--ink2:{p['ink2']};--mark:{p['mark']};--pop:{p['pop']};--text:{p['text']};
+--muted:{p['muted']};--card:{p['card']};--r:{p['radius']};--line:color-mix(in srgb,var(--ink) 9%,transparent);--p:var(--ink);--a:var(--mark)}}
+*{{box-sizing:border-box;margin:0;padding:0}}
+body{{font:400 1.0625rem/1.65 {p['body']},system-ui,sans-serif;color:var(--text);background:var(--paper);-webkit-font-smoothing:antialiased}}
+h1,h2,h3,.big,.statement,.brand{{font-family:{p['display']},Georgia,serif;color:var(--ink2);letter-spacing:-.02em}}
+img{{max-width:100%;display:block}}a{{color:inherit}}
+.wrap{{width:min(1180px,100% - 40px);margin-inline:auto}}.narrow{{width:min(760px,100% - 40px)}}
+header.top{{position:relative;z-index:2}}.top .wrap{{display:flex;justify-content:space-between;align-items:center;padding:22px 0}}
+.brand{{font-size:1.35rem;font-weight:700}}
+.btn{{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:52px;padding:14px 26px;border-radius:min(var(--r),14px);
+background:var(--ink);color:#fff;font-weight:600;text-decoration:none;border:2px solid var(--ink);cursor:pointer;font:inherit;font-weight:600}}
+.btn.ghost{{background:transparent;color:var(--ink)}}.btn.wide{{width:100%}}
+.btn.on-dark{{background:var(--mark);border-color:var(--mark);color:var(--ink2)}}
+.hero{{position:relative;padding:28px 0 96px;overflow:hidden}}.hero::before{{content:"";position:absolute;inset:0;{tex};
+-webkit-mask-image:linear-gradient(180deg,#000 30%,transparent);mask-image:linear-gradient(180deg,#000 30%,transparent);z-index:-1}}
+.hero-grid{{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(320px,.8fr);gap:56px;align-items:start;padding-top:40px}}
+.note{{margin-bottom:22px;font-weight:600;color:var(--ink2)}}
+.note mark{{background:linear-gradient(transparent 52%,var(--mark) 52%,var(--mark) 92%,transparent 92%) no-repeat 0 0/100% 100%;color:inherit;padding:0 4px}}
+h1{{font-size:clamp(2.7rem,6.2vw,5.6rem);line-height:.98;font-weight:800;max-width:13ch}}
+.lede{{font-size:clamp(1.1rem,1.5vw,1.3rem);color:var(--muted);max-width:52ch;margin:26px 0 34px}}
+.actions{{display:flex;flex-wrap:wrap;gap:12px}}
+.facts{{list-style:none;display:flex;flex-wrap:wrap;gap:10px 26px;margin-top:40px;color:var(--ink2);font-weight:600;font-size:.98rem}}
+.facts li{{display:flex;align-items:center;gap:8px}}.facts svg{{color:var(--ink)}}
+.hero-pic{{margin-top:40px}}.hero-pic img{{border-radius:var(--r);aspect-ratio:16/10;object-fit:cover;width:100%}}
+.sheet{{position:relative;background:var(--card);border-radius:min(var(--r),24px);padding:34px 30px 26px;
+box-shadow:0 1px 0 color-mix(in srgb,var(--ink) 12%,transparent),0 30px 60px -30px color-mix(in srgb,var(--ink2) 45%,transparent)}}
+.sheet h2{{font-size:1.6rem;line-height:1.15;margin-bottom:20px}}
+.fld{{display:block;margin-bottom:14px}}.fld span{{display:block;font-size:.85rem;font-weight:600;color:var(--muted);margin-bottom:6px}}
+.fld input,.fld textarea{{width:100%;font:inherit;font-size:1rem;padding:13px 14px;border:1.5px solid color-mix(in srgb,var(--ink) 18%,transparent);
+border-radius:12px;background:var(--paper);color:var(--text)}}
+.fld input:focus,.fld textarea:focus{{outline:none;border-color:var(--ink)}}
+.cb{{display:flex;gap:10px;align-items:flex-start;font-size:.9rem;color:var(--muted);margin:4px 0 16px}}.cb input{{margin-top:4px;accent-color:var(--ink)}}
+.small{{font-size:.8rem;color:var(--muted);margin-top:12px;text-align:center}}
+.moment{{background:var(--ink2);color:#fff;padding:88px 0;position:relative;overflow:hidden}}
+.moment::before{{content:"";position:absolute;inset:0;{tex};--line:rgba(255,255,255,.06)}}
+.moment .wrap{{position:relative}}.moment-grid{{display:grid;grid-template-columns:auto 1fr;gap:48px;align-items:center}}
+.big{{font-size:clamp(7rem,20vw,15rem);line-height:.8;font-weight:800;color:var(--mark);letter-spacing:-.05em}}
+.moment-label{{font-family:{p['display']},serif;font-size:clamp(1.6rem,3vw,2.4rem);line-height:1.15;color:#fff;max-width:22ch}}
+.moment-text{{color:rgba(255,255,255,.75);margin-top:14px;max-width:52ch}}
+.statement{{font-size:clamp(1.9rem,4vw,3.2rem);line-height:1.12;color:#fff;max-width:24ch}}
+.feats{{padding:112px 0}}.feats-grid{{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:64px;align-items:start}}
+.feats-head{{position:sticky;top:96px}}.feats-head h2,.steps h2,.quotes h2,.prices h2,.faq h2{{font-size:clamp(2rem,3.6vw,3rem);line-height:1.05}}
+.feats-head p{{color:var(--muted);margin:18px 0 28px;max-width:40ch}}
+.rows{{list-style:none}}.rows li{{display:grid;grid-template-columns:52px 1fr;gap:20px;padding:28px 0;border-top:1px solid color-mix(in srgb,var(--ink) 14%,transparent)}}
+.rows li:last-child{{border-bottom:1px solid color-mix(in srgb,var(--ink) 14%,transparent)}}
+.ic{{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--mark) 55%,#fff);color:var(--ink2)}}
+.rows h3{{font-size:1.45rem;line-height:1.2;margin-bottom:6px}}.rows p{{color:var(--muted);max-width:56ch}}
+.gallery{{padding:0 0 112px}}.pics{{display:grid;grid-template-columns:2fr 1fr 1fr;gap:14px}}.pics img{{width:100%;height:100%;min-height:220px;object-fit:cover;border-radius:min(var(--r),20px)}}
+.pics img:first-child{{grid-row:span 2}}
+.quotes,.prices{{padding:0 0 112px}}.qgrid,.pgrid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;margin-top:36px}}
+.qgrid figure{{background:var(--card);padding:30px;border-radius:min(var(--r),20px)}}blockquote{{font-size:1.15rem;color:var(--ink2)}}figcaption{{margin-top:14px;color:var(--muted)}}
+.plan{{background:var(--card);padding:30px;border-radius:min(var(--r),20px);border:1.5px solid color-mix(in srgb,var(--ink) 12%,transparent)}}.plan.hl{{border-color:var(--ink)}}
+.price{{font-family:{p['display']},serif;font-size:2.2rem;color:var(--ink2);margin:6px 0 14px}}.plan ul{{padding-left:18px;color:var(--muted)}}
+.faq{{padding:0 0 112px}}.faq details{{border-top:1px solid color-mix(in srgb,var(--ink) 14%,transparent);padding:20px 0}}.faq summary{{font-weight:600;font-size:1.1rem;cursor:pointer}}.faq details p{{color:var(--muted);margin-top:10px}}
+.steps{{padding:0 0 112px}}.steps ol{{list-style:none;display:grid;grid-template-columns:repeat(3,1fr);gap:32px;margin-top:44px;counter-reset:s}}
+.steps li{{position:relative;padding-top:26px;border-top:3px solid var(--ink)}}.n{{font-family:{p['display']},serif;font-size:3.2rem;line-height:1;color:var(--mark);font-weight:800;display:block;margin-bottom:12px;
+-webkit-text-stroke:1.5px var(--ink2)}}.steps h3{{font-size:1.35rem;margin-bottom:6px}}.steps p{{color:var(--muted)}}
+.band{{padding:0 0 96px}}.band-in{{background:var(--ink);color:#fff;border-radius:min(var(--r),32px);padding:56px clamp(28px,5vw,64px);display:flex;justify-content:space-between;
+align-items:center;gap:32px;position:relative;overflow:hidden;isolation:isolate}}.band-in::before{{content:"";position:absolute;inset:0;{tex};--line:rgba(255,255,255,.08);z-index:-1}}
+.band h2{{color:#fff;font-size:clamp(1.9rem,3.4vw,2.8rem);line-height:1.08;max-width:20ch}}.band p{{color:rgba(255,255,255,.8);margin-top:12px;max-width:50ch}}
+footer{{border-top:1px solid color-mix(in srgb,var(--ink) 12%,transparent)}}.foot{{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px 32px;padding:32px 0;color:var(--muted)}}
+.foot .brand{{font-size:1.1rem}}.contact{{display:flex;flex-wrap:wrap;gap:6px 22px}}
+@keyframes rise{{from{{opacity:0;transform:translateY(26px)}}to{{opacity:1;transform:none}}}}
+@keyframes sweep{{from{{background-size:0 100%}}to{{background-size:100% 100%}}}}
+@keyframes settle{{from{{opacity:0;transform:translateY(40px) rotate(1.5deg)}}to{{opacity:1;transform:none}}}}
+.hero-copy>*{{animation:rise .9s cubic-bezier(.2,.7,.2,1) both}}.hero-copy>*:nth-child(2){{animation-delay:.08s}}.hero-copy>*:nth-child(3){{animation-delay:.16s}}
+.hero-copy>*:nth-child(4){{animation-delay:.24s}}.hero-copy>*:nth-child(5){{animation-delay:.32s}}
+.note mark{{animation:sweep 1.1s .5s cubic-bezier(.6,0,.2,1) both}}.sheet{{animation:settle 1s .25s cubic-bezier(.2,.7,.2,1) both}}
+@media(prefers-reduced-motion:reduce){{*,*::before{{animation:none!important;transition:none!important}}}}
+@media(max-width:900px){{.hero-grid,.feats-grid,.moment-grid{{grid-template-columns:1fr}}.feats-head{{position:static}}.steps ol{{grid-template-columns:1fr}}
+.band-in{{flex-direction:column;align-items:flex-start}}.pics{{grid-template-columns:1fr 1fr}}.pics img:first-child{{grid-column:span 2;grid-row:auto}}.hero{{padding-bottom:64px}}
+.feats{{padding:80px 0}}.moment{{padding:64px 0}}}}"""
+    return f"""<!doctype html><html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{E(b.seo_title or b.business)}</title><meta name="description" content="{E(b.seo_description or c['subheadline'])}">
+<meta property="og:title" content="{E(b.seo_title or b.business)}"><meta property="og:description" content="{E(c['subheadline'])}">
+<meta name="aimva:layout" content="studio"><meta name="aimva:preset" content="{preset}">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family={p['fonts']}&display=swap" rel="stylesheet">{tracking}
+<style>{css}</style></head><body>
+<header class="top"><div class="wrap"><p class="brand">{E(b.business)}</p><a class="btn ghost" href="#contact">{E(b.cta)}</a></div></header>
+<main>{hero}{moment}{features}{gallery}{quotes}{prices}{steps}{faq}{band}</main>{footer}{form_script}</body></html>"""

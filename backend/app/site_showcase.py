@@ -37,7 +37,7 @@ HEAD_FONTS = {  # (google family, css heading font)
 ICONS = {
     # services for everyday businesses (checked first, so "kids' dentistry" gets a tooth, not a child)
     "yoga|meditat|wellness|spa": '<circle cx="12" cy="5" r="2"/><path d="M4 19c2-3 5-4 8-4s6 1 8 4M12 7v8M7 12l5-2 5 2"/>',
-    "dent|tooth|teeth|root canal|implant": '<path d="M7 3c-2.5 0-4 2-4 4.5 0 3 1.5 4.5 2 7.5.4 2.6 1 6 2.5 6s1.6-4 2.5-6c.5-1 1.5-1 2 0 .9 2 1 6 2.5 6s2.1-3.4 2.5-6c.5-3 2-4.5 2-7.5C21 5 19.5 3 17 3c-2 0-3 1-5 1S9 3 7 3Z"/>',
+    "\\bdent|tooth|teeth|root canal|implant": '<path d="M7 3c-2.5 0-4 2-4 4.5 0 3 1.5 4.5 2 7.5.4 2.6 1 6 2.5 6s1.6-4 2.5-6c.5-1 1.5-1 2 0 .9 2 1 6 2.5 6s2.1-3.4 2.5-6c.5-3 2-4.5 2-7.5C21 5 19.5 3 17 3c-2 0-3 1-5 1S9 3 7 3Z"/>',
     "align|brace|ortho|smile": '<path d="M3 10c3 4 15 4 18 0"/><path d="M6 12.5v2M10 13.5v2M14 13.5v2M18 12.5v2"/>',
     "whiten|bright|glow|shine|polish|sparkl": '<path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><path d="m12 8 1.2 2.8L16 12l-2.8 1.2L12 16l-1.2-2.8L8 12l2.8-1.2Z"/>',
     "open|hour|timing|24x7|24/7|pm\\b|am\\b|minute|same.week|fast|quick": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
