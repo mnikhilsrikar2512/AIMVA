@@ -315,6 +315,25 @@ def free_redraw(fetch: Callable[[str], bytes], img: Image.Image, pins: List[Pin]
     return blend(img, out, masks or pins)
 
 
+def google_redraw(edit: Callable[[bytes, str], bytes], img: Image.Image, pins: List[Pin], base_prompt: str,
+                  masks: Optional[List[Image.Image]] = None) -> Image.Image:
+    """Spot edits on Google's image model, which takes no mask: it edits the photo from the comments (each with where it
+    is), then only the commented areas are kept, so the rest of the picture stays pixel for pixel."""
+    changes = "; ".join(f"in the {where(p)}: {p.text.strip().rstrip('.')}"
+                        + (" (take it out completely, show only the background there)" if p.does == "remove" else "") for p in pins)
+    instruction = (f"Edit this photo ({base_prompt.strip().rstrip('.')[:300]}). Change only these parts: {changes}. "
+                   "Keep everything else exactly the same: framing, people, products, colours and lighting. No text.")
+    out = open_rgb(edit(png_bytes(img), instruction))
+    if out.size != img.size:
+        out = out.resize(img.size, Image.LANCZOS)
+    return blend(img, out, masks or pins)
+
+
+EXTEND_EDIT_PROMPT = ("This photo sits on a larger grey canvas. Paint over all the plain grey border areas so the scene continues "
+                      "naturally beyond the original frame: same lighting, perspective and style, no borders, no text. "
+                      "Do not change the original photo in the middle. The scene: {}")
+
+
 # ---- extend to another size (outpainting) ------------------------------------------------------------------
 def extend_canvas(img: Image.Image, ratio: float):
     """Place the image on a bigger canvas with the target ratio. Returns (canvas, hard mask of the new area, box)."""

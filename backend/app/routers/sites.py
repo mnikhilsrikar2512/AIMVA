@@ -997,11 +997,29 @@ def _unshrink(html: str, blobs: list) -> str:
     return re.sub(r"__AIMVA_IMG_(\d+)__", lambda m: blobs[int(m.group(1))] if int(m.group(1)) < len(blobs) else "", html)
 
 
+REVIEW_PLACEHOLDER = "[Your customer's review here]"
+REVIEW_NAME_PLACEHOLDER = "[Customer name]"
+
+
+def _edit_rules(brief: Optional[dict]) -> str:
+    """AI_EDIT_RULES plus what to do when the owner asks for reviews: their own testimonials word for word, or clearly
+    marked placeholders (which block publishing until replaced, app/quality.py), never quotes the AI made up."""
+    given = [t for t in (brief or {}).get("testimonials") or [] if isinstance(t, dict) and t.get("quote")]
+    if given:
+        extra = (" If you show testimonials or reviews, use EXACTLY these and no others: "
+                 + json.dumps([{"name": t.get("name", ""), "quote": t["quote"]} for t in given], ensure_ascii=False) + ".")
+    else:
+        extra = (" The owner hasn't given any customer reviews. If they ask for testimonials or reviews, add the section with "
+                 f"every quote written exactly as \"{REVIEW_PLACEHOLDER}\" and every name exactly as \"{REVIEW_NAME_PLACEHOLDER}\", "
+                 "so they can paste in real ones. Never write a quote, name, rating or star count yourself.")
+    return AI_EDIT_RULES + extra
+
+
 def _strip_fence(out: str) -> str:
     return re.sub(r"^```(?:html)?\s*|\s*```$", "", (out or "").strip())
 
 
-AI_EDIT_RULES = ("Keep the same language, the existing CSS classes and CSS variables (var(--p), var(--a)) so it still matches the page. "
+AI_EDIT_RULES = ("Keep the same language, the existing CSS classes and the CSS variables the page already defines so it still matches the page. "
                  "Never invent prices, numbers, reviews, awards or contact details that aren't already there. "
                  "Keep every placeholder that looks like __AIMVA_IMG_0__ and every HTML comment exactly as they are. "
                  "No <script> tags, no inline event handlers.")
@@ -1023,7 +1041,7 @@ def ai_edit(site_id: int, body: AiEditIn, req: Request, user: User = Depends(cur
             raise HTTPException(400, "Click a section of the page first.")
         small, blobs = _shrink(src)
         out = write("You are editing ONE part of a landing page (a section, or just a few selected words). Here is its HTML:\n\n" + small
-                    + f"\n\nChange it as the owner asks: \"{instruction}\". " + AI_EDIT_RULES
+                    + f"\n\nChange it as the owner asks: \"{instruction}\". " + _edit_rules(s.brief)
                     + " Keep the outer element's tag and its data-aimva-section attribute if it has one."
                     + " If the section contains the lead form (form data-aimva-lead), keep that form and all its fields working."
                     + " Return ONLY the new HTML for this section, nothing else.", max_tokens=6000)
@@ -1043,7 +1061,7 @@ def ai_edit(site_id: int, body: AiEditIn, req: Request, user: User = Depends(cur
     if len(small) > 120_000:
         raise HTTPException(400, "This page is too big to change all at once. Click a section first, then ask.")
     out = write("Here is a complete landing page:\n\n" + small + f"\n\nChange it as the owner asks: \"{instruction}\". "
-                + AI_EDIT_RULES + " Keep the lead form (form data-aimva-lead) and all its fields. "
+                + _edit_rules(s.brief) + " Keep the lead form (form data-aimva-lead) and all its fields. "
                 "Return ONLY the full HTML document.", max_tokens=12000)
     new = _strip_fence(out or "")
     if "<html" not in new.lower() or "data-aimva-lead" not in new:
@@ -1171,7 +1189,7 @@ def add_page(site_id: int, body: PageIn, user: User = Depends(current_user), db:
                     + (f" (the owner says: {body.about.strip()})" if body.about.strip() else "")
                     + f". Facts about the business: {facts}. Use the same CSS classes and CSS variables so it matches. "
                     "Write in the same language as the home page. Return ONLY 2 to 4 <section data-aimva-section> elements, no <html>, "
-                    "<head>, header, footer or nav. " + AI_EDIT_RULES, max_tokens=6000)
+                    "<head>, header, footer or nav. " + _edit_rules(s.brief), max_tokens=6000)
         out = _strip_fence(out or "")
         if out.startswith("<section"):
             sections = _unshrink(sanitize_html(out), blobs)

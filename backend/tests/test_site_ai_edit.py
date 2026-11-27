@@ -104,3 +104,20 @@ def test_selected_words_can_come_back_as_plain_text(auth_client, monkeypatch):
     monkeypatch.setattr(S, "writer", fake_writer("Book your <free> visit"))
     r = auth_client.post(f"/api/sites/{s['id']}/ai-edit", json={"instruction": "punchier", "section": "<span>Visit us sometime</span>"})
     assert r.status_code == 200 and r.json()["section"] == "<span>Book your &lt;free&gt; visit</span>"
+
+
+def test_reviews_asked_for_without_real_ones_become_placeholders(auth_client, monkeypatch):
+    """Found in the 2026-11-27 live run: "add 3 reviews" made up customer quotes. The AI is told to leave marked
+    placeholders instead, and those block publishing until the owner pastes real ones in."""
+    from app import quality
+    s = make_site(auth_client)
+    seen = []
+    monkeypatch.setattr(S, "writer", fake_writer("<section><h2>Reviews</h2></section>", seen))
+    auth_client.post(f"/api/sites/{s['id']}/ai-edit", json={"instruction": "add 3 reviews", "section": "<section>x</section>"})
+    assert S.REVIEW_PLACEHOLDER in seen[0] and "Never write a quote" in seen[0]
+    assert quality.PLACEHOLDER_RE.search(S.REVIEW_PLACEHOLDER) and quality.PLACEHOLDER_RE.search(S.REVIEW_NAME_PLACEHOLDER)
+
+
+def test_owner_testimonials_are_passed_word_for_word():
+    rules = S._edit_rules({"testimonials": [{"name": "Asha", "quote": "Painless and quick."}]})
+    assert "Painless and quick." in rules and S.REVIEW_PLACEHOLDER not in rules
