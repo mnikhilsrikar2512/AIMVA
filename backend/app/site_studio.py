@@ -43,6 +43,23 @@ PRESETS = {
                 "display": "'Sora'", "body": "'DM Sans'", "radius": "16px", "texture": "dots"},
 }
 
+# Each trade gets its own page shape, not just colours: the hero's composition, how services are shown, and where
+# the form sits (in the hero, or in its own booking section near the end).
+STRUCTURE = {
+    "education": {"hero": "sheet", "features": "rows",
+                  "order": ["hero", "moment", "features", "gallery", "quotes", "prices", "steps", "faq", "band"]},
+    "clinic": {"hero": "arch", "features": "cards",
+               "order": ["hero", "features", "moment", "gallery", "quotes", "prices", "steps", "faq", "book"]},
+    "food": {"hero": "fullbleed", "features": "menu",
+             "order": ["hero", "features", "gallery", "moment", "quotes", "prices", "steps", "book", "faq"]},
+    "beauty": {"hero": "portrait", "features": "service-menu",
+               "order": ["hero", "features", "moment", "gallery", "quotes", "prices", "steps", "faq", "book"]},
+    "fitness": {"hero": "poster", "features": "tiles",
+                "order": ["hero", "features", "moment", "gallery", "prices", "quotes", "steps", "faq", "band"]},
+    "general": {"hero": "sheet", "features": "rows",
+                "order": ["hero", "moment", "features", "gallery", "quotes", "prices", "steps", "faq", "band"]},
+}
+
 _PRESET_WORDS = [
     ("education", r"coach|tuition|school|class|academy|institute|tutor|exam|jee|neet|learning|course|training centre"),
     ("clinic", r"dent|clinic|doctor|health|physio|hospital|skin|derma|eye|care|pharma|diagnostic|ayur|wellness"),
@@ -185,15 +202,60 @@ def render(b, slug: str, copy: dict, media: dict, preset: str, form_script: str,
     facts = facts[:3]
     hero_img = media.get("hero") or ""
     note = f'<p class="note"><mark>{E(c["hero_note"])}</mark></p>' if c.get("hero_note") else ""
-    hero = (f'<section class="hero" data-aimva-section="hero"><div class="wrap hero-grid"><div class="hero-copy">{note}'
-            f'<h1>{E(c["headline"])}</h1><p class="lede">{E(c["subheadline"])}</p>'
-            f'<div class="actions"><a class="btn" href="#contact">{E(b.cta)}</a>{second}</div>'
-            + (f'<ul class="facts">{"".join(f"<li>{icon(x, 18)}<span>{E(x)}</span></li>" for x in facts)}</ul>' if facts else "")
-            + f'</div><div class="sheet" id="contact"><h2>{E(c["form_title"])}</h2>'
-            f'<form data-aimva-lead>{_fields(b, labels)}<button class="btn wide" type="submit">{E(b.cta)}</button></form>'
-            '<p class="small">We only use your details to reply to you.</p></div></div>'
-            + (f'<figure class="hero-pic wrap"><img src="{E(hero_img)}" alt="{E(b.business)}" fetchpriority="high" decoding="async"></figure>' if hero_img else "")
-            + '</section>')
+    facts_html = f'<ul class="facts">{"".join(f"<li>{icon(x, 18)}<span>{E(x)}</span></li>" for x in facts)}</ul>' if facts else ""
+    actions = f'<div class="actions"><a class="btn" href="#contact">{E(b.cta)}</a>{second}</div>'
+    intro = f'{note}<h1>{E(c["headline"])}</h1><p class="lede">{E(c["subheadline"])}</p>{actions}{facts_html}'
+    sheet = (f'<div class="sheet" id="contact"><h2>{E(c["form_title"])}</h2>'
+             f'<form data-aimva-lead>{_fields(b, labels)}<button class="btn wide" type="submit">{E(b.cta)}</button></form>'
+             '<p class="small">We only use your details to reply to you.</p></div>')
+    pic = (lambda cls, prio=False: f'<figure class="{cls}"><img src="{E(hero_img)}" alt="{E(b.business)}"'
+           + (' fetchpriority="high"' if prio else ' loading="lazy"') + ' decoding="async"></figure>') if hero_img else (lambda cls, prio=False: "")
+    layout = STRUCTURE.get(preset, STRUCTURE["general"])
+    form_in_hero = layout["hero"] in ("sheet", "poster")
+    if layout["hero"] == "arch":  # calm and centred; the photo sits under an arch with the next step floating on it
+        hero = (f'<section class="hero hero-arch" data-aimva-section="hero"><div class="wrap center">{intro}</div>'
+                + (f'<div class="wrap arch-stage">{pic("arch-pic", True)}<div class="float"><p>{E(c.get("hero_note") or b.offer or b.cta)}</p>'
+                   f'<a class="btn" href="#contact">{E(b.cta)}</a></div></div>' if hero_img else "") + "</section>")
+    elif layout["hero"] == "fullbleed":  # the food is the hero
+        bg = f' style="--hero-img:url(&quot;{E(hero_img)}&quot;)"' if hero_img else ""
+        hero = (f'<section class="hero hero-full{" has-pic" if hero_img else ""}" data-aimva-section="hero"{bg}>'
+                f'<div class="wrap full-in">{intro}</div></section>')
+    elif layout["hero"] == "portrait":  # a tall arched portrait beside elegant type
+        hero = (f'<section class="hero hero-portrait" data-aimva-section="hero"><div class="wrap portrait-grid">'
+                f'{pic("portrait-pic", True) or "<div class=portrait-pic art></div>"}<div class="portrait-copy">{intro}</div></div></section>')
+    elif layout["hero"] == "poster":  # loud type across the page, then the photo and the form side by side
+        hero = (f'<section class="hero hero-poster" data-aimva-section="hero"><div class="wrap">{note}<h1>{E(c["headline"])}</h1></div>'
+                f'<div class="wrap poster-grid"><div>{pic("poster-pic", True)}<p class="lede">{E(c["subheadline"])}</p>{actions}</div>{sheet}</div></section>'
+                + (f'<div class="marquee" aria-hidden="true"><div>{"".join(f"<span>{E(f["title"])}</span>" for f in c.get("features", []) * 4)}</div></div>'
+                   if c.get("features") else ""))
+    else:  # "sheet": text beside the form, photo below
+        hero = (f'<section class="hero" data-aimva-section="hero"><div class="wrap hero-grid"><div class="hero-copy">{intro}</div>{sheet}</div>'
+                + pic("hero-pic wrap", True) + "</section>")
+    feats = c.get("features", [])
+    head = f'<h2>{E(c["features_title"])}</h2>' + (f'<p class="intro">{E(c["features_intro"])}</p>' if c.get("features_intro") else "")
+    kind = layout["features"]
+    if not feats:
+        features = ""
+    elif kind == "cards":
+        features = (f'<section class="feats feats-cards" data-aimva-section="features"><div class="wrap"><div class="center">{head}</div><div class="cards">'
+                    + "".join(f'<div class="card"><span class="ic">{icon(f["title"], 24)}</span><h3>{E(f["title"])}</h3>'
+                              + (f'<p>{E(f["text"])}</p>' if f.get("text") else "") + "</div>" for f in feats) + "</div></div></section>")
+    elif kind in ("menu", "service-menu"):
+        features = (f'<section class="feats feats-{kind}" data-aimva-section="features"><div class="wrap"><div class="center">{head}</div><ul class="menu">'
+                    + "".join(f'<li><div class="mline"><h3>{E(f["title"])}</h3><span class="leader"></span><span class="mic">{icon(f["title"], 20)}</span></div>'
+                              + (f'<p>{E(f["text"])}</p>' if f.get("text") else "") + "</li>" for f in feats) + "</ul></div></section>")
+    elif kind == "tiles":
+        features = (f'<section class="feats feats-tiles" data-aimva-section="features"><div class="wrap">{head}<div class="tiles">'
+                    + "".join(f'<div class="tile"><span class="ic">{icon(f["title"], 30)}</span><h3>{E(f["title"])}</h3>'
+                              + (f'<p>{E(f["text"])}</p>' if f.get("text") else "") + "</div>" for f in feats) + "</div></div></section>")
+    else:
+        rows = "".join(f'<li><span class="ic">{icon(f["title"], 22)}</span><div><h3>{E(f["title"])}</h3>'
+                       + (f'<p>{E(f["text"])}</p>' if f.get("text") else "") + "</div></li>" for f in feats)
+        features = (f'<section class="feats" data-aimva-section="features"><div class="wrap feats-grid"><div class="feats-head">{head}'
+                    f'<a class="btn" href="#contact">{E(b.cta)}</a></div><ul class="rows">{rows}</ul></div></section>')
+    book = "" if form_in_hero else (
+        f'<section class="book" data-aimva-section="form"><div class="wrap book-grid"><div class="book-copy"><h2>{E(c["band_title"])}</h2>'
+        + (f'<p>{E(c["band_text"])}</p>' if c.get("band_text") else "") + f'{facts_html}</div>{sheet}</div></section>')
     proof = c.get("proof")
     moment = ""
     if proof:
@@ -202,11 +264,6 @@ def render(b, slug: str, copy: dict, media: dict, preset: str, form_script: str,
                   + (f'<p class="moment-text">{E(c["statement"])}</p>' if c.get("statement") else "") + "</div></div></section>")
     elif c.get("statement"):
         moment = f'<section class="moment" data-aimva-section="statement"><div class="wrap"><p class="statement">{E(c["statement"])}</p></div></section>'
-    rows = "".join(f'<li><span class="ic">{icon(f["title"], 22)}</span><div><h3>{E(f["title"])}</h3>'
-                   + (f'<p>{E(f["text"])}</p>' if f.get("text") else "") + "</div></li>" for f in c.get("features", []))
-    features = (f'<section class="feats" data-aimva-section="features"><div class="wrap feats-grid"><div class="feats-head">'
-                f'<h2>{E(c["features_title"])}</h2>' + (f'<p>{E(c["features_intro"])}</p>' if c.get("features_intro") else "")
-                + f'<a class="btn" href="#contact">{E(b.cta)}</a></div><ul class="rows">{rows}</ul></div></section>') if rows else ""
     gallery = ""
     if media.get("gallery"):
         gallery = ('<section class="gallery" data-aimva-section="gallery"><div class="wrap"><h2>A look inside</h2><div class="pics">'
@@ -238,6 +295,8 @@ def render(b, slug: str, copy: dict, media: dict, preset: str, form_script: str,
                            f'<a href="mailto:{E(b.contact_email)}">{E(b.contact_email)}</a>' if b.contact_email else "") if x]
     footer = (f'<footer data-aimva-section="footer"><div class="wrap foot"><p class="brand">{E(b.business)}</p>'
               f'<p class="contact">{"".join(f"<span>{x}</span>" for x in contact)}</p></div></footer>')
+    parts = {"hero": hero, "moment": moment, "features": features, "gallery": gallery, "quotes": quotes, "prices": prices,
+             "steps": steps, "faq": faq, "band": band, "book": book}
     tex = TEXTURES[p["texture"]]
     css = f""":root{{--paper:{p['paper']};--ink:{p['ink']};--ink2:{p['ink2']};--mark:{p['mark']};--pop:{p['pop']};--text:{p['text']};
 --muted:{p['muted']};--card:{p['card']};--r:{p['radius']};--line:color-mix(in srgb,var(--ink) 9%,transparent);--p:var(--ink);--a:var(--mark)}}
@@ -302,14 +361,59 @@ align-items:center;gap:32px;position:relative;overflow:hidden;isolation:isolate}
 .band h2{{color:#fff;font-size:clamp(1.9rem,3.4vw,2.8rem);line-height:1.08;max-width:20ch}}.band p{{color:rgba(255,255,255,.8);margin-top:12px;max-width:50ch}}
 footer{{border-top:1px solid color-mix(in srgb,var(--ink) 12%,transparent)}}.foot{{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px 32px;padding:32px 0;color:var(--muted)}}
 .foot .brand{{font-size:1.1rem}}.contact{{display:flex;flex-wrap:wrap;gap:6px 22px}}
+.center{{text-align:center}}.center .lede,.center .intro{{margin-inline:auto}}.center .actions,.center .facts{{justify-content:center}}
+.intro{{color:var(--muted);max-width:56ch;margin-top:14px}}
+.hero-arch{{padding-bottom:0}}.hero-arch .center{{padding:56px 0 48px}}.hero-arch h1{{margin-inline:auto;max-width:16ch}}
+.arch-stage{{position:relative;padding-bottom:40px}}.arch-pic img{{width:100%;aspect-ratio:16/8;object-fit:cover;border-radius:360px 360px 32px 32px}}
+.float{{position:absolute;right:clamp(16px,5vw,64px);bottom:0;background:var(--card);border-radius:24px;padding:22px 24px;max-width:320px;
+box-shadow:0 30px 60px -30px color-mix(in srgb,var(--ink2) 50%,transparent)}}.float p{{font-family:{p['display']},serif;font-size:1.25rem;color:var(--ink2);margin-bottom:14px;line-height:1.2}}
+.feats-cards{{padding:112px 0}}.cards{{display:flex;flex-wrap:wrap;justify-content:center;gap:18px;margin-top:48px}}.cards .card{{flex:1 1 300px;max-width:380px}}
+.card{{background:var(--card);border-radius:24px;padding:30px 28px;border:1px solid color-mix(in srgb,var(--ink) 10%,transparent)}}
+.card:nth-child(even){{background:color-mix(in srgb,var(--mark) 22%,var(--card))}}.card .ic{{margin-bottom:18px}}.card h3{{font-size:1.4rem;margin-bottom:8px}}.card p{{color:var(--muted)}}
+.s-clinic .moment{{background:color-mix(in srgb,var(--mark) 30%,var(--paper));color:var(--ink2)}}.s-clinic .moment::before{{--line:color-mix(in srgb,var(--ink) 10%,transparent)}}
+.s-clinic .statement{{color:var(--ink2);margin-inline:auto;text-align:center}}
+.hero-full{{min-height:min(88vh,760px);display:flex;align-items:flex-end;padding:0 0 72px;color:#fff;background:var(--ink2)}}
+.hero-full.has-pic{{background:linear-gradient(180deg,rgba(0,0,0,.05) 20%,color-mix(in srgb,var(--ink2) 92%,transparent) 88%),var(--hero-img) center/cover}}
+.hero-full::before{{opacity:.5;--line:rgba(255,255,255,.08)}}.hero-full.has-pic::before{{display:none}}
+.hero-full h1,.hero-full .lede,.hero-full .note,.hero-full .facts{{color:#fff}}.hero-full .lede{{color:rgba(255,255,255,.85)}}.hero-full .facts svg{{color:var(--mark)}}
+.hero-full .btn{{background:var(--mark);border-color:var(--mark);color:var(--ink2)}}.hero-full .btn.ghost{{background:transparent;color:#fff;border-color:rgba(255,255,255,.6)}}
+.hero-full .note mark{{color:var(--ink2)}}.full-in{{max-width:1180px}}.full-in h1{{max-width:14ch}}
+.menu{{list-style:none;columns:2 340px;column-gap:72px;margin-top:52px}}.menu li{{break-inside:avoid;padding:18px 0}}
+.mline{{display:flex;align-items:baseline;gap:12px}}.mline h3{{font-size:1.45rem;white-space:nowrap}}.leader{{flex:1;border-bottom:2px dotted color-mix(in srgb,var(--ink) 30%,transparent);transform:translateY(-6px)}}
+.mic{{color:var(--mark)}}.menu p{{color:var(--muted);margin-top:6px;max-width:48ch}}.feats-menu,.feats-service-menu{{padding:112px 0}}
+.feats-service-menu .menu{{columns:1;max-width:760px;margin-inline:auto}}.feats-service-menu .mline h3{{font-size:1.9rem}}.feats-service-menu .leader{{border-bottom:1px solid color-mix(in srgb,var(--mark) 70%,transparent)}}
+.hero-portrait{{padding:24px 0 96px}}.portrait-grid{{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:64px;align-items:center}}
+.portrait-pic img,.portrait-pic[art]{{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:999px 999px 28px 28px;
+background:linear-gradient(160deg,var(--ink),var(--ink2))}}.portrait-copy h1{{font-weight:600;font-size:clamp(3rem,6vw,5.6rem);line-height:.95}}
+.s-beauty h1,.s-beauty h2,.s-beauty h3{{font-weight:600;letter-spacing:-.01em}}.s-beauty .btn{{border-radius:999px}}
+.hero-poster{{padding:20px 0 0}}.hero-poster h1{{font-size:clamp(3.6rem,10.5vw,9.5rem);line-height:.86;max-width:none;text-transform:uppercase;letter-spacing:-.01em;margin-bottom:36px}}
+.poster-grid{{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(320px,.75fr);gap:40px;align-items:start;padding-bottom:72px}}
+.poster-pic img{{width:100%;aspect-ratio:16/10;object-fit:cover;clip-path:polygon(0 0,100% 0,100% 86%,88% 100%,0 100%);border-radius:4px}}
+.hero-poster .lede{{margin:24px 0 26px}}.s-fitness .btn{{background:var(--mark);border-color:var(--mark);color:#fff;text-transform:uppercase;letter-spacing:.04em}}
+.s-fitness .btn.ghost{{background:transparent;color:var(--ink2);border-color:var(--ink2)}}
+.marquee{{background:var(--ink2);color:#fff;overflow:hidden;padding:18px 0;white-space:nowrap}}.marquee div{{display:inline-flex;gap:56px;animation:slide 30s linear infinite}}
+.marquee span{{font-family:{p['display']},sans-serif;font-size:1.8rem;text-transform:uppercase}}.marquee span::after{{content:"";display:inline-block;width:12px;height:12px;background:var(--mark);margin-left:56px;transform:rotate(45deg) translateY(-4px)}}
+@keyframes slide{{to{{transform:translateX(-50%)}}}}
+.feats-tiles{{padding:104px 0}}.feats-tiles h2{{font-size:clamp(2.4rem,5vw,4rem);text-transform:uppercase}}
+.tiles{{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;margin-top:40px}}
+.tile{{background:var(--ink2);color:#fff;padding:32px 28px;border-radius:6px;min-height:220px;display:flex;flex-direction:column;justify-content:flex-end}}
+.tile:nth-child(3n+2){{background:var(--mark)}}.tile h3{{color:#fff;font-size:1.9rem;text-transform:uppercase;margin:16px 0 6px}}.tile p{{color:rgba(255,255,255,.82)}}.tile .ic{{background:rgba(255,255,255,.14);color:#fff}}
+.book{{padding:0 0 112px}}.book-grid{{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,440px);gap:64px;align-items:center;
+background:color-mix(in srgb,var(--ink) 7%,var(--paper));border-radius:min(var(--r),36px);padding:clamp(28px,5vw,64px)}}
+.book-copy h2{{font-size:clamp(2rem,3.6vw,3rem);line-height:1.05}}.book-copy p{{color:var(--muted);margin-top:14px;max-width:46ch}}
+.s-beauty .book-grid{{background:var(--ink2)}}.s-beauty .book-copy h2,.s-beauty .book-copy .facts{{color:#fff}}.s-beauty .book-copy p{{color:rgba(255,255,255,.75)}}.s-beauty .facts svg{{color:var(--mark)}}
+.s-food .book-grid{{background:var(--ink2)}}.s-food .book-copy h2,.s-food .book-copy .facts{{color:#fff}}.s-food .book-copy p{{color:rgba(255,255,255,.78)}}.s-food .book-copy .facts svg{{color:var(--mark)}}
+.moment+section,.marquee+section{{padding-top:104px!important}}
 @keyframes rise{{from{{opacity:0;transform:translateY(26px)}}to{{opacity:1;transform:none}}}}
 @keyframes sweep{{from{{background-size:0 100%}}to{{background-size:100% 100%}}}}
 @keyframes settle{{from{{opacity:0;transform:translateY(40px) rotate(1.5deg)}}to{{opacity:1;transform:none}}}}
 .hero-copy>*{{animation:rise .9s cubic-bezier(.2,.7,.2,1) both}}.hero-copy>*:nth-child(2){{animation-delay:.08s}}.hero-copy>*:nth-child(3){{animation-delay:.16s}}
 .hero-copy>*:nth-child(4){{animation-delay:.24s}}.hero-copy>*:nth-child(5){{animation-delay:.32s}}
 .note mark{{animation:sweep 1.1s .5s cubic-bezier(.6,0,.2,1) both}}.sheet{{animation:settle 1s .25s cubic-bezier(.2,.7,.2,1) both}}
-@media(prefers-reduced-motion:reduce){{*,*::before{{animation:none!important;transition:none!important}}}}
-@media(max-width:900px){{.hero-grid,.feats-grid,.moment-grid{{grid-template-columns:1fr}}.feats-head{{position:static}}.steps ol{{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){{*,*::before{{animation:none!important;transition:none!important}}.marquee div{{animation:none}}}}
+@media(max-width:900px){{.hero-grid,.feats-grid,.moment-grid,.portrait-grid,.poster-grid,.book-grid{{grid-template-columns:1fr}}
+.float{{position:static;margin-top:-40px;margin-inline:16px}}.arch-pic img{{border-radius:200px 200px 24px 24px;aspect-ratio:4/3}}.portrait-pic img{{aspect-ratio:1}}
+.hero-full{{min-height:640px}}.menu{{columns:1}}.mline h3{{white-space:normal}}.feats-head{{position:static}}.steps ol{{grid-template-columns:1fr}}
 .band-in{{flex-direction:column;align-items:flex-start}}.pics{{grid-template-columns:1fr 1fr}}.pics img:first-child{{grid-column:span 2;grid-row:auto}}.hero{{padding-bottom:64px}}
 .feats{{padding:80px 0}}.moment{{padding:64px 0}}}}"""
     return f"""<!doctype html><html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -317,6 +421,6 @@ footer{{border-top:1px solid color-mix(in srgb,var(--ink) 12%,transparent)}}.foo
 <meta property="og:title" content="{E(b.seo_title or b.business)}"><meta property="og:description" content="{E(c['subheadline'])}">
 <meta name="aimva:layout" content="studio"><meta name="aimva:preset" content="{preset}">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family={p['fonts']}&display=swap" rel="stylesheet">{tracking}
-<style>{css}</style></head><body>
+<style>{css}</style></head><body class="s-{preset}">
 <header class="top"><div class="wrap">{f'<img class="logo" src="{E(media["logo"])}" alt="{E(b.business)}">' if media.get("logo") else f'<p class="brand">{E(b.business)}</p>'}<a class="btn ghost" href="#contact">{E(b.cta)}</a></div></header>
-<main>{hero}{moment}{features}{gallery}{quotes}{prices}{steps}{faq}{band}</main>{footer}{form_script}</body></html>"""
+<main>{"".join(parts[k] for k in layout["order"])}</main>{footer}{form_script}</body></html>"""
