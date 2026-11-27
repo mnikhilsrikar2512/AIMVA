@@ -17,27 +17,27 @@ E = H.escape
 
 PRESETS = {
     # paper, ink (deep brand), ink2 (darker), mark (accent), pop (second accent), text, muted, card
-    "education": {"paper": "#F5F6FB", "ink": "#1F2E78", "ink2": "#111A4A", "mark": "#FFD84D", "pop": "#E2553A",
+    "education": {"paper": "#ECEFFA", "ink": "#1F2E78", "ink2": "#111A4A", "mark": "#FFD84D", "pop": "#E2553A",
                   "text": "#1E2340", "muted": "#596079", "card": "#FFFFFF",
                   "fonts": "Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600",
                   "display": "'Bricolage Grotesque'", "body": "'Instrument Sans'", "radius": "18px", "texture": "graph"},
-    "clinic": {"paper": "#F2F7F6", "ink": "#0F6F68", "ink2": "#08393A", "mark": "#9FE0D2", "pop": "#F4A65D",
+    "clinic": {"paper": "#E4F1EE", "ink": "#0F6F68", "ink2": "#08393A", "mark": "#9FE0D2", "pop": "#F4A65D",
                "text": "#10302F", "muted": "#4D6866", "card": "#FFFFFF",
                "fonts": "Fraunces:opsz,wght@9..144,500;9..144,650&family=Manrope:wght@400;500;700",
                "display": "'Fraunces'", "body": "'Manrope'", "radius": "28px", "texture": "rings"},
-    "food": {"paper": "#FFFBF3", "ink": "#7A1F2B", "ink2": "#3E0D16", "mark": "#F2A900", "pop": "#2F6B3B",
+    "food": {"paper": "#FBEEDB", "ink": "#7A1F2B", "ink2": "#3E0D16", "mark": "#F2A900", "pop": "#2F6B3B",
              "text": "#2A1418", "muted": "#6E5458", "card": "#FFFFFF",
              "fonts": "Young+Serif&family=Work+Sans:wght@400;500;700",
              "display": "'Young Serif'", "body": "'Work Sans'", "radius": "22px", "texture": "leaf"},
-    "beauty": {"paper": "#F8F4F1", "ink": "#1F3B2D", "ink2": "#11231A", "mark": "#D9B45A", "pop": "#E6C3B8",
+    "beauty": {"paper": "#F2E6DF", "ink": "#1F3B2D", "ink2": "#11231A", "mark": "#D9B45A", "pop": "#E6C3B8",
                "text": "#1B241F", "muted": "#5D665F", "card": "#FFFFFF",
                "fonts": "Cormorant+Garamond:wght@500;600;700&family=Jost:wght@400;500;600",
                "display": "'Cormorant Garamond'", "body": "'Jost'", "radius": "999px", "texture": "arcs"},
-    "fitness": {"paper": "#F3F3EF", "ink": "#1B1B3A", "ink2": "#0E0E22", "mark": "#FF5A1F", "pop": "#3D4BFF",
+    "fitness": {"paper": "#EAEAE2", "ink": "#1B1B3A", "ink2": "#0E0E22", "mark": "#FF5A1F", "pop": "#3D4BFF",
                 "text": "#15152B", "muted": "#55556B", "card": "#FFFFFF",
                 "fonts": "Barlow+Condensed:wght@700;800&family=Barlow:wght@400;500;600",
                 "display": "'Barlow Condensed'", "body": "'Barlow'", "radius": "6px", "texture": "stripes"},
-    "general": {"paper": "#F4F6FA", "ink": "#22356B", "ink2": "#141F40", "mark": "#F6B93B", "pop": "#2BB3A3",
+    "general": {"paper": "#EAEFF7", "ink": "#22356B", "ink2": "#141F40", "mark": "#F6B93B", "pop": "#2BB3A3",
                 "text": "#1A2236", "muted": "#566079", "card": "#FFFFFF",
                 "fonts": "Sora:wght@500;600;700&family=DM+Sans:wght@400;500;700",
                 "display": "'Sora'", "body": "'DM Sans'", "radius": "16px", "texture": "dots"},
@@ -403,7 +403,24 @@ background:color-mix(in srgb,var(--ink) 7%,var(--paper));border-radius:min(var(-
 .book-copy h2{{font-size:clamp(2rem,3.6vw,3rem);line-height:1.05}}.book-copy p{{color:var(--muted);margin-top:14px;max-width:46ch}}
 .s-beauty .book-grid{{background:var(--ink2)}}.s-beauty .book-copy h2,.s-beauty .book-copy .facts{{color:#fff}}.s-beauty .book-copy p{{color:rgba(255,255,255,.75)}}.s-beauty .facts svg{{color:var(--mark)}}
 .s-food .book-grid{{background:var(--ink2)}}.s-food .book-copy h2,.s-food .book-copy .facts{{color:#fff}}.s-food .book-copy p{{color:rgba(255,255,255,.78)}}.s-food .book-copy .facts svg{{color:var(--mark)}}
-.moment+section,.marquee+section{{padding-top:104px!important}}
+/* colour down the page, not white on white: a tinted hero, then sections that alternate tint, white and dark */
+main>section:not(.hero):not(.moment):not(.band):not(.book){{padding:104px 0}}
+.hero:not(.hero-full){{background:radial-gradient(55% 75% at 92% 0%,color-mix(in srgb,var(--mark) 42%,transparent),transparent 62%),
+radial-gradient(45% 60% at 0% 100%,color-mix(in srgb,var(--ink) 16%,transparent),transparent 62%),var(--paper)}}
+.feats{{background:color-mix(in srgb,var(--mark) 20%,var(--paper))}}
+.feats .rows li,.feats .card{{border-color:color-mix(in srgb,var(--ink) 16%,transparent)}}
+.gallery{{background:var(--ink2)}}.gallery h2{{color:#fff}}
+.steps{{background:#fff}}.steps li{{border-top-color:var(--ink)}}
+.quotes,.prices{{background:color-mix(in srgb,var(--ink) 8%,var(--paper))}}
+.faq{{background:color-mix(in srgb,var(--mark) 14%,var(--paper))}}
+.band,.book{{background:#fff;padding:0 0 104px}}.steps+.band,.steps+.book{{padding-top:0}}
+footer{{background:var(--ink2);color:rgba(255,255,255,.75);border:0}}footer .brand{{color:#fff}}footer a{{color:#fff}}
+.s-fitness .feats{{background:var(--paper)}}.s-fitness .gallery{{background:var(--mark)}}
+.s-clinic .feats{{background:color-mix(in srgb,var(--mark) 34%,var(--paper))}}.s-clinic .card{{background:#fff}}.s-clinic .card:nth-child(even){{background:color-mix(in srgb,var(--mark) 18%,#fff)}}
+.s-beauty .feats{{background:color-mix(in srgb,var(--pop) 38%,var(--paper))}}
+.s-food .feats{{background:color-mix(in srgb,var(--mark) 26%,var(--paper))}}
+.s-food .gallery{{background:color-mix(in srgb,var(--pop) 16%,var(--paper))}}.s-beauty .gallery{{background:color-mix(in srgb,var(--mark) 22%,var(--paper))}}
+.s-food .gallery h2,.s-beauty .gallery h2{{color:var(--ink2)}}
 @keyframes rise{{from{{opacity:0;transform:translateY(26px)}}to{{opacity:1;transform:none}}}}
 @keyframes sweep{{from{{background-size:0 100%}}to{{background-size:100% 100%}}}}
 @keyframes settle{{from{{opacity:0;transform:translateY(40px) rotate(1.5deg)}}to{{opacity:1;transform:none}}}}
