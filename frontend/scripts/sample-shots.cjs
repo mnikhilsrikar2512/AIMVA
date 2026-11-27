@@ -8,7 +8,7 @@ const fs = require("fs");
 const os = require("os");
 
 const DIR = path.join(__dirname, "..", "public", "samples");
-const KEYS = ["homes", "dental", "coaching", "cafe"];
+const KEYS = ["homes", "dental", "coaching", "cafe", "salon", "fitness"];
 // name, viewport, scale, full page (capped), WebP width
 const SHOTS = [["m", { width: 390, height: 844 }, 2, false, 560], ["full", { width: 390, height: 844 }, 1.5, true, 480], ["d", { width: 1280, height: 800 }, 1, false, 960]];
 

@@ -29,7 +29,7 @@ export function UseCasesIndex() {
       <section className="border-t border-line">
         <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
           <Heading label="Made with AIMVA" title="Pages it made for businesses like these."
-            sub="Four sample businesses, four short briefs, four different layouts, straight from the page builder. Open one to scroll the real page; its form is switched off." />
+            sub="Six sample businesses, six short briefs, straight from the page builder, with pictures made by AIMVA's own picture tool. Open one to scroll the real page; its form is switched off." />
           <SampleGallery />
         </div>
       </section>
