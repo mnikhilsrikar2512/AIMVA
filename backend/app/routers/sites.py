@@ -24,6 +24,7 @@ from PIL import Image
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, object_session
 
+from ..site_motion import add_motion
 from ..config import settings
 from ..db import get_db
 from ..brand import UPLOADS, asset_bytes, primary_logo
@@ -418,6 +419,58 @@ def _design_notes(b: Brief) -> str:
     return writer_notes(m)
 
 
+def _trust_chips(b: Brief, wa_num: str, callback: bool) -> list:
+    """Short, true facts under the hero: the owner's own chips, else ones taken from the brief (never invented)."""
+    if b.chips:
+        return b.chips[:5]
+    out = [b.offer] if b.offer else []
+    if b.location_line:
+        out.append(b.location_line)
+    if callback:
+        out.append("Quick call back")
+    if wa_num:
+        out.append("Chat on WhatsApp")
+    return [x for x in out if x][:4]
+
+
+def _structure(b: Brief, blocks: list, layout: str, wa_num: str, callback: bool, tel: str) -> list:
+    """The page's middle in a proven order: trust strip, the owner's sections, how it works, then a closing call to act
+    (skipped where the form follows straight after anyway). The steps describe the enquiry itself, so they are true for
+    every business."""
+    e = H.escape
+    chips = _trust_chips(b, wa_num, callback)
+    trust = ('<section data-aimva-section="trust"><ul class="trust">' + "".join(f"<li>{e(c)}</li>" for c in chips) + "</ul></section>"
+             if len(chips) >= 2 else "")
+    reach = "by phone or WhatsApp" if wa_num else "by phone"
+    final = b.offer or b.cta
+    steps = ('<section class="block" data-aimva-section="steps"><h2>How it works</h2><ol class="steps">'
+             f'<li><h3>Tell us what you need</h3><p>Fill in the short form. It takes less than a minute.</p></li>'
+             f'<li><h3>We get back to you</h3><p>You hear from {e(b.business)} shortly, {reach}.</p></li>'
+             f'<li><h3>{e(final)}</h3><p>Pick a time that suits you.</p></li></ol></section>')
+    out = ([trust] if trust else []) + blocks[:1] + [steps] + blocks[1:]
+    if layout != "centered":
+        wa = f'<a class="ghost" href="https://wa.me/{wa_num}" target="_blank" rel="noopener">WhatsApp us</a>' if wa_num else ""
+        out.append(f'<section class="cta-band" data-aimva-section="cta"><h2>{e(b.offer or "Ready when you are")}</h2>'
+                   f'<p>{e(b.subheadline or ("Talk to " + b.business + " today."))[:160]}</p>'
+                   f'<div class="row"><a class="btn-inline" href="#contact">{e(b.cta)}</a>{tel if tel.startswith("<a class=\"ghost\" href=\"tel:") else wa}</div></section>')
+    return out
+
+
+def _footer(b: Brief, wa_num: str) -> str:
+    e = H.escape
+    bits = []
+    if b.address:
+        bits.append(f"<span>{e(b.address)}</span>")
+    if b.shows_phone:
+        bits.append(f'<a href="tel:{e(b.phone)}">{e(b.phone)}</a>')
+    if wa_num:
+        bits.append(f'<a href="https://wa.me/{wa_num}" target="_blank" rel="noopener">WhatsApp</a>')
+    if b.contact_email:
+        bits.append(f'<a href="mailto:{e(b.contact_email)}">{e(b.contact_email)}</a>')
+    return (f'<footer data-aimva-section="footer"><span>© <b>{e(b.business)}</b></span>'
+            f'<span class="fc">{"".join(bits)}</span></footer>')
+
+
 def template_html(b: Brief, slug: str, media: Optional[dict] = None, playbook: str = "other", copy: Optional[dict] = None) -> str:
     e = H.escape
     media = media or {"hero": b.hero_image if b.hero_image.startswith("https://") else "", "gallery": [], "logo": ""}
@@ -472,7 +525,7 @@ def template_html(b: Brief, slug: str, media: Optional[dict] = None, playbook: s
     blocks = []
     for sec in b.sections:
         if sec == "features" and layout != "bento":
-            blocks.append('<section class="block" data-aimva-section="features"><div class="feats">'
+            blocks.append(f'<section class="block" data-aimva-section="features"><h2>Why {e(b.business)}</h2><div class="feats">'
                           + "".join(feature_item(i, x) for i, x in enumerate(feats[:8], 1)) + "</div></section>")
         elif sec == "about" and b.about:
             blocks.append(f'<section class="block" data-aimva-section="about"><h2>About {e(b.business)}</h2><p>{e(b.about)}</p></section>')
@@ -493,6 +546,7 @@ def template_html(b: Brief, slug: str, media: Optional[dict] = None, playbook: s
         elif sec == "contact_info" and (b.shows_phone or b.contact_email or b.address):
             bits = [x for x in (e(b.phone) if b.shows_phone else "", e(b.contact_email), e(b.address)) if x]
             blocks.append(f'<section class="block" data-aimva-section="contact_info"><h2>Contact</h2><p>{" · ".join(bits)}</p></section>')
+    blocks = _structure(b, blocks, layout, wa_num, callback, tel)
     nav = f"<nav>{brand}{tel}</nav>"
     intro = f'<h1><span>{headline}</span></h1><p class="sub">{sub}</p>'
     if layout == "centered":
@@ -550,7 +604,18 @@ blockquote{{font-size:16px}}figcaption{{margin-top:10px;color:{muted};font-size:
 .gallery{{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}}.gallery img{{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:var(--r)}}
 details{{border-bottom:1px solid {line};padding:14px 0}}summary{{font-weight:600;cursor:pointer}}details p{{margin-top:8px;color:{muted}}}
 .wa-float{{position:fixed;right:20px;bottom:20px;width:56px;height:56px;border-radius:50%;background:#25d366;display:grid;place-items:center;color:#fff;text-decoration:none;box-shadow:0 10px 30px rgba(0,0,0,.25)}}
-footer{{padding:32px 0;color:{muted};font-size:14px;border-top:1px solid {line}}}
+footer{{padding:32px 0;color:{muted};font-size:14px;border-top:1px solid {line};display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between}}
+footer b{{color:{fg}}}footer a{{color:inherit}}footer .fc{{display:flex;flex-wrap:wrap;gap:6px 18px}}
+.trust{{display:flex;flex-wrap:wrap;gap:10px;padding:8px 0 56px;list-style:none;padding-left:0}}
+.trust li{{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:{card};border:1px solid {line};font-size:14px;font-weight:600}}
+.trust li::before{{content:"";width:8px;height:8px;border-radius:50%;background:var(--a);flex:none}}
+.steps{{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;counter-reset:st;list-style:none;padding:0}}
+.steps li{{position:relative;background:{card};border:1px solid {line};border-radius:var(--r);padding:24px 24px 24px 76px;counter-increment:st}}
+.steps li::before{{content:counter(st);position:absolute;left:22px;top:22px;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;
+font-weight:800;background:var(--p);color:var(--on-p)}}.steps h3{{font-size:17px;margin-bottom:4px}}.steps p{{color:{muted};font-size:15px}}
+.cta-band{{border-radius:calc(var(--r) * 1.5);padding:44px 32px;text-align:center;color:var(--on-p);background:radial-gradient(circle at 88% 12%,color-mix(in srgb,var(--a) 45%,transparent),transparent 42%),linear-gradient(135deg,var(--p),color-mix(in srgb,var(--p) 72%,#000));margin-bottom:72px}}
+.cta-band h2{{font-size:clamp(26px,3.6vw,38px);margin-bottom:10px;color:inherit}}.cta-band p{{opacity:.9;margin-bottom:22px}}
+.cta-band .row{{justify-content:center}}.cta-band .btn-inline{{background:var(--on-p);color:var(--p)}}.cta-band .ghost{{border-color:currentColor;color:inherit}}
 .top{{margin:0 -20px;padding:0 20px;position:relative;isolation:isolate}}.top::before{{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none}}
 {DECOR_CSS[decor] if layout != "immersive" else ""}
 {_layout_css(layout, colours)}
@@ -558,7 +623,19 @@ footer{{padding:32px 0;color:{muted};font-size:14px;border-top:1px solid {line}}
 @media(max-width:820px){{.hero{{grid-template-columns:1fr!important;padding-top:24px;min-height:0}}.cols{{grid-template-columns:1fr!important}}.cols aside{{position:static}}}}
 </style></head><body><div class="wrap">
 {body}
-<footer data-aimva-section="footer">© {e(b.business)}{(" · " + e(b.address)) if b.address else ""}</footer></div>{float_wa}{_form_script(slug, b.thank_you)}</body></html>"""
+{_footer(b, wa_num)}</div>{float_wa}{_form_script(slug, b.thank_you)}</body></html>"""
+
+
+AI_STRUCTURE = (
+    "Page structure, top to bottom: a header with the business name and a button that jumps to the form (href=\"#contact\"); "
+    "the hero (headline, a one-line subheadline, the main button and a second way to reach them); right under the hero a trust "
+    "strip, <ul class=\"trust\">, of 3 or 4 short facts taken only from the details above; a section heading (h2) over every "
+    "section; the sections listed; a 'How it works' section, <ol class=\"steps\">, with 3 short steps about making an enquiry "
+    "(fill the form, hear back, get the offer); a closing call-to-action band, <section class=\"cta-band\">, with the offer and "
+    "a button to the form; the lead form inside an element with id=\"contact\"; a footer with the business name and the contact "
+    "details given. Design: a clear type scale, generous spacing, cards with soft shadows, and smooth CSS transitions on :hover "
+    "and :focus-visible for buttons, links and cards. Don't write any JavaScript or scroll animations: the page gets those "
+    "automatically. ")
 
 
 def _ai_brief(b: Brief, reference: str = "", playbook: str = "other") -> str:
@@ -583,6 +660,7 @@ def _ai_brief(b: Brief, reference: str = "", playbook: str = "other") -> str:
             f"Colours: primary {b.primary}, accent {b.accent}; button text {on_color(b.primary)}. {('Phone: ' + b.phone + '. ') if b.shows_phone else 'Do not show any business phone number. '}WhatsApp: {b.whatsapp}. Email: {b.contact_email}. "
             f"{CALLBACK_RULE if b.contact_mode != 'own_phone' else ''}"
             f"Address: {b.address}. Sections after the hero, in order: {'; '.join(sections) or 'features'}. "
+            + AI_STRUCTURE +
             f"Never invent testimonials, reviews, ratings, prices, awards or statistics that aren't given above. "
             f"Use the image placeholder src values __HERO__ for the hero image and __GALLERY_1__.. for gallery images if relevant. "
             f"Include exactly one lead form with the attribute data-aimva-lead containing inputs named: {', '.join(b.form_fields)}, "
@@ -890,7 +968,7 @@ def get_site(site_id: int, user: User = Depends(current_user), db: Session = Dep
 def preview_site(site_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Owner-only render for thumbnails: works for drafts and doesn't count as a visit."""
     s = _own(db, user, site_id)
-    return HTMLResponse(s.html or "", headers={"Content-Security-Policy": SITE_CSP, "X-Content-Type-Options": "nosniff",
+    return HTMLResponse(add_motion(s.html or ""), headers={"Content-Security-Policy": SITE_CSP, "X-Content-Type-Options": "nosniff",
                                                "Cache-Control": "no-store"})
 
 
@@ -1135,6 +1213,7 @@ def with_nav(html: str, s: Site, current: str = "", base: str = "") -> str:
     html = html.replace('href="#aimva-home"', f'href="{H.escape(base or f"/s/{s.slug}")}"')
     if 'name="callback"' in html and not can_call_back(s.user_id):
         html = _CALLBACK_LABEL.sub("", html)  # no phone line yet: don't promise a call within a minute
+    html = add_motion(html)  # animations and interactions, added when the page is served so every page gets the latest
     nav = nav_html(s, current, base)
     if not nav:
         return html

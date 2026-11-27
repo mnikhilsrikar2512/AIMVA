@@ -18,9 +18,10 @@ const SHOTS = [["m", { width: 390, height: 844 }, 2, false, 560], ["full", { wid
   const jobs = [];
   for (const key of KEYS) {
     for (const [name, viewport, scale, full, width] of SHOTS) {
-      const page = await browser.newPage({ viewport, deviceScaleFactor: scale });
+      const page = await browser.newPage({ viewport, deviceScaleFactor: scale, reducedMotion: "reduce" });
       await page.goto("file://" + path.join(DIR, `${key}.html`), { waitUntil: "networkidle" }).catch(() => {});
-      await page.addStyleTag({ content: "#aimva-sample{display:none!important}" });
+      // The page's motion kit: everything shown at rest, and no floating bars over the screenshot.
+      await page.addStyleTag({ content: "#aimva-sample,#am-bar,#am-dock,#am-progress{display:none!important}.am-in{opacity:1!important;transform:none!important}" });
       // Scroll once so reveal-on-scroll sections are drawn in the full-page shot.
       await page.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 400) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 60)); } scrollTo(0, 0); });
       await page.waitForTimeout(700);
