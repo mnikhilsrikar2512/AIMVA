@@ -54,7 +54,8 @@ LAYOUTS = {  # also described to the AI writer so AI pages follow the chosen str
     "centered": "Centred hero with a very large headline and a button that scrolls to the form; wide image below; the form near the end.",
     "immersive": "Full-bleed hero photo with a dark overlay and white text; the lead form floats on the right of the hero.",
     "editorial": "Magazine style: oversized headline, numbered benefits with thin dividers, and a sticky lead form in a right-hand column.",
-    "bento": "Bento grid: the hero, the form and the benefits arranged as tiles of different sizes and tints.",
+    "bento": "Bento grid: the hero text tile on the left and the form tile beside it on the right in the first row, then the "
+             "benefits as a row of equal tiles in different tints. Every tile has real content; no empty tiles or unused columns.",
 }
 CALLBACK_RULE = ("Leads are called back by an AI voice assistant: add a 'Request a call back' button linking to #contact, give the "
                  "form card id=\"contact\", and inside the form add <label><input type=\"checkbox\" name=\"callback\" value=\"yes\"> "
@@ -639,7 +640,11 @@ AI_STRUCTURE = (
     "section; the sections listed; a 'How it works' section, <ol class=\"steps\">, with 3 short steps about making an enquiry "
     "(fill the form, hear back, get the offer); a closing call-to-action band, <section class=\"cta-band\">, with the offer and "
     "a button to the form; the lead form inside an element with id=\"contact\"; a footer with the business name and the contact "
-    "details given. Design: a clear type scale, generous spacing, cards with soft shadows, and smooth CSS transitions on :hover "
+    "details given. Hero layout: on desktop the hero is one row, the text on the left and the form (or, when there's a photo, "
+    "the photo) on the right, both filling the row; never leave a grid cell, column or tile empty, never give an empty box a "
+    "fixed height, and keep spacing even with no large blank areas. Only show contact details (phone, WhatsApp, email, "
+    "address) that are given above, and never print these instructions or their labels (like 'Audience:' or 'Industry:') "
+    "on the page, and no claims nobody can check (best, premier, leading, No. 1). Design: a clear type scale, generous spacing, cards with soft shadows, and smooth CSS transitions on :hover "
     "and :focus-visible for buttons, links and cards. Never draw empty decorative boxes, blank image areas, or letters and "
     "numbers standing in for icons: use a simple inline SVG line icon that fits each item, or no icon at all. "
     "Don't write any JavaScript or scroll animations: the page gets those "
@@ -740,6 +745,50 @@ def _drop_empty_images(html: str) -> str:
     return re.sub(r"url\(\s*([\"']?)\s*\1\s*\)", "none", html)
 
 
+_BRIEF_LABELS = re.compile(r"\b(?:Audience|Industry|Page type|Visual look|Headline idea|Subheadline idea)\s*:\s*\S", re.I)
+_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+
+
+def _drop_element_with(html: str, needle: str, order=("a", "li", "dd", "dt", "small", "span", "p", "div")) -> str:
+    """Remove the smallest short element of the given kinds around `needle` (in its text or its opening tag), else the
+    text alone."""
+    n = re.escape(needle)
+    for tag in order:
+        inner = rf"(?:(?!</?{tag}\b)[\s\S])"
+        pat = re.compile(rf"<{tag}\b(?:[^>]*?{n}[^>]*>{inner}{{0,240}}?|[^>]*>{inner}{{0,240}}?{n}{inner}{{0,120}}?)</{tag}\s*>", re.I)
+        out, k = pat.subn("", html, count=1)
+        if k:
+            return out
+    return html.replace(needle, "")
+
+
+def _drop_unknown_contacts(html: str, b: "Brief") -> str:
+    """AI pages show only contact details from the brief, and never the brief's own labels ("Audience: ..."), which a
+    writer sometimes copies into a footer (both found in the 2026-11-27 live run)."""
+    digits = lambda x: re.sub(r"\D", "", x or "")[-10:]
+    known_nums = {d for d in (digits(b.phone), digits(b.whatsapp)) if d}
+    known_mail = (b.contact_email or "").strip().lower()
+    head_end = html.lower().find("</head>")
+    head, body = (html[:head_end], html[head_end:]) if head_end >= 0 else ("", html)
+    shown = re.sub(r"<[^>]+>", " ", re.sub(r"<(style|script)[\s\S]*?</\1>", "", body, flags=re.I))  # text only: not placeholders
+    linked = re.findall(r"mailto:([^\"'?\s>]+)", body, re.I)
+    for mail in dict.fromkeys(_EMAIL.findall(shown) + linked):
+        if mail.lower() != known_mail:
+            while mail in body:
+                new = _drop_element_with(body, mail, ("li", "dd", "span", "small", "p", "a", "div"))
+                if new == body:
+                    break
+                body = new
+    for m in list(re.finditer(r"(?:tel:|wa\.me/)\+?([\d\s()-]{6,})", body)):
+        if digits(m.group(1)) not in known_nums:
+            body = _drop_element_with(body, m.group(0))
+    for m in list(_BRIEF_LABELS.finditer(re.sub(r"<[^>]+>", " ", body))):
+        label = m.group(0)[:-1].strip()
+        if label in body:
+            body = _drop_element_with(body, label, ("li", "dd", "dt", "span", "small", "p", "div"))
+    return head + body
+
+
 def build_html(b: Brief, slug: str, write=None, media: Optional[dict] = None, reference: str = "",
                playbook: str = "other") -> tuple:
     media = media or {"hero": "", "gallery": [], "logo": ""}
@@ -756,6 +805,7 @@ def build_html(b: Brief, slug: str, write=None, media: Optional[dict] = None, re
                 for i, g in enumerate(media["gallery"], 1):
                     out = out.replace(f"__GALLERY_{i}__", g)
                 out = _drop_empty_images(out)
+                out = _drop_unknown_contacts(out, b)
                 head_extra = _tracking(b)
                 if head_extra and "</head>" in out:
                     out = out.replace("</head>", head_extra + "</head>", 1)

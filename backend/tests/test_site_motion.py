@@ -70,3 +70,14 @@ def test_no_photo_rule_reaches_the_writer(monkeypatch):
 def test_kit_gives_bare_heroes_a_backdrop_and_fills_empty_picture_boxes():
     js = add_motion("<html><head></head><body></body></html>")
     assert "am-backdrop" in js and "am-art" in js and "am-deco" in js
+
+
+def test_ai_pages_keep_only_contact_details_from_the_brief():
+    b = S.Brief(business="Annapurna Tiffins", offer="10% off", whatsapp="+919876500011", features=["Dosa"])
+    page = ('<html><head></head><body><form data-aimva-lead><div><label>Email</label><input name="email" '
+            'placeholder="you@example.com"></div></form><footer><p>Audience: Office goers</p><div>'
+            '<span>Email: <a href="mailto:contact@annapurna.in">contact@annapurna.in</a></span>'
+            '<a href="https://wa.me/919876500011">WhatsApp</a><a href="tel:+919999988888">Call</a></div></footer></body></html>')
+    out = S._drop_unknown_contacts(page, b)
+    assert "contact@annapurna.in" not in out and "Audience" not in out and "tel:+919999988888" not in out
+    assert "wa.me/919876500011" in out and 'placeholder="you@example.com"' in out  # real number and the form stay
