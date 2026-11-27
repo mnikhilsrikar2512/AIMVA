@@ -62,7 +62,26 @@ COPY_LIMITS = {"headline": 72, "subheadline": 190, "hero_note": 48, "statement":
                "features_intro": 180, "steps_title": 50, "band_title": 70, "band_text": 170, "form_title": 44}
 
 
-def copy_prompt(b, playbook_rules: str = "", reference: str = "") -> str:
+# What the strongest small-business sites in each trade put first, gathered from 2026 roundups of well-reviewed
+# local-business sites (dental, tutoring, cafés, salons, gyms) and landing-page studies: one clear outcome headline,
+# one main action, proof right under it, availability and price made visible, real photos, a consistent identity.
+# These are content patterns for the writer, not anyone's design.
+TRADE_PATTERNS = {
+    "education": "Lead with the exam or class and the city. Make batch size, test rhythm, language and timings easy to "
+                 "find, because parents compare those first. The offer is a no-pressure demo class.",
+    "clinic": "Lead with the treatment or check-up and the area. Reassure (gentle, painless, clear costs) using only "
+              "the facts given, and make opening hours and how to book obvious. Never make medical promises.",
+    "food": "Lead with the signature dishes and the neighbourhood. Make hours, how to order (WhatsApp, pickup, delivery) "
+            "and how fast it is easy to find. Describe food plainly and appetisingly, without superlatives.",
+    "beauty": "Lead with the main services and the area. Make booking easy and timings clear; speak to the occasion "
+              "(after work, weddings) using only the facts given.",
+    "fitness": "Lead with the type of training and the area. Make the trial, timings and coaching style easy to find. "
+               "Never promise body results.",
+    "general": "Lead with what the customer gets and where. Make how to get started, timings and contact easy to find.",
+}
+
+
+def copy_prompt(b, playbook_rules: str = "", reference: str = "", preset: str = "") -> str:
     facts = {k: v for k, v in b.model_dump(include={"business", "industry", "audience", "offer", "headline", "subheadline",
                                                      "features", "about", "address", "location_line", "chips"}).items() if v}
     return (f"Write the words for a landing page in {b.language}. Facts: {json.dumps(facts, ensure_ascii=False)}. "
@@ -75,7 +94,8 @@ def copy_prompt(b, playbook_rules: str = "", reference: str = "") -> str:
             "of day or a price; otherwise null). "
             "Voice: plain, specific, warm; sentence case; no exclamation marks; no clichés like 'unlock', 'elevate', "
             "'journey', 'world-class'. Never invent numbers, prices, awards, reviews, contact details or facts not given, "
-            "and no claims nobody can check (best, premier, leading, No. 1). The headline names what the customer gets."
+            "and no claims nobody can check (best, premier, leading, No. 1). The headline names what the customer gets. "
+            + TRADE_PATTERNS.get(preset or preset_for(b.industry, b.business), TRADE_PATTERNS["general"])
             + playbook_rules + (f"\n\nBackground from the business:\n{reference[:5000]}" if reference else ""))
 
 
@@ -154,23 +174,26 @@ def render(b, slug: str, copy: dict, media: dict, preset: str, form_script: str,
            lang: str = "en") -> str:
     p = PRESETS.get(preset, PRESETS["general"])
     if getattr(b, "palette", "auto") == "brand":
-        p = {**p, "ink": b.primary, "mark": b.accent}
+        p = {**p, "ink": b.primary, "mark": b.accent, "ink2": f"color-mix(in srgb,{b.primary} 62%,#000)",
+             "paper": f"color-mix(in srgb,{b.primary} 4%,#fff)"}
     c = {**default_copy(b), **{k: v for k, v in copy.items() if v}}
     wa = re.sub(r"\D", "", b.whatsapp)
     second = (f'<a class="btn ghost" href="tel:{E(b.phone)}">Call {E(b.phone)}</a>' if b.shows_phone
               else f'<a class="btn ghost" href="https://wa.me/{wa}" target="_blank" rel="noopener">WhatsApp us</a>' if wa
               else '<a class="btn ghost" href="#contact">Request a call back</a>' if b.contact_mode != "own_phone" else "")
-    facts = [f["title"] for f in c.get("features", [])][:3]
+    facts = ([f"From {b.price_from}"] if getattr(b, "price_from", "") else []) + [f["title"] for f in c.get("features", [])]
+    facts = facts[:3]
     hero_img = media.get("hero") or ""
     note = f'<p class="note"><mark>{E(c["hero_note"])}</mark></p>' if c.get("hero_note") else ""
     hero = (f'<section class="hero" data-aimva-section="hero"><div class="wrap hero-grid"><div class="hero-copy">{note}'
             f'<h1>{E(c["headline"])}</h1><p class="lede">{E(c["subheadline"])}</p>'
             f'<div class="actions"><a class="btn" href="#contact">{E(b.cta)}</a>{second}</div>'
             + (f'<ul class="facts">{"".join(f"<li>{icon(x, 18)}<span>{E(x)}</span></li>" for x in facts)}</ul>' if facts else "")
-            + (f'<figure class="hero-pic"><img src="{E(hero_img)}" alt="{E(b.business)}"></figure>' if hero_img else "")
             + f'</div><div class="sheet" id="contact"><h2>{E(c["form_title"])}</h2>'
             f'<form data-aimva-lead>{_fields(b, labels)}<button class="btn wide" type="submit">{E(b.cta)}</button></form>'
-            '<p class="small">We only use your details to reply to you.</p></div></div></section>')
+            '<p class="small">We only use your details to reply to you.</p></div></div>'
+            + (f'<figure class="hero-pic wrap"><img src="{E(hero_img)}" alt="{E(b.business)}" fetchpriority="high" decoding="async"></figure>' if hero_img else "")
+            + '</section>')
     proof = c.get("proof")
     moment = ""
     if proof:
@@ -186,7 +209,7 @@ def render(b, slug: str, copy: dict, media: dict, preset: str, form_script: str,
                 + f'<a class="btn" href="#contact">{E(b.cta)}</a></div><ul class="rows">{rows}</ul></div></section>') if rows else ""
     gallery = ""
     if media.get("gallery"):
-        gallery = ('<section class="gallery" data-aimva-section="gallery"><div class="wrap"><div class="pics">'
+        gallery = ('<section class="gallery" data-aimva-section="gallery"><div class="wrap"><h2>A look inside</h2><div class="pics">'
                    + "".join(f'<img src="{E(g)}" alt="{E(b.business)}" loading="lazy">' for g in media["gallery"][:6]) + "</div></div></section>")
     quotes = ""
     if b.testimonials:
@@ -224,7 +247,7 @@ h1,h2,h3,.big,.statement,.brand{{font-family:{p['display']},Georgia,serif;color:
 img{{max-width:100%;display:block}}a{{color:inherit}}
 .wrap{{width:min(1180px,100% - 40px);margin-inline:auto}}.narrow{{width:min(760px,100% - 40px)}}
 header.top{{position:relative;z-index:2}}.top .wrap{{display:flex;justify-content:space-between;align-items:center;padding:22px 0}}
-.brand{{font-size:1.35rem;font-weight:700}}
+.brand{{font-size:1.35rem;font-weight:700}}.logo{{max-height:46px;width:auto}}
 .btn{{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:52px;padding:14px 26px;border-radius:min(var(--r),14px);
 background:var(--ink);color:#fff;font-weight:600;text-decoration:none;border:2px solid var(--ink);cursor:pointer;font:inherit;font-weight:600}}
 .btn.ghost{{background:transparent;color:var(--ink)}}.btn.wide{{width:100%}}
@@ -239,7 +262,8 @@ h1{{font-size:clamp(2.7rem,6.2vw,5.6rem);line-height:.98;font-weight:800;max-wid
 .actions{{display:flex;flex-wrap:wrap;gap:12px}}
 .facts{{list-style:none;display:flex;flex-wrap:wrap;gap:10px 26px;margin-top:40px;color:var(--ink2);font-weight:600;font-size:.98rem}}
 .facts li{{display:flex;align-items:center;gap:8px}}.facts svg{{color:var(--ink)}}
-.hero-pic{{margin-top:40px}}.hero-pic img{{border-radius:var(--r);aspect-ratio:16/10;object-fit:cover;width:100%}}
+.hero-pic{{margin-top:56px}}.hero-pic img{{border-radius:min(var(--r),28px);aspect-ratio:21/9;object-fit:cover;width:100%;
+box-shadow:0 40px 80px -40px color-mix(in srgb,var(--ink2) 55%,transparent);animation:rise 1.1s .35s cubic-bezier(.2,.7,.2,1) both}}
 .sheet{{position:relative;background:var(--card);border-radius:min(var(--r),24px);padding:34px 30px 26px;
 box-shadow:0 1px 0 color-mix(in srgb,var(--ink) 12%,transparent),0 30px 60px -30px color-mix(in srgb,var(--ink2) 45%,transparent)}}
 .sheet h2{{font-size:1.6rem;line-height:1.15;margin-bottom:20px}}
@@ -263,7 +287,7 @@ border-radius:12px;background:var(--paper);color:var(--text)}}
 .rows li:last-child{{border-bottom:1px solid color-mix(in srgb,var(--ink) 14%,transparent)}}
 .ic{{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--mark) 55%,#fff);color:var(--ink2)}}
 .rows h3{{font-size:1.45rem;line-height:1.2;margin-bottom:6px}}.rows p{{color:var(--muted);max-width:56ch}}
-.gallery{{padding:0 0 112px}}.pics{{display:grid;grid-template-columns:2fr 1fr 1fr;gap:14px}}.pics img{{width:100%;height:100%;min-height:220px;object-fit:cover;border-radius:min(var(--r),20px)}}
+.gallery{{padding:0 0 112px}}.gallery h2{{font-size:clamp(2rem,3.6vw,3rem);line-height:1.05;margin-bottom:32px}}.pics{{display:grid;grid-template-columns:1.5fr 1fr;grid-auto-rows:clamp(180px,22vw,290px);gap:14px}}.pics img{{width:100%;height:100%;object-fit:cover;border-radius:min(var(--r),20px)}}
 .pics img:first-child{{grid-row:span 2}}
 .quotes,.prices{{padding:0 0 112px}}.qgrid,.pgrid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;margin-top:36px}}
 .qgrid figure{{background:var(--card);padding:30px;border-radius:min(var(--r),20px)}}blockquote{{font-size:1.15rem;color:var(--ink2)}}figcaption{{margin-top:14px;color:var(--muted)}}
@@ -294,5 +318,5 @@ footer{{border-top:1px solid color-mix(in srgb,var(--ink) 12%,transparent)}}.foo
 <meta name="aimva:layout" content="studio"><meta name="aimva:preset" content="{preset}">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family={p['fonts']}&display=swap" rel="stylesheet">{tracking}
 <style>{css}</style></head><body>
-<header class="top"><div class="wrap"><p class="brand">{E(b.business)}</p><a class="btn ghost" href="#contact">{E(b.cta)}</a></div></header>
+<header class="top"><div class="wrap">{f'<img class="logo" src="{E(media["logo"])}" alt="{E(b.business)}">' if media.get("logo") else f'<p class="brand">{E(b.business)}</p>'}<a class="btn ghost" href="#contact">{E(b.cta)}</a></div></header>
 <main>{hero}{moment}{features}{gallery}{quotes}{prices}{steps}{faq}{band}</main>{footer}{form_script}</body></html>"""

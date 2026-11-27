@@ -81,3 +81,23 @@ def test_ai_pages_keep_only_contact_details_from_the_brief():
     out = S._drop_unknown_contacts(page, b)
     assert "contact@annapurna.in" not in out and "Audience" not in out and "tel:+919999988888" not in out
     assert "wa.me/919876500011" in out and 'placeholder="you@example.com"' in out  # real number and the form stay
+
+
+def test_pages_without_photos_get_default_photos_for_the_trade():
+    from app.site_stock import default_media, stock_set
+    assert stock_set("dental clinic") == "clinic" and stock_set("", "Skyline Homes", "real_estate") == "realestate"
+    m = default_media("dental clinic")
+    assert m["hero"].startswith("data:image/webp;base64,") and len(m["gallery"]) == 3
+    assert default_media("plumbing services")["hero"] == ""  # no photos for the trade: none, not a stranger's shop
+
+
+def test_studio_page_renders_without_inventing(monkeypatch):
+    from app import site_studio as ST
+    b = S.Brief(business="Vidya Coaching", industry="coaching institute", offer="Free demo class", cta="Book a demo",
+                features=["Batches of 20", "Open till 9 pm"])
+    copy = ST.parse_copy('{"headline": "JEE coaching", "proof": {"value": "9", "label": "Open late"}}', b)
+    assert "proof" not in copy  # a time of day is not a figure to celebrate
+    copy = ST.parse_copy('{"headline": "JEE coaching", "proof": {"value": "500", "label": "Toppers"}}', b)
+    assert "proof" not in copy  # not in the brief
+    html = ST.render(b, "v", copy, {"hero": "", "gallery": []}, ST.preset_for(b.industry), "", "", S.FIELD_LABELS)
+    assert "data-aimva-lead" in html and 'id="contact"' in html and "Bricolage" in html and ">20<" in html

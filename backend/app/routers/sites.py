@@ -8,6 +8,7 @@ import base64
 import html as H
 import io
 import json
+import os
 import re
 import secrets
 import zipfile
@@ -45,9 +46,10 @@ PageType = Literal["lead_gen", "product", "service", "event", "real_estate", "re
 Look = Literal["modern", "minimal", "bold", "elegant", "playful", "corporate"]
 Section = Literal["features", "about", "gallery", "testimonials", "pricing", "faq", "contact_info",
                   "configurations", "amenities", "location", "steps"]
-Layout = Literal["auto", "showcase", "split", "centered", "immersive", "editorial", "bento"]
+Layout = Literal["auto", "studio", "showcase", "split", "centered", "immersive", "editorial", "bento"]
 Decor = Literal["auto", "blobs", "grid", "dots", "plain"]
 LAYOUTS = {  # also described to the AI writer so AI pages follow the chosen structure
+    "studio": "Art-directed page designed for the kind of business (app/site_studio.py); the AI writes only the words.",
     "showcase": "Premium project microsite: full-bleed photo hero with a serif headline, fact chips, price card and stat strip, "
                 "then overview, plans, amenities, gallery, location, steps, FAQ and a detailed enquiry form.",
     "split": "Hero text on the left with the lead form beside it; sections below as card grids.",
@@ -156,6 +158,7 @@ class Brief(BaseModel):
     faqs: List[FAQ] = Field(default_factory=list, max_length=10)
     pricing: List[Plan] = Field(default_factory=list, max_length=4)
     gallery: List[str] = Field(default_factory=list, max_length=8)
+    stock_images: bool = True  # with no photos of their own, use AIMVA's default photos for the kind of business
     form_fields: List[FormField] = Field(default_factory=lambda: ["name", "phone", "email", "message"], max_length=8)
     form_title: str = Field("", max_length=80)
     thank_you: str = Field("Thanks! We'll be in touch shortly.", max_length=200)
@@ -311,6 +314,13 @@ def _media(db: Session, user_id: int, b: Brief) -> dict:
         if not lg:
             raise HTTPException(400, "Upload a logo in Brand Kit first, or turn off “Show my logo”.")
         logo = _embed(db, user_id, f"brand:{lg.id}", 400)
+    if b.stock_images and not b.hero_image and not b.gallery:  # no photos of their own: AIMVA's default photos for the trade
+        from ..site_stock import default_media
+        stock = default_media(b.industry, b.business, b.page_type)
+        if stock["hero"]:
+            if "gallery" not in b.sections:
+                b.sections = [*b.sections, "gallery"]
+            return {**stock, "logo": logo}
     return {"hero": _embed(db, user_id, b.hero_image), "gallery": [_embed(db, user_id, g, 1000) for g in b.gallery], "logo": logo}
 
 
@@ -792,6 +802,16 @@ def _drop_unknown_contacts(html: str, b: "Brief") -> str:
 def build_html(b: Brief, slug: str, write=None, media: Optional[dict] = None, reference: str = "",
                playbook: str = "other") -> tuple:
     media = media or {"hero": "", "gallery": [], "logo": ""}
+    if b.layout == "studio":
+        from .. import site_studio as ST
+        preset = ST.preset_for(b.industry, b.business)
+        if not [f for f in b.features if f.strip()]:  # nothing given: the trade's claim-free defaults, as on other layouts
+            b = b.model_copy(update={"features": PLAYBOOKS.get(playbook, PLAYBOOKS["other"])["safe_features"][:4]})
+        copy = ST.parse_copy(write(ST.copy_prompt(b, playbook_ai_rules(playbook), reference, preset), max_tokens=2000) or "", b) \
+            if (b.use_ai and write) else {}
+        html = ST.render(b, slug, copy, media, preset, _form_script(slug, b.thank_you), _tracking(b), FIELD_LABELS,
+                         LANG_CODES.get(b.language.lower(), "en"))
+        return html, ("ai" if copy else "template")
     if b.layout == "showcase":
         copy = showcase_copy(b, write, reference, playbook) if (b.use_ai and write) else {}
         return template_html(b, slug, media, playbook, copy), ("ai" if copy else "template")
@@ -882,7 +902,7 @@ STYLE_SETS = [  # look + font + background + theme pairings that read as clearly
     {"look": "corporate", "font": "inter", "decor": "plain", "theme": "light"},
     {"look": "minimal", "font": "inter", "decor": "grid", "theme": "dark"},
 ]  # ordered so any three in a row have different backgrounds
-LAYOUT_LABELS = {"showcase": "Showcase", "split": "Split", "centered": "Centred", "immersive": "Full-bleed photo", "editorial": "Editorial", "bento": "Bento grid"}
+LAYOUT_LABELS = {"studio": "Studio", "showcase": "Showcase", "split": "Split", "centered": "Centred", "immersive": "Full-bleed photo", "editorial": "Editorial", "bento": "Bento grid"}
 
 
 def ranked_layouts(db: Session, user: User, b: Brief, playbook: str) -> list:
@@ -892,7 +912,13 @@ def ranked_layouts(db: Session, user: User, b: Brief, playbook: str) -> list:
     if not (b.hero_image or b.gallery):
         photo = ("immersive", "showcase")  # a full-bleed hero needs a real photo
         prefs = [p for p in prefs if p not in photo] + [p for p in prefs if p in photo]
-    return sorted(prefs, key=lambda l: (used[l], prefs.index(l)))
+    # Studio pages lead (owner feedback 2026-11-27: the free-form layouts weren't good enough); real-estate projects
+    # keep the Showcase microsite first.
+    if os.environ.get("SITE_DEFAULT_DESIGN", "studio").lower() != "studio":  # "classic": the free-form layouts only
+        return sorted(prefs, key=lambda l: (used[l], prefs.index(l)))
+    first = ["showcase", "studio"] if playbook == "real_estate" and (b.hero_image or b.gallery) else ["studio"]
+    rest = sorted([p for p in prefs if p not in first], key=lambda l: (used[l], prefs.index(l)))
+    return first + rest
 
 
 def resolve_design(db: Session, user: User, b: Brief, playbook: str) -> None:
@@ -923,6 +949,8 @@ def _brand_colours(db: Session, user: User, b: Brief) -> None:
     """A page left on the default colours takes the owner's brand colours (Brand Kit or brand book edits)."""
     from ..brand_book import build as brand_book
     if b.primary.lower() != Brief.model_fields["primary"].default.lower() or b.match_colors:
+        if b.palette == "auto" and not b.match_colors:
+            b.palette = "brand"  # colours the owner picked for this page win on Studio pages too
         return
     book = brand_book(db, user)
     cols = book.get("colors") or []
@@ -1000,7 +1028,7 @@ def _auto_fix(db: Session, user: User, html: str, b: Brief, source: str = "templ
     if not enabled(db, user.id, "page_fixer"):
         return html, [], page_score.score(html, brief, book)
     # Showcase pages are our template with written words only: a whole-page rewrite would undo the design.
-    write = writer(db, user.id, b.writer, agent="page_writer") if (source == "ai" and b.use_ai and b.layout != "showcase") else None
+    write = writer(db, user.id, b.writer, agent="page_writer") if (source == "ai" and b.use_ai and b.layout not in ("showcase", "studio")) else None
     rewrite = (lambda h, notes: _rewrite_for_score(write, h, notes)) if write else None
     html, result, fixed = page_score.improve(html, brief, book, fix=lambda h: fix_html(h, brief), rewrite=rewrite)
     return html, fixed, result
