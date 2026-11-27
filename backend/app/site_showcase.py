@@ -35,6 +35,25 @@ HEAD_FONTS = {  # (google family, css heading font)
 
 # Minimal line icons (24px, stroke) chosen by keyword, so amenities read at a glance.
 ICONS = {
+    # services for everyday businesses (checked first, so "kids' dentistry" gets a tooth, not a child)
+    "yoga|meditat|wellness|spa": '<circle cx="12" cy="5" r="2"/><path d="M4 19c2-3 5-4 8-4s6 1 8 4M12 7v8M7 12l5-2 5 2"/>',
+    "dent|tooth|teeth|root canal|implant": '<path d="M7 3c-2.5 0-4 2-4 4.5 0 3 1.5 4.5 2 7.5.4 2.6 1 6 2.5 6s1.6-4 2.5-6c.5-1 1.5-1 2 0 .9 2 1 6 2.5 6s2.1-3.4 2.5-6c.5-3 2-4.5 2-7.5C21 5 19.5 3 17 3c-2 0-3 1-5 1S9 3 7 3Z"/>',
+    "align|brace|ortho|smile": '<path d="M3 10c3 4 15 4 18 0"/><path d="M6 12.5v2M10 13.5v2M14 13.5v2M18 12.5v2"/>',
+    "whiten|bright|glow|shine|polish|sparkl": '<path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><path d="m12 8 1.2 2.8L16 12l-2.8 1.2L12 16l-1.2-2.8L8 12l2.8-1.2Z"/>',
+    "open|hour|timing|24x7|24/7|pm\\b|am\\b|minute|same.week|fast|quick": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    "hair|cut|styl|salon|barber|groom": '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.1 8.1 20 20M8.1 15.9 20 4"/>',
+    "makeup|bridal|beauty|facial|skin|nail": '<path d="M9 3h6l-1 6h-4Z"/><path d="M10 9h4v12h-4Z"/>',
+    "strength|weight|lift|crossfit|workout|hiit": '<path d="M6 6v12M18 6v12M3 9v6M21 9v6M6 12h12"/>',
+    "batch|student|class|coach|tuition|teach|mentor": '<path d="m2 9 10-5 10 5-10 5Z"/><path d="M6 11v5c3 2 9 2 12 0v-5"/>',
+    "test|exam|mock|result|rank|score": '<path d="M9 3h6v3H9Z"/><path d="M7 5H5v16h14V5h-2"/><path d="m9 13 2 2 4-4"/>',
+    "language|telugu|hindi|tamil|english|kannada|bilingual|medium": '<path d="M4 5h9M8.5 3v2M6 5c0 4 3 7 6 8M11 5c0 4-3 8-7 9"/><path d="m13 21 4-9 4 9M14.5 18h5"/>',
+    "coffee|tea|chai|filter": '<path d="M4 8h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5Z"/><path d="M17 9h1.5a2.5 2.5 0 0 1 0 5H17M8 2v3M12 2v3"/>',
+    "dosa|idli|tiffin|meal|thali|biryani|breakfast|lunch|dinner|menu": '<path d="M3 13h18a9 9 0 0 1-18 0Z"/><path d="M8 9c0-2 2-2 2-4M13 9c0-2 2-2 2-4"/>',
+    "pickup|deliver|order|takeaway|parcel": '<path d="M3 7h11v9H3ZM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
+    "personal|trainer|one.on.one|1:1": '<circle cx="12" cy="7" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
+    "diet|nutrition|meal plan|healthy": '<path d="M12 21c-4 0-7-3-7-8 0-3 2-5 4-5 1.5 0 2 1 3 1s1.5-1 3-1c2 0 4 2 4 5 0 5-3 8-7 8Z"/><path d="M12 8c0-2 1-4 3-5"/>',
+    "price|offer|discount|free|off\\b|deal|emi|afford": '<path d="M20 12 12 20l-9-9V3h8Z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
+    "doctor|clinic|health|care|treat|therapy|physio|hospital": '<path d="M12 21s-7-4.4-9-9.5C1.7 7.8 4.3 4 8 4c1.9 0 3 1 4 2.5C13 5 14.1 4 16 4c3.7 0 6.3 3.8 5 7.5C19 16.6 12 21 12 21Z"/>',
     "pool|swim": '<path d="M2 18c2 1.5 4 1.5 6 0s4-1.5 6 0 4 1.5 6 0"/><path d="M2 14c2 1.5 4 1.5 6 0s4-1.5 6 0 4 1.5 6 0"/><path d="M8 12V5a2 2 0 0 1 4 0M16 12V5a2 2 0 0 0-4 0"/>',
     "gym|fitness|dumbbell": '<path d="M6 6v12M18 6v12M3 9v6M21 9v6M6 12h12"/>',
     "club|banquet|lounge|community": '<path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6"/>',
@@ -42,7 +61,6 @@ ICONS = {
     "kid|child|play": '<circle cx="12" cy="5" r="2"/><path d="M12 7v6l-3 5M12 13l3 5M8 10h8"/>',
     "security|cctv|gated|guard|safe": '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6Z"/><path d="m9 12 2 2 4-4"/>',
     "jog|walk|track|cycl|running": '<circle cx="14" cy="4" r="2"/><path d="m6 20 4-6 3 2 2-5 4 3M9 11l2-3 4 1"/>',
-    "yoga|meditat|wellness|spa": '<circle cx="12" cy="5" r="2"/><path d="M4 19c2-3 5-4 8-4s6 1 8 4M12 7v8M7 12l5-2 5 2"/>',
     "parking|car": '<rect x="3" y="11" width="18" height="6" rx="2"/><path d="m5 11 2-5h10l2 5M7 17v2M17 17v2"/>',
     "power|backup|electric|solar": '<path d="M13 2 4 14h7l-1 8 9-12h-7Z"/>',
     "lift|elevator": '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="m9 9 3-3 3 3M9 15l3 3 3-3"/>',

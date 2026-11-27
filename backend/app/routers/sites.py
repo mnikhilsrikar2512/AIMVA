@@ -419,6 +419,12 @@ def _design_notes(b: Brief) -> str:
     return writer_notes(m)
 
 
+def feature_icon(text: str) -> str:
+    """A line icon that matches the feature ("Painless root canal" gets a tooth, "Open till 9 pm" a clock)."""
+    from ..site_showcase import icon
+    return icon(text, 24)
+
+
 def _trust_chips(b: Brief, wa_num: str, callback: bool) -> list:
     """Short, true facts under the hero: the owner's own chips, else ones taken from the brief (never invented)."""
     if b.chips:
@@ -520,7 +526,7 @@ def template_html(b: Brief, slug: str, media: Optional[dict] = None, playbook: s
             return f'<div class="f"><div class="num">{i:02d}</div><h3>{e(x)}</h3></div>'
         if layout == "editorial":
             return f'<div class="f"><h3>{e(x)}</h3></div>'
-        return f'<div class="f"><div class="dot"></div><h3>{e(x)}</h3></div>'
+        return f'<div class="f"><div class="dot">{feature_icon(x)}</div><h3>{e(x)}</h3></div>'
 
     blocks = []
     for sec in b.sections:
@@ -560,7 +566,7 @@ def template_html(b: Brief, slug: str, media: Optional[dict] = None, playbook: s
         body = (f'<div class="top">{nav}<section class="hero" data-aimva-section="hero">{intro}<div class="row">{jump}{wa}</div></section></div>'
                 f'{hero_img}<div class="cols"><div>{"".join(blocks)}</div><aside>{form_card}</aside></div>')
     elif layout == "bento":
-        tiles = "".join(f'<div class="t-feat"><div class="dot"></div><h3>{e(x)}</h3></div>' for x in feats[:6]) if "features" in b.sections else ""
+        tiles = "".join(f'<div class="t-feat"><div class="dot">{feature_icon(x)}</div><h3>{e(x)}</h3></div>' for x in feats[:6]) if "features" in b.sections else ""
         img_tile = f'<div class="t-img">{hero_img.replace("hero-img", "")}</div>' if hero_img else ""
         body = (f'<div class="top">{nav}</div><section class="bento" data-aimva-section="hero"><div class="t-hero">{intro}<div class="row">{wa}</div></div>'
                 f'<div class="t-form">{form_card}</div>{tiles}{img_tile}</section>' + "".join(blocks))
@@ -598,7 +604,7 @@ a:focus-visible,button:focus-visible,summary:focus-visible{{outline:3px solid va
 .grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}}
 .block{{padding-bottom:72px}}.block h2{{font-size:30px;margin-bottom:20px}}
 .f{{background:{card};border-radius:var(--r);padding:24px;border:1px solid {line}}}.f h3{{font-size:17px}}.f.hl{{border:2px solid var(--p)}}
-.dot{{width:36px;height:36px;border-radius:calc(var(--r)/2);background:linear-gradient(135deg,var(--p),var(--a));margin-bottom:14px}}
+.dot{{width:44px;height:44px;border-radius:calc(var(--r)/2);display:grid;place-items:center;color:var(--p);background:color-mix(in srgb,var(--p) 12%,transparent);margin-bottom:14px}}
 .price{{font-size:28px;font-weight:800;margin:8px 0}}.f ul{{padding-left:18px;color:{muted}}}
 blockquote{{font-size:16px}}figcaption{{margin-top:10px;color:{muted};font-size:14px}}
 .gallery{{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}}.gallery img{{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:var(--r)}}
@@ -634,7 +640,9 @@ AI_STRUCTURE = (
     "(fill the form, hear back, get the offer); a closing call-to-action band, <section class=\"cta-band\">, with the offer and "
     "a button to the form; the lead form inside an element with id=\"contact\"; a footer with the business name and the contact "
     "details given. Design: a clear type scale, generous spacing, cards with soft shadows, and smooth CSS transitions on :hover "
-    "and :focus-visible for buttons, links and cards. Don't write any JavaScript or scroll animations: the page gets those "
+    "and :focus-visible for buttons, links and cards. Never draw empty decorative boxes, blank image areas, or letters and "
+    "numbers standing in for icons: use a simple inline SVG line icon that fits each item, or no icon at all. "
+    "Don't write any JavaScript or scroll animations: the page gets those "
     "automatically. ")
 
 
