@@ -88,6 +88,18 @@ details[open]>:not(summary){animation:am-open .3s ease both}
 .am-js .am-hero>*{animation:am-rise .8s cubic-bezier(.2,.7,.2,1) both}
 .am-js .am-hero>*:nth-child(2){animation-delay:.08s}.am-js .am-hero>*:nth-child(3){animation-delay:.16s}.am-js .am-hero>*:nth-child(4){animation-delay:.24s}
 @keyframes am-rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+.am-backdrop{position:relative;isolation:isolate;background:var(--am-hero)!important;overflow:hidden}
+.am-deco{position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+.am-deco i{position:absolute;border-radius:50%;filter:blur(60px);opacity:var(--am-glow,.75);animation:am-drift 16s ease-in-out infinite alternate}
+.am-deco i:nth-child(1){width:46vw;height:46vw;max-width:620px;max-height:620px;right:-8%;top:-22%;background:var(--am-a)}
+.am-deco i:nth-child(2){width:38vw;height:38vw;max-width:520px;max-height:520px;left:-10%;bottom:-30%;background:var(--am-p);animation-delay:-6s}
+.am-deco i:nth-child(3){width:22vw;height:22vw;max-width:300px;max-height:300px;left:38%;top:30%;background:var(--am-a);opacity:.35;animation-duration:22s}
+.am-deco b{position:absolute;inset:0;background-image:radial-gradient(var(--am-dots) 1px,transparent 1.4px);background-size:22px 22px;
+ -webkit-mask-image:linear-gradient(to bottom,#000 10%,transparent 85%);mask-image:linear-gradient(to bottom,#000 10%,transparent 85%)}
+.am-art{position:relative;overflow:hidden;background:radial-gradient(60% 70% at 80% 15%,color-mix(in srgb,var(--am-a) 70%,transparent),transparent 70%),
+ radial-gradient(55% 60% at 15% 90%,color-mix(in srgb,var(--am-p) 75%,transparent),transparent 70%),linear-gradient(135deg,color-mix(in srgb,var(--am-p) 82%,#000),color-mix(in srgb,var(--am-p) 40%,#05070d))!important;min-height:220px}
+.am-art::after{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.16) 1px,transparent 1.4px);background-size:20px 20px}
+@keyframes am-drift{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(-4%,6%,0) scale(1.12)}}
 #am-progress{position:fixed;left:0;top:0;height:3px;width:100%;transform-origin:0 50%;transform:scaleX(0);background:var(--am-p);z-index:2147483600;pointer-events:none}
 #am-bar{position:fixed;left:0;right:0;top:0;z-index:2147483500;display:flex;align-items:center;justify-content:space-between;gap:12px;
  padding:10px max(16px,calc(50% - 560px));background:color-mix(in srgb,var(--am-bg) 88%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
@@ -110,6 +122,7 @@ details[open]>:not(summary){animation:am-open .3s ease both}
 }
 @media(prefers-reduced-motion:reduce){
  html{scroll-behavior:auto}
+ .am-deco i{animation:none!important}
  .am-js .am-in,.am-js .am-hero>*{opacity:1!important;transform:none!important;animation:none!important;transition:none!important}
  a[class]:hover,button:hover,.f:hover,.t-feat:hover,.plan:hover,.hl:hover,figure:hover img,.gallery img:hover{transform:none!important}
 }
@@ -150,7 +163,33 @@ var alt=tel?'<a class="am-btn am-alt" href="'+esc(tel.getAttribute('href'))+'" a
 var dock=el('div',{id:'am-dock'},'<a class="am-btn" href="'+go+'">'+esc(label)+'</a>'+alt);
 var prog=el('div',{id:'am-progress','aria-hidden':'true'});
 d.body.appendChild(prog);if(target){d.body.appendChild(bar);d.body.appendChild(dock)}
-var hero=d.querySelector('[data-aimva-section=hero],.hero,header+section,section');
+if(!root.style.getPropertyValue('--am-a'))root.style.setProperty('--am-a',['--a','--accent','--secondary'].map(function(v){return getComputedStyle(root).getPropertyValue(v).trim()}).filter(Boolean)[0]||'color-mix(in srgb,var(--am-p) 45%,#fbbf24)');
+// Picture boxes left empty (an empty url('') the AI wrote, or a picture that didn't load) become brand artwork, not a blank box.
+(function(){var page=location.href.split('#')[0];[].slice.call(d.querySelectorAll('body *')).forEach(function(x){
+ if(x.closest('#am-bar,#am-dock'))return;var b=getComputedStyle(x).backgroundImage||'';if(b.indexOf('url(')<0)return;
+ var us=(b.match(/url\([^)]*\)/g)||[]).map(function(u){return u.slice(4,-1).replace(/["']/g,'').trim()});
+ if(us.length&&us.every(function(v){return!v||v===page})&&x.offsetWidth>120&&x.offsetHeight>80&&(x.textContent||'').trim().length<2)x.classList.add('am-art')});
+ [].slice.call(d.querySelectorAll('[class*=image],[class*=img],[class*=photo],[class*=visual],[class*=media],[class*=picture]')).forEach(function(x){
+  if(!x.children.length&&!(x.textContent||'').trim()&&x.offsetWidth>120&&x.offsetHeight>80)x.classList.add('am-art')});
+ [].slice.call(d.querySelectorAll('img')).forEach(function(i){function bad(){var w=el('div',{'class':'am-art','aria-hidden':'true','style':'border-radius:'+getComputedStyle(i).borderRadius+';width:100%;aspect-ratio:4/3'});i.replaceWith(w)}
+  if(!(i.getAttribute('src')||'').trim())bad();else if(i.complete&&i.naturalWidth===0)bad();else i.addEventListener('error',bad)})})();
+var h1=d.querySelector('h1');
+function wideHero(){for(var x=h1;x&&x!==d.body;x=x.parentElement){if(x.matches('section,header,[class*=hero]')&&x.offsetWidth>=innerWidth*0.9)return x}return null}
+var wide=h1&&wideHero();
+var hero=d.querySelector('[data-aimva-section=hero]')||wide||(h1&&(h1.closest('section,[class*=hero]')||h1.parentElement))||d.querySelector('section');
+var heroWide=!!hero&&hero.offsetWidth>=innerWidth*0.9;
+// A hero with no photo gets a designed backdrop in the brand colours, never a flat block (AI pages; ours have decor).
+if(hero&&heroWide&&!d.querySelector('meta[name="aimva:layout"]')){var cs=getComputedStyle(hero),bgi=cs.backgroundImage||'',page=location.href.split('#')[0];
+ var urls=(bgi.match(/url\([^)]*\)/g)||[]).map(function(u){return u.slice(4,-1).replace(/["']/g,'').trim()}).filter(function(v){return v&&v!==page&&v!==location.origin+'/'});
+ var pics=[].slice.call(hero.querySelectorAll('img')).filter(function(i){return(i.getAttribute('src')||'').trim()&&i.naturalWidth!==0});
+ if(!urls.length&&!pics.length&&hero.querySelector('h1')){
+  var h1c=rgb(getComputedStyle(hero.querySelector('h1')).color)||[17,24,39],lightText=lum(h1c)>0.6;
+  var acc=['--a','--accent','--secondary','--color-accent','--accent-color'].map(function(v){return getComputedStyle(root).getPropertyValue(v).trim()}).filter(Boolean)[0];
+  root.style.setProperty('--am-a',acc||'color-mix(in srgb,var(--am-p) 45%,#fbbf24)');
+  root.style.setProperty('--am-hero',lightText?'linear-gradient(135deg,color-mix(in srgb,var(--am-p) 70%,#000),color-mix(in srgb,var(--am-p) 35%,#05070d))':'linear-gradient(160deg,color-mix(in srgb,var(--am-p) 14%,#fff),color-mix(in srgb,var(--am-a) 16%,#fff))');
+  root.style.setProperty('--am-dots',lightText?'rgba(255,255,255,.14)':'rgba(15,23,42,.08)');
+  root.style.setProperty('--am-glow',lightText?'.75':'.38');
+  hero.classList.add('am-backdrop');var deco=el('div',{'class':'am-deco','aria-hidden':'true'},'<i></i><i></i><i></i><b></b>');hero.insertBefore(deco,hero.firstChild)}}
 var heroBox=hero&&(hero.querySelector('h1')||{}).parentElement;
 var formSeen=false,heroGone=false;
 function paint(){var h=root.scrollHeight-innerHeight;prog.style.transform='scaleX('+(h>0?Math.min(1,scrollY/h):0)+')';

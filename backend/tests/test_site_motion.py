@@ -49,3 +49,24 @@ def test_ai_brief_asks_for_the_structure():
     brief = S._ai_brief(b)
     assert 'class=\\"trust\\"' in brief or 'class="trust"' in brief
     assert "cta-band" in brief and "How it works" in brief and "Don't write any JavaScript" in brief
+
+
+def test_picture_slots_without_a_picture_are_dropped():
+    html = "<style>.hero{background:linear-gradient(red,blue), url('') center/cover}</style><img src=\"\" alt=x><img src=\"a.png\">"
+    out = S._drop_empty_images(html)
+    assert "url(''" not in out and "none center/cover" in out and 'src=""' not in out and 'src="a.png"' in out
+
+
+def test_no_photo_rule_reaches_the_writer(monkeypatch):
+    seen = []
+    def write(prompt, max_tokens=0):
+        seen.append(prompt)
+        return ""
+    b = S.Brief(business="Xyz Clinic", offer="Free check-up", features=["A"])
+    S.build_html(b, "xyz", write)
+    assert S.NO_PHOTO_RULE in seen[0]
+
+
+def test_kit_gives_bare_heroes_a_backdrop_and_fills_empty_picture_boxes():
+    js = add_motion("<html><head></head><body></body></html>")
+    assert "am-backdrop" in js and "am-art" in js and "am-deco" in js

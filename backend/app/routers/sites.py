@@ -728,6 +728,18 @@ def showcase_copy(b: Brief, write, reference: str = "", playbook: str = "other")
     return copy
 
 
+NO_PHOTO_RULE = (" There is no photo for this page: don't use __HERO__ or any image in the hero. Give the hero a rich, designed "
+                 "background instead (a gradient in the brand colours with soft glows or a subtle pattern), never a flat grey "
+                 "block or an empty picture area.")
+
+
+def _drop_empty_images(html: str) -> str:
+    """Picture slots the AI left without a picture (no photo was given): an <img> with no source goes, and an empty
+    url() in the CSS becomes none, so no blank box or broken image shows."""
+    html = re.sub(r"<img\b(?=[^>]*\bsrc\s*=\s*([\"'])\s*\1)[^>]*>", "", html, flags=re.I)
+    return re.sub(r"url\(\s*([\"']?)\s*\1\s*\)", "none", html)
+
+
 def build_html(b: Brief, slug: str, write=None, media: Optional[dict] = None, reference: str = "",
                playbook: str = "other") -> tuple:
     media = media or {"hero": "", "gallery": [], "logo": ""}
@@ -735,7 +747,7 @@ def build_html(b: Brief, slug: str, write=None, media: Optional[dict] = None, re
         copy = showcase_copy(b, write, reference, playbook) if (b.use_ai and write) else {}
         return template_html(b, slug, media, playbook, copy), ("ai" if copy else "template")
     if b.use_ai and write:
-        out = write(_ai_brief(b, reference, playbook), max_tokens=8000)
+        out = write(_ai_brief(b, reference, playbook) + ("" if media["hero"] else NO_PHOTO_RULE), max_tokens=8000)
         if out:
             out = re.sub(r"^```(?:html)?\s*|\s*```$", "", out.strip())
             if "<html" in out.lower() and "data-aimva-lead" in out:
@@ -743,6 +755,7 @@ def build_html(b: Brief, slug: str, write=None, media: Optional[dict] = None, re
                 out = out.replace("__HERO__", media["hero"] or "")
                 for i, g in enumerate(media["gallery"], 1):
                     out = out.replace(f"__GALLERY_{i}__", g)
+                out = _drop_empty_images(out)
                 head_extra = _tracking(b)
                 if head_extra and "</head>" in out:
                     out = out.replace("</head>", head_extra + "</head>", 1)
