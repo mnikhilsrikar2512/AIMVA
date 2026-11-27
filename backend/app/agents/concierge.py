@@ -56,6 +56,10 @@ def _english(db: Session, user: User, lead: Lead, step: str, custom: Optional[st
     text = custom or DEFAULTS[step]
     first = (lead.name or "").split(" ")[0] or "there"
     nxt = NEXT.get(match_playbook("", user.industry), "When would be a good time for a quick call?")
+    from .. import booking
+    if booking.is_on(db, user.id):  # real free times: the lead picks one on the booking page or replies here
+        s = booking.get_settings(db, user.id)
+        nxt = f"Pick a time for your {booking.label_for(user, s)} here: {booking.page_url(s)} (or reply with a day and time)."
     if "brochure" in (lead.message or "").lower() or "price sheet" in (lead.message or "").lower():
         nxt = "We're sending you the details now. " + nxt
     return text.replace("{name}", first).replace("{business}", user.company or "us").replace("{next}", nxt).strip()

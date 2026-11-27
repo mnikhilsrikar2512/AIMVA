@@ -35,12 +35,12 @@ def run(tmp_path, mode):
 
 def test_fresh_database_is_built_by_migrations(tmp_path):
     tables, has_col, version, users = run(tmp_path, "fresh")
-    assert int(tables) == 47 and has_col == "True" and version == "0017" and users == "0"  # 46 tables + alembic_version
+    assert int(tables) == 50 and has_col == "True" and version == "0018" and users == "0"  # 49 tables + alembic_version
 
 
 def test_database_from_before_migrations_is_upgraded_in_place(tmp_path):
     tables, has_col, version, users = run(tmp_path, "legacy")
-    assert int(tables) == 47 and has_col == "True" and version == "0017" and users == "1"  # existing data is kept
+    assert int(tables) == 50 and has_col == "True" and version == "0018" and users == "1"  # existing data is kept
 
 
 def test_models_and_migrations_agree():

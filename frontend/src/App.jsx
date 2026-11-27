@@ -30,6 +30,8 @@ const Brand = lazy(() => import("./pages/app/Brand"));
 const Command = lazy(() => import("./pages/app/Command"));
 const Start = lazy(() => import("./pages/Start"));
 const Projects = lazy(() => import("./pages/app/Projects"));
+const Calendar = lazy(() => import("./pages/app/Calendar"));
+const BookPage = lazy(() => import("./pages/Book"));
 
 function FullScreenSpinner() {
   return (
@@ -51,7 +53,7 @@ function RequireAuth({ children }) {
 // Agency client access is off (owner decision 2026-11-15), but a view-only membership made before that can still
 // exist. It sees Home, Leads, Pages, Results, Analytics and Settings; any other address goes Home instead of loading
 // a page whose every call is refused.
-const CLIENT_PAGES = new Set(["leads", "websites", "command", "analytics", "settings", "projects"]);
+const CLIENT_PAGES = new Set(["leads", "websites", "command", "analytics", "settings", "projects", "calendar"]);
 
 function Away({ text }) {
   useEffect(() => { toast(text, { id: "route-guard" }); }, [text]);
@@ -88,6 +90,7 @@ export default function App() {
       <Route path="/terms" element={page(<TermsPage />)} />
       <Route path="/refund" element={page(<RefundPage />)} />
       <Route path="/contact" element={page(<ContactPage />)} />
+      <Route path="/book/:key" element={page(<BookPage />)} />
       <Route path="/login" element={<GuestOnly>{page(<LoginPage />)}</GuestOnly>} />
       <Route path="/signup" element={<GuestOnly>{page(<SignupPage />)}</GuestOnly>} />
       <Route path="/verify" element={page(<VerifyPage />)} />
@@ -99,7 +102,7 @@ export default function App() {
         {[
           ["brand", Brand], ["images", ImageGen], ["videos", VideoGen], ["websites", Websites], ["hosting", Hosting],
           ["ads/:platform", Ads], ["voice", VoiceAgent], ["whatsapp", WhatsApp], ["leads", Leads],
-          ["analytics", Analytics], ["settings", Settings], ["command", Command], ["projects", Projects],
+          ["analytics", Analytics], ["settings", Settings], ["command", Command], ["projects", Projects], ["calendar", Calendar],
         ].map(([path, C]) => <Route key={path} path={path} element={<Allowed path={path}>{page(<C />)}</Allowed>} />)}
         <Route path="*" element={<Navigate to="/app" replace />} />
       </Route>

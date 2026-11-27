@@ -43,7 +43,7 @@ export function railGroups(user, project) {
   return [
     { group: "Home", items: [byTo("/app")] },
     { group: "Your modules", items: revealed },
-    { group: "See", items: ["/app/leads", "/app/command"].map(byTo).filter((it) => allowed.has(it.to)) },
+    { group: "See", items: ["/app/leads", "/app/calendar", "/app/command"].map(byTo).filter((it) => allowed.has(it.to)) },
   ];
 }
 
@@ -213,7 +213,7 @@ function MobileTabBar({ onMore }) {
   const nav = visibleNav(user);
   const has = (to) => nav.some((g) => g.items.some((it) => it.to === to));
   const groups = railGroups(user, active);
-  const create = groups.flatMap((g) => g.items).filter((it) => !["/app", "/app/leads", "/app/command"].includes(it.to));
+  const create = groups.flatMap((g) => g.items).filter((it) => !["/app", "/app/leads", "/app/calendar", "/app/command"].includes(it.to));
   const createActive = create.some((it) => pathname.startsWith(it.match || it.to));
   const tab = "relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 pt-1.5 pb-1 text-[12px] font-medium leading-none";
   const Item = ({ to, end, icon: Icon, label, badge }) => (

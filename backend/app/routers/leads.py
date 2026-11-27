@@ -44,7 +44,7 @@ def _row(l: Lead) -> list:
 
 _SLACK = timedelta(minutes=1)  # the welcome row is written just after its message
 SOURCE_LABEL = {"website": "landing page", "meta": "Meta ads", "google": "Google ads", "linkedin": "LinkedIn ads",
-                "whatsapp": "WhatsApp", "voice": "voice call", "manual": "manual entry"}
+                "whatsapp": "WhatsApp", "voice": "voice call", "manual": "manual entry", "booking": "booking page"}
 AD_SOURCES = ("meta", "google", "linkedin")
 
 
@@ -400,7 +400,10 @@ def timeline(db: Session, lead: Lead) -> list:
 
 
 def lead_view(db: Session, lead: Lead) -> dict:
-    return {**with_activity(db, lead.user_id, [lead])[0], "timeline": timeline(db, lead)}
+    from .. import booking
+    nxt = booking.upcoming_for(db, lead.user_id, lead)
+    return {**with_activity(db, lead.user_id, [lead])[0], "timeline": timeline(db, lead),
+            "booking": booking.booking_out(db, nxt) if nxt else None}
 
 
 @router.get("/{lead_id}")

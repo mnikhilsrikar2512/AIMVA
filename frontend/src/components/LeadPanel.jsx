@@ -4,10 +4,11 @@ import { rise, stagger } from "./Motion";
 import { Link } from "react-router-dom";
 import {
   AudioLines, CalendarClock, Check, ChevronDown, ChevronUp, Copy, FileText, Flag, IndianRupee, Languages, Mail, Megaphone,
-  MessageCircle, Phone, PhoneCall, RefreshCw, Send, StickyNote, UserPlus, X,
+  CalendarDays, MessageCircle, Phone, PhoneCall, RefreshCw, Send, StickyNote, UserPlus, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button, Chip, Spinner, cx } from "./ui";
+import { BookDialog } from "./Booking";
 import { del, get, patch, post } from "../lib/api";
 import { parseServerDate, timeAgo } from "../lib/hooks";
 import { useLeadEvents } from "../lib/live";
@@ -32,6 +33,8 @@ const KIND = {
   stage: { icon: Flag, color: "text-warm bg-warm-soft0/15" },
   value: { icon: IndianRupee, color: "text-warm bg-warm-soft0/15" },
   note: { icon: StickyNote, color: "text-muted bg-surface-2/15" },
+  booking: { icon: CalendarDays, color: "text-brand bg-lavender0/15" },
+  slots_offered: { icon: CalendarClock, color: "text-muted bg-surface-2/15" },
 };
 const FILTERS = [
   { value: "all", label: "All" },
@@ -138,6 +141,7 @@ function TimelineItem({ item }) {
 
 export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startReply = false, ids = [], onNavigate }) {
   const [lead, setLead] = useState(null);
+  const [bookOpen, setBookOpen] = useState(null);
   const [error, setError] = useState(null);
   const [filter, setFilter] = useState("all");
   const [composer, setComposer] = useState(null); // "whatsapp" | "note" | null
@@ -347,6 +351,16 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
                   <StickyNote className="size-4" /> Note
                 </Button>
               </div>
+              <div className="mt-2 flex items-center gap-2 text-sm">
+                <CalendarDays className="size-4 text-faint" aria-hidden />
+                {lead.booking ? <>
+                  <span className="flex-1 text-ink">{lead.booking.kind === "callback" ? "Call back" : "Booked"} <b className="text-strong">{lead.booking.label}</b></span>
+                  <button className="text-xs text-muted underline hover:text-ink" onClick={() => setBookOpen("move")}>Move</button>
+                </> : <button className="flex-1 text-left text-muted hover:text-ink" onClick={() => setBookOpen("new")}>Book a time</button>}
+              </div>
+              <BookDialog open={Boolean(bookOpen)} onClose={() => setBookOpen(null)} lead={bookOpen === "new" ? lead : null}
+                booking={bookOpen === "move" ? lead.booking : null}
+                onDone={(out) => { load(); onChanged?.(); toast.success(out.told === "sent" ? "Booked and confirmed on WhatsApp" : out.told === "drafted" ? "Booked. The confirmation is ready to send below." : "Booked"); }} />
               {!lead.phone && <p className="mt-2 text-xs text-faint">Add a phone number to call or WhatsApp this lead.</p>}
               {lead.phone && !lead.opted_out && (
                 <button className="mt-2 text-xs text-faint underline hover:text-ink" disabled={busy === "optout"}

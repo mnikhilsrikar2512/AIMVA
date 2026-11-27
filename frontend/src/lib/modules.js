@@ -1,5 +1,5 @@
 import {
-  AudioLines, BarChart3, Compass, Globe, Image, LayoutDashboard, Linkedin, MessageCircle, Megaphone,
+  AudioLines, BarChart3, CalendarDays, Compass, Globe, Image, LayoutDashboard, Linkedin, MessageCircle, Megaphone,
   Palette, Search, Server, Settings, Users, Video, Facebook,
 } from "lucide-react";
 
@@ -14,6 +14,8 @@ export const NAV = [
     { to: "/app", label: "Home", icon: LayoutDashboard, end: true, client: true, keywords: "dashboard activity" },
     { to: "/app/leads", label: "Leads", icon: Users, client: true, desc: "Everyone who asked, from every channel", keywords: "crm sheets sync" },
     { to: "/app/whatsapp", label: "WhatsApp", icon: MessageCircle, desc: "Business inbox and scheduling", keywords: "chat message inbox reply" },
+    // Calendar (2026-11-27): visits and call backs leads book themselves; part of the lead-to-booking edge, so on the rail.
+    { to: "/app/calendar", label: "Calendar", icon: CalendarDays, client: true, desc: "Visits and call backs, your hours", keywords: "booking appointment schedule slots callback hours" },
   ]},
   { group: "Make", items: [
     { to: "/app/websites", label: "Pages", icon: Globe, client: true, desc: "Landing pages with lead forms", keywords: "website builder landing" },
