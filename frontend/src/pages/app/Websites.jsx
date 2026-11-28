@@ -470,7 +470,7 @@ function ContactChoice({ b, val, set }) {
                   <option value="">{agents[0].name} (default)</option>
                   {agents.slice(1).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                 </select>
-              ) : <Link to="/app/voice" className="flex h-11 items-center text-sm font-semibold text-brand hover:underline">Create your voice agent →</Link>}
+              ) : <Link to="/app/calls" className="flex h-11 items-center text-sm font-semibold text-brand hover:underline">Create your voice agent →</Link>}
             </Field>
             <Field label="Country code" hint="For local numbers"><input className="input" value={b.country_code} onChange={set("country_code")} maxLength={5} pattern="\+\d{1,4}" /></Field>
           </div>
@@ -598,7 +598,7 @@ function Editor({ site, onClose, onChange, feedback }) {
   const right = (
     <>
       <Button variant="ghost" size="sm" className="hidden md:inline-flex" onClick={async () => { await flush(); ed.current?.showPanel("checks"); }}>Checks</Button>
-      {site.published && <Button variant="ghost" size="sm" className="hidden sm:inline-flex" onClick={async () => { await flush(); navigate(`/app/ads/meta?prompt=${encodeURIComponent(`An ad that brings people to my page "${site.name}"`)}`); }}>
+      {site.published && <Button variant="ghost" size="sm" className="hidden sm:inline-flex" onClick={async () => { await flush(); navigate(`/app/campaigns/meta?prompt=${encodeURIComponent(`An ad that brings people to my page "${site.name}"`)}`); }}>
         <Megaphone className="size-3.5" /> Run an ad to it</Button>}
       <div className="relative">
         <button type="button" className="btn-subtle btn-sm" aria-label="More" aria-expanded={menu} onClick={() => setMenu((m) => !m)}><MoreHorizontal className="size-4" /></button>
@@ -609,7 +609,7 @@ function Editor({ site, onClose, onChange, feedback }) {
               [Code2, "Edit HTML code", async () => { await flush(); setCode(htmlOf(site, pageSlug)); }],
               [ShieldCheck, "Launch checks", async () => { await flush(); ed.current?.showPanel("checks"); }],
               ...(site.published ? [[ExternalLink, "Open live page", () => window.open(liveUrl, "_blank", "noopener")],
-                [Globe, "Domains & deploys", async () => { await flush(); navigate("/app/hosting"); }]] : []),
+                [Globe, "Domains & deploys", async () => { await flush(); navigate("/app/domains"); }]] : []),
             ].map(([I, l, fn]) => (
               <button key={l} type="button" className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-ink hover:bg-surface-2"
                 onClick={() => { setMenu(false); fn(); }}><I className="size-4 text-muted" /> {l}</button>
@@ -732,11 +732,13 @@ function PageFromPrompt({ given, onReady, onDetails }) {
   useEffect(() => {
     if (job?.status === "done" && job.result?.site_id) onReady(job.result.site_id);
   }, [job?.status, job?.result?.site_id]);  // eslint-disable-line react-hooks/exhaustive-deps
-  const make = async (prompt) => {
+  const make = async (prompt, refs = []) => {
     setBusy(true);
     try {
+      const doc = refs.find((r) => r.kind === "document"), pic = refs.find((r) => r.kind === "image");
       const isUrl = /^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/\S*)?$/i.test(prompt);
-      setJob(await post("/api/agents/launch", { url: isUrl ? prompt : "", description: isUrl ? "" : prompt, platforms: [], publish: false }));
+      setJob(await post("/api/agents/launch", { url: isUrl ? prompt : "", description: isUrl ? "" : prompt, platforms: [], publish: false,
+        ...(doc ? { reference_id: doc.id } : {}), ...(pic ? { image: pic.ref } : {}) }));
     } catch (err) { toast.error(err.message); } finally { setBusy(false); }
   };
   if (running) return <div className="max-w-3xl"><div className="mb-4 flex justify-center"><Mascot stage mood="busy" size={stageSize(170, 120)} /></div><JobProgress startedAt={job.created_at} seconds={45} canLeave label="Making your page…" /></div>;

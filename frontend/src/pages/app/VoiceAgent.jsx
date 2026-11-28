@@ -251,9 +251,9 @@ export default function VoiceAgent() {
   }, [loading, vLoading, agent?.id]);  // eslint-disable-line react-hooks/exhaustive-deps
 
   const replaced = (a) => { setAgents((all) => (all.some((x) => x.id === a.id) ? all.map((x) => (x.id === a.id ? a : x)) : [...all, a])); setSelId(a.id); reloadVersions(); };
-  const write = async (prompt) => {
+  const write = async (prompt, refs = []) => {
     setBusy(true);
-    try { replaced(await post("/api/calls/script", { prompt, agent_id: agent?.id ?? null })); setView("work"); }
+    try { replaced(await post("/api/calls/script", { prompt, agent_id: agent?.id ?? null, references: refs.filter((r) => r.kind === "document").map((r) => r.id) })); setView("work"); }
     catch (e) { toast.error(e.message); } finally { setBusy(false); }
   };
   const change = async (request) => {

@@ -32,14 +32,14 @@ export function RecentWork({ limit: initialLimit = 8 }) {
     (assets.data || []).forEach((a) => out.push(a.kind === "video"
       ? { kind: "video", id: `v${a.id}`, at: a.created_at, to: `/app/videos?asset=${a.id}`, thumb: null, title: firstLine(a.prompt) || "Video",
           meta: a.status === "done" ? "Video" : a.status === "failed" ? "Didn't finish" : "Making it", go: a.status === "done" ? "Open" : null }
-      : { kind: "picture", id: `i${a.id}`, at: a.created_at, to: `/app/images?asset=${a.id}`, thumb: a.url, title: firstLine(a.prompt) || "Picture", meta: "Picture", go: "Edit" }));
-    (calls.data || []).forEach((c) => out.push({ kind: "call", id: `c${c.id}`, at: c.created_at, to: "/app/voice", title: `${c.channel === "phone" ? "Call to" : "Call with"} ${c.to_number || "a visitor"}`,
+      : { kind: "picture", id: `i${a.id}`, at: a.created_at, to: `/app/pictures?asset=${a.id}`, thumb: a.url, title: firstLine(a.prompt) || "Picture", meta: "Picture", go: "Edit" }));
+    (calls.data || []).forEach((c) => out.push({ kind: "call", id: `c${c.id}`, at: c.created_at, to: "/app/calls", title: `${c.channel === "phone" ? "Call to" : "Call with"} ${c.to_number || "a visitor"}`,
       meta: c.status === "completed" ? firstLine(c.transcript?.[c.transcript.length - 1]?.text || "Finished", 70) : c.status, go: "Transcript" }));
     (leads.data || []).slice(0, 30).forEach((l) => out.push({ kind: "lead", id: `l${l.id}`, at: l.created_at, to: `/app/leads?lead=${l.id}`, title: l.name || l.email || l.phone,
       meta: `${l.score >= 70 ? "Hot · " : ""}${l.source}${l.message ? ` · ${firstLine(l.message, 60)}` : ""}`, go: l.stage === "new" ? "Call" : "Open", hot: l.score >= 70 }));
-    (camps.data || []).forEach((c) => out.push({ kind: "campaign", id: `k${c.id}`, at: c.created_at, to: `/app/ads/${c.platform}?view=work&id=${c.id}`, thumb: c.creative?.image_url, title: c.name,
+    (camps.data || []).forEach((c) => out.push({ kind: "campaign", id: `k${c.id}`, at: c.created_at, to: `/app/campaigns/${c.platform}?view=work&id=${c.id}`, thumb: c.creative?.image_url, title: c.name,
       meta: `${c.status === "draft" ? "Draft" : c.status === "paused" ? "Paused" : "Running"} on ${c.platform}`, go: c.status === "draft" ? "Finish" : "Open" }));
-    (sites.data || []).forEach((s) => out.push({ kind: "page", id: `s${s.id}`, at: s.updated_at, to: `/app/websites?site=${s.id}`, title: s.name,
+    (sites.data || []).forEach((s) => out.push({ kind: "page", id: `s${s.id}`, at: s.updated_at, to: `/app/pages?site=${s.id}`, title: s.name,
       meta: s.published ? `Live · ${s.visits} visits` : "Not published yet", go: s.published ? "Open" : "Publish" }));
     return out.sort((a, b) => (a.at < b.at ? 1 : -1));
   }, [assets.data, calls.data, leads.data, camps.data, sites.data]);

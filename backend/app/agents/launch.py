@@ -234,7 +234,7 @@ def run(db: Session, job_row: AgentJob) -> None:
             job.step("Page Fixer tidied the page", detail="; ".join(fixes))
         todo = remaining(html, b.model_dump())
         if todo:
-            result["next"].append({"title": "Check the page before publishing", "detail": "; ".join(todo[:3]), "link": "/app/websites"})
+            result["next"].append({"title": "Check the page before publishing", "detail": "; ".join(todo[:3]), "link": "/app/pages"})
 
         copy = _ad_copy(db, user, facts, playbook, name)
         image = b.hero_image if b.hero_image.startswith("https://") else ""
@@ -251,7 +251,7 @@ def run(db: Session, job_row: AgentJob) -> None:
             job.step(f"Drafted {len(body.platforms)} ad campaign{'s' if len(body.platforms) != 1 else ''}",
                      detail=f"“{copy['headline']}”: tracked link to the page, leads land in Command Center.")
             result["next"].append({"title": "Review the ad and press Publish", "detail": "Ads never go live without you.",
-                                   "link": f"/app/ads/{body.platforms[0]}"})
+                                   "link": f"/app/campaigns/{body.platforms[0]}"})
 
         agent = _voice(db, user, playbook, facts.get("business", ""))
         if agent:
@@ -270,7 +270,7 @@ def run(db: Session, job_row: AgentJob) -> None:
             job.step("Lead Concierge is on", "done", "Welcome and follow-up messages are drafted on each lead. Connect WhatsApp to send them automatically.")
             result["next"].append({"title": "Connect WhatsApp", "detail": "So follow-ups go out by themselves.", "link": "/app/settings?tab=integrations"})
         if not body.publish:
-            result["next"].insert(0, {"title": "Publish the page", "detail": "One click from Websites.", "link": "/app/websites"})
+            result["next"].insert(0, {"title": "Publish the page", "detail": "One click from Websites.", "link": "/app/pages"})
         job.finish(result, title=f"Launch ready: {name}")
     except HTTPException as e:
         job.step("Stopped", "failed", str(e.detail))

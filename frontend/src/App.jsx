@@ -53,7 +53,23 @@ function RequireAuth({ children }) {
 // Agency client access is off (owner decision 2026-11-15), but a view-only membership made before that can still
 // exist. It sees Home, Leads, Pages, Results, Analytics and Settings; any other address goes Home instead of loading
 // a page whose every call is refused.
-const CLIENT_PAGES = new Set(["leads", "websites", "command", "analytics", "settings", "projects", "calendar"]);
+const CLIENT_PAGES = new Set(["leads", "pages", "results", "analytics", "settings", "projects", "calendar"]);
+// Addresses before the rename (2026-11-29): the name on screen is now the name in the address. Old links still work.
+const OLD_PATHS = { websites: "pages", images: "pictures", voice: "calls", ads: "campaigns", command: "results", hosting: "domains" };
+
+/** Campaigns opens on the ad platform you used last (Meta the first time). */
+function LastCampaigns() {
+  let last = "meta";
+  try { last = localStorage.getItem("aimva_campaigns_platform") || "meta"; } catch { /* storage blocked */ }
+  return <Navigate to={`/app/campaigns/${["meta", "google", "linkedin"].includes(last) ? last : "meta"}`} replace />;
+}
+
+/** An old address: the same screen at its new name, keeping the rest of the path, the query and the hash. */
+function Renamed() {
+  const { pathname, search, hash } = useLocation();
+  const to = pathname.replace(/^\/app\/([a-z]+)/, (m, k) => `/app/${OLD_PATHS[k] || k}`);
+  return <Navigate to={to + search + hash} replace />;
+}
 
 function Away({ text }) {
   useEffect(() => { toast(text, { id: "route-guard" }); }, [text]);
@@ -100,10 +116,12 @@ export default function App() {
       <Route path="/app" element={<RequireAuth>{page(<AppLayout />)}</RequireAuth>}>
         <Route index element={page(<Dashboard />)} />
         {[
-          ["brand", Brand], ["images", ImageGen], ["videos", VideoGen], ["websites", Websites], ["hosting", Hosting],
-          ["ads/:platform", Ads], ["voice", VoiceAgent], ["whatsapp", WhatsApp], ["leads", Leads],
-          ["analytics", Analytics], ["settings", Settings], ["command", Command], ["projects", Projects], ["calendar", Calendar],
+          ["brand", Brand], ["pictures", ImageGen], ["videos", VideoGen], ["pages", Websites], ["domains", Hosting],
+          ["campaigns/:platform", Ads], ["calls", VoiceAgent], ["whatsapp", WhatsApp], ["leads", Leads],
+          ["analytics", Analytics], ["settings", Settings], ["results", Command], ["projects", Projects], ["calendar", Calendar],
         ].map(([path, C]) => <Route key={path} path={path} element={<Allowed path={path}>{page(<C />)}</Allowed>} />)}
+        <Route path="campaigns" element={<LastCampaigns />} />
+        {Object.keys(OLD_PATHS).map((k) => <Route key={k} path={`${k}/*`} element={<Renamed />} />)}
         <Route path="*" element={<Navigate to="/app" replace />} />
       </Route>
       <Route path="*" element={page(<NotFound />)} />

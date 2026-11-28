@@ -73,7 +73,7 @@ export default function PublishDialog({ site, open, onClose, onPublished, before
           </div>
           <div className="flex flex-wrap justify-center gap-2">
             <a className="btn-primary" href={done.deploy_url || done.url} target="_blank" rel="noreferrer"><ExternalLink className="size-4" /> Open live page</a>
-            <Button variant="ghost" onClick={() => navigate("/app/hosting")}><Server className="size-4" /> Go to Hosting</Button>
+            <Button variant="ghost" onClick={() => navigate("/app/domains")}><Server className="size-4" /> Go to Hosting</Button>
             <Button variant="subtle" onClick={onClose}>Done</Button>
           </div>
         </div>

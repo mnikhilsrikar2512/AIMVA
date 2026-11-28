@@ -10,10 +10,10 @@ import { cx } from "./ui";
  * links (a picture's url in an ad, a page's slug on its leads), never from copy. See backend/app/routers/story.py.
  */
 const STEPS = [
-  { key: "make", label: "Make", to: "/app/images" },
-  { key: "reach", label: "Reach", to: "/app/ads/meta" },
+  { key: "make", label: "Make", to: "/app/pictures" },
+  { key: "reach", label: "Reach", to: "/app/campaigns" },
   { key: "leads", label: "Leads", to: "/app/leads" },
-  { key: "sales", label: "Sales", to: "/app/command" },
+  { key: "sales", label: "Sales", to: "/app/results" },
 ];
 const STEP_OF = { pictures: "make", videos: "make", pages: "make", campaigns: "reach", leads: "leads", results: "sales" };
 
@@ -45,11 +45,11 @@ function made(kind, s, noun) {
   if (!s.made) return { text: <>A {noun} is where an ad or a page starts. Make one and put it to work; this line will show the leads and sales it brings.</> };
   const idle = s.made - s.used;
   if (!s.used) return { text: <><B>{plural(s.made, noun)}</B> made, none in an ad or on a page yet, so {s.made === 1 ? "it hasn't" : "they haven't"} reached anyone.</>,
-    next: { to: "/app/ads/meta", label: `Put one in an ad` } };
+    next: { to: "/app/campaigns", label: `Put one in an ad` } };
   return {
     text: <><B>{s.used} of {s.made}</B> {s.made === 1 ? noun : `${noun}s`} {s.used === 1 ? "is" : "are"} in your ads and pages. They brought <B>{plural(s.leads, "lead")}</B>
       {s.won ? <> and <B>{plural(s.won, "sale")}</B> worth <B>{inr(s.value)}</B></> : <>, no sales yet</>}.{idle ? <> {idle} {idle === 1 ? "hasn't" : "haven't"} been used.</> : null}</>,
-    next: idle ? { to: "/app/ads/meta", label: "Put another in an ad" } : null,
+    next: idle ? { to: "/app/campaigns", label: "Put another in an ad" } : null,
   };
 }
 
@@ -63,7 +63,7 @@ const LINES = {
     return {
       text: <><B>{p.visits.toLocaleString("en-IN")} visits</B> to your {plural(p.live, "live page")} became <B>{plural(p.leads, "lead")}</B>{p.visits ? <> ({rate}%)</> : null}
         {p.won ? <>, and <B>{plural(p.won, "customer")}</B> worth <B>{inr(p.value)}</B></> : <>, no sales yet</>}.</>,
-      next: p.leads ? { to: "/app/leads?source=website", label: "See who asked" } : { to: "/app/ads/meta", label: "Send people here with an ad" },
+      next: p.leads ? { to: "/app/leads?source=website", label: "See who asked" } : { to: "/app/campaigns", label: "Send people here with an ad" },
     };
   },
   campaigns: ({ campaigns: c }) => {
@@ -81,7 +81,7 @@ const LINES = {
     const top = Object.entries(l.sources).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => `${n} from ${SOURCE[k] || k}`).join(", ");
     return {
       text: <><B>{plural(l.leads, "person", "people")}</B> asked ({top}). <B>{l.won}</B> became {l.won === 1 ? "a customer" : "customers"}{l.won ? <> worth <B>{inr(l.value)}</B></> : null}.</>,
-      next: { to: "/app/command", label: "What each ad earned" },
+      next: { to: "/app/results", label: "What each ad earned" },
     };
   },
   results: (d) => {

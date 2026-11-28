@@ -1,11 +1,11 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
-import { CalendarDays, CalendarOff, Check, Copy, MoveRight, Phone, Plus, Settings2, Trash2, UserX, X } from "lucide-react";
+import { CalendarDays, CalendarOff, CalendarPlus, Check, ChevronLeft, ChevronRight, Copy, MoveRight, Phone, Plus, Settings2, Trash2, UserX, X } from "lucide-react";
 import { Button, Chip, Empty, Field, IconButton, Modal, PageHeader, ListSkeleton, cx } from "../../components/ui";
 import { LoadError } from "../../components/LoadError";
 import { BookDialog, HoursEditor, KIND_LABEL, dayKey, hoursSummary, local, timeText } from "../../components/Booking";
-import { del, patch, post, put } from "../../lib/api";
+import { del, get, patch, post, put } from "../../lib/api";
 import { useAction, useApi } from "../../lib/hooks";
 import { useUrlState } from "../../lib/nav";
 import { useIsClient } from "../../lib/auth";
@@ -14,6 +14,119 @@ import { useBookingEvents } from "../../lib/live";
 const STATUS = { booked: null, done: ["Done", "green"], no_show: ["Didn't come", "amber"], cancelled: ["Cancelled", "slate"] };
 const SOURCE = { whatsapp: "Booked on WhatsApp", page: "Booked on your booking page", app: "Booked by your team", call: "Booked on a call" };
 const SLOT_TEXT = (m) => (m < 60 ? `${m} minutes` : m === 60 ? "1 hour" : `${m / 60} hours`);
+
+// ---- month and week views (owner, 2026-11-29: "there is no calendar view") -----------------------------------
+const DAY_MS = 86400000;
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const keyOf = (d) => d.toISOString().slice(0, 10);               // dates here are business-local days held as UTC midnight
+const dayAt = (k) => new Date(`${k}T00:00:00Z`);
+const addDays = (k, n) => keyOf(new Date(dayAt(k).getTime() + n * DAY_MS));
+const mondayOf = (k) => addDays(k, -((dayAt(k).getUTCDay() + 6) % 7));
+const firstOfMonth = (k) => `${k.slice(0, 7)}-01`;
+const minutesOf = (iso, offset) => { const d = local(iso, offset); return d.getUTCHours() * 60 + d.getUTCMinutes(); };
+const KIND_TONE = { visit: "bg-lavender text-brand", callback: "bg-accent-soft text-strong" };
+
+/** The range a view shows, as business-local day keys: [first, number of days]. */
+export function viewRange(mode, anchor) {
+  if (mode === "week") return [mondayOf(anchor), 7];
+  if (mode === "month") return [mondayOf(firstOfMonth(anchor)), 42];
+  return [anchor, 21];
+}
+
+function Pill({ b, offset, onOpen, className }) {
+  return (
+    <button type="button" onClick={() => onOpen(b)} title={`${timeText(b.starts_at, offset)} ${b.name || b.phone || ""}`}
+      className={cx("block w-full truncate rounded px-1.5 py-0.5 text-left text-xs font-medium", KIND_TONE[b.kind] || KIND_TONE.visit,
+        b.status === "done" && "opacity-60", className)}>
+      <span className="tabular-nums">{timeText(b.starts_at, offset)}</span> {b.name || b.phone || "Lead"}
+    </button>
+  );
+}
+
+function MonthGrid({ anchor, todayKey, byDay, offset, onOpen, onDay }) {
+  const [first] = viewRange("month", anchor);
+  const month = anchor.slice(0, 7);
+  return (
+    <div className="overflow-hidden rounded-xl ring-1 ring-line">
+      <div className="grid grid-cols-7 bg-surface-2 text-center text-xs font-medium text-muted">{WEEKDAYS.map((d) => <div key={d} className="py-2">{d}</div>)}</div>
+      <div className="grid grid-cols-7">
+        {Array.from({ length: 42 }, (_, i) => addDays(first, i)).map((k) => {
+          const items = byDay.get(k) || [];
+          return (
+            <div key={k} className={cx("min-h-[6.5rem] border-t border-line p-1.5 [&:not(:nth-child(7n+1))]:border-l", k.slice(0, 7) !== month && "bg-surface-2/40")}>
+              <button type="button" onClick={() => onDay(k)} aria-label={`Show the week of ${k}`}
+                className={cx("mb-1 grid size-6 place-items-center rounded-full text-xs tabular-nums", k === todayKey ? "bg-strong font-semibold text-white" : k.slice(0, 7) === month ? "text-strong hover:bg-surface-2" : "text-faint")}>
+                {Number(k.slice(8))}
+              </button>
+              <div className="space-y-0.5">
+                {items.slice(0, 3).map((b) => <Pill key={b.id} b={b} offset={offset} onOpen={onOpen} />)}
+                {items.length > 3 && <button type="button" onClick={() => onDay(k)} className="px-1.5 text-xs font-medium text-muted hover:text-strong">+{items.length - 3} more</button>}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function WeekGrid({ anchor, todayKey, byDay, offset, onOpen }) {
+  const [first] = viewRange("week", anchor);
+  const keys = Array.from({ length: 7 }, (_, i) => addDays(first, i));
+  const all = keys.flatMap((k) => byDay.get(k) || []);
+  const from = Math.min(8, ...all.map((b) => Math.floor(minutesOf(b.starts_at, offset) / 60)));
+  const to = Math.max(21, ...all.map((b) => Math.ceil(minutesOf(b.ends_at, offset) / 60)));
+  const ROW = 48;  // px per hour
+  return (
+    <div className="overflow-x-auto rounded-xl ring-1 ring-line">
+      <div className="grid min-w-[44rem] grid-cols-[3.5rem_repeat(7,minmax(0,1fr))]">
+        <div className="bg-surface-2" />
+        {keys.map((k) => (
+          <div key={k} className={cx("border-l border-line bg-surface-2 py-2 text-center text-xs", k === todayKey ? "font-semibold text-brand" : "text-muted")}>
+            {WEEKDAYS[(dayAt(k).getUTCDay() + 6) % 7]} {Number(k.slice(8))}
+          </div>
+        ))}
+        <div className="relative" style={{ height: (to - from) * ROW }}>
+          {Array.from({ length: to - from }, (_, i) => <span key={i} className="absolute right-2 text-[11px] tabular-nums text-faint" style={{ top: i * ROW - 7 }}>{i ? `${String(from + i).padStart(2, "0")}:00` : ""}</span>)}
+        </div>
+        {keys.map((k) => (
+          <div key={k} className="relative border-l border-line" style={{ height: (to - from) * ROW, backgroundImage: `repeating-linear-gradient(to bottom, transparent 0 ${ROW - 1}px, var(--color-line) ${ROW - 1}px ${ROW}px)` }}>
+            {(byDay.get(k) || []).map((b) => {
+              const start = minutesOf(b.starts_at, offset), end = Math.max(start + 28, minutesOf(b.ends_at, offset) || start + 30);
+              return (
+                <div key={b.id} className="absolute inset-x-1" style={{ top: ((start - from * 60) / 60) * ROW + 1, height: ((end - start) / 60) * ROW - 2 }}>
+                  <Pill b={b} offset={offset} onOpen={onOpen} className="h-full whitespace-normal" />
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Subscribe to AIMVA bookings from Google, Apple or Outlook: one secret, read-only calendar link. */
+function FeedDialog({ open, onClose }) {
+  const [feed, setFeed] = useState(null);
+  useEffect(() => { if (open && !feed) get("/api/bookings/feed").then(setFeed).catch((e) => toast.error(e.message)); }, [open, feed]);
+  const copy = async () => { try { await navigator.clipboard.writeText(feed.url); toast.success("Calendar link copied"); } catch { toast(feed.url); } };
+  return (
+    <Modal open={open} onClose={onClose} title="Show bookings in your own calendar">
+      <p className="text-sm text-ink">Subscribe once and every AIMVA booking appears in your calendar app, and stays up to date as bookings change. It's read-only: changes are made here.</p>
+      {feed ? (
+        <>
+          <div className="mt-4 flex gap-2"><input readOnly className="input h-9 flex-1 text-xs" value={feed.url} onFocus={(e) => e.target.select()} aria-label="Calendar link" /><Button size="sm" onClick={copy}><Copy className="size-4" /> Copy</Button></div>
+          <ol className="mt-4 list-decimal space-y-2 pl-5 text-sm text-ink">
+            <li><b>Google Calendar:</b> copy the link, then open <a className="text-brand underline" href="https://calendar.google.com/calendar/r/settings/addbyurl" target="_blank" rel="noreferrer">Add calendar from URL</a> and paste it.</li>
+            <li><b>Apple Calendar or Outlook:</b> <a className="text-brand underline" href={feed.webcal}>open this link</a> and confirm the subscription.</li>
+          </ol>
+          <p className="mt-3 text-xs text-muted">Keep this link private: anyone with it can see your bookings. Google refreshes subscribed calendars every few hours.</p>
+        </>
+      ) : <ListSkeleton />}
+    </Modal>
+  );
+}
 
 /** First run: the owner confirms their hours once. Until then nothing is ever offered to a lead. */
 function SetupHours({ settings, onSaved }) {
@@ -159,8 +272,16 @@ function Item({ b, offset, onAct, busy, readOnly, what, solo }) {
 export default function Calendar() {
   const isClient = useIsClient();
   const { data: settings, setData: setSettings, loading: sLoading, error: sError, reload: reloadSettings } = useApi("/api/bookings/settings", null);
-  const { data, loading, error, reload } = useApi("/api/bookings?days=21", { bookings: [], blocks: [] });
   const [params, setParams] = useUrlState();
+  const offset0 = settings?.tz_offset_minutes ?? 330;
+  const todayKey0 = dayKey(new Date().toISOString(), offset0);
+  const mode = ["month", "week", "list"].includes(params.get("show")) ? params.get("show") : "month";
+  const anchor = /^\d{4}-\d{2}-\d{2}$/.test(params.get("d") || "") ? params.get("d") : todayKey0;
+  const [rangeStart, rangeDays] = viewRange(mode, anchor);
+  const startIso = new Date(dayAt(rangeStart).getTime() - offset0 * 60000).toISOString();
+  const { data, loading, error, reload } = useApi(`/api/bookings?start=${encodeURIComponent(startIso)}&days=${rangeDays}`, { bookings: [], blocks: [] });
+  const [opened, setOpened] = useState(null);
+  const [feedOpen, setFeedOpen] = useState(false);
   const [booking, setBooking] = useState(false);
   const [moving, setMoving] = useState(null);
   const [showCancelled, setShowCancelled] = useState(false);
@@ -219,6 +340,7 @@ export default function Calendar() {
     <div>
       <PageHeader icon={CalendarDays} title="Calendar" actions={!isClient && <>
         <IconButton label="Copy your booking page link" onClick={copyLink}><Copy className="size-4" /></IconButton>
+        <IconButton label="Show bookings in Google, Apple or Outlook calendar" onClick={() => setFeedOpen(true)}><CalendarPlus className="size-4" /></IconButton>
         <IconButton label="Hours and booking" onClick={() => setParams({ settings: 1 })}><Settings2 className="size-4" /></IconButton>
         <Button onClick={() => setBooking(true)}><Plus className="size-4" /> Book</Button>
       </>} />
@@ -226,7 +348,31 @@ export default function Calendar() {
         {hoursSummary(settings.hours)} · {settings.label_shown}s of {SLOT_TEXT(settings.slot_minutes)}.{" "}
         <a href={settings.page_url} target="_blank" rel="noreferrer" className="underline hover:text-ink">Your booking page</a>
       </p>
-      {loading ? <ListSkeleton /> : error ? <LoadError error={error} what="your bookings" onRetry={reload} /> : days.length === 0 ? (
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <div className="inline-flex rounded-lg bg-surface-2 p-0.5" role="tablist" aria-label="Calendar view">
+          {[["month", "Month"], ["week", "Week"], ["list", "List"]].map(([k, l]) => (
+            <button key={k} type="button" role="tab" aria-selected={mode === k} onClick={() => setParams({ show: k === "month" ? null : k })}
+              className={cx("rounded-md px-3 py-1 text-sm font-medium", mode === k ? "bg-surface text-strong shadow-sm" : "text-muted hover:text-strong")}>{l}</button>
+          ))}
+        </div>
+        {mode !== "list" && (
+          <>
+            <IconButton label="Earlier" onClick={() => setParams({ d: mode === "week" ? addDays(anchor, -7) : addDays(firstOfMonth(anchor), -1) })}><ChevronLeft className="size-4" /></IconButton>
+            <IconButton label="Later" onClick={() => setParams({ d: mode === "week" ? addDays(anchor, 7) : addDays(firstOfMonth(anchor), 32) })}><ChevronRight className="size-4" /></IconButton>
+            <Button variant="ghost" size="sm" onClick={() => setParams({ d: null })}>Today</Button>
+            <h2 className="ml-1 text-base font-semibold text-strong">
+              {mode === "month" ? dayAt(firstOfMonth(anchor)).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" })
+                : `${dayAt(rangeStart).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" })} – ${dayAt(addDays(rangeStart, 6)).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}`}
+            </h2>
+          </>
+        )}
+      </div>
+      {mode !== "list" && !loading && !error ? (() => {
+        const byDay = new Map(days);
+        return mode === "month"
+          ? <MonthGrid anchor={anchor} todayKey={todayKey} byDay={byDay} offset={offset} onOpen={setOpened} onDay={(k) => setParams({ show: "week", d: k })} />
+          : <WeekGrid anchor={anchor} todayKey={todayKey} byDay={byDay} offset={offset} onOpen={setOpened} />;
+      })() : loading ? <ListSkeleton /> : error ? <LoadError error={error} what="your bookings" onRetry={reload} /> : days.length === 0 ? (
         <Empty icon={CalendarDays} title="Nothing booked yet"
           text="When a lead asks for a visit or a call back on WhatsApp, AIMVA offers your free times and books the one they pick. Share your booking page too."
           action={!isClient && <Button onClick={copyLink}><Copy className="size-4" /> Copy booking page link</Button>} />
@@ -248,6 +394,11 @@ export default function Calendar() {
           {showCancelled ? "Hide cancelled" : `Show ${cancelledCount} cancelled`}
         </button>
       )}
+      <Modal open={Boolean(opened)} onClose={() => setOpened(null)} title={opened ? dayTitle(dayKey(opened.starts_at, offset)) : ""}>
+        {opened && <ul><Item b={opened} offset={offset} onAct={(b, what) => { setOpened(null); act(b, what); }} busy={busy} readOnly={isClient}
+          what={settings.label_shown.charAt(0).toUpperCase() + settings.label_shown.slice(1)} solo={settings.team.length <= 1} /></ul>}
+      </Modal>
+      <FeedDialog open={feedOpen} onClose={() => setFeedOpen(false)} />
       <BookDialog open={booking} onClose={() => setBooking(false)} team={settings.team} onDone={(out) => done(out, "Booked")} />
       <BookDialog open={Boolean(moving)} booking={moving} onClose={() => setMoving(null)} team={settings.team} onDone={(out) => done(out, "Moved")} />
       {params.get("settings") && <SettingsDialog open onClose={() => setParams({ settings: null })} settings={settings} blocks={data.blocks}

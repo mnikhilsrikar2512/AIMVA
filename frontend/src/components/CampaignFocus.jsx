@@ -88,7 +88,7 @@ export function CampaignFocus({ c, days, onAll }) {
 
       <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm">
         <Link to="/app/leads" className="inline-flex items-center gap-1.5 font-medium text-brand hover:underline"><Users className="size-4" /> See its leads</Link>
-        <Link to={`/app/ads/${c.platform}?view=work&id=${c.id}`} className="inline-flex items-center gap-1.5 font-medium text-brand hover:underline"><Pencil className="size-4" /> Change the ad</Link>
+        <Link to={`/app/campaigns/${c.platform}?view=work&id=${c.id}`} className="inline-flex items-center gap-1.5 font-medium text-brand hover:underline"><Pencil className="size-4" /> Change the ad</Link>
         <Link to="/app" className="inline-flex items-center gap-1.5 text-muted hover:text-strong">Home <ArrowRight className="size-3.5" /></Link>
       </div>
     </section>

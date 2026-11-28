@@ -9,30 +9,34 @@ import {
 // WhatsApp came back to the rail the same day: it is where owners answer leads, so it can't be a search away. The rail follows the journey (make → reach → see);
 // pages left out of the rail (`rail: false`) are still one keystroke away in the Ctrl/Cmd+K palette.
 // `client: true` marks what a view-only client of an agency can see.
+// Every page has a place on the rail, under a named group (owner, 2026-11-29: a new user couldn't find Brand kit,
+// Domains or Analytics behind the search icon). The name on screen is the name in the address.
 export const NAV = [
-  { group: "Overview", items: [
+  { group: "", items: [
     { to: "/app", label: "Home", icon: LayoutDashboard, end: true, client: true, keywords: "dashboard activity" },
+  ]},
+  { group: "Leads", items: [
     { to: "/app/leads", label: "Leads", icon: Users, client: true, desc: "Everyone who asked, from every channel", keywords: "crm sheets sync" },
     { to: "/app/whatsapp", label: "WhatsApp", icon: MessageCircle, desc: "Business inbox and scheduling", keywords: "chat message inbox reply" },
     // Calendar (2026-11-27): visits and call backs leads book themselves; part of the lead-to-booking edge, so on the rail.
     { to: "/app/calendar", label: "Calendar", icon: CalendarDays, client: true, desc: "Visits and call backs, your hours", keywords: "booking appointment schedule slots callback hours" },
+    { to: "/app/calls", label: "Calls", icon: AudioLines, desc: "Your AI call assistant", keywords: "voice agent phone" },
   ]},
-  { group: "Make", items: [
-    { to: "/app/websites", label: "Pages", icon: Globe, client: true, desc: "Landing pages with lead forms", keywords: "website builder landing" },
-    { to: "/app/images", label: "Pictures", icon: Image, desc: "Ad pictures from a sentence", keywords: "image generation creative" },
+  { group: "Create", items: [
+    { to: "/app/pages", label: "Pages", icon: Globe, client: true, desc: "Landing pages with lead forms", keywords: "website builder landing" },
+    { to: "/app/pictures", label: "Pictures", icon: Image, desc: "Ad pictures from a sentence", keywords: "image generation creative" },
     { to: "/app/videos", label: "Videos", icon: Video, desc: "Short promo videos", keywords: "video generation" },
-    { to: "/app/brand", label: "Brand kit", icon: Palette, rail: false, desc: "Logos, colours and voice", keywords: "logo colours" },
-    { to: "/app/hosting", label: "Domains and deploys", icon: Server, rail: false, desc: "Publish, domains, Netlify, Vercel", keywords: "hosting domain" },
+    { to: "/app/brand", label: "Brand kit", short: "Brand", icon: Palette, desc: "Logos, colours and voice", keywords: "logo colours" },
   ]},
-  { group: "Reach", items: [
-    { to: "/app/ads/meta", match: "/app/ads", label: "Campaigns", icon: Megaphone, desc: "Meta, Google and LinkedIn ads", keywords: "ads facebook instagram" },
-    { to: "/app/ads/google", label: "Google campaigns", icon: Search, rail: false, keywords: "ads google search" },
-    { to: "/app/ads/linkedin", label: "LinkedIn campaigns", icon: Linkedin, rail: false, keywords: "ads linkedin b2b" },
-    { to: "/app/voice", label: "Calls", icon: AudioLines, desc: "Your AI call assistant", keywords: "voice agent phone" },
+  { group: "Grow", items: [
+    { to: "/app/campaigns", match: "/app/campaigns", label: "Campaigns", icon: Megaphone, desc: "Meta, Google and LinkedIn ads", keywords: "ads facebook instagram" },
+    { to: "/app/campaigns/google", label: "Google campaigns", icon: Search, rail: false, keywords: "ads google search" },
+    { to: "/app/campaigns/linkedin", label: "LinkedIn campaigns", icon: Linkedin, rail: false, keywords: "ads linkedin b2b" },
+    { to: "/app/domains", label: "Domains and deploys", short: "Domains", icon: Server, desc: "Publish, domains, Netlify, Vercel", keywords: "hosting domain" },
   ]},
-  { group: "See", items: [
-    { to: "/app/command", label: "Results", icon: Compass, client: true, desc: "Spend, leads and sales per campaign", keywords: "command center roi" },
-    { to: "/app/analytics", label: "Analytics", icon: BarChart3, rail: false, client: true, desc: "Charts and insights", keywords: "kpi charts" },
+  { group: "Results", items: [
+    { to: "/app/results", label: "Results", icon: Compass, client: true, desc: "Spend, leads and sales per campaign", keywords: "command center roi" },
+    { to: "/app/analytics", label: "Analytics", icon: BarChart3, client: true, desc: "Charts and insights", keywords: "kpi charts" },
   ]},
   { group: "Account", items: [
     { to: "/app/settings", label: "Settings", icon: Settings, desc: "Accounts, brand, team", keywords: "integrations connect" },
@@ -52,16 +56,16 @@ export function visibleNav(user) {
 }
 
 export const FEATURES = [
-  { title: "AI Voice Agent", icon: AudioLines, tone: "cyan", to: "/app/voice",
+  { title: "AI Voice Agent", icon: AudioLines, tone: "cyan", to: "/app/calls",
     text: "Multi-lingual voice calls that qualify leads, read sentiment in real time and hand off to a human when it matters.",
     tags: ["Multi-lingual", "Sentiment AI", "Human handoff"] },
-  { title: "Content Creation", icon: Image, tone: "violet", to: "/app/images",
+  { title: "Content Creation", icon: Image, tone: "violet", to: "/app/pictures",
     text: "Generate on-brand marketing images and videos in seconds with state-of-the-art open models.",
     tags: ["Image gen", "Video gen", "Brand kit"] },
-  { title: "Campaign Management", icon: Megaphone, tone: "green", to: "/app/ads/meta",
+  { title: "Campaign Management", icon: Megaphone, tone: "green", to: "/app/campaigns",
     text: "Build Meta, Google and LinkedIn campaigns with lead forms and AI ad copy from one place.",
     tags: ["Meta", "Google", "LinkedIn"] },
-  { title: "Web Dev & Hosting", icon: Globe, tone: "pink", to: "/app/websites",
+  { title: "Web Dev & Hosting", icon: Globe, tone: "pink", to: "/app/pages",
     text: "Generate a landing page from a brief and publish it instantly, or deploy to Netlify or Vercel.",
     tags: ["AI builder", "1-click deploy", "Custom domains"] },
   { title: "Lead Syncing", icon: Users, tone: "amber", to: "/app/leads",

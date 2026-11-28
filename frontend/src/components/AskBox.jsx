@@ -4,12 +4,13 @@
 import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { ArrowUp, Globe, Image as ImageIcon, Megaphone, Video } from "lucide-react";
+import { ArrowUp, FileText, Globe, Image as ImageIcon, Megaphone, Paperclip, Video, X } from "lucide-react";
 import { post } from "../lib/api";
 import { moduleHref } from "../lib/projects";
 import { readUiLang } from "../lib/setupCopy";
 import { Mascot } from "./Mascot";
 import { markAutoRun } from "./ModulePrompt";
+import { ACCEPT_ALL, useReferenceUpload } from "./References";
 import { cx } from "./ui";
 
 // Claude translations: need a native speaker's check before launch, like the rest of setupCopy.
@@ -56,15 +57,18 @@ export function AskBox({ hasPage, waiting = 0, modules = [] }) {
   const [busy, setBusy] = useState(false);
   const [unsure, setUnsure] = useState(null);  // the sentence, while the three choices are showing
   const ref = useRef(null);
+  const fileRef = useRef(null);
+  const [refs, setRefs] = useState([]);  // pictures or documents attached as a reference (owner, 2026-11-29)
+  const [uploading, upload] = useReferenceUpload((r) => setRefs((all) => [...all, r]));
   const chips = useMemo(() => starters({ hasPage, waiting, modules }), [hasPage, waiting, modules]);
 
   const open = (module, prompt) => {
-    if (["pictures", "page", "campaigns", "videos", "calls"].includes(module)) markAutoRun(prompt);
+    if (["pictures", "page", "campaigns", "videos", "calls"].includes(module)) markAutoRun(prompt, refs);
     navigate(moduleHref(module, prompt));
   };
   const ask = async (sentence) => {
     const q = (sentence ?? text).trim();
-    if (!q || busy) return;
+    if (!q || busy || uploading) return;
     setBusy(true);
     try {
       const r = await post("/api/route", { text: q });
@@ -81,11 +85,28 @@ export function AskBox({ hasPage, waiting = 0, modules = [] }) {
           onChange={(e) => { setText(e.target.value); setUnsure(null); e.target.style.height = "auto"; e.target.style.height = `${Math.min(e.target.scrollHeight, 132)}px`; }}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(); } }}
           className="block max-h-[132px] min-h-[40px] flex-1 resize-none bg-transparent py-2 text-base text-strong placeholder:text-muted focus:outline-none" />
-        <button type="submit" disabled={!text.trim() || busy} aria-label="Ask"
+        <input ref={fileRef} type="file" multiple hidden accept={ACCEPT_ALL} onChange={(e) => { upload([...e.target.files]); e.target.value = ""; }} />
+        <button type="button" onClick={() => fileRef.current?.click()} disabled={busy || uploading} aria-label="Attach a reference file"
+          title="Add a reference: a picture, PDF, Word or text file"
+          className={cx("grid size-10 shrink-0 place-items-center rounded-[10px] text-muted hover:bg-surface-2 hover:text-strong", uploading && "animate-pulse")}>
+          <Paperclip className="size-5" />
+        </button>
+        <button type="submit" disabled={!text.trim() || busy || uploading} aria-label="Ask"
           className={cx("grid size-10 shrink-0 place-items-center rounded-[10px] bg-accent text-accent-ink transition-opacity disabled:opacity-40", busy && "animate-pulse")}>
           <ArrowUp className="size-5" strokeWidth={2.2} />
         </button>
       </form>
+      {refs.length > 0 && (
+        <ul className="mt-2 flex flex-wrap gap-2" aria-label="Attached files">
+          {refs.map((r) => (
+            <li key={r.id} className="flex items-center gap-2 rounded-lg bg-surface-2 py-1 pl-1 pr-2 text-sm text-ink">
+              {r.kind === "image" ? <img src={r.url} alt="" className="size-8 rounded object-cover" /> : <span className="grid size-8 place-items-center rounded bg-surface"><FileText className="size-4 text-muted" /></span>}
+              <span className="max-w-[12rem] truncate">{r.filename}</span>
+              <button type="button" onClick={() => setRefs((all) => all.filter((x) => x.id !== r.id))} aria-label={`Remove ${r.filename}`} className="text-muted hover:text-strong"><X className="size-3.5" /></button>
+            </li>
+          ))}
+        </ul>
+      )}
 
       {unsure ? (
         <div className="mt-3" role="group" aria-label={w.which}>

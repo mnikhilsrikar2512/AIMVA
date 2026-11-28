@@ -178,6 +178,7 @@ def _question(text: str) -> str:
 class ScriptIn(BaseModel):
     prompt: str = Field(min_length=3, max_length=1000)
     agent_id: Optional[int] = None
+    references: List[int] = Field(default_factory=list, max_length=5)  # files attached in the prompt box
 
 
 class ChangeIn(BaseModel):
@@ -223,7 +224,7 @@ def _instructions(business: str, codes: List[str], goal: Optional[str], brief: s
     return " ".join(parts)
 
 
-def write_script(db: Session, user: User, prompt: str) -> dict:
+def write_script(db: Session, user: User, prompt: str, background: str = "") -> dict:
     """{language, greeting, instructions, questions} for this business from one sentence."""
     profile = _profile(user)
     codes = langs_in(prompt) or [PROFILE_LANG.get(c, c) for c in (profile.get("customer_languages") or [])]
@@ -242,7 +243,8 @@ def write_script(db: Session, user: User, prompt: str) -> dict:
             "sentences it says first, \"questions\": 3 to 6 short questions asked in order (always the caller's name and "
             "a good time), \"instructions\": how it should speak and behave, under 600 characters}. Write the greeting "
             "and questions in English; the assistant translates as it speaks. No invented prices, offers or claims.\n"
-            f"Business: {business}. What it sells: {profile.get('offer') or ''}. The owner asked for: {prompt}",
+            f"Business: {business}. What it sells: {profile.get('offer') or ''}. The owner asked for: {prompt}"
+            + (f"\nFacts from the owner's attached files (use them; invent nothing beyond them): {background}" if background else ""),
             max_tokens=700))
         qs = [_question(q) for q in ai.get("questions", []) if isinstance(q, str) and q.strip()] if isinstance(ai.get("questions"), list) else []
         if isinstance(ai.get("greeting"), str) and ai["greeting"].strip() and 2 <= len(qs) <= 8:
@@ -315,7 +317,7 @@ def _script_changed(a: VoiceAgent, script: dict) -> None:
 def make_script(body: ScriptIn, req: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
     rate_limit(f"script:{user.id}", 20, 600)
     a = _agent_for(db, user, body.agent_id)
-    _script_changed(a, write_script(db, user, body.prompt.strip()))
+    _script_changed(a, write_script(db, user, body.prompt.strip(), _attached_text(db, user, body.references)))
     record(db, "call_script", a, _person(req), request=body.prompt)
     db.commit()
     from .routers.voice import agent_out
@@ -354,6 +356,25 @@ class DraftIn(BaseModel):
     prompt: str = Field(min_length=3, max_length=1000)
     platform: Literal["meta", "google", "linkedin"] = "meta"
     asset_id: Optional[int] = None  # a picture or video from "Use in a campaign"
+    references: List[int] = Field(default_factory=list, max_length=5)  # files attached in the prompt box
+
+
+def _attached_text(db: Session, user: User, ids: List[int]) -> str:
+    """The readable text of documents attached in a prompt box (pictures carry none), capped for the AI writer."""
+    if not ids:
+        return ""
+    from .routers.references import reference_text
+    return reference_text(db, user.id, ids, 3000)
+
+
+def _attached_image(db: Session, user: User, ids: List[int]) -> Optional[str]:
+    """The first picture attached in a prompt box, as a link the ad can show."""
+    from .models import ReferenceFile
+    for i in ids or []:
+        r = db.get(ReferenceFile, i)
+        if r and r.user_id == user.id and r.kind == "image":
+            return f"/api/files/{r.path}"
+    return None
 
 
 _NUM = r"(\d[\d,]*(?:\.\d+)?)\s*(k|thousand|lakhs?|l)?"
@@ -440,7 +461,8 @@ def offer_in(prompt: str) -> str:
     return t[:120] if len(words) >= 2 else ""
 
 
-def draft_campaign(db: Session, user: User, prompt: str, platform: str, asset_id: Optional[int] = None) -> Campaign:
+def draft_campaign(db: Session, user: User, prompt: str, platform: str, asset_id: Optional[int] = None,
+                   background: str = "", image_url: Optional[str] = None) -> Campaign:
     from .agents.launch import _ad_copy
     from .quality import match_playbook
     profile = _profile(user)
@@ -454,6 +476,15 @@ def draft_campaign(db: Session, user: User, prompt: str, platform: str, asset_id
     offer = (offer_in(prompt) or profile.get("offer") or ((site.brief or {}).get("offer") if site else "") or "").strip()
     facts = {"business": business, "offer": offer or (f"{business} in {area}" if area else business), "location_line": area,
              "audience": where.get("interests", "")}
+    if background:  # an attached brochure or price list: its facts brief the ad (the owner's own words still win)
+        from .routers import sites
+        write = _writer(db, user)
+        got = sites._ai_extract(write, background) if write else {}
+        for k in ("features", "price_from", "audience"):
+            if got.get(k) and not facts.get(k):
+                facts[k] = got[k]
+        if got.get("offer") and not offer_in(prompt):
+            facts["offer"] = got["offer"]
     copy = _ad_copy(db, user, facts, playbook)
     whatsapp = bool(re.search(r"whats\s?app", prompt, re.I))
     if whatsapp:
@@ -462,7 +493,7 @@ def draft_campaign(db: Session, user: User, prompt: str, platform: str, asset_id
                  "age_min": where.get("age_min", 18), "age_max": where.get("age_max", 65),
                  "interests": where.get("interests", "")}
     budget = budget_in(prompt)
-    media = {"image_url": _latest_image(db, user)}
+    media = {"image_url": image_url or _latest_image(db, user)}
     if asset_id is not None:
         a = db.get(Asset, asset_id)
         if not a or a.user_id != user.id or a.kind not in ("image", "video") or a.status != "done":
@@ -532,7 +563,8 @@ def change_campaign(db: Session, user: User, c: Campaign, request: str) -> None:
 @router.post("/api/campaigns/draft")
 def make_draft(body: DraftIn, req: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
     rate_limit(f"draft:{user.id}", 20, 600)
-    c = draft_campaign(db, user, body.prompt.strip(), body.platform, body.asset_id)
+    c = draft_campaign(db, user, body.prompt.strip(), body.platform, body.asset_id,
+                       _attached_text(db, user, body.references), _attached_image(db, user, body.references))
     record(db, "campaign", c, _person(req), request=body.prompt)
     db.commit()
     from .routers.campaigns import campaign_out

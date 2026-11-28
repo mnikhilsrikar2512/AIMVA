@@ -139,7 +139,7 @@ function ShareStep({ sites }) {
             <a className="btn-ghost" href={url} target="_blank" rel="noreferrer">Send yourself a test lead</a>
           </div>
         </>
-      ) : <Link to="/app/websites" className="btn-primary">Publish your page first</Link>}
+      ) : <Link to="/app/pages" className="btn-primary">Publish your page first</Link>}
       <p className="flex items-center gap-2 text-xs text-muted"><span className="relative flex size-2"><span className="absolute inline-flex size-full animate-ping rounded-full bg-warm/60" /><span className="relative inline-flex size-2 rounded-full bg-warm" /></span>Listening for your first lead…</p>
     </div>
   );
@@ -202,7 +202,7 @@ export function FirstLeadPath({ status, sites, onStatus, launch, website }) {
                 <div className="max-w-xl space-y-4">
                   <p className="text-sm text-muted">{anySite ? "Your page is ready. Publish it and it gets a link you can share." : "A landing page with a lead form is the fastest way to a first lead. About a minute, already written for your business."}</p>
                   <div className="flex flex-wrap gap-2">
-                    <Link to="/app/websites" className="btn-primary">{anySite ? "Open and publish" : "Make my page"}</Link>
+                    <Link to="/app/pages" className="btn-primary">{anySite ? "Open and publish" : "Make my page"}</Link>
                     {!anySite && <button type="button" className="btn-ghost" onClick={() => setShowLaunch(true)}><Sparkles className="size-4" /> {website ? `Let AIMVA do it from ${website.replace(/^https?:\/\//, "").replace(/\/$/, "")}` : "Let AIMVA do it from my website"}</button>}
                   </div>
                 </div>
