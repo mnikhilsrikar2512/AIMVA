@@ -378,8 +378,9 @@ def _creative_spec(c: Campaign, acct: Account, dest: str, ids: dict, link: str) 
                  else {"app_destination": "WHATSAPP"} if dest == "whatsapp" else {"link": link})
     cta = {"type": cta_type(cr.get("cta", ""), dest), "value": cta_value}
     text, headline = str(cr.get("text") or "")[:2000], str(cr.get("headline") or c.name)[:255]
-    # Lead and WhatsApp ads still need a link on the creative; the business's page (else their Facebook page) is used.
-    fallback = link if link.startswith("https://") else f"https://www.facebook.com/{acct.page_id}"
+    # Lead and WhatsApp ads still need a link on the creative; the business's page, else Meta's documented placeholder.
+    # (A facebook.com/<page id> link is refused for new-style pages: "No permission to access this profile", 1341012.)
+    fallback = link if link.startswith("https://") else "https://fb.me/"
     if ids.get("video_id"):
         video = {"video_id": ids["video_id"], "message": text, "title": headline, "call_to_action": cta}
         video.update({"image_hash": ids["image_hash"]} if ids.get("image_hash") else {"image_url": ids.get("video_thumb", "")})
