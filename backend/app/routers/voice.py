@@ -162,9 +162,13 @@ def _follow_language(agent: VoiceAgent, call: Call, text: str, written: bool = F
     """Carry on in the caller's language whenever they switch to one the call can speak (or ask for one).
     `heard` is the language speech-to-text recognised; `written` is a typed answer (browser test call)."""
     cur = call_lang(agent, call)
-    new = speech.call_language(cur, text, written=written)
-    if new == cur and heard and heard[:2] != cur[:2] and heard in ai_registry.voice_languages():
-        new = heard
+    m = speech._ASK.search(text or "")  # "please talk in Tamil" wins over the language it was said in
+    asked = speech.NAMES[m.group(1).lower()] if m else None
+    if heard and heard in ai_registry.voice_languages() and not (asked and asked != heard):
+        # what speech-to-text recognised is the surest signal (e.g. Marathi and Hindi share a script)
+        new = cur if heard[:2] == cur[:2] else heard
+    else:
+        new = speech.call_language(cur, text, written=written)
     if new != cur and call.transcript:
         call.transcript = [{**call.transcript[0], "lang": new}] + call.transcript[1:]
 
