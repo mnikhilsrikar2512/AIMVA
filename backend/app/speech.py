@@ -28,7 +28,7 @@ CACHE_DIR = BASE_DIR / "data" / "voice_cache"
 URL_TTL_S = 15 * 60          # the phone network fetches the audio within seconds; links die after 15 minutes
 MAX_CHARS = 2500             # per request, per the supplier's limit
 DEFAULT_VOICE = "priya"      # a warm voice on the default model; TTS_VOICE overrides it
-STEADY = 0.3                 # low randomness: the same voice and tone on every line and in every language (default 0.6)
+STEADY = 0.5                 # some life in the voice, still the same speaker line to line (default 0.6; 0.3 sounded flat)
 
 
 def _engine(cap: str):
