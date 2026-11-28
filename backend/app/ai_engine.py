@@ -105,7 +105,8 @@ def free_chat(prompt: str, system: str = "", max_tokens: int = 2048) -> Optional
 
 INDIAN_CHAT_URL = "https://api.sarvam.ai/v1/chat/completions"
 INDIAN_CHAT_MODEL = "sarvam-105b-conversations"  # no hidden reasoning: replies in about 0.3 s
-INDIAN_WRITER_AGENTS = {"lead_replier"}           # short messages in the lead's own language
+INDIAN_WRITER_AGENTS = {"lead_replier", "call_assistant"}  # short messages in the lead's own language
+INDIAN_FIRST_AGENTS = {"call_assistant"}         # live calls need the fastest answer: tried before Gemini
 
 
 def indian_chat(prompt: str, system: str = "", max_tokens: int = 400, key: str = "") -> Optional[str]:
@@ -172,14 +173,15 @@ def engines(db: Session, user_id: Optional[int], agent: str, ref: str = "auto") 
     own_gemini = integration_secret(db, user_id, "gemini").get("api_key") if (user_id and byok) else ""
     if own_gemini:
         chain.append(("yours", "Your Gemini key", lambda p, s="", m=2048, k=own_gemini: llm(p, s, m, key=k)))
+    indian_key = ai_registry.key_for("tts", "sarvam") if agent in INDIAN_WRITER_AGENTS else ""
+    indian = ("platform", "AIMVA Indian-language writer", lambda p, s="", m=400, k=indian_key: indian_chat(p, s, m, key=k))
+    if indian_key and agent in INDIAN_FIRST_AGENTS:
+        chain.append(indian)
     platform_key = ai_registry.key_for("text", "gemini")
     if platform_key:
         chain.append(("platform", "AIMVA writer", lambda p, s="", m=2048, k=platform_key: llm(p, s, m, key=k)))
-    # backup writer when Gemini is down or rate-limited
-    indian_key = ai_registry.key_for("tts", "sarvam") if agent in INDIAN_WRITER_AGENTS else ""
-    if indian_key:
-        chain.append(("platform", "AIMVA Indian-language writer",
-                      lambda p, s="", m=400, k=indian_key: indian_chat(p, s, m, key=k)))
+    if indian_key and agent not in INDIAN_FIRST_AGENTS:
+        chain.append(indian)  # backup writer when Gemini is down or rate-limited
     if info.get("free") and free_available():
         chain.append(("free", "AIMVA free AI (shared, limited)", free_chat))
     return chain

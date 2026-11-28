@@ -28,6 +28,7 @@ CACHE_DIR = BASE_DIR / "data" / "voice_cache"
 URL_TTL_S = 15 * 60          # the phone network fetches the audio within seconds; links die after 15 minutes
 MAX_CHARS = 2500             # per request, per the supplier's limit
 DEFAULT_VOICE = "priya"      # a warm voice on the default model; TTS_VOICE overrides it
+STEADY = 0.3                 # low randomness: the same voice and tone on every line and in every language (default 0.6)
 
 
 def _engine(cap: str):
@@ -37,6 +38,11 @@ def _engine(cap: str):
 
 def multilingual() -> bool:
     return _engine("tts") is not None
+
+
+def listens() -> bool:
+    """Can the server turn a recorded answer into text (any browser, Indian languages)?"""
+    return _engine("stt") is not None
 
 
 def speaks(lang: str) -> bool:
@@ -50,7 +56,7 @@ def synthesize(text: str, lang: str) -> Optional[bytes]:
     if not e or not text.strip():
         return None
     body = {"text": text.strip()[:MAX_CHARS], "language_code": lang, "model": e.model or "bulbul:v3",
-            "speaker": (ai_registry._env("TTS_VOICE") or DEFAULT_VOICE), "output_audio_codec": "mp3"}
+            "speaker": (ai_registry._env("TTS_VOICE") or DEFAULT_VOICE), "output_audio_codec": "mp3", "temperature": STEADY}
     try:
         r = httpx.post(f"{API}/text-to-speech", json=body, headers={"api-subscription-key": e.key}, timeout=20)
         if r.status_code >= 400:
@@ -63,6 +69,15 @@ def synthesize(text: str, lang: str) -> Optional[bytes]:
         return None
 
 
+# The supplier checks the declared type; Python's own guess for .m4a ("audio/mp4a-latm") is refused.
+AUDIO_TYPES = {"webm": "audio/webm", "m4a": "audio/mp4", "mp4": "audio/mp4", "ogg": "audio/ogg", "opus": "audio/opus",
+               "wav": "audio/wav", "mp3": "audio/mpeg", "aac": "audio/aac", "flac": "audio/flac"}
+
+
+def _audio_type(filename: str) -> str:
+    return AUDIO_TYPES.get(filename.rsplit(".", 1)[-1].lower(), "application/octet-stream")
+
+
 def transcribe(audio: bytes, filename: str = "audio.wav", lang: Optional[str] = None) -> Optional[dict]:
     """{'text', 'language'} for a short recording (under 30 s), or None."""
     e = _engine("stt")
@@ -70,7 +85,7 @@ def transcribe(audio: bytes, filename: str = "audio.wav", lang: Optional[str] = 
         return None
     try:
         r = httpx.post(f"{API}/speech-to-text", headers={"api-subscription-key": e.key}, timeout=30,
-                       files={"file": (filename, audio)},
+                       files={"file": (filename, audio, _audio_type(filename))},
                        data={"model": e.model or "saaras:v4", "mode": "transcribe", "language_code": lang or "unknown"})
         if r.status_code >= 400:
             log.warning("Transcription failed (%s): %s", r.status_code, r.text[:300])
@@ -95,6 +110,51 @@ def audio_url(text: str, lang: str) -> Optional[str]:
         path.write_bytes(audio)
     token = jwt.encode({"a": digest, "exp": int(time.time()) + URL_TTL_S, "p": "voice-audio"}, settings.secret_key, "HS256")
     return f"{settings.public_url}/api/public/voice/audio/{token}"
+
+
+def stream_url(text: str, lang: str) -> Optional[str]:
+    """A short-lived link that streams the spoken reply as it is generated (browser calls: sound in ~0.4 s
+    instead of waiting ~2 s for the whole file). Relative, so it loads from the app's own origin."""
+    if not _engine("tts") or not text.strip():
+        return None
+    token = jwt.encode({"t": text.strip()[:MAX_CHARS], "l": lang, "exp": int(time.time()) + URL_TTL_S, "p": "voice-stream"},
+                       settings.secret_key, "HS256")
+    return f"/api/public/voice/stream/{token}"
+
+
+def stream_audio(token: str):
+    """(mp3 chunk iterator) for a stream_url token, or None if the link is bad, expired or the engine is off."""
+    try:
+        d = jwt.decode(token, settings.secret_key, algorithms=["HS256"])
+    except jwt.PyJWTError:
+        return None
+    e = _engine("tts")
+    if d.get("p") != "voice-stream" or not e or not d.get("t"):
+        return None
+    body = {"text": d["t"], "target_language_code": d.get("l") or "en-IN", "model": e.model or "bulbul:v3",
+            "speaker": (ai_registry._env("TTS_VOICE") or DEFAULT_VOICE), "output_audio_codec": "mp3", "temperature": STEADY}
+    # Browsers often fetch the same audio twice (range requests): replay the first take instead of generating a new one.
+    key = f"{body['target_language_code']}|{body['speaker']}|{d['t']}"
+    cached = CACHE_DIR / f"s-{hashlib.sha256(key.encode()).hexdigest()[:32]}.mp3"
+    if cached.exists():
+        return iter([cached.read_bytes()])
+
+    def chunks():
+        got = []
+        try:
+            with httpx.stream("POST", f"{API}/text-to-speech/stream", json=body, headers={"api-subscription-key": e.key},
+                              timeout=20) as r:
+                if r.status_code >= 400:
+                    log.warning("Speech stream failed (%s)", r.status_code)
+                    return
+                for ch in r.iter_bytes():
+                    got.append(ch)
+                    yield ch
+            CACHE_DIR.mkdir(parents=True, exist_ok=True)
+            cached.write_bytes(b"".join(got))
+        except httpx.HTTPError as exc:
+            log.warning("Speech stream error: %r", exc)
+    return chunks()
 
 
 def audio_file(token: str) -> Optional[Path]:

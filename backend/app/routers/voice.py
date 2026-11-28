@@ -9,8 +9,8 @@ from typing import List, Optional
 from xml.sax.saxutils import escape
 
 import httpx
-from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Request
-from fastapi.responses import FileResponse, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -107,6 +107,22 @@ def delete_agent(aid: int, user: User = Depends(current_user), db: Session = Dep
 
 
 # ---- dialogue engine --------------------------------------------------------
+# A switch of language must not change who is talking: same warmth, same short spoken sentences.
+SAME_TONE = ("Keep exactly the same warm, friendly, relaxed tone and short sentences as the rest of the call. Speak "
+             "everyday spoken {lang}, the way people really talk on the phone (mixing in common English words is fine), "
+             "not formal or written language. Use the caller's first name only, without honorifics, as in English.")
+
+
+def _asks(text: str) -> bool:
+    return text.rstrip().rstrip('"\'”).').endswith(("?", "？"))
+
+
+def _wrapping(call: Call) -> bool:
+    """The agent already tried to close the call but asked something, so it waited for one more answer."""
+    agent_turns = [t for t in call.transcript if t["role"] == "agent"]
+    return bool(agent_turns and agent_turns[-1].get("wrap"))
+
+
 def _next_reply(agent: VoiceAgent, call: Call, user_text: str, write=None) -> str:
     asked = [t for t in call.transcript if t["role"] == "agent"]
     q_idx = len(call.answers)
@@ -115,9 +131,16 @@ def _next_reply(agent: VoiceAgent, call: Call, user_text: str, write=None) -> st
         q_idx += 1
     remaining = agent.questions[q_idx:]
     history = "\n".join(f"{t['role']}: {t['text']}" for t in call.transcript[-12:])
-    ai = write and write(f"Conversation so far:\n{history}\nuser: {user_text}\n\n"
-             f"Questions still to ask, in order: {remaining or 'none - wrap up, confirm next steps and say goodbye'}.\n"
-             f"Reply in {ai_registry.voice_languages().get(call_lang(agent, call), LANGS.get(agent.language, 'English'))} as the agent. Acknowledge briefly, then ask the next question.",
+    lang = ai_registry.voice_languages().get(call_lang(agent, call), LANGS.get(agent.language, "English"))
+    if remaining:
+        task = f"Questions still to ask, in order: {remaining}.\nAcknowledge briefly, then ask the next question."
+    elif _wrapping(call):
+        task = "You already wrapped up. Answer them in one short sentence if needed, then say goodbye. Do not ask anything."
+    else:
+        task = ("All questions are answered. Thank them, confirm the next step in one sentence and say goodbye. "
+                "Do not ask any question: the call ends after this.")
+    ai = write and write(f"Conversation so far:\n{history}\nuser: {user_text}\n\n{task}\n"
+             f"Reply in {lang} as the agent. {SAME_TONE.format(lang=lang)}",
              system=agent.instructions, max_tokens=200)
     if ai:
         return ai
@@ -135,20 +158,42 @@ def _extract_contact(answers: dict) -> dict:
     return {"name": name, "email": email.group(0) if email else "", "phone": phone.group(0) if phone else ""}
 
 
-def _process_turn(db: Session, agent: VoiceAgent, call: Call, text: str) -> dict:
+def _follow_language(agent: VoiceAgent, call: Call, text: str, written: bool = False, heard: Optional[str] = None) -> None:
+    """Carry on in the caller's language whenever they switch to one the call can speak (or ask for one).
+    `heard` is the language speech-to-text recognised; `written` is a typed answer (browser test call)."""
+    cur = call_lang(agent, call)
+    m = speech._ASK.search(text or "")  # "please talk in Tamil" wins over the language it was said in
+    asked = speech.NAMES[m.group(1).lower()] if m else None
+    if heard and heard in ai_registry.voice_languages() and not (asked and asked != heard):
+        # what speech-to-text recognised is the surest signal (e.g. Marathi and Hindi share a script)
+        new = cur if heard[:2] == cur[:2] else heard
+    else:
+        new = speech.call_language(cur, text, written=written)
+    if new != cur and call.transcript:
+        call.transcript = [{**call.transcript[0], "lang": new}] + call.transcript[1:]
+
+
+def _process_turn(db: Session, agent: VoiceAgent, call: Call, text: str, written: bool = False,
+                  heard: Optional[str] = None) -> dict:
+    _follow_language(agent, call, text, written, heard)
     s = sentiment(text)
     call.transcript = call.transcript + [{"role": "user", "text": text, "sentiment": s}]
     user_turns = [t["sentiment"] for t in call.transcript if t["role"] == "user"]
     call.sentiment = round(sum(user_turns) / len(user_turns), 3)
+    wrap = False
     if HANDOFF_WORDS.search(text) or s <= -0.6:
         reply = ("I understand. Let me connect you with a member of our team right away."
                  if agent.handoff_number else "I understand. A member of our team will call you back shortly.")
         call.status = "handoff"
     else:
+        wrapping = _wrapping(call)
         reply = _next_reply(agent, call, text, writer(db, agent.user_id, agent="call_assistant"))
         if len(call.answers) >= len(agent.questions):
-            call.status = "completed"
-    call.transcript = call.transcript + [{"role": "agent", "text": reply}]
+            if _asks(reply) and not wrapping:
+                wrap = True  # it asked them something: hear the answer before hanging up
+            else:
+                call.status = "completed"
+    call.transcript = call.transcript + [{"role": "agent", "text": reply, **({"wrap": True} if wrap else {})}]
     db.commit()
     return {"reply": reply, "sentiment": s, "status": call.status, "call": call_out(call)}
 
@@ -167,6 +212,13 @@ def _finish(db: Session, user_id: int, call: Call, bg: Optional[BackgroundTasks]
 
 
 # ---- browser calls ------------------------------------------------------------
+def _browser_audio(agent: VoiceAgent, call: Call, text: str) -> Optional[str]:
+    """The natural multilingual voice for a browser test call (same audio a phone call plays), or None so the
+    browser speaks it itself. Relative, so it loads from the app's own origin."""
+    code = call_lang(agent, call)
+    return speech.stream_url(text, code) if speech.speaks(code) else None
+
+
 @router.post("/api/voice/agents/{aid}/calls")
 def start_call(aid: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
     a = _agent(db, user, aid)
@@ -175,25 +227,58 @@ def start_call(aid: int, user: User = Depends(current_user), db: Session = Depen
     c = Call(user_id=user.id, agent_id=a.id, channel="browser", transcript=[{"role": "agent", "text": greeting}])
     db.add(c)
     db.commit()
-    return {"reply": greeting, "call": call_out(c)}
+    return {"reply": greeting, "audio_url": _browser_audio(a, c, greeting), "listens": speech.listens(), "call": call_out(c)}
 
 
 class TurnIn(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
 
 
-@router.post("/api/voice/calls/{cid}/turn")
-def turn(cid: int, body: TurnIn, bg: BackgroundTasks, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def _active_call(db: Session, user: User, cid: int) -> Call:
     c = db.get(Call, cid)
     if not c or c.user_id != user.id:
         raise HTTPException(404, "Call not found.")
     if c.status != "active":
         raise HTTPException(400, "This call has ended.")
-    out = _process_turn(db, db.get(VoiceAgent, c.agent_id), c, body.text)
+    return c
+
+
+def _browser_turn(db: Session, user: User, c: Call, text: str, bg: BackgroundTasks, written: bool,
+                  heard: Optional[str] = None) -> dict:
+    agent = db.get(VoiceAgent, c.agent_id)
+    out = _process_turn(db, agent, c, text, written=written, heard=heard)
+    out["audio_url"] = _browser_audio(agent, c, out["reply"])
     if c.status != "active":
         _finish(db, user.id, c, bg)
         out["call"] = call_out(c)
     return out
+
+
+@router.post("/api/voice/calls/{cid}/turn")
+def turn(cid: int, body: TurnIn, bg: BackgroundTasks, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return _browser_turn(db, user, _active_call(db, user, cid), body.text, bg, written=True)
+
+
+MAX_RECORDING = 5 * 1024 * 1024  # a spoken answer under 30 seconds is well below this
+
+
+@router.post("/api/voice/calls/{cid}/listen")
+def listen(cid: int, bg: BackgroundTasks, audio: UploadFile = File(...), user: User = Depends(current_user),
+           db: Session = Depends(get_db)):
+    """A spoken answer recorded in any browser: speech-to-text on the server (any supported language), then a turn."""
+    c = _active_call(db, user, cid)
+    data = audio.file.read(MAX_RECORDING + 1)
+    if len(data) > MAX_RECORDING:
+        raise HTTPException(413, "That recording is too long. Please answer in under 30 seconds.")
+    if not speech.listens():
+        raise HTTPException(503, "Listening isn't switched on. Please type your answer.")
+    heard = speech.transcribe(data, audio.filename or "answer.webm")
+    if heard is None:
+        raise HTTPException(502, "Couldn't hear that. Please try again or type your answer.")
+    text = (heard.get("text") or "").strip()
+    if not text:
+        raise HTTPException(422, "I didn't catch anything. Please try again a little closer to the microphone.")
+    return {**_browser_turn(db, user, c, text, bg, written=False, heard=heard.get("language")), "heard": text}
 
 
 @router.post("/api/voice/calls/{cid}/end")
@@ -333,6 +418,15 @@ def _twilio_token(db: Session, user_id: int) -> str:
     return integration_secret(db, user_id, "twilio").get("auth_token") or settings.twilio_auth_token
 
 
+@router.get("/api/public/voice/stream/{token}")
+def voice_stream(token: str):
+    """A browser call's spoken reply, streamed as it is generated. Signed and short-lived like the phone audio."""
+    chunks = speech.stream_audio(token)
+    if chunks is None:
+        raise HTTPException(404)
+    return StreamingResponse(chunks, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
+
+
 @router.get("/api/public/voice/audio/{token}")
 def voice_audio(token: str):
     """Short-lived, signed audio for the phone network to <Play>. Nothing else is reachable here."""
@@ -361,12 +455,7 @@ def twilio_turn(cid: int, bg: BackgroundTasks, SpeechResult: str = Form(""), tw:
     agent = db.get(VoiceAgent, c.agent_id)
     if not SpeechResult:
         return _twiml(agent, c, "Sorry, I didn't catch that. Could you repeat?", True)
-    # First reply in another language the call can speak? Carry on in theirs.
-    if c.transcript and len([t for t in c.transcript if t["role"] == "user"]) == 0:
-        switched = speech.call_language(call_lang(agent, c), SpeechResult)
-        if switched != call_lang(agent, c):
-            c.transcript = [{**c.transcript[0], "lang": switched}] + c.transcript[1:]
-    out = _process_turn(db, agent, c, SpeechResult)
+    out = _process_turn(db, agent, c, SpeechResult)  # switches to the caller's language when they do
     if c.status != "active":
         _finish(db, c.user_id, c, bg)
     return _twiml(agent, c, out["reply"], c.status == "active")
