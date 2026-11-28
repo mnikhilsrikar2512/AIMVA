@@ -328,6 +328,9 @@ def test_a_time_agreed_on_a_call_goes_on_the_calendar(auth_client, db):
                                                    "questions": ["May I have your name?", "What's your phone number?",
                                                                  "When would you like to visit?"]}).json()
     cid = auth_client.post(f"/api/voice/agents/{a['id']}/calls").json()["call"]["id"]
+    from app.models import Call
+    db.get(Call, cid).channel = "phone"  # a real call (a practice call never books)
+    db.commit()
     for text in ["Ravi Kumar", "+919876543210", "today at 4 pm"]:
         r = auth_client.post(f"/api/voice/calls/{cid}/turn", json={"text": text})
         assert r.status_code == 200, r.text
