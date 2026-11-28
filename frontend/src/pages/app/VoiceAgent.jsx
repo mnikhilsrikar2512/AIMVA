@@ -5,7 +5,7 @@ import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { useUrlView } from "../../lib/nav";
 import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Mic, MoreHorizontal, Phone, PhoneOff, Plus, Send, X } from "lucide-react";
+import { Mic, MoreHorizontal, Phone, PhoneIncoming, PhoneOff, Plus, Send, X } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../components/shadcn/dropdown-menu";
 import { Tooltip } from "../../components/shadcn/tooltip";
 import { Button, Field, ListSkeleton, Modal, PageHeader, cx } from "../../components/ui";
@@ -43,6 +43,28 @@ function EditLine({ value, onSave, label, multiline, className, onRemove }) {
           className="mt-1 grid size-6 shrink-0 place-items-center rounded text-muted opacity-0 hover:text-danger focus:opacity-100 group-hover:opacity-100"><X className="size-3.5" /></button></Tooltip>
       )}
     </span>
+  );
+}
+
+/** Incoming calls (owner, 2026-11-29): a lead rings the business number and the assistant picks up. */
+function IncomingCalls({ phoneLine }) {
+  const { data, setData } = useApi(phoneLine ? "/api/voice/incoming" : null, null);
+  const [busy, run] = useAction();
+  if (!phoneLine) return null;
+  if (!data) return null;
+  const copy = async () => { try { await navigator.clipboard.writeText(data.url); toast.success("Link copied"); } catch { toast(data.url); } };
+  return (
+    <div className="mb-6 rounded-xl bg-surface-2/60 p-4 text-sm">
+      <p className="font-medium text-strong">{data.on ? `Answers calls to ${data.number}` : "Answer calls to your number"}</p>
+      <p className="mt-1 text-muted">{data.on ? "When a lead rings, the assistant picks up, asks its questions and books a time, in their language."
+        : `When a lead rings ${data.number || "your Twilio number"}, the assistant picks up, asks its questions and books a time.`}</p>
+      {!data.on && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Button size="sm" busy={busy} onClick={() => run(async () => setData(await post("/api/voice/incoming/connect")), "The assistant now answers your number.")}><PhoneIncoming className="size-4" /> Answer my number</Button>
+          <button type="button" onClick={copy} className="text-xs font-medium text-muted hover:text-strong hover:underline">Or copy the link for Twilio's "A call comes in"</button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -156,8 +178,8 @@ function TestCall({ agent, onEnded }) {
       if (spoken && e?.status === 422) setError("I didn't catch that. Tap the mic and try again.");
     });
   };
-  const start = () => run(async () => {
-    const d = await post(`/api/voice/agents/${agent.id}/calls`);
+  const start = (incoming = false) => run(async () => {
+    const d = await post(`/api/voice/agents/${agent.id}/calls`, { incoming });
     callRef.current = { ...d.call, listens: !!d.listens && CanRecord };
     setCall(callRef.current);
     setMessages([{ role: "agent", text: d.reply }]);
@@ -187,7 +209,10 @@ function TestCall({ agent, onEnded }) {
         <p className="mt-5 max-w-sm text-sm text-muted">
           {canTalk ? "It talks first, then listens. Just answer out loud and pause when you're done, like a real call. Any language it speaks works." : "This browser can't use the microphone, so you'll type your answers."} Nothing is dialled.
         </p>
-        <Button className="mt-5" busy={busy} onClick={start}><Phone className="size-4" /> Start the practice call</Button>
+        <div className="mt-5 flex flex-wrap justify-center gap-2">
+          <Button busy={busy} onClick={() => start(false)}><Phone className="size-4" /> It calls the lead</Button>
+          <Button variant="ghost" busy={busy} onClick={() => start(true)}><PhoneIncoming className="size-4" /> The lead calls you</Button>
+        </div>
       </div>
     );
   }
@@ -324,6 +349,7 @@ export default function VoiceAgent() {
       }>
         {agent && (
           <div className="max-w-2xl">
+            <IncomingCalls phoneLine={phoneLine} />
             {!phoneLine && (
               <p className="mb-6 text-sm text-muted">
                 <span className="mr-2 inline-block size-1.5 rounded-full bg-warm align-middle" aria-hidden />

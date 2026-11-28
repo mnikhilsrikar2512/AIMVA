@@ -51,7 +51,7 @@ def agent_out(a: VoiceAgent) -> dict:
 def call_out(c: Call) -> dict:
     return {"id": c.id, "agent_id": c.agent_id, "lead_id": c.lead_id, "channel": c.channel, "to_number": c.to_number,
             "transcript": c.transcript, "sentiment": c.sentiment, "answers": c.answers, "status": c.status,
-            "created_at": c.created_at.isoformat(),
+            "created_at": c.created_at.isoformat(), "incoming": bool(c.transcript and c.transcript[0].get("incoming")),
             "scheduled_for": (lambda t: t.isoformat() if t else None)(scheduled_for(c))}
 
 
@@ -303,12 +303,25 @@ def _browser_audio(agent: VoiceAgent, call: Call, text: str) -> Optional[str]:
     return speech.stream_url(text, code) if speech.speaks(code) else None
 
 
+def incoming_greeting(db: Session, agent: VoiceAgent) -> str:
+    """Someone rang the business: the assistant answers as the business, not as a caller ("...calling from...")."""
+    from ..made import _business
+    user = db.get(User, agent.user_id)
+    first = agent.questions[0] if agent.questions else "How can I help you today?"
+    return f"Hello, thank you for calling {_business(user) if user else 'us'}. I can help you right away. {first}".strip()
+
+
+class StartIn(BaseModel):
+    incoming: bool = False  # practise a call where the lead rings you
+
+
 @router.post("/api/voice/agents/{aid}/calls")
-def start_call(aid: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def start_call(aid: int, body: Optional[StartIn] = None, user: User = Depends(current_user), db: Session = Depends(get_db)):
     a = _agent(db, user, aid)
     first = a.questions[0] if a.questions else "How can I help you today?"
-    greeting = f"{a.greeting} {first}".strip()
-    c = Call(user_id=user.id, agent_id=a.id, channel="browser", transcript=[{"role": "agent", "text": greeting}])
+    incoming = bool(body and body.incoming)
+    greeting = incoming_greeting(db, a) if incoming else f"{a.greeting} {first}".strip()
+    c = Call(user_id=user.id, agent_id=a.id, channel="browser", transcript=[{"role": "agent", "text": greeting, **({"incoming": True} if incoming else {})}])
     db.add(c)
     db.commit()
     return {"reply": greeting, "audio_url": _browser_audio(a, c, greeting), "listens": speech.listens(), "call": call_out(c)}
@@ -509,6 +522,82 @@ def voice_stream(token: str):
     if chunks is None:
         raise HTTPException(404)
     return StreamingResponse(chunks, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
+
+
+# ---- incoming calls: a lead rings the business number and the assistant picks up -----------------------------------
+INCOMING_PURPOSE = "voice-incoming"
+
+
+def _incoming_url(user_id: int) -> str:
+    import jwt
+    token = jwt.encode({"u": user_id, "p": INCOMING_PURPOSE}, settings.secret_key, "HS256")
+    return f"{settings.public_url}/api/public/voice/twilio/incoming/{token}"
+
+
+def _answering_agent(db: Session, user_id: int) -> Optional[VoiceAgent]:
+    agents = list(db.scalars(select(VoiceAgent).where(VoiceAgent.user_id == user_id).order_by(VoiceAgent.id)))
+    return next((a for a in agents if a.enabled is not False), None)
+
+
+@router.get("/api/voice/incoming")
+def incoming_status(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Where Twilio should send calls to the business number, and whether it already does."""
+    from ..services import get_integration
+    integ = get_integration(db, user.id, "twilio")
+    number = (integ.meta or {}).get("from_number") if integ else settings.twilio_from_number
+    return {"url": _incoming_url(user.id), "number": number or "", "on": bool(integ and (integ.meta or {}).get("answers_incoming")),
+            "agent": (_answering_agent(db, user.id) or VoiceAgent(name="")).name or None}
+
+
+@router.post("/api/voice/incoming/connect")
+def incoming_connect(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Point the business's Twilio number at AIMVA so the assistant answers it (Twilio's 'A call comes in')."""
+    from ..services import get_integration
+    sid, tok, frm = _twilio(db, user.id)
+    if not _answering_agent(db, user.id):
+        raise HTTPException(400, "Write the call script first, so the assistant knows what to say.")
+    r = httpx.get(f"https://api.twilio.com/2010-04-01/Accounts/{sid}/IncomingPhoneNumbers.json", auth=(sid, tok),
+                  params={"PhoneNumber": frm}, timeout=20)
+    nums = r.json().get("incoming_phone_numbers", []) if r.status_code < 400 else []
+    if not nums:
+        raise HTTPException(400, f"{frm} isn't a number in this Twilio account, so it can't take calls. Use the link by hand instead.")
+    u = httpx.post(f"https://api.twilio.com/2010-04-01/Accounts/{sid}/IncomingPhoneNumbers/{nums[0]['sid']}.json", auth=(sid, tok),
+                   data={"VoiceUrl": _incoming_url(user.id), "VoiceMethod": "POST"}, timeout=20)
+    if u.status_code >= 400:
+        raise HTTPException(502, f"Twilio error: {u.text[:300]}")
+    integ = get_integration(db, user.id, "twilio")
+    if integ:
+        integ.meta = {**(integ.meta or {}), "answers_incoming": True}
+        db.commit()
+    return incoming_status(user, db)
+
+
+@router.post("/api/public/voice/twilio/incoming/{token}")
+def twilio_incoming(token: str, From: str = Form(""), tw: TwilioRequest = Depends(twilio_request), db: Session = Depends(get_db)):
+    """Twilio's 'A call comes in' webhook for the business number: the assistant answers in the caller's language
+    (from their lead, if they are one), asks its questions and books a time, like a call back."""
+    import jwt
+    from ..models import Lead
+    try:
+        d = jwt.decode(token, settings.secret_key, algorithms=["HS256"])
+    except jwt.PyJWTError:
+        raise HTTPException(404)
+    uid = d.get("u")
+    if d.get("p") != INCOMING_PURPOSE or not db.get(User, uid):
+        raise HTTPException(404)
+    tw.verify(_twilio_token(db, uid))
+    agent = _answering_agent(db, uid)
+    if not agent:
+        return Response('<?xml version="1.0" encoding="UTF-8"?><Response><Say>Sorry, no one can take your call right now. '
+                        'Please try again later.</Say></Response>', media_type="application/xml")
+    digits = re.sub(r"\D", "", From)[-10:]
+    lead = db.scalar(select(Lead).where(Lead.user_id == uid, Lead.phone.like(f"%{digits}")).order_by(Lead.id.desc())) if len(digits) >= 8 else None
+    lang = speech.call_language(agent.language, (lead.message if lead else "") or "", written=True)
+    c = Call(user_id=uid, agent_id=agent.id, channel="phone", to_number=From[:40], lead_id=lead.id if lead else None, status="active",
+             transcript=[{"role": "agent", "text": incoming_greeting(db, agent), "lang": lang, "incoming": True}])
+    db.add(c)
+    db.commit()
+    return _twiml(agent, c, c.transcript[0]["text"], True)
 
 
 @router.get("/api/public/voice/audio/{token}")
