@@ -57,7 +57,7 @@ function RailLink({ it, expanded, onNavigate, badge }) {
   const link = (
     <Link to={it.to} state={{ rail: true }} onClick={onNavigate} aria-current={isActive ? "page" : undefined}
       className={cx("relative flex rounded-md font-medium",
-        expanded ? "h-9 items-center gap-3 px-3.5 text-sm" : "flex-col items-center justify-center gap-1 px-0 py-[7px] text-[11.5px] leading-none tracking-[-0.01em] [@media(max-height:920px)]:gap-0.5 [@media(max-height:920px)]:py-[2px]",
+        expanded ? "h-9 items-center gap-3 whitespace-nowrap px-3.5 text-sm [@media(max-height:780px)]:h-8" : "h-9 items-center justify-center [@media(max-height:780px)]:h-8",
         isActive ? "bg-white/[0.06] text-bg" : "text-bg/70 hover:bg-white/[0.06] hover:text-bg")}>
       {/* Active: a still 3px cyan bar on the left edge (bright cyan is allowed on the dark rail only). */}
       {isActive && <span aria-hidden className={cx("absolute left-0 w-[3px] rounded-r bg-peach", expanded ? "top-2 bottom-2" : "top-3 bottom-3")} />}
@@ -65,7 +65,7 @@ function RailLink({ it, expanded, onNavigate, badge }) {
         <it.icon className={cx("size-[18px]", isActive && "text-brand-on-dark")} />
         {badge > 0 && !expanded && <span className="absolute -right-1 -top-1 size-2 rounded-full bg-accent-on-dark ring-2 ring-strong" aria-hidden />}
       </span>
-      <span className={expanded ? "flex-1 truncate" : "w-full truncate text-center"}>{expanded ? it.label : (it.short || it.label)}</span>
+      {expanded ? <span className="flex-1 truncate">{it.label}</span> : <span className="sr-only">{it.label}</span>}
       {badge > 0 && expanded && <span className="min-w-5 rounded-full bg-accent-on-dark px-1.5 text-center text-xs font-bold leading-5 text-strong" aria-label={`${badge} new`}>{badge > 99 ? "99+" : badge}</span>}
       {badge > 0 && !expanded && <span className="sr-only">, {badge} new</span>}
     </Link>
@@ -76,7 +76,7 @@ function RailLink({ it, expanded, onNavigate, badge }) {
 function RailButton({ icon: Icon, label, expanded, onClick, pressed }) {
   const btn = (
     <button type="button" onClick={onClick} aria-label={expanded ? undefined : label} aria-pressed={pressed}
-      className={cx("flex h-9 items-center gap-3 rounded-md text-sm font-medium text-bg/70 hover:bg-white/[0.06] hover:text-bg", expanded ? "w-full px-3.5" : "w-6 justify-center")}>
+      className={cx("flex h-9 w-full items-center gap-3 whitespace-nowrap rounded-md text-sm font-medium text-bg/70 hover:bg-white/[0.06] hover:text-bg", expanded ? "px-3.5" : "justify-center")}>
       <Icon className="size-[18px] shrink-0" />{expanded && <span className="flex-1 truncate text-left">{label}</span>}
     </button>
   );
@@ -95,43 +95,60 @@ function Sidebar({ onNavigate, expanded = true, pinned, onPin }) {
   const navigate = useNavigate();
   return (
     <div className={cx("flex h-full flex-col bg-strong text-bg [&_:focus-visible]:outline-brand-on-dark", expanded ? "px-2" : "px-1")}>
-      <div className={cx("flex h-14 shrink-0 items-center [@media(max-height:920px)]:h-11", expanded ? "px-2.5" : "justify-center")}>
+      <div className={cx("flex h-14 shrink-0 items-center", expanded ? "px-2.5" : "justify-center")}>
         <Link to="/app" className="flex items-center gap-2.5" aria-label="AIMVA home" onClick={onNavigate}>
           <img src="/logo-on-dark.svg" alt="" className="size-7 shrink-0" />
           {expanded && <span className="font-display text-base font-bold tracking-tight text-bg">AIMVA</span>}
         </Link>
+        {onPin && expanded && (
+          <Tooltip content={pinned ? "Let the menu close" : "Keep the menu open"} side="right">
+            <button type="button" onClick={onPin} aria-pressed={pinned} aria-label={pinned ? "Let the menu close" : "Keep the menu open"}
+              className="ml-auto grid size-8 place-items-center rounded-md text-bg/60 hover:bg-white/[0.06] hover:text-bg">
+              {pinned ? <PanelLeftClose className="size-[18px]" /> : <PanelLeftOpen className="size-[18px]" />}
+            </button>
+          </Tooltip>
+        )}
       </div>
-      <nav className="flex-1 overflow-y-auto overflow-x-hidden pb-4 [scrollbar-width:none]" aria-label="Main navigation">
+      <nav className="flex-1 overflow-y-auto overflow-x-hidden pb-2 [scrollbar-width:thin]" aria-label="Main navigation">
         {list.length >= 2 && (
-          <div className="mb-1 border-b border-white/10 pb-1">
+          <div className="mb-1 border-b border-white/10 pb-1 [@media(max-height:780px)]:mb-0 [@media(max-height:780px)]:pb-0">
             <RailLink it={{ to: "/app/projects", label: "Projects", icon: SquareStack }} expanded={expanded} onNavigate={onNavigate} />
           </div>
         )}
         {groups.map((g, gi) => (
           <div key={g.group || "home"} role="group" aria-label={g.group || "Home"}>
             {/* Named groups (owner, 2026-11-29): a new user reads where things are instead of guessing. */}
-            {g.group ? (
-              <span className={cx("block truncate font-semibold uppercase text-bg/45", gi > 0 && "mt-1.5 border-t border-white/10 [@media(max-height:920px)]:mt-1",
-                expanded ? "px-3.5 pb-1 pt-2 text-[11px] tracking-wider" : "px-0.5 pb-0.5 pt-1.5 text-center text-[9.5px] tracking-wide [@media(max-height:920px)]:pb-0 [@media(max-height:920px)]:pt-1 [@media(max-height:920px)]:text-[9px]")}>{g.group}</span>
-            ) : null}
+            {/* Open: the group's name. Closed: a quiet line, so icons get room to breathe. */}
+            {g.group && expanded ? (
+              <span className={cx("block truncate whitespace-nowrap px-3.5 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-wider text-bg/45 [@media(max-height:780px)]:pb-0.5 [@media(max-height:780px)]:pt-1 [@media(max-height:780px)]:text-[10px]", gi > 0 && "mt-1 border-t border-white/10 [@media(max-height:780px)]:mt-0")}>{g.group}</span>
+            ) : gi > 0 ? <span className="mx-3 my-1.5 block h-px bg-white/10" aria-hidden="true" /> : null}
             {g.items.map((it) => <RailLink key={it.to} it={it} expanded={expanded} onNavigate={onNavigate} badge={it.to === "/app/leads" ? unseen : 0} />)}
           </div>
         ))}
       </nav>
-      <div className={cx("shrink-0 border-t border-white/10 py-1.5", expanded ? "space-y-0.5" : "flex justify-center gap-0.5")}>
+      <div className="shrink-0 space-y-0.5 border-t border-white/10 py-2">
         <RailButton icon={Search} label="Search (Ctrl/Cmd+K)" expanded={expanded} onClick={() => { onNavigate?.(); window.dispatchEvent(new CustomEvent("aimva:palette")); }} />
         {expanded ? <RailLink it={{ to: "/app/settings", label: "Settings", icon: Settings }} expanded onNavigate={onNavigate} />
           : <RailButton icon={Settings} label="Settings" onClick={() => { onNavigate?.(); navigate("/app/settings", { state: { rail: true } }); }} />}
-        {onPin && <RailButton icon={pinned ? PanelLeftClose : PanelLeftOpen} label={pinned ? "Collapse menu" : "Keep menu open"} expanded={expanded} pressed={pinned} onClick={onPin} />}
       </div>
     </div>
   );
 }
 
+/** A floating rail (owner, 2026-11-29): icons only while closed, it opens over the page with labels and group names
+ *  when the pointer rests on it (or keyboard focus is inside), and the pin keeps it open beside the page. */
 function Rail({ pinned, setPinned }) {
+  const [hover, setHover] = useState(false);
+  const timer = useRef(null);
+  const enter = () => { clearTimeout(timer.current); timer.current = setTimeout(() => setHover(true), 120); };
+  const leave = () => { clearTimeout(timer.current); timer.current = setTimeout(() => setHover(false), 180); };
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const open = pinned || hover;
   return (
-    <aside className={cx("fixed inset-y-0 left-0 z-40 hidden md:block", pinned ? "w-60" : "w-20")} aria-label="Main navigation">
-      <Sidebar expanded={pinned} pinned={pinned} onPin={() => setPinned(!pinned)} />
+    <aside onMouseEnter={enter} onMouseLeave={leave} onFocus={() => setHover(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setHover(false); }}
+      className={cx("fixed bottom-3 left-3 top-3 z-40 hidden overflow-hidden rounded-2xl shadow-[0_12px_40px_rgba(15,40,47,0.28)] ring-1 ring-black/5 transition-[width] duration-150 ease-out md:block",
+        open ? "w-60" : "w-[68px]")} aria-label="Main navigation">
+      <Sidebar expanded={open} pinned={pinned} onPin={() => setPinned(!pinned)} />
     </aside>
   );
 }
@@ -379,7 +396,7 @@ export default function AppLayout() {
   // A brand-new account opens on the start screen with no side bar; it appears once they start something
   // or open any page (owner, 2026-11-29: "before that it should be like a create new campaign button").
   const fresh = onboarding.data?.started === false && location.pathname === "/app" && user?.workspace?.role !== "client";
-  const railW = focus || fresh ? "" : pinned ? "md:pl-60" : "md:pl-20";
+  const railW = focus || fresh ? "" : pinned ? "md:pl-[264px]" : "md:pl-[92px]";
   const [pageTitle, setPageTitle] = useState(null);
 
   return (
