@@ -5,7 +5,7 @@ import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { useUrlView } from "../../lib/nav";
 import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Mic, MoreHorizontal, Phone, PhoneIncoming, PhoneOff, Plus, Send, X } from "lucide-react";
+import { Mic, MoreHorizontal, Phone, PhoneIncoming, PhoneOff, Play, Square, Plus, Send, X } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../components/shadcn/dropdown-menu";
 import { Tooltip } from "../../components/shadcn/tooltip";
 import { Button, Field, ListSkeleton, Modal, PageHeader, cx } from "../../components/ui";
@@ -43,6 +43,43 @@ function EditLine({ value, onSave, label, multiline, className, onRemove }) {
           className="mt-1 grid size-6 shrink-0 place-items-center rounded text-muted opacity-0 hover:text-danger focus:opacity-100 group-hover:opacity-100"><X className="size-3.5" /></button></Tooltip>
       )}
     </span>
+  );
+}
+
+/** Pick the assistant's voice from six, hearing each first (owner, 2026-11-29: "keep all six and let the user pick"). */
+function VoicePicker({ agent, onPicked, readOnly }) {
+  const { data: voices } = useApi(`/api/voice/voices?lang=${encodeURIComponent(agent.language)}`, []);
+  const [playing, setPlaying] = useState(null);
+  const audio = useRef(null);
+  useEffect(() => () => audio.current?.pause(), []);
+  const play = (v) => {
+    audio.current?.pause();
+    if (playing === v.key || !v.sample_url) return setPlaying(null);
+    const a = new Audio(v.sample_url);
+    a.onended = () => setPlaying(null); a.onerror = () => { setPlaying(null); toast.error("Couldn't play that sample."); };
+    audio.current = a; setPlaying(v.key); a.play().catch(() => setPlaying(null));
+  };
+  const pick = async (v) => {
+    if (readOnly || v.key === agent.voice) return;
+    try { onPicked(await put(`/api/voice/agents/${agent.id}/voice`, { voice: v.key })); toast.success(`${v.label} will speak on your calls.`); }
+    catch (e) { toast.error(e.message); }
+  };
+  if (!voices.length) return null;
+  return (
+    <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Voice">
+      {voices.map((v) => (
+        <span key={v.key} className={cx("inline-flex items-center rounded-full ring-1", agent.voice === v.key ? "bg-lavender ring-brand" : "ring-line hover:ring-line-strong")}>
+          <button type="button" role="radio" aria-checked={agent.voice === v.key} onClick={() => pick(v)} disabled={readOnly}
+            className={cx("py-1 pl-3 pr-1 text-sm", agent.voice === v.key ? "font-medium text-brand" : "text-ink")}>{v.label}</button>
+          {v.sample_url && (
+            <button type="button" onClick={() => play(v)} aria-label={playing === v.key ? `Stop ${v.label}` : `Hear ${v.label}`} title={playing === v.key ? "Stop" : "Hear it"}
+              className="grid size-7 place-items-center rounded-full text-muted hover:text-strong">
+              {playing === v.key ? <Square className="size-3" /> : <Play className="size-3.5" />}
+            </button>
+          )}
+        </span>
+      ))}
+    </div>
   );
 }
 
@@ -367,6 +404,8 @@ export default function VoiceAgent() {
                 </select>
                 <span className="text-xs text-muted">and switches to the caller's language</span>
               </dd>
+              <dt className="text-muted">Voice</dt>
+              <dd className="py-1"><VoicePicker agent={agent} onPicked={(a) => setAgents((all) => all.map((x) => (x.id === a.id ? a : x)))} /></dd>
               <dt className="text-muted">Hands over to</dt>
               <dd><EditLine label="Phone number to hand over to" value={agent.handoff_number} onSave={(v) => save({ handoff_number: v })} /></dd>
             </dl>

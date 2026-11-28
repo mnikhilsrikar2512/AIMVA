@@ -414,3 +414,14 @@ def test_a_real_phone_call_makes_the_lead(auth_client, db):
     assert last["status"] == "completed" and last["call"]["lead_id"]
     lead = auth_client.get("/api/leads").json()[0]
     assert lead["name"] == "Priya Sharma" and lead["source"] == "voice"
+
+
+def test_owner_picks_one_of_six_voices(auth_client):
+    a = new_agent(auth_client)
+    assert a["voice"] == "priya"
+    assert [v["key"] for v in auth_client.get("/api/voice/voices").json()] == ["priya", "kavya", "shreya", "ishita", "rohan", "aditya"]
+    assert auth_client.put(f"/api/voice/agents/{a['id']}/voice", json={"voice": "rohan"}).json()["voice"] == "rohan"
+    assert auth_client.put(f"/api/voice/agents/{a['id']}/voice", json={"voice": "bob"}).status_code == 400
+    # editing the script by hand keeps the chosen voice
+    body = {k: a[k] for k in ("name", "language", "greeting", "instructions", "questions", "handoff_number")}
+    assert auth_client.put(f"/api/voice/agents/{a['id']}", json={**body, "greeting": "Hello there."}).json()["voice"] == "rohan"

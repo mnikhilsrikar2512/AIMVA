@@ -28,6 +28,12 @@ CACHE_DIR = BASE_DIR / "data" / "voice_cache"
 URL_TTL_S = 15 * 60          # the phone network fetches the audio within seconds; links die after 15 minutes
 MAX_CHARS = 2500             # per request, per the supplier's limit
 DEFAULT_VOICE = "priya"      # a warm voice on the default model; TTS_VOICE overrides it
+# The six voices an owner can pick for their call assistant (owner, 2026-11-29: "keep all six and let the user pick").
+VOICES = {"priya": "Priya", "kavya": "Kavya", "shreya": "Shreya", "ishita": "Ishita", "rohan": "Rohan", "aditya": "Aditya"}
+
+
+def voice_or_default(voice: str = "") -> str:
+    return voice if voice in VOICES else (ai_registry._env("TTS_VOICE") or DEFAULT_VOICE)
 STEADY = 0.5                 # some life in the voice, still the same speaker line to line (default 0.6; 0.3 sounded flat)
 
 
@@ -50,13 +56,13 @@ def speaks(lang: str) -> bool:
     return multilingual() and (lang in ai_registry.INDIAN_VOICE_LANGUAGES or lang == "en-IN")
 
 
-def synthesize(text: str, lang: str) -> Optional[bytes]:
+def synthesize(text: str, lang: str, voice: str = "") -> Optional[bytes]:
     """Speech audio (mp3) for the text, or None (caller falls back to the built-in phone voice)."""
     e = _engine("tts")
     if not e or not text.strip():
         return None
     body = {"text": text.strip()[:MAX_CHARS], "language_code": lang, "model": e.model or "bulbul:v3",
-            "speaker": (ai_registry._env("TTS_VOICE") or DEFAULT_VOICE), "output_audio_codec": "mp3", "temperature": STEADY}
+            "speaker": voice_or_default(voice), "output_audio_codec": "mp3", "temperature": STEADY}
     try:
         r = httpx.post(f"{API}/text-to-speech", json=body, headers={"api-subscription-key": e.key}, timeout=20)
         if r.status_code >= 400:
@@ -98,12 +104,13 @@ def transcribe(audio: bytes, filename: str = "audio.wav", lang: Optional[str] = 
 
 
 # ---- signed, short-lived audio links for the phone network ------------------------------------------
-def audio_url(text: str, lang: str) -> Optional[str]:
+def audio_url(text: str, lang: str, voice: str = "") -> Optional[str]:
     """A public URL the phone network can <Play>, or None to fall back to <Say>."""
-    digest = hashlib.sha256(f"{lang}|{text}".encode()).hexdigest()[:32]
+    speaker = voice_or_default(voice)
+    digest = hashlib.sha256((f"{lang}|{text}" if speaker == DEFAULT_VOICE else f"{lang}|{speaker}|{text}").encode()).hexdigest()[:32]
     path = CACHE_DIR / f"{digest}.mp3"
     if not path.exists():
-        audio = synthesize(text, lang)
+        audio = synthesize(text, lang, voice)
         if not audio:
             return None
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
@@ -112,12 +119,12 @@ def audio_url(text: str, lang: str) -> Optional[str]:
     return f"{settings.public_url}/api/public/voice/audio/{token}"
 
 
-def stream_url(text: str, lang: str) -> Optional[str]:
+def stream_url(text: str, lang: str, voice: str = "") -> Optional[str]:
     """A short-lived link that streams the spoken reply as it is generated (browser calls: sound in ~0.4 s
     instead of waiting ~2 s for the whole file). Relative, so it loads from the app's own origin."""
     if not _engine("tts") or not text.strip():
         return None
-    token = jwt.encode({"t": text.strip()[:MAX_CHARS], "l": lang, "exp": int(time.time()) + URL_TTL_S, "p": "voice-stream"},
+    token = jwt.encode({"t": text.strip()[:MAX_CHARS], "l": lang, "s": voice_or_default(voice), "exp": int(time.time()) + URL_TTL_S, "p": "voice-stream"},
                        settings.secret_key, "HS256")
     return f"/api/public/voice/stream/{token}"
 
@@ -132,7 +139,7 @@ def stream_audio(token: str):
     if d.get("p") != "voice-stream" or not e or not d.get("t"):
         return None
     body = {"text": d["t"], "target_language_code": d.get("l") or "en-IN", "model": e.model or "bulbul:v3",
-            "speaker": (ai_registry._env("TTS_VOICE") or DEFAULT_VOICE), "output_audio_codec": "mp3", "temperature": STEADY}
+            "speaker": voice_or_default(d.get("s", "")), "output_audio_codec": "mp3", "temperature": STEADY}
     # Browsers often fetch the same audio twice (range requests): replay the first take instead of generating a new one.
     key = f"{body['target_language_code']}|{body['speaker']}|{d['t']}"
     cached = CACHE_DIR / f"s-{hashlib.sha256(key.encode()).hexdigest()[:32]}.mp3"

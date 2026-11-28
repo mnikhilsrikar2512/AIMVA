@@ -146,6 +146,7 @@ class VoiceAgent(Base):
     questions: Mapped[list] = mapped_column(JSON, default=list)  # qualification questions
     handoff_number: Mapped[str] = mapped_column(String(40), default="")
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")  # off: nobody is called back
+    voice: Mapped[str] = mapped_column(String(20), default="", server_default="")  # app/speech.py VOICES; "" = the default
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
