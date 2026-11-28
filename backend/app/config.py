@@ -126,6 +126,14 @@ class Settings:
     # WhatsApp Cloud API
     whatsapp_verify_token = _env("WHATSAPP_VERIFY_TOKEN", "aimva-verify")
 
+    # Malware scanning of uploads (ClamAV's clamd over TCP, see app/malware.py). Empty = no scanning (development).
+    clamav_host = _env("CLAMAV_HOST")
+    clamav_port = int(_env("CLAMAV_PORT", "3310") or 3310)
+
+    # Landing page "Made with AIMVA" carousel: comma-separated slugs of published sites whose owners agreed to be shown.
+    # Empty = the newest published sites in development, none in production (the page then shows the built-in samples).
+    showcase_slugs = [x.strip() for x in _env("SHOWCASE_SLUGS").split(",") if x.strip()]
+
     # Voice (Twilio for real phone calls)
     twilio_account_sid = _env("TWILIO_ACCOUNT_SID")
     twilio_auth_token = _env("TWILIO_AUTH_TOKEN")
@@ -164,6 +172,8 @@ class Settings:
         if not self.token_encryption_keys:
             out.append("TOKEN_ENCRYPTION_KEYS is empty: stored tokens would be encrypted with a key derived from SECRET_KEY "
                        "(generate one: python scripts/db.py tokens new-key)")
+        if not self.clamav_host:
+            out.append("CLAMAV_HOST is empty: uploads would not be scanned for malware (run the clamav service)")
         return out
 
 

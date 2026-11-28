@@ -34,7 +34,7 @@ def test_production_refuses_unsafe_settings():
     out = subprocess.run([sys.executable, "-c", "import app.main"], cwd=BACKEND, env=env, capture_output=True, text=True)
     assert out.returncode != 0
     for word in ("SECRET_KEY", "SQLite", "https://", "COOKIE_SECURE", "META_APP_SECRET", "WHATSAPP_VERIFY_TOKEN", "SMTP",
-                 "FREE_AI", "TOKEN_ENCRYPTION_KEYS"):
+                 "FREE_AI", "TOKEN_ENCRYPTION_KEYS", "CLAMAV_HOST"):
         assert word in out.stderr
 
 
@@ -43,7 +43,8 @@ def test_safe_production_settings_start():
            "DATABASE_URL": "postgresql://u:p@db.invalid/aimva", "PUBLIC_URL": "https://app.example.com",
            "COOKIE_SECURE": "true", "ALLOW_PRIVATE_PROVIDERS": "false", "META_APP_SECRET": "m",
            "WHATSAPP_VERIFY_TOKEN": "random-token", "SMTP_USER": "a@b.com", "SMTP_PASSWORD": "x",
-           "TOKEN_ENCRYPTION_KEYS": "Zm9yLXRlc3RzLW9ubHktMzItYnl0ZXMta2V5LTAxMjM="}
+           "TOKEN_ENCRYPTION_KEYS": "Zm9yLXRlc3RzLW9ubHktMzItYnl0ZXMta2V5LTAxMjM=",
+           "CLAMAV_HOST": "clamav"}
     out = subprocess.run([sys.executable, "-c", "from app.config import settings; print(settings.problems(), settings.free_ai)"],
                          cwd=BACKEND, env=env, capture_output=True, text=True)
     assert out.returncode == 0 and out.stdout.strip() == "[] False", out.stderr  # FREE_AI is off unless set

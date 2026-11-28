@@ -27,6 +27,25 @@ for problem in settings.problems() if settings.environment != "test" else ():
 setup_sentry()
 migrate()
 
+
+def _public_demo_logins() -> int:
+    """Demo accounts that still open with the demo password printed in the docs."""
+    from sqlalchemy import select
+    from .db import SessionLocal
+    from .models import User
+    from .security import verify_password
+    db = SessionLocal()
+    try:
+        rows = db.scalars(select(User).where(User.email.like("%@aimva-demo.example.com"))).all()
+        return sum(1 for u in rows if u.password_hash and verify_password(u.password_hash, "Demo-pass-2026!"))
+    finally:
+        db.close()
+
+
+if settings.is_production and (n := _public_demo_logins()):
+    raise SystemExit(f"AIMVA won't start in production: {n} demo account(s) still use the public demo password. "
+                     "Run: scripts/db.py unseed --allow-production")
+
 # The interactive API docs are handy in development; on a public server they only advertise the attack surface.
 _docs = {} if not settings.is_production else {"docs_url": None, "redoc_url": None, "openapi_url": None}
 app = FastAPI(title="AIMVA API", version="1.0.0", **_docs)

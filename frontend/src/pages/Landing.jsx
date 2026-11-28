@@ -81,7 +81,7 @@ export default function Landing() {
           <Scene>
           <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:py-20">
             <Heading label="Made with AIMVA" title="Pages and pictures it made from a short brief."
-              sub="Six sample businesses, one short brief each. Every page gets a design made for its trade, and AIMVA's picture tool made the photos. Open one to scroll the real page; its form is switched off." />
+              sub="Pages AIMVA built from one short brief each, every one with a design made for its trade, shown on a laptop, tablet and phone. Open one to see the whole page." />
             <SampleGallery />
           </div>
           </Scene>

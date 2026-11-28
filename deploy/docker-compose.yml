@@ -34,11 +34,29 @@ services:
       FRONTEND_URL: https://${DOMAIN}
       TEAM_URL: https://${TEAM_DOMAIN:?set TEAM_DOMAIN in deploy/.env (the team app address, e.g. team.example.com)}
       UPLOADS_DIR: /app/backend/data/uploads
+      CLAMAV_HOST: clamav
+      CLAMAV_PORT: "3310"
     volumes:
       - appdata:/app/backend/data
     depends_on:
       db:
         condition: service_healthy
+      clamav:
+        condition: service_healthy
+
+  # Malware scanning of uploads (clamd on 3310, reachable only inside this network). Needs ~1.5 GB RAM.
+  # The first start downloads the signature database, so it can take a few minutes to turn healthy.
+  clamav:
+    image: clamav/clamav:1.4.3
+    restart: unless-stopped
+    volumes:
+      - clamav_db:/var/lib/clamav
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 300s
 
   caddy:
     image: caddy:2
@@ -82,3 +100,4 @@ volumes:
   appdata:
   caddy_data:
   caddy_config:
+  clamav_db:

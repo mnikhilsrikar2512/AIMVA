@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from .. import malware
 from ..brand import UPLOADS, BadImage, get_kit, save_upload, suggest_palette
 from ..db import get_db
 from ..models import BrandAsset, BrandKit, User
@@ -108,6 +109,7 @@ async def upload_asset(file: UploadFile = File(...), kind: Literal["logo", "imag
     if len(_assets(db, user.id)) >= MAX_ASSETS:
         raise HTTPException(400, f"You can keep up to {MAX_ASSETS} brand files. Delete some first.")
     data = await file.read(5 * 1024 * 1024 + 1)
+    malware.scan(data, user.id)
     try:
         info = save_upload(user.id, data)
     except BadImage as e:
@@ -170,4 +172,6 @@ def serve_file(path: str, user: User = Depends(current_user)):
     f = (UPLOADS / path).resolve()
     if own not in f.parents or not f.is_file():
         raise HTTPException(404, "File not found.")
-    return FileResponse(f, headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=86400"})
+    return FileResponse(f, headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=86400",
+                                     # an uploaded file can never run as a page on the app's origin
+                                     "Content-Security-Policy": "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox"})

@@ -159,6 +159,7 @@ class Brief(BaseModel):
     pricing: List[Plan] = Field(default_factory=list, max_length=4)
     gallery: List[str] = Field(default_factory=list, max_length=8)
     stock_images: bool = True  # with no photos of their own, use AIMVA's default photos for the kind of business
+    own_photos: bool = True  # with none picked, use photos they generated in AIMVA (before the stock ones)
     form_fields: List[FormField] = Field(default_factory=lambda: ["name", "phone", "email", "message"], max_length=8)
     form_title: str = Field("", max_length=80)
     thank_you: str = Field("Thanks! We'll be in touch shortly.", max_length=200)
@@ -307,6 +308,32 @@ def _embed(db: Session, user_id: int, ref: str, max_side: int = 1600) -> str:
     return f"data:{mime};base64,{base64.b64encode(out.getvalue()).decode()}"
 
 
+# Pictures from the owner's own library that suit a web page: finished photographic images, not posters, banners or
+# social posts (those carry their own text and logo), and not the demo placeholders the seed makes.
+_NOT_PAGE_PHOTO = re.compile(r"\b(poster|banner|flyer|post|story|reel|thumbnail|logo|carousel|ad copy)\b", re.I)
+
+
+def _own_photos(db: Session, user_id: int, b: "Brief", limit: int = 4) -> list:
+    """Only pictures about this business: the prompt shares a word with its name, trade, offer or features."""
+    words = {w for w in re.findall(r"[a-z]{4,}", " ".join([b.business, b.industry, b.offer, *b.features]).lower())}
+    words -= {"free", "with", "your", "this", "month", "week", "from", "best", "more"}
+    rows = db.scalars(select(Asset).where(Asset.user_id == user_id, Asset.kind == "image", Asset.status == "done")
+                      .order_by(Asset.created_at.desc()).limit(40)).all()
+    out = []
+    for a in rows:
+        p = a.params or {}
+        if str(p.get("batch", "")).startswith("demo") or p.get("logo") or p.get("text_layers") or _NOT_PAGE_PHOTO.search(a.prompt or ""):
+            continue
+        if p.get("style") not in (None, "", "photographic", "cinematic"):
+            continue
+        if not words & set(re.findall(r"[a-z]{4,}", (a.prompt or "").lower())):
+            continue
+        out.append(f"asset:{a.id}")
+        if len(out) == limit:
+            break
+    return out
+
+
 def _media(db: Session, user_id: int, b: Brief) -> dict:
     logo = ""
     if b.include_logo:
@@ -314,6 +341,12 @@ def _media(db: Session, user_id: int, b: Brief) -> dict:
         if not lg:
             raise HTTPException(400, "Upload a logo in Brand Kit first, or turn off “Show my logo”.")
         logo = _embed(db, user_id, f"brand:{lg.id}", 400)
+    if not b.hero_image and not b.gallery and b.own_photos:  # pictures they made in AIMVA come before stock photos
+        mine = _own_photos(db, user_id, b)
+        if mine:
+            b.hero_image, b.gallery = mine[0], mine[1:]
+            if b.gallery and "gallery" not in b.sections:
+                b.sections = [*b.sections, "gallery"]
     if b.stock_images and not b.hero_image and not b.gallery:  # no photos of their own: AIMVA's default photos for the trade
         from ..site_stock import default_media
         stock = default_media(b.industry, b.business, b.page_type)
@@ -1856,6 +1889,72 @@ def serve_site(slug: str, db: Session = Depends(get_db)):
                                                       "Referrer-Policy": "strict-origin-when-cross-origin"})
 
 
+# ---- landing-page showcase ---------------------------------------------------
+# Real published sites for the marketing page's carousel and tour. Only published pages, and only what the page itself
+# already shows publicly (name, offer, layout, place). In production a site appears only when its slug is listed in
+# SHOWCASE_SLUGS, so no customer's page is put on the landing page without their OK.
+SHOWCASE_MAX = 6
+_LAYOUTS = {"split": "Split layout", "bento": "Bento layout", "centered": "Centered layout", "showcase": "Showcase layout"}
+# Lets the landing page ask a framed page to scroll itself top to bottom (the frame is sandboxed, so it can't be scrolled
+# from outside). Plain postMessage, no data comes back.
+_SHOWCASE_SCROLL = """<script>(function(){var f=0,run=0;function stop(){run++;cancelAnimationFrame(f);f=0}
+function ease(k){return k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2}
+function glide(a,b,ms,id,done){var t0=0;function step(n){if(id!==run)return;t0=t0||n;var k=Math.min(1,(n-t0)/ms);
+scrollTo(0,a+(b-a)*ease(k));if(k<1)f=requestAnimationFrame(step);else setTimeout(function(){id===run&&done()},1600)}
+f=requestAnimationFrame(step)}
+function loop(id){var end=Math.max(0,document.documentElement.scrollHeight-innerHeight),ms=Math.max(3000,end*5);
+if(!end)return;glide(0,end,ms,id,function(){glide(end,0,ms*.6,id,function(){loop(id)})})}
+addEventListener("message",function(e){var d=e.data||{};if(d.aimva==="play"){stop();setTimeout(function(){loop(run)},900)}
+if(d.aimva==="stop"){stop();scrollTo(0,0)}})})();</script>"""
+
+
+_SHOWCASE_PHOTO = re.compile(r"<img[^>]+src=\"(data:image|https?://)", re.I)
+
+
+def showcase_sites(db: Session) -> list:
+    q = select(Site).where(Site.published.is_(True))
+    if settings.showcase_slugs:
+        q = q.where(Site.slug.in_(settings.showcase_slugs))
+    elif settings.is_production:
+        return []
+    rows = db.scalars(q.order_by(Site.updated_at.desc()).limit(SHOWCASE_MAX * 5)).all()
+    out, names = [], set()
+    for s in rows:  # one page per business, so the carousel isn't three copies of one clinic
+        if not _SHOWCASE_PHOTO.search(s.html or ""):
+            continue  # a page with no pictures undersells the product: leave it out of the landing page
+        b = s.brief or {}
+        name = str(b.get("business") or s.name).strip()
+        if name.lower() in names:
+            continue
+        names.add(name.lower())
+        place = str(b.get("location_line") or b.get("address") or "").strip()
+        out.append({"slug": s.slug, "business": name, "kind": str(b.get("industry") or "").strip(),
+                    "headline": str(b.get("headline") or b.get("offer") or "").strip(),
+                    "offer": str(b.get("offer") or "").strip(), "cta": str(b.get("cta") or "").strip(),
+                    "layout": _LAYOUTS.get(str(b.get("layout") or "").lower(), ""), "place": place,
+                    "url": f"/s/{s.slug}", "frame": f"/api/public/showcase/{s.slug}"})
+        if len(out) == SHOWCASE_MAX:
+            break
+    return out
+
+
+@router.get("/api/public/showcase")
+def showcase_list(db: Session = Depends(get_db)):
+    return showcase_sites(db)
+
+
+@router.get("/api/public/showcase/{slug}", response_class=HTMLResponse)
+def showcase_frame(slug: str, db: Session = Depends(get_db)):
+    """The page as the carousel shows it: same HTML as /s/<slug>, but not counted as a visit and not indexed."""
+    if slug not in {x["slug"] for x in showcase_sites(db)}:
+        return HTMLResponse("Not found", 404)
+    s = db.scalar(select(Site).where(Site.slug == slug))
+    html = with_nav(s.html, s)
+    html = html.replace("</body>", _SHOWCASE_SCROLL + "</body>") if "</body>" in html else html + _SHOWCASE_SCROLL
+    return HTMLResponse(html, headers={"Content-Security-Policy": SITE_CSP, "X-Content-Type-Options": "nosniff",
+                                       "X-Robots-Tag": "noindex", "Referrer-Policy": "strict-origin-when-cross-origin"})
+
+
 @router.get("/s/{slug}/brochure")
 def site_brochure(slug: str, db: Session = Depends(get_db)):
     """The page's brochure PDF (shown to visitors after they leave their details)."""
@@ -1866,7 +1965,7 @@ def site_brochure(slug: str, db: Session = Depends(get_db)):
     if not r or r.user_id != s.user_id or r.kind != "document" or not (UPLOADS / r.path).exists():
         raise HTTPException(404, "Brochure not found.")
     return FileResponse(UPLOADS / r.path, media_type=r.content_type, filename=r.filename,
-                        headers={"X-Content-Type-Options": "nosniff", "Content-Disposition": f'inline; filename="{re.sub(r"[^A-Za-z0-9._-]", "_", r.filename)}"'})
+                        headers={"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox", "Content-Disposition": f'inline; filename="{re.sub(r"[^A-Za-z0-9._-]", "_", r.filename)}"'})
 
 
 @router.get("/s/{slug}/privacy", response_class=HTMLResponse)
@@ -1891,7 +1990,8 @@ def site_privacy(slug: str, db: Session = Depends(get_db)):
 Meta passes your answers to us, and we may tell Meta whether your enquiry turned into a customer so our ads reach the right people.</p>
 <h2>Your choices</h2><p>Reply STOP on WhatsApp to stop messages. Ask us any time to see or delete your details.{contact}</p>
 <p><a href="/s/{H.escape(slug)}">Back to {biz}</a></p></body></html>"""
-    return HTMLResponse(html, headers={"X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin"})
+    return HTMLResponse(html, headers={"Content-Security-Policy": SITE_CSP, "X-Content-Type-Options": "nosniff",
+                                       "Referrer-Policy": "strict-origin-when-cross-origin"})
 
 
 @router.get("/s/{slug}/{page}", response_class=HTMLResponse)
