@@ -48,7 +48,8 @@ export function useMicLevel(active, levelRef) {
  * Word-boundary events drive the pulses where the browser supports them; a timer fills the gaps
  * (and simulates the rhythm entirely when speech is muted). Resolves when finished.
  */
-export function speakWithPulse(text, { voiceOn, lang, levelRef, onStart, onEnd }) {
+export function speakWithPulse(text, { voiceOn, lang, levelRef, onStart, onEnd, audioUrl }) {
+  if (voiceOn && audioUrl) return playWithPulse(audioUrl, { text, lang, levelRef, onStart, onEnd });
   const synth = window.speechSynthesis;
   const started = Date.now();
   const mutedDuration = Math.min(6000, 400 + text.length * 45);
@@ -73,4 +74,22 @@ export function speakWithPulse(text, { voiceOn, lang, levelRef, onStart, onEnd }
     synth.speak(u);
   }
   return () => { clearInterval(timer); synth?.cancel(); levelRef.current = 0; };
+}
+
+/** Play the server's natural voice for `text`, pulsing `levelRef`; falls back to the browser's voice if it fails. */
+function playWithPulse(url, { text, lang, levelRef, onStart, onEnd }) {
+  const a = new Audio(url);
+  let timer;
+  let stop = null;
+  const finish = () => { clearInterval(timer); levelRef.current = 0; onEnd?.(); };
+  const fallback = () => {
+    clearInterval(timer);
+    stop = speakWithPulse(text, { voiceOn: true, lang, levelRef, onStart: null, onEnd });
+  };
+  onStart?.();
+  timer = setInterval(() => { if (!a.paused) levelRef.current = Math.max(levelRef.current, 0.35 + Math.random() * 0.55); }, 170);
+  a.onended = finish;
+  a.onerror = fallback;
+  a.play().catch(fallback);
+  return () => { clearInterval(timer); a.pause(); stop?.(); levelRef.current = 0; };
 }

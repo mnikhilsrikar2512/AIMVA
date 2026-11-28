@@ -1,22 +1,24 @@
 // Calls (design.md v3 7.3): one prompt writes the call assistant's script for this business; the script fills the
 // canvas as the call it will make, and the changes panel takes every change after that. Lines can also be edited in
 // place. "Turn on" lets the assistant call back anyone who leaves a number.
-import { useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { useUrlView } from "../../lib/nav";
 import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Mic, MicOff, MoreHorizontal, Phone, PhoneOff, Plus, Send, X } from "lucide-react";
+import { Mic, MoreHorizontal, Phone, PhoneOff, Plus, Send, X } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../components/shadcn/dropdown-menu";
 import { Tooltip } from "../../components/shadcn/tooltip";
 import { Button, Field, ListSkeleton, Modal, PageHeader, cx } from "../../components/ui";
 import { LoadError } from "../../components/LoadError";
 import { ModulePrompt } from "../../components/ModulePrompt";
 import { ChangesPanel, CompareText, ModuleFrame, ToolbarTitle, usePanelOpen } from "../../components/ModuleChanges";
-import { get, patch, post, put } from "../../lib/api";
+import { api, get, patch, post, put } from "../../lib/api";
 import { timeAgo, useAction, useApi } from "../../lib/hooks";
-import { speakWithPulse, useMicLevel } from "../../lib/audio";
+import { speakWithPulse } from "../../lib/audio";
 
 const SpeechRecognition = typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition);
+const CanRecord = typeof window !== "undefined" && !!window.MediaRecorder && !!navigator.mediaDevices?.getUserMedia;
+const VoiceOrb = lazy(() => import("../../components/VoiceOrb"));
 const SCRIPT = ["name", "language", "greeting", "instructions", "questions", "handoff_number"];
 const STATUS = { completed: "Finished", handoff: "Handed to you", active: "On the call", scheduled: "Waiting for 9 am", failed: "Didn't connect" };
 
@@ -44,59 +46,168 @@ function EditLine({ value, onSave, label, multiline, className, onRemove }) {
   );
 }
 
-/** A practice call in the browser: talk with the microphone or type. Nothing is dialled. */
+/** Listen to one spoken answer in any browser: stops by itself after a pause, then hands back the recording. */
+function recordAnswer({ levelRef, onSpeechStart }) {
+  let stopNow, cancelled = false;
+  const done = (async () => {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    const type = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"].find((t) => MediaRecorder.isTypeSupported?.(t));
+    const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 512;
+    ctx.createMediaStreamSource(stream).connect(analyser);
+    const buf = new Uint8Array(analyser.fftSize);
+    const chunks = [];
+    const started = Date.now();
+    let spoke = false, quietSince = 0, raf;
+    const stop = () => rec.state === "recording" && rec.stop();
+    stopNow = stop;
+    const tick = () => {
+      analyser.getByteTimeDomainData(buf);
+      let sum = 0;
+      for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
+      const level = Math.min(1, Math.sqrt(sum / buf.length) * 6);
+      levelRef.current = level;
+      const now = Date.now();
+      if (level > 0.12) { if (!spoke) onSpeechStart?.(); spoke = true; quietSince = 0; }
+      else if (spoke) quietSince ||= now;
+      if ((spoke && quietSince && now - quietSince > SILENCE_MS) || (!spoke && now - started > NO_ANSWER_MS) || now - started > MAX_ANSWER_MS) return stop();
+      raf = requestAnimationFrame(tick);
+    };
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    const ended = new Promise((resolve) => { rec.onstop = resolve; });
+    rec.start(250); tick();
+    await ended;
+    cancelAnimationFrame(raf); levelRef.current = 0;
+    stream.getTracks().forEach((t) => t.stop()); ctx.close().catch(() => {});
+    if (cancelled || !spoke || !chunks.length) return null;
+    const blob = new Blob(chunks, { type: rec.mimeType || type || "audio/webm" });
+    return { blob, ext: /mp4/.test(blob.type) ? "m4a" : /ogg/.test(blob.type) ? "ogg" : "webm" };
+  })();
+  return { done, stop: () => stopNow?.(), cancel: () => { cancelled = true; stopNow?.(); } };
+}
+
+const SILENCE_MS = 1100;     // a pause this long ends the answer
+const NO_ANSWER_MS = 9000;   // nobody spoke: stop listening and wait for a tap
+const MAX_ANSWER_MS = 25000; // the server's speech-to-text takes answers under 30 seconds
+const STATE_TEXT = { idle: "Tap the mic to talk", speaking: "Speaking… tap to interrupt", listening: "Listening… just talk", thinking: "Thinking…", ended: "Call ended" };
+
+/** A practice call in the browser, hands-free like a real call: it listens after it speaks and replies when you pause.
+ *  Works in every browser (the server hears the recording); typing still works. Nothing is dialled. */
 function TestCall({ agent, onEnded }) {
   const [call, setCall] = useState(null);
   const [messages, setMessages] = useState([]);
-  const [listening, setListening] = useState(false);
+  const [state, setState] = useState("idle");
   const [text, setText] = useState("");
+  const [error, setError] = useState("");
   const [busy, run] = useAction();
-  const recRef = useRef(null);
-  const endRef = useRef(null);
   const level = useRef(0);
   const stopSpeech = useRef(null);
-  useMicLevel(listening, level);
-  useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [messages]);
-  useEffect(() => () => { recRef.current?.abort(); stopSpeech.current?.(); }, []);
+  const recRef = useRef(null);
+  const callRef = useRef(null);
+  const endRef = useRef(null);
+  const canTalk = CanRecord || !!SpeechRecognition;
+  useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [messages, state]);
+  useEffect(() => () => { recRef.current?.cancel(); stopSpeech.current?.(); }, []);
   const active = call?.status === "active";
-  const speak = (t) => { stopSpeech.current?.(); stopSpeech.current = speakWithPulse(t, { voiceOn: true, lang: agent.language, levelRef: level }); };
-  const start = () => run(async () => { const d = await post(`/api/voice/agents/${agent.id}/calls`); setCall(d.call); setMessages([{ role: "agent", text: d.reply }]); speak(d.reply); });
-  const send = (t) => {
-    if (!t.trim() || !call) return;
-    setText(""); stopSpeech.current?.();
-    setMessages((m) => [...m, { role: "user", text: t }]);
-    run(async () => {
-      const d = await post(`/api/voice/calls/${call.id}/turn`, { text: t });
-      setMessages((m) => [...m, { role: "agent", text: d.reply }]);
-      setCall(d.call); speak(d.reply);
-      if (d.status !== "active") onEnded?.();
-    });
-  };
+
   const listen = () => {
-    if (!SpeechRecognition) return;
-    if (listening) { recRef.current?.stop(); return; }
-    stopSpeech.current?.();
+    const c = callRef.current;
+    if (!c || c.status !== "active" || !canTalk) return setState(c?.status === "active" ? "idle" : "ended");
+    setError(""); setState("listening");
+    if (c.listens && CanRecord) {
+      const r = recordAnswer({ levelRef: level });
+      recRef.current = r;
+      r.done.then((got) => {
+        recRef.current = null;
+        if (!got) return setState((s) => (s === "listening" ? "idle" : s));
+        const form = new FormData();
+        form.append("audio", got.blob, `answer.${got.ext}`);
+        turn(() => api(`/api/voice/calls/${c.id}/listen`, { method: "POST", form }), true);
+      }).catch(() => { recRef.current = null; setState("idle"); setError("The microphone is blocked. Allow it in the browser, or type your answer."); });
+      return;
+    }
     const rec = new SpeechRecognition();
     rec.lang = agent.language; rec.interimResults = false;
     rec.onresult = (e) => send(e.results[0][0].transcript);
-    rec.onend = () => setListening(false); rec.onerror = () => setListening(false);
-    recRef.current = rec; rec.start(); setListening(true);
+    rec.onend = () => setState((s) => (s === "listening" ? "idle" : s));
+    rec.onerror = () => setState("idle");
+    recRef.current = { stop: () => rec.stop(), cancel: () => rec.abort() };
+    rec.start();
   };
-  const end = () => run(async () => { stopSpeech.current?.(); setCall(await post(`/api/voice/calls/${call.id}/end`)); onEnded?.(); });
+  const speak = (t, audioUrl, then) => {
+    stopSpeech.current?.(); setState("speaking");
+    stopSpeech.current = speakWithPulse(t, { voiceOn: true, lang: agent.language, levelRef: level, audioUrl, onEnd: then });
+  };
+  const replied = (d) => {
+    callRef.current = { ...d.call, listens: callRef.current?.listens };
+    setCall(callRef.current);
+    setMessages((m) => [...m, ...(d.heard ? [{ role: "user", text: d.heard }] : []), { role: "agent", text: d.reply }]);
+    const going = d.status === "active";
+    speak(d.reply, d.audio_url, () => (going ? listen() : setState("ended")));
+    if (!going) onEnded?.();
+  };
+  const turn = (request, spoken) => {
+    setState("thinking");
+    request().then(replied).catch((e) => {
+      setState("idle");
+      setError(e?.message || "Something went wrong. Try again.");
+      if (spoken && e?.status === 422) setError("I didn't catch that. Tap the mic and try again.");
+    });
+  };
+  const start = () => run(async () => {
+    const d = await post(`/api/voice/agents/${agent.id}/calls`);
+    callRef.current = { ...d.call, listens: !!d.listens && CanRecord };
+    setCall(callRef.current);
+    setMessages([{ role: "agent", text: d.reply }]);
+    speak(d.reply, d.audio_url, listen);
+  });
+  const send = (t) => {
+    if (!t.trim() || !callRef.current) return;
+    setText(""); stopSpeech.current?.(); recRef.current?.cancel();
+    setMessages((m) => [...m, { role: "user", text: t }]);
+    turn(() => post(`/api/voice/calls/${callRef.current.id}/turn`, { text: t }), false);
+  };
+  const tapOrb = () => {
+    if (state === "speaking") { stopSpeech.current?.(); return listen(); }
+    if (state === "listening") return recRef.current?.stop();
+    if (state === "idle") return listen();
+  };
+  const end = () => run(async () => {
+    stopSpeech.current?.(); recRef.current?.cancel();
+    const c = await post(`/api/voice/calls/${call.id}/end`);
+    callRef.current = c; setCall(c); setState("ended"); onEnded?.();
+  });
+
   if (!call) {
     return (
-      <div>
-        <p className="text-sm text-muted">{SpeechRecognition ? "Talk with your microphone or type your answers." : "This browser can't listen to the microphone, so type your answers."} Nothing is dialled.</p>
-        <Button className="mt-4" variant="ghost" busy={busy} onClick={start}><Phone className="size-4" /> Start the practice call</Button>
+      <div className="flex flex-col items-center py-6 text-center">
+        <div className="grid size-28 place-items-center rounded-full bg-accent-soft"><Phone className="size-10 text-strong" /></div>
+        <p className="mt-5 max-w-sm text-sm text-muted">
+          {canTalk ? "It talks first, then listens. Just answer out loud and pause when you're done, like a real call. Any language it speaks works." : "This browser can't use the microphone, so you'll type your answers."} Nothing is dialled.
+        </p>
+        <Button className="mt-5" busy={busy} onClick={start}><Phone className="size-4" /> Start the practice call</Button>
       </div>
     );
   }
   return (
-    <div className="flex h-[min(60vh,520px)] flex-col">
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto rounded-md bg-surface-2/60 p-3">
+    <div className="flex h-[min(72vh,620px)] flex-col">
+      <div className="flex flex-col items-center pt-2">
+        <button type="button" onClick={tapOrb} disabled={!active || state === "thinking" || !canTalk} aria-label={STATE_TEXT[state]}
+          className={cx("relative grid size-40 place-items-center rounded-full transition", state === "listening" && "ring-4 ring-brand/40", active && canTalk && "cursor-pointer")}>
+          <Suspense fallback={<div className="size-32 rounded-full bg-accent-soft" />}>
+            <VoiceOrb level={level} state={state === "idle" ? "idle" : state} sentiment={call.sentiment} className="absolute inset-0" />
+          </Suspense>
+          {state === "listening" && <Mic className="relative size-8 text-white drop-shadow" />}
+        </button>
+        <p className={cx("mt-2 text-sm font-medium", state === "listening" ? "text-strong" : "text-muted")} aria-live="polite">{STATE_TEXT[active ? state : "ended"]}</p>
+        {error && <p className="mt-1 text-sm text-danger">{error}</p>}
+      </div>
+      <div className="mt-4 min-h-0 flex-1 space-y-1.5 overflow-y-auto rounded-md bg-surface-2/60 p-3">
         {messages.map((m, i) => (
           <div key={i} className={cx("flex", m.role === "user" ? "justify-end" : "justify-start")}>
-            <p className={cx("max-w-[80%] rounded-2xl px-3.5 py-2 text-sm", m.role === "agent" ? "rounded-bl-sm bg-surface text-ink" : "rounded-br-sm bg-accent-soft text-strong")}>{m.text}</p>
+            <p className={cx("max-w-[80%] rounded-2xl px-3.5 py-2 text-[15px] leading-relaxed", m.role === "agent" ? "rounded-bl-sm bg-surface text-ink" : "rounded-br-sm bg-accent-soft text-strong")}>{m.text}</p>
           </div>
         ))}
         {!active && call.lead_id && <p className="text-center text-xs text-muted">This call made a lead.</p>}
@@ -104,12 +215,11 @@ function TestCall({ agent, onEnded }) {
       </div>
       {active ? (
         <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); send(text); }}>
-          {SpeechRecognition && <Button type="button" variant="ghost" onClick={listen} aria-label={listening ? "Stop talking" : "Talk"}>{listening ? <MicOff className="size-4" /> : <Mic className="size-4" />}</Button>}
-          <input className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder={listening ? "Listening…" : "Type your answer"} aria-label="Your answer" />
-          <Button type="submit" variant="ghost" disabled={!text.trim() || busy} aria-label="Send"><Send className="size-4" /></Button>
-          <Button type="button" variant="danger" onClick={end} aria-label="End the call"><PhoneOff className="size-4" /></Button>
+          <input className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder="Or type your answer" aria-label="Your answer" />
+          <Button type="submit" variant="ghost" disabled={!text.trim() || state === "thinking"} aria-label="Send"><Send className="size-4" /></Button>
+          <Button type="button" variant="danger" className="shrink-0 whitespace-nowrap" onClick={end}><span className="flex items-center gap-1.5"><PhoneOff className="size-4" /> End call</span></Button>
         </form>
-      ) : <Button className="mt-3 self-start" variant="ghost" onClick={() => { setCall(null); setMessages([]); }}>Practise again</Button>}
+      ) : <Button className="mt-3 self-center" variant="ghost" onClick={() => { setCall(null); callRef.current = null; setMessages([]); setState("idle"); }}>Practise again</Button>}
     </div>
   );
 }
@@ -271,7 +381,7 @@ export default function VoiceAgent() {
       </ModuleFrame>
       <CompareText open={!!comparing} onClose={() => setComparing(null)} title={comparing ? `v${comparing.v.number} and now` : ""}
         before={plain(comparing?.before)} after={plain(agent)} />
-      <Modal open={practice} onClose={() => setPractice(false)} title="Practise a call">
+      <Modal open={practice} onClose={() => setPractice(false)} title="Practise a call" wide>
         {agent && practice && <TestCall agent={agent} onEnded={reloadCalls} />}
       </Modal>
       <Modal open={dial !== null} onClose={() => setDial(null)} title="Call a number now">
