@@ -37,6 +37,10 @@ PRESETS = {
                 "text": "#15152B", "muted": "#55556B", "card": "#FFFFFF",
                 "fonts": "Barlow+Condensed:wght@700;800&family=Barlow:wght@400;500;600",
                 "display": "'Barlow Condensed'", "body": "'Barlow'", "radius": "6px", "texture": "stripes"},
+    "realestate": {"paper": "#F3EFE6", "ink": "#1E4D3A", "ink2": "#0F2A1F", "mark": "#C9A24A", "pop": "#7FA88E",
+                   "text": "#1A2620", "muted": "#5A6660", "card": "#FFFFFF",
+                   "fonts": "DM+Serif+Display&family=Inter:wght@400;500;600",
+                   "display": "'DM Serif Display'", "body": "'Inter'", "radius": "14px", "texture": "dots"},
     "general": {"paper": "#EAEFF7", "ink": "#22356B", "ink2": "#141F40", "mark": "#F6B93B", "pop": "#2BB3A3",
                 "text": "#1A2236", "muted": "#566079", "card": "#FFFFFF",
                 "fonts": "Sora:wght@500;600;700&family=DM+Sans:wght@400;500;700",
@@ -46,8 +50,8 @@ PRESETS = {
 # Each trade gets its own page shape, not just colours: the hero's composition, how services are shown, and where
 # the form sits (in the hero, or in its own booking section near the end).
 STRUCTURE = {
-    "education": {"hero": "sheet", "features": "rows",
-                  "order": ["hero", "moment", "features", "gallery", "quotes", "prices", "steps", "faq", "band"]},
+    "education": {"hero": "split", "features": "rows",
+                  "order": ["hero", "features", "moment", "gallery", "steps", "quotes", "prices", "faq", "book"]},
     "clinic": {"hero": "arch", "features": "cards",
                "order": ["hero", "features", "moment", "gallery", "quotes", "prices", "steps", "faq", "book"]},
     "food": {"hero": "fullbleed", "features": "menu",
@@ -56,11 +60,14 @@ STRUCTURE = {
                "order": ["hero", "features", "moment", "gallery", "quotes", "prices", "steps", "faq", "book"]},
     "fitness": {"hero": "poster", "features": "tiles",
                 "order": ["hero", "features", "moment", "gallery", "prices", "quotes", "steps", "faq", "band"]},
+    "realestate": {"hero": "fullbleed", "features": "cards",
+                   "order": ["hero", "features", "gallery", "moment", "steps", "quotes", "prices", "faq", "book"]},
     "general": {"hero": "sheet", "features": "rows",
                 "order": ["hero", "moment", "features", "gallery", "quotes", "prices", "steps", "faq", "band"]},
 }
 
 _PRESET_WORDS = [
+    ("realestate", r"real estate|realty|apartment|villa|plots?\b|property|properties|builder|homes?\b|flats?\b|bhk"),
     ("education", r"coach|tuition|school|class|academy|institute|tutor|exam|jee|neet|learning|course|training centre"),
     ("clinic", r"dent|clinic|doctor|health|physio|hospital|skin|derma|eye|care|pharma|diagnostic|ayur|wellness"),
     ("food", r"cafe|café|restaurant|tiffin|food|bakery|kitchen|sweets|catering|cloud kitchen|biryani|dhaba|tea|coffee"),
@@ -94,6 +101,8 @@ TRADE_PATTERNS = {
               "(after work, weddings) using only the facts given.",
     "fitness": "Lead with the type of training and the area. Make the trial, timings and coaching style easy to find. "
                "Never promise body results.",
+    "realestate": "Lead with the project or homes and the locality. Make approvals, location advantages and how to book "
+                  "a site visit easy to find, using only the facts given. Never promise returns or prices not given.",
     "general": "Lead with what the customer gets and where. Make how to get started, timings and contact easy to find.",
 }
 
@@ -220,6 +229,9 @@ def render(b, slug: str, copy: dict, media: dict, preset: str, form_script: str,
         bg = f' style="--hero-img:url(&quot;{E(hero_img)}&quot;)"' if hero_img else ""
         hero = (f'<section class="hero hero-full{" has-pic" if hero_img else ""}" data-aimva-section="hero"{bg}>'
                 f'<div class="wrap full-in">{intro}</div></section>')
+    elif layout["hero"] == "split":  # copy beside a framed photo; the form waits in its own section further down
+        hero = (f'<section class="hero hero-split" data-aimva-section="hero"><div class="wrap split-grid">'
+                f'<div class="split-copy">{intro}</div>{pic("split-pic", True)}</div></section>')
     elif layout["hero"] == "portrait":  # a tall arched portrait beside elegant type
         hero = (f'<section class="hero hero-portrait" data-aimva-section="hero"><div class="wrap portrait-grid">'
                 f'{pic("portrait-pic", True) or "<div class=portrait-pic art></div>"}<div class="portrait-copy">{intro}</div></div></section>')
@@ -382,6 +394,9 @@ box-shadow:0 30px 60px -30px color-mix(in srgb,var(--ink2) 50%,transparent)}}.fl
 .mline{{display:flex;align-items:baseline;gap:12px}}.mline h3{{font-size:1.45rem;white-space:nowrap}}.leader{{flex:1;border-bottom:2px dotted color-mix(in srgb,var(--ink) 30%,transparent);transform:translateY(-6px)}}
 .mic{{color:var(--mark)}}.menu p{{color:var(--muted);margin-top:6px;max-width:48ch}}.feats-menu,.feats-service-menu{{padding:112px 0}}
 .feats-service-menu .menu{{columns:1;max-width:760px;margin-inline:auto}}.feats-service-menu .mline h3{{font-size:1.9rem}}.feats-service-menu .leader{{border-bottom:1px solid color-mix(in srgb,var(--mark) 70%,transparent)}}
+.hero-split{{padding:40px 0 104px}}.split-grid{{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:64px;align-items:center}}
+.split-pic{{position:relative;margin:0}}.split-pic::before{{content:"";position:absolute;inset:28px -18px -18px 28px;background:var(--mark);border-radius:var(--radius)}}
+.split-pic img{{position:relative;width:100%;aspect-ratio:5/4;object-fit:cover;border-radius:var(--radius);box-shadow:0 30px 60px -30px rgba(0,0,0,.35)}}
 .hero-portrait{{padding:24px 0 96px}}.portrait-grid{{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:64px;align-items:center}}
 .portrait-pic img,.portrait-pic[art]{{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:999px 999px 28px 28px;
 background:linear-gradient(160deg,var(--ink),var(--ink2))}}.portrait-copy h1{{font-weight:600;font-size:clamp(3rem,6vw,5.6rem);line-height:.95}}
@@ -428,7 +443,7 @@ footer{{background:var(--ink2);color:rgba(255,255,255,.75);border:0}}footer .bra
 .hero-copy>*:nth-child(4){{animation-delay:.24s}}.hero-copy>*:nth-child(5){{animation-delay:.32s}}
 .note mark{{animation:sweep 1.1s .5s cubic-bezier(.6,0,.2,1) both}}.sheet{{animation:settle 1s .25s cubic-bezier(.2,.7,.2,1) both}}
 @media(prefers-reduced-motion:reduce){{*,*::before{{animation:none!important;transition:none!important}}.marquee div{{animation:none}}}}
-@media(max-width:900px){{.hero-grid,.feats-grid,.moment-grid,.portrait-grid,.poster-grid,.book-grid{{grid-template-columns:1fr}}
+@media(max-width:900px){{.hero-grid,.feats-grid,.moment-grid,.portrait-grid,.poster-grid,.split-grid,.book-grid{{grid-template-columns:1fr}}
 .float{{position:static;margin-top:-40px;margin-inline:16px}}.arch-pic img{{border-radius:200px 200px 24px 24px;aspect-ratio:4/3}}.portrait-pic img{{aspect-ratio:1}}
 .hero-full{{min-height:640px}}.menu{{columns:1}}.mline h3{{white-space:normal}}.feats-head{{position:static}}.steps ol{{grid-template-columns:1fr}}
 .band-in{{flex-direction:column;align-items:flex-start}}.pics{{grid-template-columns:1fr 1fr}}.pics img:first-child{{grid-column:span 2;grid-row:auto}}.hero{{padding-bottom:64px}}

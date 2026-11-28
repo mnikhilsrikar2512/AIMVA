@@ -44,3 +44,26 @@ def test_writer_numbers_not_in_the_brief_are_dropped(auth_client, monkeypatch):
     s = auth_client.post("/api/sites", json={"business": "Stride Fitness", "industry": "gym", "offer": "Free trial",
                                              "features": ["Morning yoga"]}).json()
     assert "5000" not in s["html"]
+
+
+def test_each_trade_gets_its_own_page_shape(auth_client, monkeypatch):
+    """Owner, 2026-11-28: "all the websites have same structure". Trades differ in hero, sections and fonts."""
+    import re
+    monkeypatch.setattr(S, "writer", studio_writer({}))
+    trades = {"dental clinic": "clinic", "real estate": "realestate", "coaching institute": "education",
+              "gym": "fitness", "marketing agency": "general"}
+    shapes = {}
+    for industry, preset in trades.items():
+        html = auth_client.post("/api/sites", json={"business": f"Test {industry}", "industry": industry, "offer": "Free visit",
+                                                    "features": ["One", "Two", "Three"]}).json()["html"]
+        assert f'name="aimva:preset" content="{preset}"' in html
+        hero = re.search(r'class="hero ?([a-z-]*)', html).group(1)
+        order = tuple(re.findall(r'data-aimva-section="([a-z_]+)"', html))
+        font = re.search(r"family=([A-Za-z+]+)", html).group(1)
+        shapes[preset] = (hero, order, font)
+    assert len({s[0] for s in shapes.values()}) == len(trades)  # five different heroes
+    assert len({s[1] for s in shapes.values()}) >= 3  # the form and the closing section sit in different places
+    assert len({s[2] for s in shapes.values()}) == len(trades)  # five different display fonts
+    again = auth_client.post("/api/sites", json={"business": "Test real estate", "industry": "real estate", "offer": "Free visit",
+                                                 "features": ["One", "Two", "Three"]}).json()["html"]
+    assert re.search(r'class="hero ?([a-z-]*)', again).group(1) == shapes["realestate"][0]  # same business, same shape
