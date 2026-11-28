@@ -51,7 +51,7 @@ _CTA_WORDS = [
     (r"call|contact|talk|reach", "CONTACT_US"),
     (r"shop|buy|order", "SHOP_NOW"),
 ]
-_LEAD_CTAS = {"GET_QUOTE", "APPLY_NOW", "SUBSCRIBE", "DOWNLOAD", "GET_OFFER", "BOOK_NOW", "SIGN_UP", "LEARN_MORE", "CONTACT_US"}
+_LEAD_CTAS = {"GET_QUOTE", "APPLY_NOW", "SUBSCRIBE", "DOWNLOAD", "GET_OFFER", "SIGN_UP", "LEARN_MORE", "CONTACT_US"}
 QUESTIONS = {"full_name": "FULL_NAME", "phone_number": "PHONE", "email": "EMAIL", "city": "CITY",
              "company_name": "COMPANY_NAME", "job_title": "JOB_TITLE"}
 
@@ -89,6 +89,13 @@ WHATSAPP_HELP = ("WhatsApp ads need your Facebook page linked to your WhatsApp B
                  "page → Settings → Linked accounts → WhatsApp, link the number, then press Launch again.")
 
 
+PAYMENT_HELP = ("Your Meta ad account has no payment method yet. Add a card or UPI in Meta's Billing and payment "
+                "center (business.facebook.com/billing_hub), then press Launch again. Nothing has been spent.")
+LEADGEN_TOS_HELP = ("Your Facebook page hasn't accepted Meta's lead ads terms yet. Open "
+                    "https://www.facebook.com/ads/leadgen/tos while logged in as the page's admin, pick the page, "
+                    "press Accept, then press Launch again.")
+
+
 def _fail(r: httpx.Response, what: str) -> MetaError:
     try:
         err = (r.json() or {}).get("error") or {}
@@ -99,6 +106,10 @@ def _fail(r: httpx.Response, what: str) -> MetaError:
     low = f"{msg} {err.get('message', '')} {err.get('error_user_title', '')}".lower()
     if "special ad categor" in low or "special_ad_categor" in low:
         return MetaError(SPECIAL_HELP + msg[:200], 400)
+    if err.get("error_subcode") == 1359188 or "payment method" in low:
+        return MetaError(PAYMENT_HELP, 400)
+    if err.get("error_subcode") == 1815089 or "lead generation terms" in low:
+        return MetaError(LEADGEN_TOS_HELP, 400)
     if "whatsapp" in low and what in ("audience and budget", "ad"):
         return MetaError(WHATSAPP_HELP, 400)
     return MetaError(f"Meta didn't accept the {what}: {msg[:300]}")
@@ -129,6 +140,8 @@ def cta_type(cta: str, destination: str = "form") -> str:
     words = (cta or "").lower()
     for pattern, kind in _CTA_WORDS:
         if re.search(pattern, words):
+            if destination == "form" and kind == "BOOK_NOW":
+                return "SIGN_UP"  # Meta refuses Book now with a lead form (seen in the sandbox, subcode 1856030)
             if destination == "form" and kind not in _LEAD_CTAS:
                 break
             return kind
@@ -346,7 +359,8 @@ def _form(c: Campaign, acct: Account, link: str) -> str:
     fields = [f for f in (lf.get("fields") or ["full_name", "phone_number"]) if f in QUESTIONS] or ["full_name", "phone_number"]
     biz = (c.name.split(" · ")[0] or c.name)[:60]
     body = {
-        "name": f"{c.name[:80]} · form #{c.id}",
+        # Meta wants form names unique per page; a rebuilt form (or a re-run) would clash without the time.
+        "name": f"{c.name[:80]} · form #{c.id} · {time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime())}",
         "locale": lf.get("locale") or "en_US",
         "questions": [{"type": QUESTIONS[f]} for f in fields],
         "privacy_policy": {"url": privacy_url(c, link, acct.privacy_url), "link_text": "Privacy notice"},
@@ -368,8 +382,9 @@ def _creative_spec(c: Campaign, acct: Account, dest: str, ids: dict, link: str) 
                  else {"app_destination": "WHATSAPP"} if dest == "whatsapp" else {"link": link})
     cta = {"type": cta_type(cr.get("cta", ""), dest), "value": cta_value}
     text, headline = str(cr.get("text") or "")[:2000], str(cr.get("headline") or c.name)[:255]
-    # Lead and WhatsApp ads still need a link on the creative; the business's page (else their Facebook page) is used.
-    fallback = link if link.startswith("https://") else f"https://www.facebook.com/{acct.page_id}"
+    # Lead and WhatsApp ads still need a link on the creative; the business's page, else Meta's documented placeholder.
+    # (A facebook.com/<page id> link is refused for new-style pages: "No permission to access this profile", 1341012.)
+    fallback = link if link.startswith("https://") else "https://fb.me/"
     if ids.get("video_id"):
         video = {"video_id": ids["video_id"], "message": text, "title": headline, "call_to_action": cta}
         video.update({"image_hash": ids["image_hash"]} if ids.get("image_hash") else {"image_url": ids.get("video_thumb", "")})

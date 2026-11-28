@@ -113,7 +113,7 @@ def test_publish_builds_the_whole_lead_ad(auth_client, db, mock_http):
     assert spec["page_id"] == "PG1"
     ld = spec["link_data"]
     assert ld["image_hash"] == "HASH1" and ld["name"] == "Painless root canal" and ld["message"] == "Same-day appointments."
-    assert ld["call_to_action"] == {"type": "BOOK_NOW", "value": {"lead_gen_form_id": "FORM9"}}
+    assert ld["call_to_action"] == {"type": "SIGN_UP", "value": {"lead_gen_form_id": "FORM9"}}
 
     ad = form(r["ad"].calls[0])
     assert ad["adset_id"] == "AS5" and ad["creative"] == {"creative_id": "CR3"} and ad["status"] == "ACTIVE"
@@ -264,8 +264,8 @@ def test_needs_budget_and_media(auth_client, db, mock_http):
     assert "picture or video" in auth_client.post(f"/api/campaigns/{c['id']}/publish").json()["detail"]
 
 
-@pytest.mark.parametrize("cta,dest,kind", [("Book an appointment", "form", "BOOK_NOW"), ("Get a free quote", "form", "GET_QUOTE"),
-                                           ("Book a free demo", "form", "BOOK_NOW"), ("Shop now", "form", "LEARN_MORE"),
+@pytest.mark.parametrize("cta,dest,kind", [("Book an appointment", "form", "SIGN_UP"), ("Get a free quote", "form", "GET_QUOTE"),
+                                           ("Book a free demo", "form", "SIGN_UP"), ("Book a visit", "page", "BOOK_NOW"), ("Shop now", "form", "LEARN_MORE"),
                                            ("Shop now", "page", "SHOP_NOW"), ("", "page", "LEARN_MORE"),
                                            ("Claim my offer", "form", "GET_OFFER"), ("Send message", "whatsapp", "WHATSAPP_MESSAGE")])
 def test_button_words_become_meta_buttons(cta, dest, kind):
@@ -574,3 +574,37 @@ def test_reconnect_reminder_ten_days_before_meta_expires(auth_client, db, monkey
     db.commit()
     meta_health._last_remind = None
     assert meta_health.remind_tokens() == 0
+
+
+def test_sandbox_script_lists_pages_when_the_page_id_is_wrong(mock_http, monkeypatch, tmp_path, capsys):
+    import sys
+    from app.config import settings
+    from scripts import meta_sandbox
+    monkeypatch.setattr(settings, "meta_sandbox_token", "SANDBOX")
+    monkeypatch.setattr(settings, "meta_sandbox_ad_account", "act_1")
+    monkeypatch.setattr(settings, "meta_sandbox_page", "61596889985890")  # the address-bar profile id
+    pic = tmp_path / "ad.png"
+    pic.write_bytes(b"\x89PNG")
+    mock_http.get(f"{GRAPH}/61596889985890").respond(400, json={"error": {"message": "Unsupported get request.", "code": 100}})
+    mock_http.get(f"{GRAPH}/me/accounts").respond(json={"data": [{"id": "1421928364345978", "name": "AIMVA Demo"}]})
+    monkeypatch.setattr(sys, "argv", ["meta_sandbox.py", "--image", str(pic)])
+    assert meta_sandbox.main() == 1
+    assert "1421928364345978  AIMVA Demo" in capsys.readouterr().out
+
+
+def test_leadgen_terms_not_accepted_gives_link():
+    r = httpx.Response(400, json={"error": {"message": "Invalid parameter", "code": 100, "error_subcode": 1815089,
+                                             "error_user_title": "Terms of service not accepted",
+                                             "error_user_msg": "You can't run lead ads until your Facebook Page accepts "
+                                                               "Facebook's Lead Generation Terms of Service."}})
+    e = meta_ads._fail(r, "audience and budget")
+    assert "facebook.com/ads/leadgen/tos" in str(e) and e.status == 400
+
+
+def test_no_payment_method_says_where_to_add_one():
+    r = httpx.Response(400, json={"error": {"message": "Invalid parameter", "code": 100, "error_subcode": 1359188,
+                                             "error_user_title": "No Payment Method",
+                                             "error_user_msg": "Update payment method: Visit the Billing and payment "
+                                                               "center to add a valid payment method."}})
+    e = meta_ads._fail(r, "ad")
+    assert "billing" in str(e).lower() and "Nothing has been spent" in str(e) and e.status == 400

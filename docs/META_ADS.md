@@ -19,7 +19,7 @@ Code: `backend/app/meta_ads.py` (publishing), `backend/app/meta_leads.py` (leads
 | 3 | Instant lead form | The fields from the campaign (name and phone by default), the business's privacy notice, and a thank-you screen. Its id is saved as `lead_form.form_id`. |
 | 4 | Campaign | `OUTCOME_LEADS` (form), `OUTCOME_ENGAGEMENT` (WhatsApp button) or `OUTCOME_TRAFFIC` (page visits). Created **PAUSED**. |
 | 5 | Ad set | Daily budget (in paise), the place (city with a 17 to 80 km radius, area, region or PIN code), ages 18 to 65, and interests Meta knows. Advantage+ audience is off, so Meta doesn't widen what the owner picked. |
-| 6 | Creative | Headline, text and a button that matches the owner's words ("Book an appointment" → Book now, "Get a quote" → Get quote...). |
+| 6 | Creative | Headline, text and a button that matches the owner's words ("Get a quote" → Get quote, "Book an appointment" → Sign up on a lead form, because Meta refuses Book now there...). |
 | 7 | Ad | Active under the paused campaign. Meta reviews it before it shows. |
 
 Then the app switches the campaign on, which is the "Spend ₹X a day" confirmation the owner already presses. AIMVA
@@ -99,7 +99,9 @@ ad set's optimisation to **conversion leads**.
 1. App dashboard → **Marketing API → Tools → Sandbox ad account → Create**. Copy the account id (`act_…`) and
    generate a token with `ads_management`, `ads_read`, `pages_manage_ads`, `pages_read_engagement`, `leads_retrieval`.
 2. Make (or use) a Facebook page you admin. A sandbox account still needs a real page for the lead form and the ad.
-   Copy its id from the page's About → Page transparency.
+   Its id for the API is **not** the number in the page's address bar (`profile.php?id=…` is the profile id). Get the
+   real one with `curl "https://graph.facebook.com/v24.0/me/accounts?fields=id,name&access_token=TOKEN"`, or run the
+   script: when the page id is wrong it lists the pages the token can reach.
 3. In `backend/.env`:
 
    ```
