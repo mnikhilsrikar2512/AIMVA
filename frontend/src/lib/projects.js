@@ -7,8 +7,8 @@ import { useApi } from "./hooks";
 
 /** Module keys used by /api/start, /api/projects/{id}/modules and /api/route, and where each one lives. */
 export const MODULE_ROUTES = {
-  page: "/app/websites", whatsapp: "/app/whatsapp", calls: "/app/voice", pictures: "/app/images",
-  campaigns: "/app/ads/meta", videos: "/app/videos", leads: "/app/leads", results: "/app/command",
+  page: "/app/pages", whatsapp: "/app/whatsapp", calls: "/app/calls", pictures: "/app/pictures",
+  campaigns: "/app/campaigns", videos: "/app/videos", leads: "/app/leads", results: "/app/results",
 };
 export const MODULE_LABEL = {
   page: "Page", whatsapp: "WhatsApp replies", calls: "Calls", pictures: "Pictures", campaigns: "Campaigns", videos: "Videos",

@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import AgentSetting, Call, Integration, Lead, Site, User, VoiceAgent
+from ..models import AgentSetting, Asset, Call, Campaign, Integration, Lead, Site, User, VoiceAgent
 from ..security import current_user
 
 router = APIRouter(prefix="/api/onboarding", tags=["onboarding"])
@@ -99,11 +99,11 @@ def status(db: Session, user: User) -> dict:
         {"key": "profile", "title": "Tell us about your business", "desc": "We'll tailor templates to your industry.",
          "done": bool(user.industry), "to": None},
         {"key": "site", "title": "Create a landing page", "desc": "Generate a page with a built-in lead form.",
-         "done": sites > 0, "to": "/app/websites"},
+         "done": sites > 0, "to": "/app/pages"},
         {"key": "publish", "title": "Publish your page", "desc": "Go live with one click on AIMVA hosting.",
-         "done": _count(db, Site, user.id, Site.published.is_(True)) > 0, "to": "/app/websites"},
+         "done": _count(db, Site, user.id, Site.published.is_(True)) > 0, "to": "/app/pages"},
         {"key": "voice", "title": "Test your AI voice agent", "desc": "Have a 1-minute practice call in your browser.",
-         "done": _count(db, Call, user.id) > 0, "to": "/app/voice"},
+         "done": _count(db, Call, user.id) > 0, "to": "/app/calls"},
         {"key": "alerts", "title": "Hear about every lead", "desc": "Alerts on your phone, or WhatsApp connected so welcomes go out.",
          "done": _alerts_ready(db, user.id), "to": "/app/settings"},
         {"key": "lead", "title": "Capture your first lead", "desc": "From your page, a test call or WhatsApp.",
@@ -112,7 +112,10 @@ def status(db: Session, user: User) -> dict:
          "done": _count(db, Integration, user.id) > 0, "to": "/app/settings?tab=integrations"},
     ]
     done = sum(s["done"] for s in steps)
+    # Started anything yet? Until then the app opens on a clean start screen without the side bar (owner, 2026-11-29).
+    started = bool(sites or steps[-2]["done"] or steps[4]["done"] or _count(db, Campaign, user.id) or _count(db, Asset, user.id))
     return {
+        "started": started,
         "steps": steps, "completed": done, "total": len(steps), "all_done": done == len(steps),
         "dismissed": user.onboarding_dismissed, "answers": user.onboarding_answers or {}, "needs_profile": not user.industry,
         "industry": user.industry, "goal": user.goal,

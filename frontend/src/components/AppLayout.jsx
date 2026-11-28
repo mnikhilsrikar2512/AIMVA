@@ -1,7 +1,7 @@
 import { Component, createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, matchPath, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { ForYou } from "./ForYou";
-import { ArrowLeft, Compass, LayoutDashboard, LayoutGrid, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, SquareStack, Users, X } from "lucide-react";
+import { ArrowLeft, Compass, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, SquareStack, Users, X } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "./shadcn/dialog";
 import { Sheet, SheetContent, SheetTitle } from "./shadcn/sheet";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "./shadcn/dropdown-menu";
@@ -11,7 +11,7 @@ import { useAuth } from "../lib/auth";
 import { NAV, visibleNav } from "../lib/modules";
 import { CommandPalette } from "./CommandPalette";
 import { Celebrations } from "./Celebrate";
-import { useProjectGuards, useProjects, MODULE_ROUTES } from "../lib/projects";
+import { useProjectGuards, useProjects } from "../lib/projects";
 import { PageTitleContext, cx } from "./ui";
 import { useApi } from "../lib/hooks";
 import { recordOrigin, useGoToOrigin } from "../lib/nav";
@@ -27,24 +27,14 @@ import { StoryProvider } from "./Story";
 export { Logo };  // moved to its own file so public pages can use it without the app shell
 
 const ALL_ITEMS = NAV.flatMap((g) => g.items);
-const byTo = (to) => ALL_ITEMS.find((it) => it.to === to);
 
 /**
- * The rail's items (design.md 4.1). A project set up through /start shows its revealed modules in reveal order, a
- * hairline, then Leads and Results. Accounts from before /start keep today's rail in today's order.
+ * The rail's items: every page, under its named group, the same for every account and project (owner, 2026-11-29:
+ * pages that only appeared once revealed, or only in search, were hard to find).
  */
-export function railGroups(user, project) {
-  const nav = visibleNav(user);
-  const allowed = new Set(nav.flatMap((g) => g.items.map((it) => it.to)));
-  const revealed = (project?.modules || []).map((k) => byTo(MODULE_ROUTES[k])).filter((it) => it && allowed.has(it.to));
-  if (!revealed.length) {
-    return nav.map((g) => ({ group: g.group, items: g.items.filter((it) => it.rail !== false && it.to !== "/app/settings") })).filter((g) => g.items.length);
-  }
-  return [
-    { group: "Home", items: [byTo("/app")] },
-    { group: "Your modules", items: revealed },
-    { group: "See", items: ["/app/leads", "/app/calendar", "/app/command"].map(byTo).filter((it) => allowed.has(it.to)) },
-  ];
+export function railGroups(user) {
+  return visibleNav(user).map((g) => ({ group: g.group, items: g.items.filter((it) => it.rail !== false && it.to !== "/app/settings") }))
+    .filter((g) => g.items.length);
 }
 
 const RAIL_KEY = "aimva_rail_pinned";
@@ -67,7 +57,7 @@ function RailLink({ it, expanded, onNavigate, badge }) {
   const link = (
     <Link to={it.to} state={{ rail: true }} onClick={onNavigate} aria-current={isActive ? "page" : undefined}
       className={cx("relative flex rounded-md font-medium",
-        expanded ? "h-10 items-center gap-3 px-3.5 text-sm" : "flex-col items-center justify-center gap-1 px-0 py-2 text-[12px] leading-none tracking-[-0.01em]",
+        expanded ? "h-9 items-center gap-3 px-3.5 text-sm" : "flex-col items-center justify-center gap-1 px-0 py-[7px] text-[11.5px] leading-none tracking-[-0.01em] [@media(max-height:820px)]:gap-0.5 [@media(max-height:820px)]:py-[2px]",
         isActive ? "bg-white/[0.06] text-bg" : "text-bg/70 hover:bg-white/[0.06] hover:text-bg")}>
       {/* Active: a still 3px cyan bar on the left edge (bright cyan is allowed on the dark rail only). */}
       {isActive && <span aria-hidden className={cx("absolute left-0 w-[3px] rounded-r bg-peach", expanded ? "top-2 bottom-2" : "top-3 bottom-3")} />}
@@ -86,7 +76,7 @@ function RailLink({ it, expanded, onNavigate, badge }) {
 function RailButton({ icon: Icon, label, expanded, onClick, pressed }) {
   const btn = (
     <button type="button" onClick={onClick} aria-label={expanded ? undefined : label} aria-pressed={pressed}
-      className={cx("flex h-10 w-full items-center gap-3 rounded-md text-sm font-medium text-bg/70 hover:bg-white/[0.06] hover:text-bg", expanded ? "px-3.5" : "justify-center")}>
+      className={cx("flex h-9 items-center gap-3 rounded-md text-sm font-medium text-bg/70 hover:bg-white/[0.06] hover:text-bg", expanded ? "w-full px-3.5" : "w-6 justify-center")}>
       <Icon className="size-[18px] shrink-0" />{expanded && <span className="flex-1 truncate text-left">{label}</span>}
     </button>
   );
@@ -100,11 +90,12 @@ function RailButton({ icon: Icon, label, expanded, onClick, pressed }) {
 function Sidebar({ onNavigate, expanded = true, pinned, onPin }) {
   const { user } = useAuth();
   const { unseen } = useLive();
-  const { list, active } = useProjectsContext();
-  const groups = railGroups(user, active);
+  const { list } = useProjectsContext();
+  const groups = railGroups(user);
+  const navigate = useNavigate();
   return (
     <div className={cx("flex h-full flex-col bg-strong text-bg [&_:focus-visible]:outline-brand-on-dark", expanded ? "px-2" : "px-1")}>
-      <div className={cx("flex h-14 shrink-0 items-center", expanded ? "px-2.5" : "justify-center")}>
+      <div className={cx("flex h-14 shrink-0 items-center [@media(max-height:820px)]:h-11", expanded ? "px-2.5" : "justify-center")}>
         <Link to="/app" className="flex items-center gap-2.5" aria-label="AIMVA home" onClick={onNavigate}>
           <img src="/logo-on-dark.svg" alt="" className="size-7 shrink-0" />
           {expanded && <span className="font-display text-base font-bold tracking-tight text-bg">AIMVA</span>}
@@ -117,15 +108,20 @@ function Sidebar({ onNavigate, expanded = true, pinned, onPin }) {
           </div>
         )}
         {groups.map((g, gi) => (
-          <div key={g.group} role="group" aria-label={g.group}>
-            {gi > 0 && <span className="mx-2 my-1 block h-px bg-white/10" aria-hidden="true" />}
+          <div key={g.group || "home"} role="group" aria-label={g.group || "Home"}>
+            {/* Named groups (owner, 2026-11-29): a new user reads where things are instead of guessing. */}
+            {g.group ? (
+              <span className={cx("block truncate font-semibold uppercase text-bg/45", gi > 0 && "mt-1.5 border-t border-white/10 [@media(max-height:820px)]:mt-1",
+                expanded ? "px-3.5 pb-1 pt-2 text-[11px] tracking-wider" : "px-0.5 pb-0.5 pt-1.5 text-center text-[9.5px] tracking-wide [@media(max-height:820px)]:pb-0 [@media(max-height:820px)]:pt-1 [@media(max-height:820px)]:text-[9px]")}>{g.group}</span>
+            ) : null}
             {g.items.map((it) => <RailLink key={it.to} it={it} expanded={expanded} onNavigate={onNavigate} badge={it.to === "/app/leads" ? unseen : 0} />)}
           </div>
         ))}
       </nav>
-      <div className="shrink-0 space-y-0.5 border-t border-white/10 py-2">
-        <RailButton icon={LayoutGrid} label="All tools (Ctrl/Cmd+K)" expanded={expanded} onClick={() => { onNavigate?.(); window.dispatchEvent(new CustomEvent("aimva:palette")); }} />
-        <RailLink it={{ to: "/app/settings", label: "Settings", icon: Settings }} expanded={expanded} onNavigate={onNavigate} />
+      <div className={cx("shrink-0 border-t border-white/10 py-1.5", expanded ? "space-y-0.5" : "flex justify-center gap-0.5")}>
+        <RailButton icon={Search} label="Search (Ctrl/Cmd+K)" expanded={expanded} onClick={() => { onNavigate?.(); window.dispatchEvent(new CustomEvent("aimva:palette")); }} />
+        {expanded ? <RailLink it={{ to: "/app/settings", label: "Settings", icon: Settings }} expanded onNavigate={onNavigate} />
+          : <RailButton icon={Settings} label="Settings" onClick={() => { onNavigate?.(); navigate("/app/settings", { state: { rail: true } }); }} />}
         {onPin && <RailButton icon={pinned ? PanelLeftClose : PanelLeftOpen} label={pinned ? "Collapse menu" : "Keep menu open"} expanded={expanded} pressed={pinned} onClick={onPin} />}
       </div>
     </div>
@@ -206,14 +202,13 @@ class ModuleBoundary extends Component {
 function MobileTabBar({ onMore }) {
   const { user } = useAuth();
   const { unseen } = useLive();
-  const { active } = useProjectsContext();
   const { pathname } = useLocation();
   const [creating, setCreating] = useState(false);
   useEffect(() => { setCreating(false); }, [pathname]);
   const nav = visibleNav(user);
   const has = (to) => nav.some((g) => g.items.some((it) => it.to === to));
-  const groups = railGroups(user, active);
-  const create = groups.flatMap((g) => g.items).filter((it) => !["/app", "/app/leads", "/app/calendar", "/app/command"].includes(it.to));
+  const groups = railGroups(user);
+  const create = groups.filter((g) => g.group === "Create" || g.group === "Grow").flatMap((g) => g.items);
   const createActive = create.some((it) => pathname.startsWith(it.match || it.to));
   const tab = "relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 pt-1.5 pb-1 text-[12px] font-medium leading-none";
   const Item = ({ to, end, icon: Icon, label, badge }) => (
@@ -239,7 +234,7 @@ function MobileTabBar({ onMore }) {
             <span>Create</span>
           </button>
         )}
-        {has("/app/command") && <Item to="/app/command" icon={Compass} label="Results" />}
+        {has("/app/results") && <Item to="/app/results" icon={Compass} label="Results" />}
         <button type="button" onClick={onMore} className={cx(tab, "text-muted")} aria-label="More: all sections, projects and account">
           <span className="grid h-7 w-12 place-items-center"><Menu className="size-[19px]" strokeWidth={1.8} /></span>
           <span>More</span>
@@ -365,6 +360,7 @@ function HeaderTitle({ title }) {
 
 export default function AppLayout() {
   const [open, setOpen] = useState(false);
+  const { user } = useAuth();
   const [focus, toggleFocus] = useFocusMode();
   const [pinned, setPinned] = usePinned();
   const location = useLocation();
@@ -380,7 +376,10 @@ export default function AppLayout() {
   }, []);
   // Re-check progress whenever the user moves between modules.
   useEffect(() => { reloadOnboarding(); }, [location.pathname, reloadOnboarding]);
-  const railW = focus ? "" : pinned ? "md:pl-60" : "md:pl-20";
+  // A brand-new account opens on the start screen with no side bar; it appears once they start something
+  // or open any page (owner, 2026-11-29: "before that it should be like a create new campaign button").
+  const fresh = onboarding.data?.started === false && location.pathname === "/app" && user?.workspace?.role !== "client";
+  const railW = focus || fresh ? "" : pinned ? "md:pl-60" : "md:pl-20";
   const [pageTitle, setPageTitle] = useState(null);
 
   return (
@@ -394,7 +393,7 @@ export default function AppLayout() {
     <Celebrations onboarding={onboarding.data} />
     {/* The frame is locked to the screen: rail and header never move; only the content panel scrolls. */}
     <div className="relative flex h-dvh overflow-hidden bg-bg">
-      {!focus && <Rail pinned={pinned} setPinned={setPinned} />}
+      {!focus && !fresh && <Rail pinned={pinned} setPinned={setPinned} />}
       {focus && (
         <button type="button" onClick={toggleFocus} className="fixed bottom-4 left-4 z-40 hidden h-8 items-center gap-2 rounded-full bg-surface px-3 text-xs font-medium text-muted shadow-[var(--shadow-lift)] hover:text-strong md:inline-flex">
           Exit focus <kbd className="text-muted">{"\\"}</kbd>
@@ -446,7 +445,7 @@ export default function AppLayout() {
             </PageTitleContext.Provider>
           </main>
         </div>
-        <MobileTabBar onMore={() => setOpen(true)} />
+        {!fresh && <MobileTabBar onMore={() => setOpen(true)} />}
       </div>
     </div>
       </OnboardingContext.Provider>

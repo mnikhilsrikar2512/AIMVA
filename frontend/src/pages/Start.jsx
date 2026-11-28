@@ -135,7 +135,7 @@ function Reveal({ start, setStart }) {
   const where = [start.profile.area, start.profile.city].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(", ");
   const title = [start.profile.name, where].filter(Boolean).join(", ") || "Your workspace";
   const openFirst = () => {
-    if (first?.key === "page") navigate(siteId ? `/app/websites?site=${siteId}` : "/app/websites", { replace: true });
+    if (first?.key === "page") navigate(siteId ? `/app/pages?site=${siteId}` : "/app/pages", { replace: true });
     else navigate(MODULE_ROUTES[first?.key] || "/app", { replace: true });
   };
   const state = (m, i) => {

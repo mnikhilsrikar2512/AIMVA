@@ -376,7 +376,7 @@ def recommendations(db: Session, user: User, ctx: dict) -> list:
         if c["status"] == "draft":
             if now - datetime.fromisoformat(c["created_at"]) > timedelta(days=3):
                 out.append(rec(f"draft:{cid}", "low", f"Launch or delete the draft “{name}”", "It's been a draft for over 3 days.",
-                               {"type": "open", "label": "Open campaign", "to": f"/app/ads/{c['platform']}"},
+                               {"type": "open", "label": "Open campaign", "to": f"/app/campaigns/{c['platform']}"},
                                campaign_id=cid, product_id=pid, group="tidy"))
             continue
         if c["status"] != "active":
@@ -416,13 +416,13 @@ def recommendations(db: Session, user: User, ctx: dict) -> list:
         if c["period_impressions"] >= 2000 and c["ctr"] is not None and c["ctr"] < 0.8:
             found.append((rec(f"creative:{cid}", "medium", f"Refresh the ad creative for “{name}”",
                               f"Only {c['ctr']}% of people who saw it clicked (good is above 1%).",
-                              {"type": "open", "label": "Make new creatives", "to": "/app/images"}, impact="More clicks for the same spend",
+                              {"type": "open", "label": "Make new creatives", "to": "/app/pictures"}, impact="More clicks for the same spend",
                               campaign_id=cid, product_id=pid, group="grow"),
                           f"Only {c['ctr']}% click the ad: refresh the creative."))
         if clicks >= 50 and c["conv"] is not None and c["conv"] < 2:
             found.append((rec(f"page:{cid}", "medium", f"The landing page behind “{name}” converts {c['conv']}%",
                               f"{clicks} clicks turned into {leads} lead{'s' if leads != 1 else ''}. Shorten the form or sharpen the offer.",
-                              {"type": "open", "label": "Improve the page", "to": "/app/websites"}, impact="Same clicks, more leads",
+                              {"type": "open", "label": "Improve the page", "to": "/app/pages"}, impact="Same clicks, more leads",
                               campaign_id=cid, product_id=pid, group="grow"),
                           f"The page converts {c['conv']}% of clicks: shorten the form or sharpen the offer."))
         if found:
@@ -468,11 +468,11 @@ def recommendations(db: Session, user: User, ctx: dict) -> list:
                            impact="Sharper suggestions", product_id=p["id"], group="tidy"))
         if not p["campaigns"]:
             out.append(rec(f"advertise:{p['id']}", "medium", f"Start advertising “{p['name']}”", "No campaign is selling it yet.",
-                           {"type": "open", "label": "Create a campaign", "to": "/app/ads/meta"}, product_id=p["id"], group="grow"))
+                           {"type": "open", "label": "Create a campaign", "to": "/app/campaigns/meta"}, product_id=p["id"], group="grow"))
         if not p["pages"]:
             out.append(rec(f"landing:{p['id']}", "medium", f"Give “{p['name']}” its own landing page",
                            "A focused page converts better than a generic one, and lets AIMVA credit leads to the right campaign.",
-                           {"type": "open", "label": "Create a page", "to": "/app/websites"}, product_id=p["id"], group="grow"))
+                           {"type": "open", "label": "Create a page", "to": "/app/pages"}, product_id=p["id"], group="grow"))
 
     # 5. Follow-ups and housekeeping.
     stale = [l for l in ctx["leads"] if l.stage == "contacted" and now - l.created_at > timedelta(days=7)]

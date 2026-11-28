@@ -307,3 +307,16 @@ def test_only_clear_asks_start_a_booking(auth_client, db, text, books):
     turn_on(auth_client)
     lead = add_lead(db)
     assert (booking.handle_message(db, owner(db), lead, text, "en") is not None) is books
+
+
+# ---- calendar feed for Google / Apple / Outlook ----------------------------------------------------------------------
+def test_calendar_feed_lists_bookings_and_needs_the_secret_link(auth_client, client, db):
+    turn_on(auth_client)
+    user = owner(db)
+    booking.book(db, user, ist(30, 11), name="Ravi, Kumar")
+    url = auth_client.get("/api/bookings/feed").json()["url"]
+    path = url[url.index("/api/"):]
+    r = client.get(path)
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/calendar")
+    assert "BEGIN:VEVENT" in r.text and "SUMMARY:Visit: Ravi\\, Kumar" in r.text and "DTSTART:20261130T053000Z" in r.text
+    assert client.get(path.replace(".ics", "x.ics")).status_code == 404  # a tampered link shows nothing

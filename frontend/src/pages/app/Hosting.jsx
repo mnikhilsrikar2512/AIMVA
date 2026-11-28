@@ -42,7 +42,7 @@ export default function Hosting() {
         {loading ? <ListSkeleton /> : sitesError && sites.length === 0 ? (
           <LoadError error={sitesError} what="your pages" onRetry={reload} />
         ) : sites.length === 0 ? (
-          <Empty icon={Globe2} title="Nothing to put online yet" text="Make a page first. Then publish it here on AIMVA, your own domain, Netlify or Vercel." action={<Link to="/app/websites" className="btn-primary">Make a page</Link>} />
+          <Empty icon={Globe2} title="Nothing to put online yet" text="Make a page first. Then publish it here on AIMVA, your own domain, Netlify or Vercel." action={<Link to="/app/pages" className="btn-primary">Make a page</Link>} />
         ) : (
           <div className="overflow-x-auto">
             <table className="table-stack w-full text-sm lg:min-w-[720px]">

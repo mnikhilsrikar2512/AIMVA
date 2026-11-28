@@ -85,6 +85,7 @@ export default function Ads() {
     }
     if (image || video || params.get("prompt")) setUrl({ image: null, video: null, prompt: null }, { replace: true });
   }, []);  // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (PLATFORMS[platform]) try { localStorage.setItem("aimva_campaigns_platform", platform); } catch { /* storage blocked */ } }, [platform]);
   const firstPlatform = useRef(platform);
   useEffect(() => {  // switching platform starts that platform fresh (not on first load: the address may name an open campaign)
     if (firstPlatform.current === platform) return;
@@ -101,10 +102,10 @@ export default function Ads() {
   }, [loading, view, sel, campaigns]);  // eslint-disable-line react-hooks/exhaustive-deps
 
   const replace = (c) => { setData((all) => (all.some((x) => x.id === c.id) ? all.map((x) => (x.id === c.id ? c : x)) : [c, ...all])); setSelId(c.id); reloadVersions(); };
-  const draft = async (prompt) => {
+  const draft = async (prompt, refs = []) => {
     setBusy(true);
     try {
-      const c = await post("/api/campaigns/draft", { prompt, platform, asset_id: media?.id ?? null });
+      const c = await post("/api/campaigns/draft", { prompt, platform, asset_id: media?.id ?? null, references: refs.map((r) => r.id) });
       replace(c); setMedia(null); setView("work"); given.current = "";
     } catch (e) { toast.error(e.message); } finally { setBusy(false); }
   };
@@ -133,7 +134,7 @@ export default function Ads() {
     }
     c = await patch(`/api/campaigns/${c.id}`, { status: "active" });
     replace(c); setLaunching(false);
-    navigate(`/app/command?campaign=${c.id}`);  // straight to this campaign's overview (owner, 2026-11-21)
+    navigate(`/app/results?campaign=${c.id}`);  // straight to this campaign's overview (owner, 2026-11-21)
     return c;
   }, `Launched on ${PLATFORMS[platform]}.`);
   const remove = () => {
@@ -151,12 +152,12 @@ export default function Ads() {
   const tabs = (
     <nav aria-label="Platform" className="flex gap-1">
       {Object.entries(PLATFORMS).map(([k, l]) => (
-        <NavLink key={k} to={`/app/ads/${k}`} className={({ isActive }) => cx("rounded-md px-2.5 py-1 text-sm font-medium", isActive ? "bg-accent-soft text-strong" : "text-muted hover:bg-surface-2 hover:text-strong")}>{l}</NavLink>
+        <NavLink key={k} to={`/app/campaigns/${k}`} className={({ isActive }) => cx("rounded-md px-2.5 py-1 text-sm font-medium", isActive ? "bg-accent-soft text-strong" : "text-muted hover:bg-surface-2 hover:text-strong")}>{l}</NavLink>
       ))}
     </nav>
   );
 
-  if (!PLATFORMS[platform]) return <Navigate to="/app/ads/meta" replace />;  // no such ad platform: never a blank page
+  if (!PLATFORMS[platform]) return <Navigate to="/app/campaigns/meta" replace />;  // no such ad platform: never a blank page
   if (view === null || (view === "work" && !sel)) return <><PageHeader title="Campaigns" /><ListSkeleton /></>;
   if (error && !campaigns.length && view !== "prompt") return <><PageHeader title="Campaigns" /><LoadError error={error} what="your campaigns" onRetry={reload} /></>;
 
@@ -224,7 +225,7 @@ export default function Ads() {
         </DropdownMenuContent>
       </DropdownMenu>
       <Button variant="ghost" size="sm" onClick={() => setView("prompt")}><Plus className="size-3.5" /> New</Button>
-      {sel && sel.status !== "draft" && <Link to={`/app/command?campaign=${sel.id}`} className="btn-ghost btn-sm"><BarChart3 className="size-3.5" /> See results</Link>}
+      {sel && sel.status !== "draft" && <Link to={`/app/results?campaign=${sel.id}`} className="btn-ghost btn-sm"><BarChart3 className="size-3.5" /> See results</Link>}
       {sel && sel.status !== "active" && (connected
         ? <Button variant="accent" size="sm" onClick={() => setLaunching(true)}>{sel.status === "paused" ? <><Play className="size-3.5" /> Resume</> : "Launch"}</Button>
         : <Link to="/app/settings?tab=integrations" className="btn-ghost btn-sm">Connect {PLATFORMS[platform]} to launch</Link>)}
@@ -255,7 +256,7 @@ export default function Ads() {
               <div className="grid grid-cols-[9rem_1fr] gap-3 border-b border-line py-2.5 text-sm">
                 <dt className="text-muted">Sends people to</dt>
                 <dd className="px-2 text-strong">{cr.destination === "whatsapp" ? "Your WhatsApp" : cr.link ? <a href={cr.link} target="_blank" rel="noreferrer" className="text-brand hover:underline">Your page</a>
-                  : <span className="text-muted">Your page, once you make one. <Link to="/app/websites" className="font-medium text-brand hover:underline">Make a page</Link></span>}</dd>
+                  : <span className="text-muted">Your page, once you make one. <Link to="/app/pages" className="font-medium text-brand hover:underline">Make a page</Link></span>}</dd>
               </div>
               <div className="grid grid-cols-[9rem_1fr] gap-3 border-b border-line py-2.5 text-sm">
                 <dt className="text-muted">Form asks for</dt>

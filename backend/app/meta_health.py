@@ -99,7 +99,7 @@ def _email(db: Session, c: Campaign, why: str) -> None:
     owner = db.get(User, c.user_id)
     if not owner:
         return
-    url = f"{settings.frontend_url}/app/ads/meta"
+    url = f"{settings.frontend_url}/app/campaigns/meta"
     send_email(owner.email, f"Your Meta ad needs you: {c.name}"[:150], f"{why}\n\nOpen in AIMVA: {url}")
 
 

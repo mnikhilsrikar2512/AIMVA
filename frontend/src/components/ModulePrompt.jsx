@@ -1,16 +1,22 @@
 // Every module starts from one prompt (design.md 5.1): the first visit shows only the prompt, already written from
 // the business profile, with one line saying what will come out. Pressing Enter as is works.
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, FileText, Paperclip, X } from "lucide-react";
 import { get } from "../lib/api";
 import { Button, cx } from "./ui";
 import { Mascot, stageSize } from "./Mascot";
+import { ACCEPT_ALL, ACCEPT_IMAGES, useReferenceUpload } from "./References";
 
 const AUTO_KEY = "aimva_autorun";
 /** Home calls this before opening a module with ?prompt=: that module then runs the sentence without a second press. */
-export function markAutoRun(prompt) { try { sessionStorage.setItem(AUTO_KEY, prompt); } catch { /* storage blocked */ } }
+/** Home asked for this: run it on arrival, with any files attached there. */
+export function markAutoRun(prompt, refs = []) { try { sessionStorage.setItem(AUTO_KEY, JSON.stringify({ p: prompt, refs })); } catch { /* storage blocked */ } }
 function takeAutoRun() {
-  try { const v = sessionStorage.getItem(AUTO_KEY); sessionStorage.removeItem(AUTO_KEY); return v; } catch { return null; }
+  try {
+    const v = sessionStorage.getItem(AUTO_KEY); sessionStorage.removeItem(AUTO_KEY);
+    if (!v) return null;
+    try { const o = JSON.parse(v); return typeof o === "object" && o ? o : { p: v, refs: [] }; } catch { return { p: v, refs: [] }; }
+  } catch { return null; }
 }
 
 /** The pre-written prompt for a module key, unless the page was opened with one (?prompt= from Home or the reveal). */
@@ -30,8 +36,16 @@ export function useModulePrompt(key, given) {
  * The empty state of a module. `outcome` says what you'll get. `onSubmit(prompt)` runs it. `secondary` is a quiet
  * second way in (fill in the details yourself). The run button is the screen's one Vivid Cyan action (design.md v3 7.3).
  */
-export function ModulePrompt({ moduleKey, given, outcome, submitLabel, onSubmit, busy, secondary, className, disabled, note, minH }) {
+/**
+ * `attach`: what the paperclip takes ("all": pictures and documents, "images", or false for none). The files go to
+ * onSubmit(prompt, refs) as uploaded reference files ({id, ref, kind, url, filename}): pictures guide what is made,
+ * documents brief the AI writer (owner, 2026-11-29: "no upload feature in the input box").
+ */
+export function ModulePrompt({ moduleKey, given, outcome, submitLabel, onSubmit, busy, secondary, className, disabled, note, minH, attach = "all" }) {
   const [{ prompt, line, loading }, setPrompt] = useModulePrompt(moduleKey, given);
+  const [refs, setRefs] = useState([]);
+  const [uploading, upload] = useReferenceUpload((r) => setRefs((all) => [...all, r]));
+  const fileRef = useRef(null);
   const ref = useRef(null);
   useEffect(() => {  // cursor at the end of the written prompt
     const el = ref.current;
@@ -45,13 +59,18 @@ export function ModulePrompt({ moduleKey, given, outcome, submitLabel, onSubmit,
     wasBusy.current = !!busy;
     return undefined;
   }, [busy]);
-  const submit = (e) => { e?.preventDefault(); if (prompt.trim() && !busy && !disabled) onSubmit(prompt.trim()); };
+  const submit = (e) => {
+    e?.preventDefault();
+    if (prompt.trim() && !busy && !disabled && !uploading) { onSubmit(prompt.trim(), refs); setRefs([]); }
+  };
   // Asked from Home: run it straight away instead of asking twice (plan S3). Only the exact sentence Home sent, once.
   // Also waits while the page is still `disabled` (e.g. its engine list is loading): before, the request went out
   // before the page knew which engine to use and failed with "isn't switched on".
   useEffect(() => {
-    if (loading || !given || disabled || busy || takeAutoRun() !== given) return;
-    onSubmit(given.trim());
+    if (loading || !given || disabled || busy) return;
+    const run = takeAutoRun();
+    if (run?.p !== given) return;
+    onSubmit(given.trim(), run.refs || []);
   }, [loading, disabled]);  // eslint-disable-line react-hooks/exhaustive-deps
   // Chat-style (owner 2026-11-21: "keep this at the bottom, not on the top"): what you'll get sits above, the box is
   // pinned to the bottom of the screen where people expect to type. On phones it clears the bottom tab bar.
@@ -72,9 +91,30 @@ export function ModulePrompt({ moduleKey, given, outcome, submitLabel, onSubmit,
           value={prompt} onChange={(e) => setPrompt(e.target.value)} maxLength={1000} disabled={busy || loading} aria-label="What should it make?"
           placeholder={loading ? "" : "Say what you want, the way you'd tell a friend."}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) submit(e); }} />
+        {refs.length > 0 && (
+          <ul className="flex flex-wrap gap-2 px-3 pb-2" aria-label="Attached files">
+            {refs.map((r) => (
+              <li key={r.id} className="flex items-center gap-2 rounded-lg bg-surface-2 py-1 pl-1 pr-2 text-sm text-ink">
+                {r.kind === "image" ? <img src={r.url} alt="" className="size-8 rounded object-cover" /> : <span className="grid size-8 place-items-center rounded bg-surface"><FileText className="size-4 text-muted" /></span>}
+                <span className="max-w-[12rem] truncate">{r.filename}</span>
+                <button type="button" onClick={() => setRefs((all) => all.filter((x) => x.id !== r.id))} aria-label={`Remove ${r.filename}`} className="text-muted hover:text-strong"><X className="size-3.5" /></button>
+              </li>
+            ))}
+          </ul>
+        )}
         <div className="flex items-center justify-end gap-3 px-3 pb-3">
-          <span className="mr-auto hidden text-xs text-faint sm:block">Enter to send · Shift + Enter for a new line</span>
-          <Button type="submit" variant="accent" busy={busy} disabled={!prompt.trim() || loading || disabled}>{submitLabel} <ArrowRight className="size-4" /></Button>
+          {attach && (
+            <>
+              <input ref={fileRef} type="file" multiple hidden accept={attach === "images" ? ACCEPT_IMAGES : ACCEPT_ALL}
+                onChange={(e) => { upload([...e.target.files]); e.target.value = ""; }} />
+              <Button type="button" variant="ghost" size="sm" busy={uploading} disabled={busy || loading} onClick={() => fileRef.current?.click()}
+                title={attach === "images" ? "Add a reference picture" : "Add a reference: a picture, PDF, Word or text file"} aria-label="Attach a reference file">
+                <Paperclip className="size-4" />
+              </Button>
+            </>
+          )}
+          <span className="mr-auto hidden text-xs text-faint sm:block">{attach ? "Attach a picture or document · " : ""}Enter to send</span>
+          <Button type="submit" variant="accent" busy={busy} disabled={!prompt.trim() || loading || disabled || uploading}>{submitLabel} <ArrowRight className="size-4" /></Button>
         </div>
       </div>
     </form>

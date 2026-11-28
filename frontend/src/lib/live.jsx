@@ -110,7 +110,7 @@ export function LiveProvider({ children }) {
       // Big jobs announce themselves wherever you are; small ones only show in the activity feed.
       // Not on /start or Pages, where the page being made is already on screen.
       if (d.type === "finished" && d.job.kind === "launch" && !/^\/(start|app\/websites)/.test(path.current)) {
-        (d.job.status === "done" ? toast.success : toast.error)(d.job.title, { action: { label: "Open", onClick: () => navigate(d.job.result?.site_id ? `/app/websites?site=${d.job.result.site_id}` : "/app") } });
+        (d.job.status === "done" ? toast.success : toast.error)(d.job.title, { action: { label: "Open", onClick: () => navigate(d.job.result?.site_id ? `/app/pages?site=${d.job.result.site_id}` : "/app") } });
       }
     });
     return () => es.close();

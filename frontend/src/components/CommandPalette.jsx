@@ -53,10 +53,10 @@ export function CommandPalette({ onToggleFocus }) {
         {!isClient && (
           <CommandGroup heading="Make" value="make">
             <CommandItem value="launch from a link do it for me" onSelect={() => go("/app?launch=1")}><Rocket /> Launch from a link or a sentence</CommandItem>
-            <CommandItem value="new page landing" onSelect={() => go("/app/websites")}><Plus /> New page</CommandItem>
-            <CommandItem value="new picture image" onSelect={() => go("/app/images")}><Plus /> New picture</CommandItem>
+            <CommandItem value="new page landing" onSelect={() => go("/app/pages")}><Plus /> New page</CommandItem>
+            <CommandItem value="new picture image" onSelect={() => go("/app/pictures")}><Plus /> New picture</CommandItem>
             <CommandItem value="new video" onSelect={() => go("/app/videos")}><Plus /> New video</CommandItem>
-            <CommandItem value="new campaign ad" onSelect={() => go("/app/ads/meta")}><Plus /> New campaign</CommandItem>
+            <CommandItem value="new campaign ad" onSelect={() => go("/app/campaigns")}><Plus /> New campaign</CommandItem>
           </CommandGroup>
         )}
         <CommandGroup heading="Go to" value="go-to">

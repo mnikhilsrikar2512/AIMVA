@@ -75,11 +75,12 @@ export default function VideoGen() {
   const versions = chain.map((a, i) => ({ id: a.id, number: i + 1, request: said(a, i === 0), by: a.by, created_at: a.created_at,
     current: a.id === selId, state: a.status === "queued" && a.params?.stage !== "audio" ? "making" : a.status === "failed" ? "failed" : null })).reverse();
 
-  const make = async (prompt) => {
+  const make = async (prompt, refs = []) => {
     setBusy(true);
     try {
       const e = engine || {};
-      const out = await post("/api/content/video", { prompt, aspect_auto: true, add_sound: true, use_brand: !!brandKit?.is_set_up,
+      const pic = refs.find((r) => r.kind === "image");
+      const out = await post("/api/content/video", { prompt, aspect_auto: true, add_sound: true, use_brand: !!brandKit?.is_set_up, ...(pic ? { start_ref: pic.ref } : {}),
         ...(e.provider ? { provider: e.provider, model: e.model || "" } : {}) });
       setAssets((a) => [out, ...a]);
       setSelId(out.id); setView("work");
@@ -149,7 +150,7 @@ export default function VideoGen() {
     return (
       <div>
         <PageHeader title="Videos" />
-        <ModulePrompt moduleKey="videos" given={given.current} busy={busy} submitLabel="Make the video" onSubmit={make} disabled={!!notOn || optsLoading} note={notOn}
+        <ModulePrompt moduleKey="videos" given={given.current} busy={busy} submitLabel="Make the video" onSubmit={make} attach="images" disabled={!!notOn || optsLoading} note={notOn}
           outcome="You'll get a short video with sound. It takes a few minutes, and you can leave this page."
           secondary={assets.length > 0 && <button type="button" className="font-medium text-brand hover:underline" onClick={() => setView(sel ? "work" : "all")}>Back to my videos</button>} />
         {advanced}
@@ -205,7 +206,7 @@ export default function VideoGen() {
       {sel && sel.status !== "queued" && <IconButton label="Delete" danger onClick={() => remove(sel)}><Trash2 className="size-4" /></IconButton>}
       {more}
       <Button variant="ghost" size="sm" onClick={() => setView("prompt")}><Plus className="size-3.5" /> New</Button>
-      {sel?.status === "done" && <Button variant="accent" size="sm" onClick={() => navigate(`/app/ads/meta?video=${sel.id}`)}>Use in a campaign</Button>}
+      {sel?.status === "done" && <Button variant="accent" size="sm" onClick={() => navigate(`/app/campaigns/meta?video=${sel.id}`)}>Use in a campaign</Button>}
     </>
   );
 

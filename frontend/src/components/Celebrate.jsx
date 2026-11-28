@@ -32,7 +32,7 @@ export const MILESTONES = [
     words: () => ({ title: pick(["A hot lead.", "This one looks serious."]), text: "Hot leads reply fastest in the first five minutes." }) },
   { id: "first_won", size: "big", reached: (f) => f.won > 0,
     words: () => ({ title: pick(["Your first sale.", "You closed one.", "First deal won."]), text: pick(["From an ad to a sale, all in AIMVA. That's the whole point.", "That one started as a click. Well done."]),
-      action: { label: "See what worked", to: "/app/command" } }) },
+      action: { label: "See what worked", to: "/app/results" } }) },
   { id: "won_5", size: "medium", reached: (f) => f.won >= 5,
     words: () => ({ title: "Five sales.", text: "You have a pattern now. Results shows which campaign brought them." }) },
   ...LEAD_STEPS.map((n) => ({ id: `leads_${n}`, size: "big", reached: (f) => f.leads >= n,

@@ -308,3 +308,60 @@ def public_book(key: str, body: PublicBookIn, request: Request, bg: BackgroundTa
     jobs.start(bg, db, "lead_alert", {"lead_id": lead.id}, user_id=user.id, key=f"lead_alert:{lead.id}", max_attempts=2)
     _tell(db, user, b, "booked")
     return {"ok": True, "label": B.label(b.starts_at), "what": B.label_for(user, s), "business": user.company or user.name}
+
+
+# ---- calendar feed: AIMVA bookings in Google, Apple or Outlook calendars ---------------------------------------
+# A secret, read-only link (iCalendar). The owner subscribes to it once in their own calendar app; bookings show
+# up there and stay in step as they change. Nothing is written back.
+FEED_PURPOSE = "calendar-feed"
+
+
+def _ics_text(s: str) -> str:
+    """Escape text for an iCalendar field (RFC 5545 3.3.11)."""
+    out = (s or "").replace("\r", "")
+    for a, b in (("\\", "\\\\"), (";", "\\;"), (",", "\\,"), ("\n", "\\n")):
+        out = out.replace(a, b)
+    return out
+
+
+def _ics_time(t: datetime) -> str:
+    return t.strftime("%Y%m%dT%H%M%SZ")  # stored in UTC
+
+
+@router.get("/api/bookings/feed")
+def feed_link(user: User = Depends(current_user)):
+    import jwt
+    from ..config import settings
+    token = jwt.encode({"u": user.id, "p": FEED_PURPOSE}, settings.secret_key, "HS256")
+    url = f"{settings.public_url}/api/public/calendar/{token}.ics"
+    return {"url": url, "webcal": re.sub(r"^https?://", "webcal://", url)}
+
+
+@router.get("/api/public/calendar/{token}.ics")
+def calendar_feed(token: str, db: Session = Depends(get_db)):
+    import jwt
+    from fastapi.responses import Response
+    from ..config import settings
+    try:
+        d = jwt.decode(token, settings.secret_key, algorithms=["HS256"])
+    except jwt.PyJWTError:
+        raise HTTPException(404)
+    if d.get("p") != FEED_PURPOSE or not db.get(User, d.get("u")):
+        raise HTTPException(404)
+    uid = d["u"]
+    now = B.now()
+    rows = db.scalars(select(Booking).where(Booking.user_id == uid, Booking.status.in_(("booked", "done")),
+                                            Booking.starts_at >= now - timedelta(days=30), Booking.starts_at < now + timedelta(days=180))
+                      .order_by(Booking.starts_at).limit(1000))
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//AIMVA//Bookings//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+             "X-WR-CALNAME:AIMVA bookings", "REFRESH-INTERVAL;VALUE=DURATION:PT1H", "X-PUBLISHED-TTL:PT1H"]
+    for b in rows:
+        what = "Call back" if b.kind == "callback" else "Visit"
+        desc = " · ".join(x for x in (b.phone, b.note) if x)
+        lines += ["BEGIN:VEVENT", f"UID:aimva-booking-{b.id}@aimva", f"DTSTAMP:{_ics_time(b.created_at or now)}",
+                  f"DTSTART:{_ics_time(b.starts_at)}", f"DTEND:{_ics_time(b.ends_at)}",
+                  f"SUMMARY:{_ics_text(f'{what}: {b.name or b.phone or 'Lead'}')}",
+                  *( [f"DESCRIPTION:{_ics_text(desc)}"] if desc else [] ), "END:VEVENT"]
+    lines.append("END:VCALENDAR")
+    return Response("\r\n".join(lines) + "\r\n", media_type="text/calendar; charset=utf-8",
+                    headers={"Cache-Control": "private, max-age=300"})

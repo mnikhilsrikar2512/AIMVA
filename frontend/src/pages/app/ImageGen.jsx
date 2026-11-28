@@ -102,7 +102,8 @@ export default function ImageGen() {
     const best = options.find((o) => o.available && !o.free) || options.find((o) => o.available) || options[0];
     return best ? { provider: best.ref, model: best.model, max: best.max_count || 1 } : { provider: "", model: "", max: 1 };
   };
-  const make = async (prompt) => {
+  const make = async (prompt, refs = []) => {
+    const pic = refs.find((r) => r.kind === "image");
     const e = engine();
     const max = e.max || options.find((o) => o.ref === e.provider)?.max_count || 1;
     const count = Math.max(1, Math.min(admin ? adv.count : 4, max));
@@ -111,7 +112,7 @@ export default function ImageGen() {
     setView("work");
     try {
       const out = await post("/api/content/image", {
-        prompt, provider: e.provider, model: e.model || "", size_auto: true, count,
+        prompt, provider: e.provider, model: e.model || "", size_auto: true, count, ...(pic ? { reference: pic.ref } : {}),
         use_brand: !!brandKit?.is_set_up, ...(admin ? { style: adv.style || null, negative_prompt: adv.negative_prompt, seed: adv.seed } : {}),
       });
       setAssets((a) => [...out, ...a]);
@@ -177,7 +178,7 @@ export default function ImageGen() {
       <div>
         <PageHeader title="Pictures" />
         {hiddenUpload}
-        <ModulePrompt moduleKey="pictures" given={given.current} busy={!!making} submitLabel="Make pictures" onSubmit={make}
+        <ModulePrompt moduleKey="pictures" given={given.current} busy={!!making} submitLabel="Make pictures" onSubmit={make} attach="images"
           disabled={optsLoading} note={failed}
           outcome="You'll get pictures in your colours, ready for posts, ads and your page."
           secondary={<span className="flex flex-wrap gap-x-5 gap-y-2">
@@ -230,7 +231,7 @@ export default function ImageGen() {
       )}
       {more}
       <Button variant="ghost" size="sm" onClick={() => setView("prompt")}><Plus className="size-3.5" /> New</Button>
-      {sel && !making && <Button variant="accent" size="sm" onClick={() => navigate(`/app/ads/meta?image=${sel.id}`)}>Use in a campaign</Button>}
+      {sel && !making && <Button variant="accent" size="sm" onClick={() => navigate(`/app/campaigns/meta?image=${sel.id}`)}>Use in a campaign</Button>}
     </>
   );
 

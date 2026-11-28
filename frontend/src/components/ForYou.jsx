@@ -61,12 +61,12 @@ function NextSteps({ recs, onGo }) {
     catch (e) { toast.error(e.message); reload(); }
   };
   // "scroll" actions point at a section of Results (#campaigns, #product-3); open Results there.
-  const linkFor = (a) => (a?.type === "open" && a.to?.startsWith("/") ? a.to : a?.type === "scroll" ? `/app/command${a.to?.startsWith("#") ? a.to : ""}` : null);
+  const linkFor = (a) => (a?.type === "open" && a.to?.startsWith("/") ? a.to : a?.type === "scroll" ? `/app/results${a.to?.startsWith("#") ? a.to : ""}` : null);
   return (
     <ul className="border-t border-line">
       {items.map((r, i) => {
         const runs = r.action && !["open", "scroll"].includes(r.action.type);
-        const to = linkFor(r.action) || "/app/command";
+        const to = linkFor(r.action) || "/app/results";
         const altLink = r.alt && linkFor(r.alt);
         const label = r.action?.label || "Review";
         const primary = cx("btn-sm", i === 0 ? "btn-primary" : "btn-ghost");
@@ -176,7 +176,7 @@ export function ForYou({ className }) {
         </Tabs>
         <div className="flex items-center justify-between border-t border-line px-4 py-2.5 text-xs text-muted">
           <span className="max-md:invisible">Press <kbd>N</kbd> on any page</span>
-          <Link to="/app/command" onClick={() => setOpen(false)} className="inline-flex items-center gap-1 font-medium text-brand hover:underline">Results <ArrowUpRight className="size-3.5" /></Link>
+          <Link to="/app/results" onClick={() => setOpen(false)} className="inline-flex items-center gap-1 font-medium text-brand hover:underline">Results <ArrowUpRight className="size-3.5" /></Link>
         </div>
       </SheetContent>
     </Sheet>

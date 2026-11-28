@@ -113,6 +113,12 @@ SAME_TONE = ("Keep exactly the same warm, friendly, relaxed tone and short sente
              "not formal or written language. Use the caller's first name only, without honorifics, as in English.")
 
 
+# Callers ask things the script doesn't cover ("where are you?", "do you do weekends?"). Answer, then carry on.
+OFF_SCRIPT = ("If the caller asked a question or said something off the script, first answer it in one short sentence from "
+              "the facts above; if the facts don't cover it, say the team will confirm it, never guess a price, time or "
+              "promise. Then carry on with the task. If their message also answers the current question, count it.")
+
+
 def _asks(text: str) -> bool:
     return text.rstrip().rstrip('"\'”).').endswith(("?", "？"))
 
@@ -123,10 +129,30 @@ def _wrapping(call: Call) -> bool:
     return bool(agent_turns and agent_turns[-1].get("wrap"))
 
 
-def _next_reply(agent: VoiceAgent, call: Call, user_text: str, write=None) -> str:
+def business_facts(db: Session, user_id: int) -> str:
+    """What the assistant may say about the business when a caller asks something off the script: the profile from
+    setup and the newest page's brief. Nothing else, so it never invents prices or promises."""
+    from ..made import _business, _profile
+    from ..models import Site
+    user = db.get(User, user_id)
+    if not user:
+        return ""
+    p = _profile(user)
+    site = db.scalar(select(Site).where(Site.user_id == user_id).order_by(Site.id.desc()))
+    brief = (site.brief or {}) if site else {}
+    bits = {"Business": _business(user), "Industry": user.industry or p.get("industry"), "What it offers": brief.get("offer") or p.get("offer"),
+            "About": brief.get("about"), "Benefits": ", ".join(brief.get("features") or [])[:400],
+            "Area": p.get("area") or p.get("city") or brief.get("address"), "Phone": brief.get("phone"),
+            "Prices": brief.get("price_from") or p.get("price_from")}
+    faqs = "; ".join(f"Q: {f.get('q')} A: {f.get('a')}" for f in (brief.get("faqs") or [])[:5] if isinstance(f, dict))
+    out = ". ".join(f"{k}: {v}" for k, v in bits.items() if v)
+    return (out + (f". FAQs: {faqs}" if faqs else ""))[:1800]
+
+
+def _next_reply(agent: VoiceAgent, call: Call, user_text: str, write=None, facts: str = "") -> str:
     asked = [t for t in call.transcript if t["role"] == "agent"]
     q_idx = len(call.answers)
-    if q_idx < len(agent.questions) and asked:
+    if q_idx < len(agent.questions) and asked and not _asks(user_text):  # a question back is not their answer
         call.answers = {**call.answers, agent.questions[q_idx]: user_text}
         q_idx += 1
     remaining = agent.questions[q_idx:]
@@ -139,9 +165,10 @@ def _next_reply(agent: VoiceAgent, call: Call, user_text: str, write=None) -> st
     else:
         task = ("All questions are answered. Thank them, confirm the next step in one sentence and say goodbye. "
                 "Do not ask any question: the call ends after this.")
-    ai = write and write(f"Conversation so far:\n{history}\nuser: {user_text}\n\n{task}\n"
-             f"Reply in {lang} as the agent. {SAME_TONE.format(lang=lang)}",
-             system=agent.instructions, max_tokens=200)
+    ai = write and write(f"Conversation so far:\n{history}\nuser: {user_text}\n\n"
+             + (f"Facts about the business (the only things you may state): {facts}\n" if facts else "")
+             + f"{task}\n{OFF_SCRIPT}\nReply in {lang} as the agent. {SAME_TONE.format(lang=lang)}",
+             system=agent.instructions, max_tokens=220)
     if ai:
         return ai
     if remaining:
@@ -187,7 +214,7 @@ def _process_turn(db: Session, agent: VoiceAgent, call: Call, text: str, written
         call.status = "handoff"
     else:
         wrapping = _wrapping(call)
-        reply = _next_reply(agent, call, text, writer(db, agent.user_id, agent="call_assistant"))
+        reply = _next_reply(agent, call, text, writer(db, agent.user_id, agent="call_assistant"), business_facts(db, agent.user_id))
         if len(call.answers) >= len(agent.questions):
             if _asks(reply) and not wrapping:
                 wrap = True  # it asked them something: hear the answer before hanging up
