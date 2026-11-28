@@ -159,6 +159,7 @@ class Brief(BaseModel):
     pricing: List[Plan] = Field(default_factory=list, max_length=4)
     gallery: List[str] = Field(default_factory=list, max_length=8)
     stock_images: bool = True  # with no photos of their own, use AIMVA's default photos for the kind of business
+    own_photos: bool = True  # with none picked, use photos they generated in AIMVA (before the stock ones)
     form_fields: List[FormField] = Field(default_factory=lambda: ["name", "phone", "email", "message"], max_length=8)
     form_title: str = Field("", max_length=80)
     thank_you: str = Field("Thanks! We'll be in touch shortly.", max_length=200)
@@ -307,6 +308,32 @@ def _embed(db: Session, user_id: int, ref: str, max_side: int = 1600) -> str:
     return f"data:{mime};base64,{base64.b64encode(out.getvalue()).decode()}"
 
 
+# Pictures from the owner's own library that suit a web page: finished photographic images, not posters, banners or
+# social posts (those carry their own text and logo), and not the demo placeholders the seed makes.
+_NOT_PAGE_PHOTO = re.compile(r"\b(poster|banner|flyer|post|story|reel|thumbnail|logo|carousel|ad copy)\b", re.I)
+
+
+def _own_photos(db: Session, user_id: int, b: "Brief", limit: int = 4) -> list:
+    """Only pictures about this business: the prompt shares a word with its name, trade, offer or features."""
+    words = {w for w in re.findall(r"[a-z]{4,}", " ".join([b.business, b.industry, b.offer, *b.features]).lower())}
+    words -= {"free", "with", "your", "this", "month", "week", "from", "best", "more"}
+    rows = db.scalars(select(Asset).where(Asset.user_id == user_id, Asset.kind == "image", Asset.status == "done")
+                      .order_by(Asset.created_at.desc()).limit(40)).all()
+    out = []
+    for a in rows:
+        p = a.params or {}
+        if str(p.get("batch", "")).startswith("demo") or p.get("logo") or p.get("text_layers") or _NOT_PAGE_PHOTO.search(a.prompt or ""):
+            continue
+        if p.get("style") not in (None, "", "photographic", "cinematic"):
+            continue
+        if not words & set(re.findall(r"[a-z]{4,}", (a.prompt or "").lower())):
+            continue
+        out.append(f"asset:{a.id}")
+        if len(out) == limit:
+            break
+    return out
+
+
 def _media(db: Session, user_id: int, b: Brief) -> dict:
     logo = ""
     if b.include_logo:
@@ -314,6 +341,12 @@ def _media(db: Session, user_id: int, b: Brief) -> dict:
         if not lg:
             raise HTTPException(400, "Upload a logo in Brand Kit first, or turn off “Show my logo”.")
         logo = _embed(db, user_id, f"brand:{lg.id}", 400)
+    if not b.hero_image and not b.gallery and b.own_photos:  # pictures they made in AIMVA come before stock photos
+        mine = _own_photos(db, user_id, b)
+        if mine:
+            b.hero_image, b.gallery = mine[0], mine[1:]
+            if b.gallery and "gallery" not in b.sections:
+                b.sections = [*b.sections, "gallery"]
     if b.stock_images and not b.hero_image and not b.gallery:  # no photos of their own: AIMVA's default photos for the trade
         from ..site_stock import default_media
         stock = default_media(b.industry, b.business, b.page_type)
@@ -1875,15 +1908,20 @@ addEventListener("message",function(e){var d=e.data||{};if(d.aimva==="play"){sto
 if(d.aimva==="stop"){stop();scrollTo(0,0)}})})();</script>"""
 
 
+_SHOWCASE_PHOTO = re.compile(r"<img[^>]+src=\"(data:image|https?://)", re.I)
+
+
 def showcase_sites(db: Session) -> list:
     q = select(Site).where(Site.published.is_(True))
     if settings.showcase_slugs:
         q = q.where(Site.slug.in_(settings.showcase_slugs))
     elif settings.is_production:
         return []
-    rows = db.scalars(q.order_by(Site.updated_at.desc()).limit(SHOWCASE_MAX * 3)).all()
+    rows = db.scalars(q.order_by(Site.updated_at.desc()).limit(SHOWCASE_MAX * 5)).all()
     out, names = [], set()
     for s in rows:  # one page per business, so the carousel isn't three copies of one clinic
+        if not _SHOWCASE_PHOTO.search(s.html or ""):
+            continue  # a page with no pictures undersells the product: leave it out of the landing page
         b = s.brief or {}
         name = str(b.get("business") or s.name).strip()
         if name.lower() in names:

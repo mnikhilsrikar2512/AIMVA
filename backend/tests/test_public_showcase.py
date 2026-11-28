@@ -37,3 +37,26 @@ def test_showcase_is_opt_in_in_production(auth_client, client, monkeypatch):
     assert client.get("/api/public/showcase").json() == []
     monkeypatch.setattr(settings, "showcase_slugs", [s["slug"]])
     assert [r["slug"] for r in client.get("/api/public/showcase").json()] == [s["slug"]]
+
+
+def test_own_photos_pick_page_pictures_about_this_business(auth_client, db):
+    from sqlalchemy import select
+    from app.models import Asset, User
+    from app.routers.sites import Brief, _own_photos
+    me = db.scalar(select(User).where(User.email == "owner@example.com"))
+    pic = lambda prompt, **p: Asset(user_id=me.id, kind="image", prompt=prompt, model="m", url="/api/files/x.png", status="done", params=p)
+    good = pic("Bright dental clinic chair, patient smiling", style="photographic")
+    db.add_all([good, pic("Free check-up poster for the dental clinic"), pic("Dental clinic hero", batch="demo3"),
+                pic("A cup of masala chai on a table"), pic("Dental clinic reception, flat icons", style="flat")])
+    db.commit()
+    b = Brief(business="Smile Dental Clinic", industry="Dental clinic", offer="Free check-up")
+    assert _own_photos(db, me.id, b) == [f"asset:{good.id}"]
+
+
+def test_showcase_leaves_out_pages_without_pictures(auth_client, client, monkeypatch):
+    from app.routers import sites as S
+    s = make_site(auth_client)
+    _publish(auth_client, s)
+    assert client.get("/api/public/showcase").json()
+    monkeypatch.setattr(S, "_SHOWCASE_PHOTO", __import__("re").compile("never-matches"))
+    assert client.get("/api/public/showcase").json() == []
