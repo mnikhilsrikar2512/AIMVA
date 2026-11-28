@@ -6,7 +6,7 @@ import { Link, useLocation } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Check, Download, FileText, Mail, PhoneCall } from "lucide-react";
 import { ease } from "../../components/Motion";
 import { FinalCta, Heading, MarketingLayout, cx, signupHref, useSeo } from "../../components/marketing/Site";
-import { SiteFrame, useShowcase } from "../../components/marketing/showcase";
+import { DeviceGroup, useShowcase } from "../../components/marketing/showcase";
 
 // One business carries the whole tour. With a real published site (from /api/public/showcase) the page step shows
 // that page and the other mock-ups use its name, offer and button; without one, the Skyline Homes example.
@@ -59,10 +59,10 @@ function MockWelcome({ st }) {
 
 function MockPage({ st }) {
   if (st.site) return (
-    <Frame title={`${domainOf(st)} · your page`} body="p-0">
-      <SiteFrame site={st.site} play className="h-[420px] w-full flex-1 sm:h-[520px]" />
-      <p className="flex items-center gap-2 border-t border-line px-5 py-3 text-xs text-emerald-300"><span className="size-1.5 rounded-full bg-emerald-400" /> Live · this page was made with AIMVA</p>
-    </Frame>
+    <div>
+      <DeviceGroup site={st.site} play />
+      <p className="mt-5 flex items-center gap-2 text-xs text-emerald-300"><span className="size-1.5 rounded-full bg-emerald-400" /> Live · {st.business}'s page on a laptop and a phone, made with AIMVA</p>
+    </div>
   );
   return (
     <Frame title={`${domainOf(st)} · your page`}>

@@ -25,7 +25,7 @@ const PHONE_W = 390, DESK_W = 820; // the framed page is laid out at a phone's o
 
 // The site's real page in a sandboxed frame, scaled to the box it sits in. Not interactive (it's a picture of the
 // page); `play` asks the page to scroll itself top to bottom, which a sandboxed frame can't be made to do from outside.
-export function SiteFrame({ site, play = false, className = "" }) {
+export function SiteFrame({ site, play = false, className = "", pageWidth = 0 }) {
   const box = useRef(null), frame = useRef(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [ready, setReady] = useState(false);
@@ -39,7 +39,7 @@ export function SiteFrame({ site, play = false, className = "" }) {
   useEffect(() => {
     if (ready) frame.current?.contentWindow?.postMessage({ aimva: play ? "play" : "stop" }, "*");
   }, [play, ready]);
-  const pageW = size.w > 420 ? DESK_W : PHONE_W; // wide boxes show the desktop layout
+  const pageW = pageWidth || (size.w > 420 ? DESK_W : PHONE_W); // wide boxes show the desktop layout
   const k = size.w ? size.w / pageW : 0;
   return (
     <span ref={box} className={`${/\babsolute\b/.test(className) ? "" : "relative "}block overflow-hidden bg-white ${className}`}>
@@ -49,6 +49,35 @@ export function SiteFrame({ site, play = false, className = "" }) {
           className="pointer-events-none absolute left-0 top-0 origin-top-left border-0"
           style={{ width: pageW, height: size.h / k, transform: `scale(${k})`, opacity: ready ? 1 : 0, transition: "opacity .3s" }} />
       )}
+    </span>
+  );
+}
+
+// One site on two devices at their real widths, so its responsive layout shows: a laptop (1280 px) or a landscape
+// tablet (1024 px) with a phone (390 px) in front. On narrow screens only the phone is shown.
+export function DeviceGroup({ site, play = false, tablet = false }) {
+  return (
+    <span className="relative block">
+      <span className="relative hidden aspect-[16/11] w-full sm:block">
+        {tablet ? (
+          <span className="absolute left-[4%] top-[4%] block w-[80%] rounded-[22px] bg-[#0b0f14] p-[2.2%] shadow-[0_30px_60px_-25px_rgba(0,0,0,.7)] ring-1 ring-white/10">
+            <SiteFrame site={site} play={play} pageWidth={1024} className="aspect-[4/3] w-full rounded-[12px]" />
+          </span>
+        ) : (
+          <span className="absolute left-0 top-[2%] block w-[86%]">
+            <span className="block rounded-t-[14px] bg-[#0b0f14] p-[1.8%] pb-[2.4%] ring-1 ring-white/10">
+              <SiteFrame site={site} play={play} pageWidth={1280} className="aspect-[16/10] w-full rounded-[4px]" />
+            </span>
+            <span className="mx-[-5%] block h-[10px] rounded-b-[12px] bg-gradient-to-b from-[#2a3038] to-[#14181d] shadow-[0_24px_40px_-18px_rgba(0,0,0,.8)]" />
+          </span>
+        )}
+        <span className="absolute bottom-0 right-0 block w-[24%] rounded-[26px] bg-[#0b0f14] p-[1.6%] shadow-[0_24px_50px_-20px_rgba(0,0,0,.8)] ring-1 ring-white/15">
+          <SiteFrame site={site} play={play} pageWidth={390} className="aspect-[9/19] w-full rounded-[20px]" />
+        </span>
+      </span>
+      <span className="mx-auto block w-full rounded-[28px] bg-[#0b0f14] p-[3%] ring-1 ring-white/15 sm:hidden">
+        <SiteFrame site={site} play={play} pageWidth={390} className="aspect-[9/19] w-full rounded-[22px]" />
+      </span>
     </span>
   );
 }

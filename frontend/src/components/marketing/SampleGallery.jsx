@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, ArrowUpRight } from "lucide-react";
 import { SAMPLES, sampleImg, sampleUrl } from "./samples";
-import { SiteFrame, siteKind, siteMeta, useShowcase } from "./showcase";
+import { DeviceGroup, siteKind, siteMeta, useShowcase } from "./showcase";
 import { prefersReducedMotion, richMotion } from "./device";
 import { cx } from "./Site";
 
@@ -18,7 +18,8 @@ export default function SampleGallery() {
   const [still] = useState(prefersReducedMotion);
   const [seen, setSeen] = useState(false);
   const sites = useShowcase();
-  const items = sites?.length
+  const real = !!sites?.length;
+  const items = real
     ? sites.map((x) => ({ key: x.slug, real: x, kind: siteKind(x), meta: siteMeta(x), href: x.url }))
     : SAMPLES.map((x) => ({ key: x.key, sample: x, kind: x.kind, meta: `${x.layout} · ${x.place}`, href: sampleUrl(x.key) }));
 
@@ -61,23 +62,21 @@ export default function SampleGallery() {
     <div className="mt-8 sm:mt-12">
       <div ref={rail} tabIndex={0} aria-label="Sample pages. Use the arrow keys to move between them." role="region"
         onKeyDown={(e) => { if (e.key === "ArrowRight") { e.preventDefault(); go(active + 1); } if (e.key === "ArrowLeft") { e.preventDefault(); go(active - 1); } }}
-        className="mk-rail flex gap-4 overflow-x-auto py-6 [padding-inline:calc(50%-110px)] focus-visible:outline-offset-[-2px] sm:gap-8 sm:[padding-inline:calc(50%-125px)]">
+        className={cx("mk-rail flex gap-4 overflow-x-auto py-6 focus-visible:outline-offset-[-2px] sm:gap-8", real ? "[padding-inline:calc(50%-120px)] sm:[padding-inline:calc(50%-min(40vw,320px))]" : "[padding-inline:calc(50%-110px)] sm:[padding-inline:calc(50%-125px)]")}>
         {items.map((it, n) => {
           const on = n === active, s = it.sample;
           const shift = s ? `${(1 - SCREEN / s.tall) * -100}%` : "0%";
           return (
-            <figure key={it.key} className="group w-[220px] shrink-0 transition-[opacity] duration-300 will-change-transform sm:w-[250px]">
+            <figure key={it.key} className={cx("group shrink-0 transition-[opacity] duration-300 will-change-transform", it.real ? "w-[240px] sm:w-[min(80vw,640px)]" : "w-[220px] sm:w-[250px]")}>
               <button type="button" onClick={() => (on ? window.open(it.href, "_blank", "noopener") : go(n))}
                 aria-label={on ? `Open the ${it.kind} page in a new tab` : `Show the ${it.kind} page`}
-                className="mk-phone block aspect-[9/19] w-full cursor-pointer">
-                <span className="mk-screen block">
-                  {it.real ? <SiteFrame site={it.real} play={on && seen && !still} className="absolute inset-0" /> : <img src={sampleImg(s.key, "full")} alt="" width="480" height={Math.round(480 * s.tall)} loading="lazy" decoding="async"
+                className={cx("block w-full cursor-pointer", !it.real && "mk-phone aspect-[9/19]")}>
+                {it.real ? <DeviceGroup site={it.real} play={on && seen && !still} tablet={n % 2 === 1} /> : <span className="mk-screen block"><img src={sampleImg(s.key, "full")} alt="" width="480" height={Math.round(480 * s.tall)} loading="lazy" decoding="async"
                     className="absolute inset-x-0 top-0 w-full ease-in-out"
                     style={{
                       transform: on && seen && !still ? `translateY(${shift})` : "translateY(0)",
                       transition: still ? "none" : `transform ${on && seen ? Math.round(s.tall * 2.2) : 0.8}s cubic-bezier(0.45,0,0.25,1) ${on && seen ? "0.8s" : "0s"}`,
-                    }} />}
-                </span>
+                    }} /></span>}
               </button>
               <figcaption className={cx("mt-4 text-center transition-opacity duration-300", on ? "opacity-100" : "opacity-60")}>
                 <span className="block text-sm font-semibold text-strong">{it.kind}</span>
