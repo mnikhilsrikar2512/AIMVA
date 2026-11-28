@@ -61,6 +61,9 @@ def main() -> int:
     if not (a.image or a.video):
         print("Give the ad a picture (--image file-or-url) or a video (--video https-url).")
         return 2
+    if a.image and not a.image.startswith("https://") and not Path(a.image).expanduser().is_file():
+        print(f"No picture file at {a.image}. Drag a real .png or .jpg from Finder into Terminal after --image.")
+        return 2
 
     def load(url: str, kind: str) -> bytes:
         f = Path(url).expanduser()
