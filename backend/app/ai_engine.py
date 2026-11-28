@@ -103,6 +103,30 @@ def free_chat(prompt: str, system: str = "", max_tokens: int = 2048) -> Optional
     return text.strip() or None
 
 
+INDIAN_CHAT_URL = "https://api.sarvam.ai/v1/chat/completions"
+INDIAN_CHAT_MODEL = "sarvam-105b-conversations"  # no hidden reasoning: replies in about 0.3 s
+INDIAN_WRITER_AGENTS = {"lead_replier"}           # short messages in the lead's own language
+
+
+def indian_chat(prompt: str, system: str = "", max_tokens: int = 400, key: str = "") -> Optional[str]:
+    """The Indian-language backup writer (the platform's multilingual voice key), or None."""
+    msgs = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}]
+    try:
+        r = httpx.post(INDIAN_CHAT_URL, json={"model": INDIAN_CHAT_MODEL, "messages": msgs, "max_tokens": max_tokens},
+                       headers={"api-subscription-key": key}, timeout=30)
+    except httpx.HTTPError as e:
+        log.info("Indian-language writer unreachable: %s", e)
+        return None
+    if r.status_code >= 400:
+        log.warning("Indian-language writer failed (%s): %s", r.status_code, r.text[:300])
+        return None
+    try:
+        text = r.json()["choices"][0]["message"]["content"]
+    except (ValueError, KeyError, IndexError, TypeError):
+        return None
+    return (text or "").strip() or None
+
+
 # ---- engines available to a user ------------------------------------------------------------------------
 def _conn_dict(c: ProviderConnection) -> dict:
     return {"adapter": c.adapter, "base_url": c.base_url, "name": c.name, "model": c.model,
@@ -151,6 +175,11 @@ def engines(db: Session, user_id: Optional[int], agent: str, ref: str = "auto") 
     platform_key = ai_registry.key_for("text", "gemini")
     if platform_key:
         chain.append(("platform", "AIMVA writer", lambda p, s="", m=2048, k=platform_key: llm(p, s, m, key=k)))
+    # backup writer when Gemini is down or rate-limited
+    indian_key = ai_registry.key_for("tts", "sarvam") if agent in INDIAN_WRITER_AGENTS else ""
+    if indian_key:
+        chain.append(("platform", "AIMVA Indian-language writer",
+                      lambda p, s="", m=400, k=indian_key: indian_chat(p, s, m, key=k)))
     if info.get("free") and free_available():
         chain.append(("free", "AIMVA free AI (shared, limited)", free_chat))
     return chain
