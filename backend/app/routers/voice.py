@@ -45,7 +45,7 @@ class AgentIn(BaseModel):
 def agent_out(a: VoiceAgent) -> dict:
     return {"id": a.id, "name": a.name, "language": a.language, "greeting": a.greeting,
             "instructions": a.instructions, "questions": a.questions, "handoff_number": a.handoff_number,
-            "enabled": a.enabled is not False, "created_at": a.created_at.isoformat()}
+            "enabled": a.enabled is not False, "voice": speech.voice_or_default(a.voice or ""), "created_at": a.created_at.isoformat()}
 
 
 def call_out(c: Call) -> dict:
@@ -95,6 +95,37 @@ def update_agent(aid: int, body: AgentIn, user: User = Depends(current_user), db
         setattr(a, k, v)
     if made.snapshot("call_script", a) != before:  # a hand edit is a version in the changes panel too
         made.record(db, "call_script", a, getattr(getattr(getattr(req, "state", None), "person", None), "id", None), note="Edited by hand")
+    db.commit()
+    return agent_out(a)
+
+
+SAMPLE = {"en": "Hi, thanks for calling. I can help you with that right away. What's your name?",
+          "hi": "नमस्ते, कॉल करने के लिए धन्यवाद। मैं अभी आपकी मदद कर सकती हूँ। आपका नाम क्या है?",
+          "te": "నమస్తే, కాల్ చేసినందుకు థాంక్స్. నేను ఇప్పుడే మీకు సహాయం చేస్తాను. మీ పేరు ఏంటి?",
+          "ta": "வணக்கம், கால் பண்ணதுக்கு நன்றி. இப்போவே உதவி பண்றேன். உங்க பேர் என்ன?"}
+
+
+@router.get("/api/voice/voices")
+def voices(lang: str = "en-IN"):
+    """The six voices to pick from, each with a short sample in the assistant's language (empty when the
+    multilingual voice isn't switched on: calls then use the phone network's own voice)."""
+    code = lang if lang in ai_registry.voice_languages() else "en-IN"
+    text = SAMPLE.get(code[:2], SAMPLE["en"])
+    if not speech.speaks(code):
+        code, text = "en-IN", SAMPLE["en"]
+    return [{"key": k, "label": v, "sample_url": speech.stream_url(text, code, k)} for k, v in speech.VOICES.items()]
+
+
+class VoiceIn(BaseModel):
+    voice: str
+
+
+@router.put("/api/voice/agents/{aid}/voice")
+def set_voice(aid: int, body: VoiceIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if body.voice not in speech.VOICES:
+        raise HTTPException(400, "Pick one of the six voices.")
+    a = _agent(db, user, aid)
+    a.voice = body.voice
     db.commit()
     return agent_out(a)
 
@@ -321,7 +352,7 @@ def _browser_audio(agent: VoiceAgent, call: Call, text: str) -> Optional[str]:
     """The natural multilingual voice for a browser test call (same audio a phone call plays), or None so the
     browser speaks it itself. Relative, so it loads from the app's own origin."""
     code = call_lang(agent, call)
-    return speech.stream_url(text, code) if speech.speaks(code) else None
+    return speech.stream_url(text, code, getattr(agent, "voice", "") or "") if speech.speaks(code) else None
 
 
 def incoming_greeting(db: Session, agent: VoiceAgent) -> str:
@@ -521,7 +552,7 @@ def dial(aid: int, body: DialIn, user: User = Depends(current_user), db: Session
 def _twiml(agent: VoiceAgent, call: Call, say: str, gather: bool) -> Response:
     code = call_lang(agent, call)
     lang = escape(code)
-    url = speech.audio_url(say, code) if speech.speaks(code) else None  # natural multilingual voice when switched on
+    url = speech.audio_url(say, code, getattr(agent, "voice", "") or "") if speech.speaks(code) else None  # natural multilingual voice when switched on
     body = f"<Play>{escape(url)}</Play>" if url else f'<Say language="{lang}">{escape(say)}</Say>'
     if call.status == "handoff" and agent.handoff_number:
         body += f"<Dial>{escape(agent.handoff_number)}</Dial>"
