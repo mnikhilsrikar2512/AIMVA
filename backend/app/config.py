@@ -130,6 +130,10 @@ class Settings:
     clamav_host = _env("CLAMAV_HOST")
     clamav_port = int(_env("CLAMAV_PORT", "3310") or 3310)
 
+    # Landing page "Made with AIMVA" carousel: comma-separated slugs of published sites whose owners agreed to be shown.
+    # Empty = the newest published sites in development, none in production (the page then shows the built-in samples).
+    showcase_slugs = [x.strip() for x in _env("SHOWCASE_SLUGS").split(",") if x.strip()]
+
     # Voice (Twilio for real phone calls)
     twilio_account_sid = _env("TWILIO_ACCOUNT_SID")
     twilio_auth_token = _env("TWILIO_AUTH_TOKEN")

@@ -1856,6 +1856,67 @@ def serve_site(slug: str, db: Session = Depends(get_db)):
                                                       "Referrer-Policy": "strict-origin-when-cross-origin"})
 
 
+# ---- landing-page showcase ---------------------------------------------------
+# Real published sites for the marketing page's carousel and tour. Only published pages, and only what the page itself
+# already shows publicly (name, offer, layout, place). In production a site appears only when its slug is listed in
+# SHOWCASE_SLUGS, so no customer's page is put on the landing page without their OK.
+SHOWCASE_MAX = 6
+_LAYOUTS = {"split": "Split layout", "bento": "Bento layout", "centered": "Centered layout", "showcase": "Showcase layout"}
+# Lets the landing page ask a framed page to scroll itself top to bottom (the frame is sandboxed, so it can't be scrolled
+# from outside). Plain postMessage, no data comes back.
+_SHOWCASE_SCROLL = """<script>(function(){var f=0,run=0;function stop(){run++;cancelAnimationFrame(f);f=0}
+function ease(k){return k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2}
+function glide(a,b,ms,id,done){var t0=0;function step(n){if(id!==run)return;t0=t0||n;var k=Math.min(1,(n-t0)/ms);
+scrollTo(0,a+(b-a)*ease(k));if(k<1)f=requestAnimationFrame(step);else setTimeout(function(){id===run&&done()},1600)}
+f=requestAnimationFrame(step)}
+function loop(id){var end=Math.max(0,document.documentElement.scrollHeight-innerHeight),ms=Math.max(3000,end*5);
+if(!end)return;glide(0,end,ms,id,function(){glide(end,0,ms*.6,id,function(){loop(id)})})}
+addEventListener("message",function(e){var d=e.data||{};if(d.aimva==="play"){stop();setTimeout(function(){loop(run)},900)}
+if(d.aimva==="stop"){stop();scrollTo(0,0)}})})();</script>"""
+
+
+def showcase_sites(db: Session) -> list:
+    q = select(Site).where(Site.published.is_(True))
+    if settings.showcase_slugs:
+        q = q.where(Site.slug.in_(settings.showcase_slugs))
+    elif settings.is_production:
+        return []
+    rows = db.scalars(q.order_by(Site.updated_at.desc()).limit(SHOWCASE_MAX * 3)).all()
+    out, names = [], set()
+    for s in rows:  # one page per business, so the carousel isn't three copies of one clinic
+        b = s.brief or {}
+        name = str(b.get("business") or s.name).strip()
+        if name.lower() in names:
+            continue
+        names.add(name.lower())
+        place = str(b.get("location_line") or b.get("address") or "").strip()
+        out.append({"slug": s.slug, "business": name, "kind": str(b.get("industry") or "").strip(),
+                    "headline": str(b.get("headline") or b.get("offer") or "").strip(),
+                    "offer": str(b.get("offer") or "").strip(), "cta": str(b.get("cta") or "").strip(),
+                    "layout": _LAYOUTS.get(str(b.get("layout") or "").lower(), ""), "place": place,
+                    "url": f"/s/{s.slug}", "frame": f"/api/public/showcase/{s.slug}"})
+        if len(out) == SHOWCASE_MAX:
+            break
+    return out
+
+
+@router.get("/api/public/showcase")
+def showcase_list(db: Session = Depends(get_db)):
+    return showcase_sites(db)
+
+
+@router.get("/api/public/showcase/{slug}", response_class=HTMLResponse)
+def showcase_frame(slug: str, db: Session = Depends(get_db)):
+    """The page as the carousel shows it: same HTML as /s/<slug>, but not counted as a visit and not indexed."""
+    if slug not in {x["slug"] for x in showcase_sites(db)}:
+        return HTMLResponse("Not found", 404)
+    s = db.scalar(select(Site).where(Site.slug == slug))
+    html = with_nav(s.html, s)
+    html = html.replace("</body>", _SHOWCASE_SCROLL + "</body>") if "</body>" in html else html + _SHOWCASE_SCROLL
+    return HTMLResponse(html, headers={"Content-Security-Policy": SITE_CSP, "X-Content-Type-Options": "nosniff",
+                                       "X-Robots-Tag": "noindex", "Referrer-Policy": "strict-origin-when-cross-origin"})
+
+
 @router.get("/s/{slug}/brochure")
 def site_brochure(slug: str, db: Session = Depends(get_db)):
     """The page's brochure PDF (shown to visitors after they leave their details)."""
