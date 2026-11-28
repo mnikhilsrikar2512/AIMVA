@@ -28,6 +28,7 @@ CACHE_DIR = BASE_DIR / "data" / "voice_cache"
 URL_TTL_S = 15 * 60          # the phone network fetches the audio within seconds; links die after 15 minutes
 MAX_CHARS = 2500             # per request, per the supplier's limit
 DEFAULT_VOICE = "priya"      # a warm voice on the default model; TTS_VOICE overrides it
+STEADY = 0.3                 # low randomness: the same voice and tone on every line and in every language (default 0.6)
 
 
 def _engine(cap: str):
@@ -55,7 +56,7 @@ def synthesize(text: str, lang: str) -> Optional[bytes]:
     if not e or not text.strip():
         return None
     body = {"text": text.strip()[:MAX_CHARS], "language_code": lang, "model": e.model or "bulbul:v3",
-            "speaker": (ai_registry._env("TTS_VOICE") or DEFAULT_VOICE), "output_audio_codec": "mp3"}
+            "speaker": (ai_registry._env("TTS_VOICE") or DEFAULT_VOICE), "output_audio_codec": "mp3", "temperature": STEADY}
     try:
         r = httpx.post(f"{API}/text-to-speech", json=body, headers={"api-subscription-key": e.key}, timeout=20)
         if r.status_code >= 400:
@@ -131,16 +132,26 @@ def stream_audio(token: str):
     if d.get("p") != "voice-stream" or not e or not d.get("t"):
         return None
     body = {"text": d["t"], "target_language_code": d.get("l") or "en-IN", "model": e.model or "bulbul:v3",
-            "speaker": (ai_registry._env("TTS_VOICE") or DEFAULT_VOICE), "output_audio_codec": "mp3"}
+            "speaker": (ai_registry._env("TTS_VOICE") or DEFAULT_VOICE), "output_audio_codec": "mp3", "temperature": STEADY}
+    # Browsers often fetch the same audio twice (range requests): replay the first take instead of generating a new one.
+    key = f"{body['target_language_code']}|{body['speaker']}|{d['t']}"
+    cached = CACHE_DIR / f"s-{hashlib.sha256(key.encode()).hexdigest()[:32]}.mp3"
+    if cached.exists():
+        return iter([cached.read_bytes()])
 
     def chunks():
+        got = []
         try:
             with httpx.stream("POST", f"{API}/text-to-speech/stream", json=body, headers={"api-subscription-key": e.key},
                               timeout=20) as r:
                 if r.status_code >= 400:
                     log.warning("Speech stream failed (%s)", r.status_code)
                     return
-                yield from r.iter_bytes()
+                for ch in r.iter_bytes():
+                    got.append(ch)
+                    yield ch
+            CACHE_DIR.mkdir(parents=True, exist_ok=True)
+            cached.write_bytes(b"".join(got))
         except httpx.HTTPError as exc:
             log.warning("Speech stream error: %r", exc)
     return chunks()
