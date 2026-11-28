@@ -590,3 +590,12 @@ def test_sandbox_script_lists_pages_when_the_page_id_is_wrong(mock_http, monkeyp
     monkeypatch.setattr(sys, "argv", ["meta_sandbox.py", "--image", str(pic)])
     assert meta_sandbox.main() == 1
     assert "1421928364345978  AIMVA Demo" in capsys.readouterr().out
+
+
+def test_leadgen_terms_not_accepted_gives_link():
+    r = httpx.Response(400, json={"error": {"message": "Invalid parameter", "code": 100, "error_subcode": 1815089,
+                                             "error_user_title": "Terms of service not accepted",
+                                             "error_user_msg": "You can't run lead ads until your Facebook Page accepts "
+                                                               "Facebook's Lead Generation Terms of Service."}})
+    e = meta_ads._fail(r, "audience and budget")
+    assert "facebook.com/ads/leadgen/tos" in str(e) and e.status == 400

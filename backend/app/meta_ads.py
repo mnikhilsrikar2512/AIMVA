@@ -89,6 +89,11 @@ WHATSAPP_HELP = ("WhatsApp ads need your Facebook page linked to your WhatsApp B
                  "page → Settings → Linked accounts → WhatsApp, link the number, then press Launch again.")
 
 
+LEADGEN_TOS_HELP = ("Your Facebook page hasn't accepted Meta's lead ads terms yet. Open "
+                    "https://www.facebook.com/ads/leadgen/tos while logged in as the page's admin, pick the page, "
+                    "press Accept, then press Launch again.")
+
+
 def _fail(r: httpx.Response, what: str) -> MetaError:
     try:
         err = (r.json() or {}).get("error") or {}
@@ -99,6 +104,8 @@ def _fail(r: httpx.Response, what: str) -> MetaError:
     low = f"{msg} {err.get('message', '')} {err.get('error_user_title', '')}".lower()
     if "special ad categor" in low or "special_ad_categor" in low:
         return MetaError(SPECIAL_HELP + msg[:200], 400)
+    if err.get("error_subcode") == 1815089 or "lead generation terms" in low:
+        return MetaError(LEADGEN_TOS_HELP, 400)
     if "whatsapp" in low and what in ("audience and budget", "ad"):
         return MetaError(WHATSAPP_HELP, 400)
     return MetaError(f"Meta didn't accept the {what}: {msg[:300]}")
