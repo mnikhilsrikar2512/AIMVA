@@ -80,6 +80,15 @@ def main() -> int:
         ids = meta_ads.publish(c, acct, load=load)
     except meta_ads.MetaError as e:
         print(f"Stopped: {e}")
+        if "Facebook page" in str(e):  # usually the address-bar profile id instead of the API page id
+            try:
+                found = meta_ads.pages(token)
+                print("Pages this token can reach (use the id as META_SANDBOX_PAGE_ID):" if found else
+                      "This token can't reach any page: press Get Token again and tick your page in the Facebook popup.")
+                for pg in found:
+                    print(f"  {pg['id']}  {pg['name']}")
+            except meta_ads.MetaError:
+                pass
         made = {k: v for k, v in ((c.lead_form or {}).get("meta") or {}).items() if not k.endswith("_sig")}
         if made:
             print(f"Made before it stopped: {made}")

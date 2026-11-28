@@ -574,3 +574,19 @@ def test_reconnect_reminder_ten_days_before_meta_expires(auth_client, db, monkey
     db.commit()
     meta_health._last_remind = None
     assert meta_health.remind_tokens() == 0
+
+
+def test_sandbox_script_lists_pages_when_the_page_id_is_wrong(mock_http, monkeypatch, tmp_path, capsys):
+    import sys
+    from app.config import settings
+    from scripts import meta_sandbox
+    monkeypatch.setattr(settings, "meta_sandbox_token", "SANDBOX")
+    monkeypatch.setattr(settings, "meta_sandbox_ad_account", "act_1")
+    monkeypatch.setattr(settings, "meta_sandbox_page", "61596889985890")  # the address-bar profile id
+    pic = tmp_path / "ad.png"
+    pic.write_bytes(b"\x89PNG")
+    mock_http.get(f"{GRAPH}/61596889985890").respond(400, json={"error": {"message": "Unsupported get request.", "code": 100}})
+    mock_http.get(f"{GRAPH}/me/accounts").respond(json={"data": [{"id": "1421928364345978", "name": "AIMVA Demo"}]})
+    monkeypatch.setattr(sys, "argv", ["meta_sandbox.py", "--image", str(pic)])
+    assert meta_sandbox.main() == 1
+    assert "1421928364345978  AIMVA Demo" in capsys.readouterr().out

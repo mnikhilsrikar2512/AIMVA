@@ -99,7 +99,9 @@ ad set's optimisation to **conversion leads**.
 1. App dashboard → **Marketing API → Tools → Sandbox ad account → Create**. Copy the account id (`act_…`) and
    generate a token with `ads_management`, `ads_read`, `pages_manage_ads`, `pages_read_engagement`, `leads_retrieval`.
 2. Make (or use) a Facebook page you admin. A sandbox account still needs a real page for the lead form and the ad.
-   Copy its id from the page's About → Page transparency.
+   Its id for the API is **not** the number in the page's address bar (`profile.php?id=…` is the profile id). Get the
+   real one with `curl "https://graph.facebook.com/v24.0/me/accounts?fields=id,name&access_token=TOKEN"`, or run the
+   script: when the page id is wrong it lists the pages the token can reach.
 3. In `backend/.env`:
 
    ```
