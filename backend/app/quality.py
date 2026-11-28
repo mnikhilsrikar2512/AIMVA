@@ -190,7 +190,7 @@ def playbook_ai_rules(key: str) -> str:
 # ---------------------------------------------------------------------------------------------- audit
 
 PLACEHOLDER_RE = re.compile(
-    r"lorem ipsum|\[(?:your|insert|company|business|name|phone|email|address|city|price)[^\]]{0,40}\]|\{\{[^}]{1,40}\}\}|"
+    r"lorem ipsum|\[(?:your|insert|company|business|customer|name|phone|email|address|city|price)[^\]]{0,40}\]|\{\{[^}]{1,40}\}\}|"
     r"\bTODO\b|\bTBD\b|\bXXX+\b|your company|yourcompany|your@email|example\.com|\b555[- ]?\d{3,4}\b|123[- ]?456[- ]?7890|"
     r"\+?1?[- ]?\(?000\)?[- ]?000",
     re.I)

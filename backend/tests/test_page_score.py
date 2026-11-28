@@ -108,3 +108,10 @@ def test_empty_picture_slots_fail_and_get_removed():
     assert not r["passes"] and any(t["key"] == "broken_images" for t in r["todo"])
     fixed, notes = fix_html(page, {"business": "Acme"})
     assert 'src=""' not in fixed and 'alt="x"' not in fixed and "/a.png" in fixed and any("empty picture" in n for n in notes)
+
+
+def test_name_check_uses_the_page_business_not_the_brand_kit():
+    """An agency's brand kit names the agency; the page for its client must not be told its name is missing."""
+    html = "<html><body><h1>Smile Studio Dental</h1><p>Book a visit</p></body></html>"
+    r = page_score.score(html, {"business": "Smile Studio Dental"}, {"name": "Brightline Digital"})
+    assert "name" not in {t["key"] for t in r["todo"]}

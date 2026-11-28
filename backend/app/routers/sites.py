@@ -8,6 +8,7 @@ import base64
 import html as H
 import io
 import json
+import os
 import re
 import secrets
 import zipfile
@@ -24,6 +25,7 @@ from PIL import Image
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, object_session
 
+from ..site_motion import add_motion
 from ..config import settings
 from ..db import get_db
 from ..brand import UPLOADS, asset_bytes, primary_logo
@@ -44,16 +46,18 @@ PageType = Literal["lead_gen", "product", "service", "event", "real_estate", "re
 Look = Literal["modern", "minimal", "bold", "elegant", "playful", "corporate"]
 Section = Literal["features", "about", "gallery", "testimonials", "pricing", "faq", "contact_info",
                   "configurations", "amenities", "location", "steps"]
-Layout = Literal["auto", "showcase", "split", "centered", "immersive", "editorial", "bento"]
+Layout = Literal["auto", "studio", "showcase", "split", "centered", "immersive", "editorial", "bento"]
 Decor = Literal["auto", "blobs", "grid", "dots", "plain"]
 LAYOUTS = {  # also described to the AI writer so AI pages follow the chosen structure
+    "studio": "Art-directed page designed for the kind of business (app/site_studio.py); the AI writes only the words.",
     "showcase": "Premium project microsite: full-bleed photo hero with a serif headline, fact chips, price card and stat strip, "
                 "then overview, plans, amenities, gallery, location, steps, FAQ and a detailed enquiry form.",
     "split": "Hero text on the left with the lead form beside it; sections below as card grids.",
     "centered": "Centred hero with a very large headline and a button that scrolls to the form; wide image below; the form near the end.",
     "immersive": "Full-bleed hero photo with a dark overlay and white text; the lead form floats on the right of the hero.",
     "editorial": "Magazine style: oversized headline, numbered benefits with thin dividers, and a sticky lead form in a right-hand column.",
-    "bento": "Bento grid: the hero, the form and the benefits arranged as tiles of different sizes and tints.",
+    "bento": "Bento grid: the hero text tile on the left and the form tile beside it on the right in the first row, then the "
+             "benefits as a row of equal tiles in different tints. Every tile has real content; no empty tiles or unused columns.",
 }
 CALLBACK_RULE = ("Leads are called back by an AI voice assistant: add a 'Request a call back' button linking to #contact, give the "
                  "form card id=\"contact\", and inside the form add <label><input type=\"checkbox\" name=\"callback\" value=\"yes\"> "
@@ -154,6 +158,7 @@ class Brief(BaseModel):
     faqs: List[FAQ] = Field(default_factory=list, max_length=10)
     pricing: List[Plan] = Field(default_factory=list, max_length=4)
     gallery: List[str] = Field(default_factory=list, max_length=8)
+    stock_images: bool = True  # with no photos of their own, use AIMVA's default photos for the kind of business
     form_fields: List[FormField] = Field(default_factory=lambda: ["name", "phone", "email", "message"], max_length=8)
     form_title: str = Field("", max_length=80)
     thank_you: str = Field("Thanks! We'll be in touch shortly.", max_length=200)
@@ -309,6 +314,13 @@ def _media(db: Session, user_id: int, b: Brief) -> dict:
         if not lg:
             raise HTTPException(400, "Upload a logo in Brand Kit first, or turn off “Show my logo”.")
         logo = _embed(db, user_id, f"brand:{lg.id}", 400)
+    if b.stock_images and not b.hero_image and not b.gallery:  # no photos of their own: AIMVA's default photos for the trade
+        from ..site_stock import default_media
+        stock = default_media(b.industry, b.business, b.page_type)
+        if stock["hero"]:
+            if "gallery" not in b.sections:
+                b.sections = [*b.sections, "gallery"]
+            return {**stock, "logo": logo}
     return {"hero": _embed(db, user_id, b.hero_image), "gallery": [_embed(db, user_id, g, 1000) for g in b.gallery], "logo": logo}
 
 
@@ -418,6 +430,64 @@ def _design_notes(b: Brief) -> str:
     return writer_notes(m)
 
 
+def feature_icon(text: str) -> str:
+    """A line icon that matches the feature ("Painless root canal" gets a tooth, "Open till 9 pm" a clock)."""
+    from ..site_showcase import icon
+    return icon(text, 24)
+
+
+def _trust_chips(b: Brief, wa_num: str, callback: bool) -> list:
+    """Short, true facts under the hero: the owner's own chips, else ones taken from the brief (never invented)."""
+    if b.chips:
+        return b.chips[:5]
+    out = [b.offer] if b.offer else []
+    if b.location_line:
+        out.append(b.location_line)
+    if callback:
+        out.append("Quick call back")
+    if wa_num:
+        out.append("Chat on WhatsApp")
+    return [x for x in out if x][:4]
+
+
+def _structure(b: Brief, blocks: list, layout: str, wa_num: str, callback: bool, tel: str) -> list:
+    """The page's middle in a proven order: trust strip, the owner's sections, how it works, then a closing call to act
+    (skipped where the form follows straight after anyway). The steps describe the enquiry itself, so they are true for
+    every business."""
+    e = H.escape
+    chips = _trust_chips(b, wa_num, callback)
+    trust = ('<section data-aimva-section="trust"><ul class="trust">' + "".join(f"<li>{e(c)}</li>" for c in chips) + "</ul></section>"
+             if len(chips) >= 2 else "")
+    reach = "by phone or WhatsApp" if wa_num else "by phone"
+    final = b.offer or b.cta
+    steps = ('<section class="block" data-aimva-section="steps"><h2>How it works</h2><ol class="steps">'
+             f'<li><h3>Tell us what you need</h3><p>Fill in the short form. It takes less than a minute.</p></li>'
+             f'<li><h3>We get back to you</h3><p>You hear from {e(b.business)} shortly, {reach}.</p></li>'
+             f'<li><h3>{e(final)}</h3><p>Pick a time that suits you.</p></li></ol></section>')
+    out = ([trust] if trust else []) + blocks[:1] + [steps] + blocks[1:]
+    if layout != "centered":
+        wa = f'<a class="ghost" href="https://wa.me/{wa_num}" target="_blank" rel="noopener">WhatsApp us</a>' if wa_num else ""
+        out.append(f'<section class="cta-band" data-aimva-section="cta"><h2>{e(b.offer or "Ready when you are")}</h2>'
+                   f'<p>{e(b.subheadline or ("Talk to " + b.business + " today."))[:160]}</p>'
+                   f'<div class="row"><a class="btn-inline" href="#contact">{e(b.cta)}</a>{tel if tel.startswith("<a class=\"ghost\" href=\"tel:") else wa}</div></section>')
+    return out
+
+
+def _footer(b: Brief, wa_num: str) -> str:
+    e = H.escape
+    bits = []
+    if b.address:
+        bits.append(f"<span>{e(b.address)}</span>")
+    if b.shows_phone:
+        bits.append(f'<a href="tel:{e(b.phone)}">{e(b.phone)}</a>')
+    if wa_num:
+        bits.append(f'<a href="https://wa.me/{wa_num}" target="_blank" rel="noopener">WhatsApp</a>')
+    if b.contact_email:
+        bits.append(f'<a href="mailto:{e(b.contact_email)}">{e(b.contact_email)}</a>')
+    return (f'<footer data-aimva-section="footer"><span>© <b>{e(b.business)}</b></span>'
+            f'<span class="fc">{"".join(bits)}</span></footer>')
+
+
 def template_html(b: Brief, slug: str, media: Optional[dict] = None, playbook: str = "other", copy: Optional[dict] = None) -> str:
     e = H.escape
     media = media or {"hero": b.hero_image if b.hero_image.startswith("https://") else "", "gallery": [], "logo": ""}
@@ -467,12 +537,12 @@ def template_html(b: Brief, slug: str, media: Optional[dict] = None, playbook: s
             return f'<div class="f"><div class="num">{i:02d}</div><h3>{e(x)}</h3></div>'
         if layout == "editorial":
             return f'<div class="f"><h3>{e(x)}</h3></div>'
-        return f'<div class="f"><div class="dot"></div><h3>{e(x)}</h3></div>'
+        return f'<div class="f"><div class="dot">{feature_icon(x)}</div><h3>{e(x)}</h3></div>'
 
     blocks = []
     for sec in b.sections:
         if sec == "features" and layout != "bento":
-            blocks.append('<section class="block" data-aimva-section="features"><div class="feats">'
+            blocks.append(f'<section class="block" data-aimva-section="features"><h2>Why {e(b.business)}</h2><div class="feats">'
                           + "".join(feature_item(i, x) for i, x in enumerate(feats[:8], 1)) + "</div></section>")
         elif sec == "about" and b.about:
             blocks.append(f'<section class="block" data-aimva-section="about"><h2>About {e(b.business)}</h2><p>{e(b.about)}</p></section>')
@@ -493,6 +563,7 @@ def template_html(b: Brief, slug: str, media: Optional[dict] = None, playbook: s
         elif sec == "contact_info" and (b.shows_phone or b.contact_email or b.address):
             bits = [x for x in (e(b.phone) if b.shows_phone else "", e(b.contact_email), e(b.address)) if x]
             blocks.append(f'<section class="block" data-aimva-section="contact_info"><h2>Contact</h2><p>{" · ".join(bits)}</p></section>')
+    blocks = _structure(b, blocks, layout, wa_num, callback, tel)
     nav = f"<nav>{brand}{tel}</nav>"
     intro = f'<h1><span>{headline}</span></h1><p class="sub">{sub}</p>'
     if layout == "centered":
@@ -506,7 +577,7 @@ def template_html(b: Brief, slug: str, media: Optional[dict] = None, playbook: s
         body = (f'<div class="top">{nav}<section class="hero" data-aimva-section="hero">{intro}<div class="row">{jump}{wa}</div></section></div>'
                 f'{hero_img}<div class="cols"><div>{"".join(blocks)}</div><aside>{form_card}</aside></div>')
     elif layout == "bento":
-        tiles = "".join(f'<div class="t-feat"><div class="dot"></div><h3>{e(x)}</h3></div>' for x in feats[:6]) if "features" in b.sections else ""
+        tiles = "".join(f'<div class="t-feat"><div class="dot">{feature_icon(x)}</div><h3>{e(x)}</h3></div>' for x in feats[:6]) if "features" in b.sections else ""
         img_tile = f'<div class="t-img">{hero_img.replace("hero-img", "")}</div>' if hero_img else ""
         body = (f'<div class="top">{nav}</div><section class="bento" data-aimva-section="hero"><div class="t-hero">{intro}<div class="row">{wa}</div></div>'
                 f'<div class="t-form">{form_card}</div>{tiles}{img_tile}</section>' + "".join(blocks))
@@ -544,13 +615,24 @@ a:focus-visible,button:focus-visible,summary:focus-visible{{outline:3px solid va
 .grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}}
 .block{{padding-bottom:72px}}.block h2{{font-size:30px;margin-bottom:20px}}
 .f{{background:{card};border-radius:var(--r);padding:24px;border:1px solid {line}}}.f h3{{font-size:17px}}.f.hl{{border:2px solid var(--p)}}
-.dot{{width:36px;height:36px;border-radius:calc(var(--r)/2);background:linear-gradient(135deg,var(--p),var(--a));margin-bottom:14px}}
+.dot{{width:44px;height:44px;border-radius:calc(var(--r)/2);display:grid;place-items:center;color:var(--p);background:color-mix(in srgb,var(--p) 12%,transparent);margin-bottom:14px}}
 .price{{font-size:28px;font-weight:800;margin:8px 0}}.f ul{{padding-left:18px;color:{muted}}}
 blockquote{{font-size:16px}}figcaption{{margin-top:10px;color:{muted};font-size:14px}}
 .gallery{{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}}.gallery img{{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:var(--r)}}
 details{{border-bottom:1px solid {line};padding:14px 0}}summary{{font-weight:600;cursor:pointer}}details p{{margin-top:8px;color:{muted}}}
 .wa-float{{position:fixed;right:20px;bottom:20px;width:56px;height:56px;border-radius:50%;background:#25d366;display:grid;place-items:center;color:#fff;text-decoration:none;box-shadow:0 10px 30px rgba(0,0,0,.25)}}
-footer{{padding:32px 0;color:{muted};font-size:14px;border-top:1px solid {line}}}
+footer{{padding:32px 0;color:{muted};font-size:14px;border-top:1px solid {line};display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between}}
+footer b{{color:{fg}}}footer a{{color:inherit}}footer .fc{{display:flex;flex-wrap:wrap;gap:6px 18px}}
+.trust{{display:flex;flex-wrap:wrap;gap:10px;padding:8px 0 56px;list-style:none;padding-left:0}}
+.trust li{{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:{card};border:1px solid {line};font-size:14px;font-weight:600}}
+.trust li::before{{content:"";width:8px;height:8px;border-radius:50%;background:var(--a);flex:none}}
+.steps{{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;counter-reset:st;list-style:none;padding:0}}
+.steps li{{position:relative;background:{card};border:1px solid {line};border-radius:var(--r);padding:24px 24px 24px 76px;counter-increment:st}}
+.steps li::before{{content:counter(st);position:absolute;left:22px;top:22px;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;
+font-weight:800;background:var(--p);color:var(--on-p)}}.steps h3{{font-size:17px;margin-bottom:4px}}.steps p{{color:{muted};font-size:15px}}
+.cta-band{{border-radius:calc(var(--r) * 1.5);padding:44px 32px;text-align:center;color:var(--on-p);background:radial-gradient(circle at 88% 12%,color-mix(in srgb,var(--a) 45%,transparent),transparent 42%),linear-gradient(135deg,var(--p),color-mix(in srgb,var(--p) 72%,#000));margin-bottom:72px}}
+.cta-band h2{{font-size:clamp(26px,3.6vw,38px);margin-bottom:10px;color:inherit}}.cta-band p{{opacity:.9;margin-bottom:22px}}
+.cta-band .row{{justify-content:center}}.cta-band .btn-inline{{background:var(--on-p);color:var(--p)}}.cta-band .ghost{{border-color:currentColor;color:inherit}}
 .top{{margin:0 -20px;padding:0 20px;position:relative;isolation:isolate}}.top::before{{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none}}
 {DECOR_CSS[decor] if layout != "immersive" else ""}
 {_layout_css(layout, colours)}
@@ -558,7 +640,25 @@ footer{{padding:32px 0;color:{muted};font-size:14px;border-top:1px solid {line}}
 @media(max-width:820px){{.hero{{grid-template-columns:1fr!important;padding-top:24px;min-height:0}}.cols{{grid-template-columns:1fr!important}}.cols aside{{position:static}}}}
 </style></head><body><div class="wrap">
 {body}
-<footer data-aimva-section="footer">© {e(b.business)}{(" · " + e(b.address)) if b.address else ""}</footer></div>{float_wa}{_form_script(slug, b.thank_you)}</body></html>"""
+{_footer(b, wa_num)}</div>{float_wa}{_form_script(slug, b.thank_you)}</body></html>"""
+
+
+AI_STRUCTURE = (
+    "Page structure, top to bottom: a header with the business name and a button that jumps to the form (href=\"#contact\"); "
+    "the hero (headline, a one-line subheadline, the main button and a second way to reach them); right under the hero a trust "
+    "strip, <ul class=\"trust\">, of 3 or 4 short facts taken only from the details above; a section heading (h2) over every "
+    "section; the sections listed; a 'How it works' section, <ol class=\"steps\">, with 3 short steps about making an enquiry "
+    "(fill the form, hear back, get the offer); a closing call-to-action band, <section class=\"cta-band\">, with the offer and "
+    "a button to the form; the lead form inside an element with id=\"contact\"; a footer with the business name and the contact "
+    "details given. Hero layout: on desktop the hero is one row, the text on the left and the form (or, when there's a photo, "
+    "the photo) on the right, both filling the row; never leave a grid cell, column or tile empty, never give an empty box a "
+    "fixed height, and keep spacing even with no large blank areas. Only show contact details (phone, WhatsApp, email, "
+    "address) that are given above, and never print these instructions or their labels (like 'Audience:' or 'Industry:') "
+    "on the page, and no claims nobody can check (best, premier, leading, No. 1). Design: a clear type scale, generous spacing, cards with soft shadows, and smooth CSS transitions on :hover "
+    "and :focus-visible for buttons, links and cards. Never draw empty decorative boxes, blank image areas, or letters and "
+    "numbers standing in for icons: use a simple inline SVG line icon that fits each item, or no icon at all. "
+    "Don't write any JavaScript or scroll animations: the page gets those "
+    "automatically. ")
 
 
 def _ai_brief(b: Brief, reference: str = "", playbook: str = "other") -> str:
@@ -583,6 +683,7 @@ def _ai_brief(b: Brief, reference: str = "", playbook: str = "other") -> str:
             f"Colours: primary {b.primary}, accent {b.accent}; button text {on_color(b.primary)}. {('Phone: ' + b.phone + '. ') if b.shows_phone else 'Do not show any business phone number. '}WhatsApp: {b.whatsapp}. Email: {b.contact_email}. "
             f"{CALLBACK_RULE if b.contact_mode != 'own_phone' else ''}"
             f"Address: {b.address}. Sections after the hero, in order: {'; '.join(sections) or 'features'}. "
+            + AI_STRUCTURE +
             f"Never invent testimonials, reviews, ratings, prices, awards or statistics that aren't given above. "
             f"Use the image placeholder src values __HERO__ for the hero image and __GALLERY_1__.. for gallery images if relevant. "
             f"Include exactly one lead form with the attribute data-aimva-lead containing inputs named: {', '.join(b.form_fields)}, "
@@ -642,14 +743,80 @@ def showcase_copy(b: Brief, write, reference: str = "", playbook: str = "other")
     return copy
 
 
+NO_PHOTO_RULE = (" There is no photo for this page: don't use __HERO__ or any image in the hero. Give the hero a rich, designed "
+                 "background instead (a gradient in the brand colours with soft glows or a subtle pattern), never a flat grey "
+                 "block or an empty picture area.")
+
+
+def _drop_empty_images(html: str) -> str:
+    """Picture slots the AI left without a picture (no photo was given): an <img> with no source goes, and an empty
+    url() in the CSS becomes none, so no blank box or broken image shows."""
+    html = re.sub(r"<img\b(?=[^>]*\bsrc\s*=\s*([\"'])\s*\1)[^>]*>", "", html, flags=re.I)
+    return re.sub(r"url\(\s*([\"']?)\s*\1\s*\)", "none", html)
+
+
+_BRIEF_LABELS = re.compile(r"\b(?:Audience|Industry|Page type|Visual look|Headline idea|Subheadline idea)\s*:\s*\S", re.I)
+_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+
+
+def _drop_element_with(html: str, needle: str, order=("a", "li", "dd", "dt", "small", "span", "p", "div")) -> str:
+    """Remove the smallest short element of the given kinds around `needle` (in its text or its opening tag), else the
+    text alone."""
+    n = re.escape(needle)
+    for tag in order:
+        inner = rf"(?:(?!</?{tag}\b)[\s\S])"
+        pat = re.compile(rf"<{tag}\b(?:[^>]*?{n}[^>]*>{inner}{{0,240}}?|[^>]*>{inner}{{0,240}}?{n}{inner}{{0,120}}?)</{tag}\s*>", re.I)
+        out, k = pat.subn("", html, count=1)
+        if k:
+            return out
+    return html.replace(needle, "")
+
+
+def _drop_unknown_contacts(html: str, b: "Brief") -> str:
+    """AI pages show only contact details from the brief, and never the brief's own labels ("Audience: ..."), which a
+    writer sometimes copies into a footer (both found in the 2026-11-27 live run)."""
+    digits = lambda x: re.sub(r"\D", "", x or "")[-10:]
+    known_nums = {d for d in (digits(b.phone), digits(b.whatsapp)) if d}
+    known_mail = (b.contact_email or "").strip().lower()
+    head_end = html.lower().find("</head>")
+    head, body = (html[:head_end], html[head_end:]) if head_end >= 0 else ("", html)
+    shown = re.sub(r"<[^>]+>", " ", re.sub(r"<(style|script)[\s\S]*?</\1>", "", body, flags=re.I))  # text only: not placeholders
+    linked = re.findall(r"mailto:([^\"'?\s>]+)", body, re.I)
+    for mail in dict.fromkeys(_EMAIL.findall(shown) + linked):
+        if mail.lower() != known_mail:
+            while mail in body:
+                new = _drop_element_with(body, mail, ("li", "dd", "span", "small", "p", "a", "div"))
+                if new == body:
+                    break
+                body = new
+    for m in list(re.finditer(r"(?:tel:|wa\.me/)\+?([\d\s()-]{6,})", body)):
+        if digits(m.group(1)) not in known_nums:
+            body = _drop_element_with(body, m.group(0))
+    for m in list(_BRIEF_LABELS.finditer(re.sub(r"<[^>]+>", " ", body))):
+        label = m.group(0)[:-1].strip()
+        if label in body:
+            body = _drop_element_with(body, label, ("li", "dd", "dt", "span", "small", "p", "div"))
+    return head + body
+
+
 def build_html(b: Brief, slug: str, write=None, media: Optional[dict] = None, reference: str = "",
                playbook: str = "other") -> tuple:
     media = media or {"hero": "", "gallery": [], "logo": ""}
+    if b.layout == "studio":
+        from .. import site_studio as ST
+        preset = ST.preset_for(b.industry, b.business)
+        if not [f for f in b.features if f.strip()]:  # nothing given: the trade's claim-free defaults, as on other layouts
+            b = b.model_copy(update={"features": PLAYBOOKS.get(playbook, PLAYBOOKS["other"])["safe_features"][:4]})
+        copy = ST.parse_copy(write(ST.copy_prompt(b, playbook_ai_rules(playbook), reference, preset), max_tokens=2000) or "", b) \
+            if (b.use_ai and write) else {}
+        html = ST.render(b, slug, copy, media, preset, _form_script(slug, b.thank_you), _tracking(b), FIELD_LABELS,
+                         LANG_CODES.get(b.language.lower(), "en"))
+        return html, ("ai" if copy else "template")
     if b.layout == "showcase":
         copy = showcase_copy(b, write, reference, playbook) if (b.use_ai and write) else {}
         return template_html(b, slug, media, playbook, copy), ("ai" if copy else "template")
     if b.use_ai and write:
-        out = write(_ai_brief(b, reference, playbook), max_tokens=8000)
+        out = write(_ai_brief(b, reference, playbook) + ("" if media["hero"] else NO_PHOTO_RULE), max_tokens=8000)
         if out:
             out = re.sub(r"^```(?:html)?\s*|\s*```$", "", out.strip())
             if "<html" in out.lower() and "data-aimva-lead" in out:
@@ -657,6 +824,8 @@ def build_html(b: Brief, slug: str, write=None, media: Optional[dict] = None, re
                 out = out.replace("__HERO__", media["hero"] or "")
                 for i, g in enumerate(media["gallery"], 1):
                     out = out.replace(f"__GALLERY_{i}__", g)
+                out = _drop_empty_images(out)
+                out = _drop_unknown_contacts(out, b)
                 head_extra = _tracking(b)
                 if head_extra and "</head>" in out:
                     out = out.replace("</head>", head_extra + "</head>", 1)
@@ -733,7 +902,7 @@ STYLE_SETS = [  # look + font + background + theme pairings that read as clearly
     {"look": "corporate", "font": "inter", "decor": "plain", "theme": "light"},
     {"look": "minimal", "font": "inter", "decor": "grid", "theme": "dark"},
 ]  # ordered so any three in a row have different backgrounds
-LAYOUT_LABELS = {"showcase": "Showcase", "split": "Split", "centered": "Centred", "immersive": "Full-bleed photo", "editorial": "Editorial", "bento": "Bento grid"}
+LAYOUT_LABELS = {"studio": "Studio", "showcase": "Showcase", "split": "Split", "centered": "Centred", "immersive": "Full-bleed photo", "editorial": "Editorial", "bento": "Bento grid"}
 
 
 def ranked_layouts(db: Session, user: User, b: Brief, playbook: str) -> list:
@@ -743,7 +912,13 @@ def ranked_layouts(db: Session, user: User, b: Brief, playbook: str) -> list:
     if not (b.hero_image or b.gallery):
         photo = ("immersive", "showcase")  # a full-bleed hero needs a real photo
         prefs = [p for p in prefs if p not in photo] + [p for p in prefs if p in photo]
-    return sorted(prefs, key=lambda l: (used[l], prefs.index(l)))
+    # Studio pages lead (owner feedback 2026-11-27: the free-form layouts weren't good enough); real-estate projects
+    # keep the Showcase microsite first.
+    if os.environ.get("SITE_DEFAULT_DESIGN", "studio").lower() != "studio":  # "classic": the free-form layouts only
+        return sorted(prefs, key=lambda l: (used[l], prefs.index(l)))
+    first = ["showcase", "studio"] if playbook == "real_estate" and (b.hero_image or b.gallery) else ["studio"]
+    rest = sorted([p for p in prefs if p not in first], key=lambda l: (used[l], prefs.index(l)))
+    return first + rest
 
 
 def resolve_design(db: Session, user: User, b: Brief, playbook: str) -> None:
@@ -774,6 +949,8 @@ def _brand_colours(db: Session, user: User, b: Brief) -> None:
     """A page left on the default colours takes the owner's brand colours (Brand Kit or brand book edits)."""
     from ..brand_book import build as brand_book
     if b.primary.lower() != Brief.model_fields["primary"].default.lower() or b.match_colors:
+        if b.palette == "auto" and not b.match_colors:
+            b.palette = "brand"  # colours the owner picked for this page win on Studio pages too
         return
     book = brand_book(db, user)
     cols = book.get("colors") or []
@@ -851,7 +1028,7 @@ def _auto_fix(db: Session, user: User, html: str, b: Brief, source: str = "templ
     if not enabled(db, user.id, "page_fixer"):
         return html, [], page_score.score(html, brief, book)
     # Showcase pages are our template with written words only: a whole-page rewrite would undo the design.
-    write = writer(db, user.id, b.writer, agent="page_writer") if (source == "ai" and b.use_ai and b.layout != "showcase") else None
+    write = writer(db, user.id, b.writer, agent="page_writer") if (source == "ai" and b.use_ai and b.layout not in ("showcase", "studio")) else None
     rewrite = (lambda h, notes: _rewrite_for_score(write, h, notes)) if write else None
     html, result, fixed = page_score.improve(html, brief, book, fix=lambda h: fix_html(h, brief), rewrite=rewrite)
     return html, fixed, result
@@ -890,7 +1067,7 @@ def get_site(site_id: int, user: User = Depends(current_user), db: Session = Dep
 def preview_site(site_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Owner-only render for thumbnails: works for drafts and doesn't count as a visit."""
     s = _own(db, user, site_id)
-    return HTMLResponse(s.html or "", headers={"Content-Security-Policy": SITE_CSP, "X-Content-Type-Options": "nosniff",
+    return HTMLResponse(add_motion(s.html or ""), headers={"Content-Security-Policy": SITE_CSP, "X-Content-Type-Options": "nosniff",
                                                "Cache-Control": "no-store"})
 
 
@@ -997,11 +1174,29 @@ def _unshrink(html: str, blobs: list) -> str:
     return re.sub(r"__AIMVA_IMG_(\d+)__", lambda m: blobs[int(m.group(1))] if int(m.group(1)) < len(blobs) else "", html)
 
 
+REVIEW_PLACEHOLDER = "[Your customer's review here]"
+REVIEW_NAME_PLACEHOLDER = "[Customer name]"
+
+
+def _edit_rules(brief: Optional[dict]) -> str:
+    """AI_EDIT_RULES plus what to do when the owner asks for reviews: their own testimonials word for word, or clearly
+    marked placeholders (which block publishing until replaced, app/quality.py), never quotes the AI made up."""
+    given = [t for t in (brief or {}).get("testimonials") or [] if isinstance(t, dict) and t.get("quote")]
+    if given:
+        extra = (" If you show testimonials or reviews, use EXACTLY these and no others: "
+                 + json.dumps([{"name": t.get("name", ""), "quote": t["quote"]} for t in given], ensure_ascii=False) + ".")
+    else:
+        extra = (" The owner hasn't given any customer reviews. If they ask for testimonials or reviews, add the section with "
+                 f"every quote written exactly as \"{REVIEW_PLACEHOLDER}\" and every name exactly as \"{REVIEW_NAME_PLACEHOLDER}\", "
+                 "so they can paste in real ones. Never write a quote, name, rating or star count yourself.")
+    return AI_EDIT_RULES + extra
+
+
 def _strip_fence(out: str) -> str:
     return re.sub(r"^```(?:html)?\s*|\s*```$", "", (out or "").strip())
 
 
-AI_EDIT_RULES = ("Keep the same language, the existing CSS classes and CSS variables (var(--p), var(--a)) so it still matches the page. "
+AI_EDIT_RULES = ("Keep the same language, the existing CSS classes and the CSS variables the page already defines so it still matches the page. "
                  "Never invent prices, numbers, reviews, awards or contact details that aren't already there. "
                  "Keep every placeholder that looks like __AIMVA_IMG_0__ and every HTML comment exactly as they are. "
                  "No <script> tags, no inline event handlers.")
@@ -1023,7 +1218,7 @@ def ai_edit(site_id: int, body: AiEditIn, req: Request, user: User = Depends(cur
             raise HTTPException(400, "Click a section of the page first.")
         small, blobs = _shrink(src)
         out = write("You are editing ONE part of a landing page (a section, or just a few selected words). Here is its HTML:\n\n" + small
-                    + f"\n\nChange it as the owner asks: \"{instruction}\". " + AI_EDIT_RULES
+                    + f"\n\nChange it as the owner asks: \"{instruction}\". " + _edit_rules(s.brief)
                     + " Keep the outer element's tag and its data-aimva-section attribute if it has one."
                     + " If the section contains the lead form (form data-aimva-lead), keep that form and all its fields working."
                     + " Return ONLY the new HTML for this section, nothing else.", max_tokens=6000)
@@ -1043,7 +1238,7 @@ def ai_edit(site_id: int, body: AiEditIn, req: Request, user: User = Depends(cur
     if len(small) > 120_000:
         raise HTTPException(400, "This page is too big to change all at once. Click a section first, then ask.")
     out = write("Here is a complete landing page:\n\n" + small + f"\n\nChange it as the owner asks: \"{instruction}\". "
-                + AI_EDIT_RULES + " Keep the lead form (form data-aimva-lead) and all its fields. "
+                + _edit_rules(s.brief) + " Keep the lead form (form data-aimva-lead) and all its fields. "
                 "Return ONLY the full HTML document.", max_tokens=12000)
     new = _strip_fence(out or "")
     if "<html" not in new.lower() or "data-aimva-lead" not in new:
@@ -1117,6 +1312,7 @@ def with_nav(html: str, s: Site, current: str = "", base: str = "") -> str:
     html = html.replace('href="#aimva-home"', f'href="{H.escape(base or f"/s/{s.slug}")}"')
     if 'name="callback"' in html and not can_call_back(s.user_id):
         html = _CALLBACK_LABEL.sub("", html)  # no phone line yet: don't promise a call within a minute
+    html = add_motion(html)  # animations and interactions, added when the page is served so every page gets the latest
     nav = nav_html(s, current, base)
     if not nav:
         return html
@@ -1171,7 +1367,7 @@ def add_page(site_id: int, body: PageIn, user: User = Depends(current_user), db:
                     + (f" (the owner says: {body.about.strip()})" if body.about.strip() else "")
                     + f". Facts about the business: {facts}. Use the same CSS classes and CSS variables so it matches. "
                     "Write in the same language as the home page. Return ONLY 2 to 4 <section data-aimva-section> elements, no <html>, "
-                    "<head>, header, footer or nav. " + AI_EDIT_RULES, max_tokens=6000)
+                    "<head>, header, footer or nav. " + _edit_rules(s.brief), max_tokens=6000)
         out = _strip_fence(out or "")
         if out.startswith("<section"):
             sections = _unshrink(sanitize_html(out), blobs)

@@ -22,7 +22,7 @@ h2{font-size:clamp(32px,4.6vw,54px);margin-bottom:18px}.lead{font-size:18px;colo
 .ann{background:var(--gd);color:#1a1a1a;font-size:13px;font-weight:500;text-align:center;padding:9px 16px}.ann a{font-weight:700;margin-left:8px}
 header{position:fixed;left:0;right:0;z-index:40;transition:background .3s,box-shadow .3s;color:#fff}header.solid{top:0!important;background:rgba(255,255,255,.96);color:var(--tx);box-shadow:0 8px 30px -12px rgba(0,0,0,.25);backdrop-filter:blur(10px)}
 .hdr{display:flex;align-items:center;justify-content:space-between;height:76px}.wm{font-size:24px}.logo{max-height:44px}nav.top{display:flex;gap:28px;font-size:14px;font-weight:500}nav.top a{text-decoration:none;opacity:.85}nav.top a:hover{opacity:1}
-.hero{min-height:94vh;display:flex;align-items:flex-end;background:radial-gradient(60% 70% at 80% 10%,#dcb56c33,transparent 70%),linear-gradient(160deg,#14301f,#000);background-size:cover;background-position:center;color:#fff;padding:150px 0 70px}
+.hero{min-height:94vh;display:flex;align-items:flex-end;background:linear-gradient(180deg,rgba(0,0,0,.25) 0%,#14301fcc 70%,#14301f 100%),url('img/homes-hero.webp');background-size:cover;background-position:center;color:#fff;padding:150px 0 70px}
 .hero h1{font-size:clamp(44px,7.4vw,96px);max-width:15ch;margin:6px 0 22px}.hero .sub{font-size:clamp(17px,2vw,20px);max-width:58ch;color:rgba(255,255,255,.88)}
 .chips{display:flex;flex-wrap:wrap;gap:10px;margin:26px 0}.chips span{border:1px solid rgba(255,255,255,.28);border-radius:999px;padding:7px 16px;font-size:13px;background:rgba(255,255,255,.06);backdrop-filter:blur(6px)}
 .row{display:flex;flex-wrap:wrap;gap:12px}.hero-grid{display:grid;grid-template-columns:1.5fr 1fr;gap:40px;align-items:end}
@@ -63,9 +63,72 @@ footer{background:#0e0e0e;color:rgba(255,255,255,.75);padding:80px 0 120px;font-
 @media(max-width:900px){.two,.hero-grid,.fgrid{grid-template-columns:1fr;gap:40px}nav.top{display:none}nav.top.open{display:flex;position:absolute;top:76px;left:0;right:0;flex-direction:column;gap:0;background:#fff;color:var(--tx);padding:8px 22px 18px;box-shadow:0 20px 30px -20px rgba(0,0,0,.3)}nav.top.open a{padding:12px 0;border-bottom:1px solid var(--ln)}
 .burger{display:block}.hdr .btn{display:none}.sec{padding:76px 0}.steps{grid-template-columns:1fr}.gal{grid-template-columns:1fr 1fr;grid-auto-rows:170px}.gal figure,.gal .g0,.gal .g3,.gal .g4{grid-column:span 1;grid-row:span 1}.gal .g0{grid-column:span 2}
 .floating{left:12px}.form{grid-template-columns:1fr}.sticky{display:flex}.wa-float{display:none}.card{padding:24px}.hero{min-height:88vh;padding-top:120px}}
+</style><style id="aimva-motion">
+html{scroll-behavior:smooth}
+section[id],[id=contact],form[data-aimva-lead]{scroll-margin-top:84px}
+a,button,summary,input,textarea,select{-webkit-tap-highlight-color:transparent}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--am-p);outline-offset:3px}
+a[class],button,.btn,[type=submit]{transition:transform .18s ease,box-shadow .18s ease,filter .18s ease,background-color .18s ease}
+a[class]:hover,button:hover,[type=submit]:hover{transform:translateY(-2px);filter:brightness(1.06);box-shadow:0 10px 24px -10px rgba(0,0,0,.35)}
+a[class]:active,button:active,[type=submit]:active{transform:translateY(0) scale(.98);box-shadow:none}
+.f,.card,.t-feat,.plan,.hl,figure,[class*=card],[class*=feature],[class*=service],[class*=tile]{transition:transform .25s ease,box-shadow .25s ease,border-color .25s ease}
+.f:hover,.t-feat:hover,.plan:hover,.hl:hover,[class*=feature]:hover,[class*=service]:hover,[class*=tile]:hover{transform:translateY(-4px);box-shadow:0 18px 40px -22px rgba(0,0,0,.35)}
+.gallery img,figure img,[class*=gallery] img{transition:transform .5s ease,filter .5s ease}
+.gallery img:hover,figure:hover img,[class*=gallery] img:hover{transform:scale(1.03);filter:saturate(1.1)}
+input,textarea,select{transition:border-color .2s ease,box-shadow .2s ease}
+input:focus,textarea:focus,select:focus{box-shadow:0 0 0 4px color-mix(in srgb,var(--am-p) 22%,transparent)}
+details summary{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:16px}
+details summary::-webkit-details-marker{display:none}
+details summary::after{content:"+";font-size:1.4em;line-height:1;transition:transform .25s ease;flex:none;opacity:.7}
+details[open] summary::after{transform:rotate(45deg)}
+details[open]>:not(summary){animation:am-open .3s ease both}
+@keyframes am-open{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.am-js .am-in{opacity:0;transform:translateY(22px);transition:opacity .7s cubic-bezier(.2,.7,.2,1),transform .7s cubic-bezier(.2,.7,.2,1)}
+.am-js .am-in.am-on{opacity:1;transform:none}
+.am-js .am-hero>*{animation:am-rise .8s cubic-bezier(.2,.7,.2,1) both}
+.am-js .am-hero>*:nth-child(2){animation-delay:.08s}.am-js .am-hero>*:nth-child(3){animation-delay:.16s}.am-js .am-hero>*:nth-child(4){animation-delay:.24s}
+@keyframes am-rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+.am-backdrop{position:relative;isolation:isolate;background:var(--am-hero)!important;overflow:hidden}
+.am-deco{position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+.am-deco i{position:absolute;border-radius:50%;filter:blur(60px);opacity:var(--am-glow,.75);animation:am-drift 16s ease-in-out infinite alternate}
+.am-deco i:nth-child(1){width:46vw;height:46vw;max-width:620px;max-height:620px;right:-8%;top:-22%;background:var(--am-a)}
+.am-deco i:nth-child(2){width:38vw;height:38vw;max-width:520px;max-height:520px;left:-10%;bottom:-30%;background:var(--am-p);animation-delay:-6s}
+.am-deco i:nth-child(3){width:22vw;height:22vw;max-width:300px;max-height:300px;left:38%;top:30%;background:var(--am-a);opacity:.35;animation-duration:22s}
+.am-deco b{position:absolute;inset:0;background-image:radial-gradient(var(--am-dots) 1px,transparent 1.4px);background-size:22px 22px;
+ -webkit-mask-image:linear-gradient(to bottom,#000 10%,transparent 85%);mask-image:linear-gradient(to bottom,#000 10%,transparent 85%)}
+.am-art{position:relative;overflow:hidden;background:radial-gradient(60% 70% at 80% 15%,color-mix(in srgb,var(--am-a) 70%,transparent),transparent 70%),
+ radial-gradient(55% 60% at 15% 90%,color-mix(in srgb,var(--am-p) 75%,transparent),transparent 70%),linear-gradient(135deg,color-mix(in srgb,var(--am-p) 82%,#000),color-mix(in srgb,var(--am-p) 40%,#05070d))!important;min-height:220px}
+.am-art::after{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.16) 1px,transparent 1.4px);background-size:20px 20px}
+@keyframes am-drift{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(-4%,6%,0) scale(1.12)}}
+#am-progress{position:fixed;left:0;top:0;height:3px;width:100%;transform-origin:0 50%;transform:scaleX(0);background:var(--am-p);z-index:2147483600;pointer-events:none}
+#am-bar{position:fixed;left:0;right:0;top:0;z-index:2147483500;display:flex;align-items:center;justify-content:space-between;gap:12px;
+ padding:10px max(16px,calc(50% - 560px));background:color-mix(in srgb,var(--am-bg) 88%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+ box-shadow:0 6px 24px -14px rgba(0,0,0,.4);transform:translateY(-110%);transition:transform .3s ease;font:600 15px/1.2 inherit;color:var(--am-fg)}
+#am-bar.am-show{transform:none}
+#am-bar b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.am-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 18px;border-radius:999px;background:var(--am-p);color:var(--am-on);
+ font-weight:700;text-decoration:none;white-space:nowrap;border:0}
+.am-alt{background:transparent;color:var(--am-fg);border:1.5px solid color-mix(in srgb,var(--am-fg) 25%,transparent)}
+#am-dock{display:none}
+@media(max-width:820px){
+ #am-bar{display:none}
+ #am-dock{position:fixed;left:12px;right:12px;bottom:12px;z-index:2147483500;display:flex;gap:8px;padding:8px;border-radius:999px;
+  background:color-mix(in srgb,var(--am-bg) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 12px 30px -10px rgba(0,0,0,.45);
+  transform:translateY(140%);transition:transform .3s ease}
+ #am-dock.am-show{transform:none}
+ #am-dock .am-btn{flex:1}
+ #am-dock .am-alt{flex:0 0 auto}
+ body.am-docked .wa-float{bottom:88px}
+}
+@media(prefers-reduced-motion:reduce){
+ html{scroll-behavior:auto}
+ .am-deco i{animation:none!important}
+ .am-js .am-in,.am-js .am-hero>*{opacity:1!important;transform:none!important;animation:none!important;transition:none!important}
+ a[class]:hover,button:hover,.f:hover,.t-feat:hover,.plan:hover,.hl:hover,figure:hover img,.gallery img:hover{transform:none!important}
+}
 </style></head><body>
 
-<header style="top:0"><div class="wrap hdr"><span class="wm">Skyline Homes</span><nav class="top"><a href="#overview">Overview</a></nav>
+<header style="top:0"><div class="wrap hdr"><span class="wm">Skyline Homes</span><nav class="top"><a href="#overview">Overview</a><a href="#gallery">Gallery</a></nav>
 <a class="btn gold" href="#enquire">Book a site visit</a><button class="burger" aria-label="Menu">≡</button></div></header>
 <main>
 <section class="hero" data-aimva-section="hero"><div class="wrap"><div class="hero-grid"><div>
@@ -74,8 +137,8 @@ footer{background:#0e0e0e;color:rgba(255,255,255,.75);padding:80px 0 120px;font-
 <div class="chips"><span>Clubhouse</span><span>Swimming pool</span><span>Kids play area</span></div>
 <div class="row"><a class="btn gold" href="#enquire">Book a site visit</a><button class="btn ghost" data-open="brochure">Download brochure</button></div>
 </div></div></div></section>
-<section id="overview" class="sec light"><div class="wrap two"><div data-reveal><p class="kick">Overview</p><h2>Life at Skyline <em>Homes</em></h2><p class=lead>RERA approved. Possession December 2027. Whitefield, Bengaluru.</p><div class="hls"><div class="hl" data-reveal><span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6"/></svg></span><h3>Clubhouse</h3></div><div class="hl" data-reveal><span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 18c2 1.5 4 1.5 6 0s4-1.5 6 0 4 1.5 6 0"/><path d="M2 14c2 1.5 4 1.5 6 0s4-1.5 6 0 4 1.5 6 0"/><path d="M8 12V5a2 2 0 0 1 4 0M16 12V5a2 2 0 0 0-4 0"/></svg></span><h3>Swimming pool</h3></div><div class="hl" data-reveal><span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2"/><path d="M12 7v6l-3 5M12 13l3 5M8 10h8"/></svg></span><h3>Kids play area</h3></div></div></div></div></section><section class="sec light"><div class="wrap"><div class="head c" data-reveal><p class="kick">How it works</p><h2>Three simple <em>steps.</em></h2></div><ol class="steps"><li data-reveal><span>1</span><h3>Choose your home</h3><p>Pick the configuration and budget that suit you.</p></li><li data-reveal><span>2</span><h3>Visit the site</h3><p>See the project with our team at a time that works for you.</p></li><li data-reveal><span>3</span><h3>Book with confidence</h3><p>Clear paperwork and a guided booking process.</p></li></ol></div></section><section id="enquire" class="sec dark"><div class="wrap two"><div data-reveal><p class="kick">Enquire</p><h2>Come home to <em>possibility.</em></h2><p class="lead">You'll receive:</p><ul class="rcv"><li>Latest availability</li><li>Detailed cost sheet</li><li>A guided site visit</li></ul></div><div class="card" id="contact" data-reveal><h3>Book a site visit</h3><form data-aimva-lead class="form" id="enquiry-form"><input type="hidden" name="action" value="enquiry"><label class="f"><span>Full name</span><input name="name" type="text" required autocomplete="name"></label><label class="f"><span>Phone number</span><input name="phone" type="tel" required autocomplete="tel"></label><label class="f"><span>Email</span><input name="email" type="email" autocomplete="email"></label><label class="f"><span>When are you planning?</span><select name="timeline"><option value="">Select</option><option value="Immediately">Immediately</option><option value="Within 30 days">Within 30 days</option><option value="Within 3 months">Within 3 months</option><option value="Just researching">Just researching</option></select></label><label class="f"><span>Preferred visit date</span><input name="preferred_date" type="date" autocomplete="off"></label><label class="f"><span>Best time to call</span><select name="best_time"><option value="">Select</option><option value="Any time">Any time</option><option value="9 am – 12 pm">9 am – 12 pm</option><option value="12 – 4 pm">12 – 4 pm</option><option value="4 – 8 pm">4 – 8 pm</option></select></label><label class="f wide"><span>Anything we should know?</span><textarea name="message" rows="3"></textarea></label><label class="ck"><input type="checkbox" name="callback" value="yes"> Call me now: our assistant will ring you within a minute</label><label class="ck"><input type="checkbox" required> I agree to be contacted about this enquiry.</label><input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"><button class="btn gold block" type="submit">Get brochure &amp; price list →</button><p class="fine">We reply within minutes. No spam, ever.</p></form></div></div></section>
-</main><footer><div class="wrap"><div class="fgrid"><div><p class="wm">Skyline Homes</p><p class=fs>RERA approved. Possession December 2027. Whitefield, Bengaluru.</p></div><div><p class="fh">Explore</p><a href="#overview">Overview</a></div><div><p class="fh">Contact</p></div></div><p class="disc">Prices, plans, specifications and availability are indicative and subject to change. Images are artist's impressions. © 2026 Skyline Homes.</p></div></footer><div class="sticky" id="sticky"><a href="#enquire" data-callback>Call me back</a><button data-open="price">Get price list</button><a class="g" href="#enquire">Enquire →</a></div><div class="modal" id="modal" hidden><div class="mbox"><button class="x" data-close aria-label="Close">×</button><p class="kick">Skyline Homes</p><h3 id="mtitle">Get the brochure & price list</h3><form data-aimva-lead class="form" data-after="brochure-ok"><input type="hidden" name="action" value="brochure"><label class="f"><span>Full name</span><input name="name" type="text" required autocomplete="name"></label><label class="f"><span>Phone number</span><input name="phone" type="tel" required autocomplete="tel"></label><label class="f"><span>Email</span><input name="email" type="email" autocomplete="email"></label><input type="hidden" name="interest" value=""><label class="ck"><input type="checkbox" required> I agree to be contacted about this enquiry.</label><input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"><button class="btn gold block" type="submit">Send it to me</button></form><div id="brochure-ok" hidden><p class="ok-t">Thank you!</p><p>Our team will send you the brochure and current price sheet on WhatsApp shortly.</p></div></div></div><script>
+<section id="overview" class="sec light"><div class="wrap two"><div data-reveal><p class="kick">Overview</p><h2>Life at Skyline <em>Homes</em></h2><p class=lead>RERA approved. Possession December 2027. Whitefield, Bengaluru.</p><div class="hls"><div class="hl" data-reveal><span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6"/></svg></span><h3>Clubhouse</h3></div><div class="hl" data-reveal><span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 18c2 1.5 4 1.5 6 0s4-1.5 6 0 4 1.5 6 0"/><path d="M2 14c2 1.5 4 1.5 6 0s4-1.5 6 0 4 1.5 6 0"/><path d="M8 12V5a2 2 0 0 1 4 0M16 12V5a2 2 0 0 0-4 0"/></svg></span><h3>Swimming pool</h3></div><div class="hl" data-reveal><span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2"/><path d="M12 7v6l-3 5M12 13l3 5M8 10h8"/></svg></span><h3>Kids play area</h3></div></div></div><div class="ov-img" data-reveal><img src="img/homes-g1.webp" alt="Skyline Homes" loading="lazy"></div></div></section><section id="gallery" class="sec light"><div class="wrap"><div class="head" data-reveal><p class="kick">Gallery</p><h2>Picture life at Skyline <em>Homes.</em></h2></div><div class="gal"><figure data-reveal class="g0"><img src="img/homes-g1.webp" alt="Skyline Homes" loading="lazy"></figure><figure data-reveal class="g1"><img src="img/homes-g2.webp" alt="Skyline Homes" loading="lazy"></figure><figure data-reveal class="g2"><img src="img/homes-g3.webp" alt="Skyline Homes" loading="lazy"></figure></div><p class="fine c">Images are artist's impressions and indicative. The final development may vary.</p></div></section><section class="sec light"><div class="wrap"><div class="head c" data-reveal><p class="kick">How it works</p><h2>Three simple <em>steps.</em></h2></div><ol class="steps"><li data-reveal><span>1</span><h3>Choose your home</h3><p>Pick the configuration and budget that suit you.</p></li><li data-reveal><span>2</span><h3>Visit the site</h3><p>See the project with our team at a time that works for you.</p></li><li data-reveal><span>3</span><h3>Book with confidence</h3><p>Clear paperwork and a guided booking process.</p></li></ol></div></section><section id="enquire" class="sec dark"><div class="wrap two"><div data-reveal><p class="kick">Enquire</p><h2>Come home to <em>possibility.</em></h2><p class="lead">You'll receive:</p><ul class="rcv"><li>Latest availability</li><li>Detailed cost sheet</li><li>A guided site visit</li></ul></div><div class="card" id="contact" data-reveal><h3>Book a site visit</h3><form data-aimva-lead class="form" id="enquiry-form"><input type="hidden" name="action" value="enquiry"><label class="f"><span>Full name</span><input name="name" type="text" required autocomplete="name"></label><label class="f"><span>Phone number</span><input name="phone" type="tel" required autocomplete="tel"></label><label class="f"><span>Email</span><input name="email" type="email" autocomplete="email"></label><label class="f"><span>When are you planning?</span><select name="timeline"><option value="">Select</option><option value="Immediately">Immediately</option><option value="Within 30 days">Within 30 days</option><option value="Within 3 months">Within 3 months</option><option value="Just researching">Just researching</option></select></label><label class="f"><span>Preferred visit date</span><input name="preferred_date" type="date" autocomplete="off"></label><label class="f"><span>Best time to call</span><select name="best_time"><option value="">Select</option><option value="Any time">Any time</option><option value="9 am – 12 pm">9 am – 12 pm</option><option value="12 – 4 pm">12 – 4 pm</option><option value="4 – 8 pm">4 – 8 pm</option></select></label><label class="f wide"><span>Anything we should know?</span><textarea name="message" rows="3"></textarea></label><label class="ck"><input type="checkbox" name="callback" value="yes"> Call me now: our assistant will ring you within a minute</label><label class="ck"><input type="checkbox" required> I agree to be contacted about this enquiry.</label><input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"><button class="btn gold block" type="submit">Get brochure &amp; price list →</button><p class="fine">We reply within minutes. No spam, ever.</p></form></div></div></section>
+</main><footer><div class="wrap"><div class="fgrid"><div><p class="wm">Skyline Homes</p><p class=fs>RERA approved. Possession December 2027. Whitefield, Bengaluru.</p></div><div><p class="fh">Explore</p><a href="#overview">Overview</a><a href="#gallery">Gallery</a></div><div><p class="fh">Contact</p></div></div><p class="disc">Prices, plans, specifications and availability are indicative and subject to change. Images are artist's impressions. © 2026 Skyline Homes.</p></div></footer><div class="sticky" id="sticky"><a href="#enquire" data-callback>Call me back</a><button data-open="price">Get price list</button><a class="g" href="#enquire">Enquire →</a></div><div class="modal" id="modal" hidden><div class="mbox"><button class="x" data-close aria-label="Close">×</button><p class="kick">Skyline Homes</p><h3 id="mtitle">Get the brochure & price list</h3><form data-aimva-lead class="form" data-after="brochure-ok"><input type="hidden" name="action" value="brochure"><label class="f"><span>Full name</span><input name="name" type="text" required autocomplete="name"></label><label class="f"><span>Phone number</span><input name="phone" type="tel" required autocomplete="tel"></label><label class="f"><span>Email</span><input name="email" type="email" autocomplete="email"></label><input type="hidden" name="interest" value=""><label class="ck"><input type="checkbox" required> I agree to be contacted about this enquiry.</label><input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"><button class="btn gold block" type="submit">Send it to me</button></form><div id="brochure-ok" hidden><p class="ok-t">Thank you!</p><p>Our team will send you the brochure and current price sheet on WhatsApp shortly.</p></div></div></div><script>
 (function(){var h=document.querySelector('header'),s=document.getElementById('sticky'),hero=document.querySelector('.hero');
 function onS(){var y=window.scrollY;h&&h.classList.toggle('solid',y>40);s&&s.classList.toggle('on',hero?y>hero.offsetHeight*0.6:y>300)}
 window.addEventListener('scroll',onS,{passive:true});onS();
@@ -95,9 +158,80 @@ if('IntersectionObserver' in window){var io=new IntersectionObserver(function(es
 document.querySelectorAll('form[data-aimva-lead]').forEach(function(f){
   f.addEventListener('submit',function(e){e.preventDefault();
     var d=new URLSearchParams(new FormData(f));new URLSearchParams(location.search).forEach(function(v,k){if(k==='aimva_c'||k.indexOf('utm_')===0)d.set(k,v.slice(0,100))});
-    fetch('http://localhost:8000/api/public/sites/homes/lead',{method:'POST',mode:'no-cors',body:d})
+    fetch('http://localhost:8001/api/public/sites/homes/lead',{method:'POST',mode:'no-cors',body:d})
     .finally(function(){var a=document.getElementById(f.getAttribute('data-after')||'');
       if(a){f.hidden=true;a.hidden=false;return}f.innerHTML='<p style="font-size:18px;padding:24px 0">'+"Thanks! We&#x27;ll be in touch shortly."+'</p>';});
   });
 });
-</script><div id="aimva-sample" style="position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147483647;max-width:calc(100% - 32px);background:#0f2b2d;color:#fff;font:500 13px/1.4 system-ui,sans-serif;padding:10px 16px;border-radius:999px;box-shadow:0 10px 30px rgba(0,0,0,.25);text-align:center">Sample page made with AIMVA's page builder · <a href="/" style="color:#f4a21c;font-weight:600">Back to AIMVA</a></div></body></html>
+</script><script data-aimva-motion>(function(){
+var d=document,root=d.documentElement,still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function rgb(c){var m=(c||'').match(/\d+(\.\d+)?/g);return m&&m.length>=3&&(m.length<4||+m[3]>0.1)?m.slice(0,3).map(Number):null}
+function lum(a){return(0.299*a[0]+0.587*a[1]+0.114*a[2])/255}
+var form=d.querySelector('form[data-aimva-lead]');
+var target=d.getElementById('contact')||(form&&(form.closest('section,div')||form));
+if(target&&!target.id)target.id='contact';
+var ctas=[].slice.call(d.querySelectorAll('a[href^="#"],button:not([type=button])')).filter(function(a){return!a.closest('#am-bar,#am-dock')});
+var main=null,p=null;
+ctas.concat(form?[form.querySelector('[type=submit],button')]:[]).some(function(a){if(!a)return false;var c=rgb(getComputedStyle(a).backgroundColor);if(c&&lum(c)<0.92&&lum(c)>0.04){main=a;p=c;return true}return false});
+var bodyBg=rgb(getComputedStyle(d.body).backgroundColor)||rgb(getComputedStyle(root).backgroundColor)||[255,255,255];
+var dark=lum(bodyBg)<0.45;p=p||(dark?[255,255,255]:[17,24,39]);
+var on=lum(p)>0.6?'#111827':'#ffffff';
+root.style.setProperty('--am-p','rgb('+p.join(',')+')');root.style.setProperty('--am-on',on);
+root.style.setProperty('--am-bg','rgb('+bodyBg.join(',')+')');root.style.setProperty('--am-fg',dark?'#f8fafc':'#0f172a');
+var label=(form&&form.querySelector('[type=submit],button')||main||{}).textContent;label=(label||'Get in touch').replace(/\s+/g,' ').trim().slice(0,32);
+var name=((d.querySelector('nav b,header b,.brand,nav img[alt],header img[alt]')||{}).textContent||d.title.split(/[|\-\u2013:]/)[0]||'').trim().slice(0,40);
+var tel=d.querySelector('a[href^="tel:"]'),wa=d.querySelector('a[href*="wa.me"]');
+function el(t,a,h){var e=d.createElement(t);for(var k in a)e.setAttribute(k,a[k]);if(h)e.innerHTML=h;return e}
+function esc(s){return s.replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+var go=target?'#'+target.id:'#';
+var bar=el('div',{id:'am-bar','aria-hidden':'true'},'<b>'+esc(name)+'</b><a class="am-btn" tabindex="-1" href="'+go+'">'+esc(label)+'</a>');
+var alt=tel?'<a class="am-btn am-alt" href="'+esc(tel.getAttribute('href'))+'" aria-label="Call">Call</a>':wa?'<a class="am-btn am-alt" href="'+esc(wa.getAttribute('href'))+'" target="_blank" rel="noopener" aria-label="WhatsApp">WhatsApp</a>':'';
+var dock=el('div',{id:'am-dock'},'<a class="am-btn" href="'+go+'">'+esc(label)+'</a>'+alt);
+var prog=el('div',{id:'am-progress','aria-hidden':'true'});
+d.body.appendChild(prog);if(target){d.body.appendChild(bar);d.body.appendChild(dock)}
+if(!root.style.getPropertyValue('--am-a'))root.style.setProperty('--am-a',['--a','--accent','--secondary'].map(function(v){return getComputedStyle(root).getPropertyValue(v).trim()}).filter(Boolean)[0]||'color-mix(in srgb,var(--am-p) 45%,#fbbf24)');
+// Picture boxes left empty (an empty url('') the AI wrote, or a picture that didn't load) become brand artwork, not a blank box.
+(function(){var page=location.href.split('#')[0];[].slice.call(d.querySelectorAll('body *')).forEach(function(x){
+ if(x.closest('#am-bar,#am-dock'))return;var b=getComputedStyle(x).backgroundImage||'';if(b.indexOf('url(')<0)return;
+ var us=(b.match(/url\([^)]*\)/g)||[]).map(function(u){return u.slice(4,-1).replace(/["']/g,'').trim()});
+ if(us.length&&us.every(function(v){return!v||v===page})&&x.offsetWidth>120&&x.offsetHeight>80&&(x.textContent||'').trim().length<2)x.classList.add('am-art')});
+ [].slice.call(d.querySelectorAll('[class*=image],[class*=img],[class*=photo],[class*=visual],[class*=media],[class*=picture]')).forEach(function(x){
+  if(!x.children.length&&!(x.textContent||'').trim()&&x.offsetWidth>120&&x.offsetHeight>80)x.classList.add('am-art')});
+ [].slice.call(d.querySelectorAll('img')).forEach(function(i){function bad(){var w=el('div',{'class':'am-art','aria-hidden':'true','style':'border-radius:'+getComputedStyle(i).borderRadius+';width:100%;aspect-ratio:4/3'});i.replaceWith(w)}
+  if(!(i.getAttribute('src')||'').trim())bad();else if(i.complete&&i.naturalWidth===0)bad();else i.addEventListener('error',bad)})})();
+var h1=d.querySelector('h1');
+function wideHero(){for(var x=h1;x&&x!==d.body;x=x.parentElement){if(x.matches('section,header,[class*=hero]')&&x.offsetWidth>=innerWidth*0.9)return x}return null}
+var wide=h1&&wideHero();
+var hero=d.querySelector('[data-aimva-section=hero]')||wide||(h1&&(h1.closest('section,[class*=hero]')||h1.parentElement))||d.querySelector('section');
+var heroWide=!!hero&&hero.offsetWidth>=innerWidth*0.9;
+// A hero with no photo gets a designed backdrop in the brand colours, never a flat block (AI pages; ours have decor).
+if(hero&&heroWide&&!d.querySelector('meta[name="aimva:layout"]')){var cs=getComputedStyle(hero),bgi=cs.backgroundImage||'',page=location.href.split('#')[0];
+ var urls=(bgi.match(/url\([^)]*\)/g)||[]).map(function(u){return u.slice(4,-1).replace(/["']/g,'').trim()}).filter(function(v){return v&&v!==page&&v!==location.origin+'/'});
+ var pics=[].slice.call(hero.querySelectorAll('img')).filter(function(i){return(i.getAttribute('src')||'').trim()&&i.naturalWidth!==0});
+ if(!urls.length&&!pics.length&&hero.querySelector('h1')){
+  var h1c=rgb(getComputedStyle(hero.querySelector('h1')).color)||[17,24,39],lightText=lum(h1c)>0.6;
+  var acc=['--a','--accent','--secondary','--color-accent','--accent-color'].map(function(v){return getComputedStyle(root).getPropertyValue(v).trim()}).filter(Boolean)[0];
+  root.style.setProperty('--am-a',acc||'color-mix(in srgb,var(--am-p) 45%,#fbbf24)');
+  root.style.setProperty('--am-hero',lightText?'linear-gradient(135deg,color-mix(in srgb,var(--am-p) 70%,#000),color-mix(in srgb,var(--am-p) 35%,#05070d))':'linear-gradient(160deg,color-mix(in srgb,var(--am-p) 14%,#fff),color-mix(in srgb,var(--am-a) 16%,#fff))');
+  root.style.setProperty('--am-dots',lightText?'rgba(255,255,255,.14)':'rgba(15,23,42,.08)');
+  root.style.setProperty('--am-glow',lightText?'.75':'.38');
+  hero.classList.add('am-backdrop');var deco=el('div',{'class':'am-deco','aria-hidden':'true'},'<i></i><i></i><i></i><b></b>');hero.insertBefore(deco,hero.firstChild)}}
+var heroBox=hero&&(hero.querySelector('h1')||{}).parentElement;
+var formSeen=false,heroGone=false;
+function paint(){var h=root.scrollHeight-innerHeight;prog.style.transform='scaleX('+(h>0?Math.min(1,scrollY/h):0)+')';
+ var hb=hero?hero.getBoundingClientRect().bottom:innerHeight;heroGone=hb<60;
+ bar.classList.toggle('am-show',heroGone&&!formSeen);var showDock=scrollY>innerHeight*0.6&&!formSeen;dock.classList.toggle('am-show',showDock);d.body.classList.toggle('am-docked',showDock)}
+addEventListener('scroll',function(){requestAnimationFrame(paint)},{passive:true});addEventListener('resize',paint);
+if('IntersectionObserver' in window&&target){new IntersectionObserver(function(es){formSeen=es[0].isIntersecting;paint()},{threshold:0.15}).observe(target)}
+paint();
+if(still||!('IntersectionObserver' in window))return;
+root.classList.add('am-js');
+if(heroBox)heroBox.classList.add('am-hero');
+var items=[];
+[].slice.call(d.querySelectorAll('section,[data-aimva-section]')).forEach(function(s){if(s===hero||s.contains(hero)||(hero&&hero.contains(s)))return;
+ var kids=[].slice.call(s.querySelectorAll('.f,.t-feat,.plan,.hl,figure,li,details,[class*=card],[class*=step],[class*=feature],[class*=service]')).filter(function(k){return k.tagName!=='OL'&&k.tagName!=='UL'&&k.closest('section,[data-aimva-section]')===s});
+ kids=kids.filter(function(k){return!kids.some(function(o){return o!==k&&o.contains(k)})});
+ if(kids.length>=2&&kids.length<=24){var h=s.querySelector('h2');if(h)items.push([h,0]);kids.forEach(function(k,i){items.push([k,(i%4)*70])})}else items.push([s,0])});
+var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){var t=e.target;setTimeout(function(){t.classList.add('am-on')},+t.dataset.amDelay||0);io.unobserve(t)}})},{rootMargin:'0px 0px -8% 0px',threshold:0.08});
+items.forEach(function(x){var t=x[0];if(t.getBoundingClientRect().top<innerHeight*0.9)return;t.classList.add('am-in');t.dataset.amDelay=x[1];io.observe(t)});
+})();</script><style>@media(max-width:820px){#aimva-sample{bottom:84px!important}}</style><div id="aimva-sample" style="position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147483647;max-width:calc(100% - 32px);background:#0f2b2d;color:#fff;font:500 13px/1.4 system-ui,sans-serif;padding:10px 16px;border-radius:999px;box-shadow:0 10px 30px rgba(0,0,0,.25);text-align:center">Sample page made with AIMVA's page builder · <a href="/" style="color:#f4a21c;font-weight:600">Back to AIMVA</a></div></body></html>

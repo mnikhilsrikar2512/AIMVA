@@ -174,3 +174,60 @@ def test_video_still_goes_to_fal_first(both_keys, mock_http):
                                                    "duration": "6"})
     assert r.status_code == 200, r.text
     assert fal.called and not veo.called
+
+
+# ---- spot edits and new sizes on Google when there's no studio key (2026-11-27) ----------------------------------
+@pytest.fixture
+def google_only(auth_client, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "g-platform-key")
+    monkeypatch.delenv("FAL_KEY", raising=False)
+    return auth_client
+
+
+def test_spot_edit_goes_to_google_and_keeps_the_rest_of_the_picture(google_only, mock_http):
+    a = _picture(google_only, mock_http)
+    gemini = mock_http.post(GEMINI_IMG_URL).respond(json=gemini_answer(color=(250, 250, 250), size=(64, 64)))
+    free = mock_http.get(url__startswith=POLL).respond(500)
+    r = google_only.post(f"/api/content/image/{a['id']}/edit",
+                         json={"pins": [{"x": 0.25, "y": 0.25, "r": 0.1, "text": "add a white lamp"}]})
+    assert r.status_code == 200, r.text
+    assert gemini.called and not free.called
+    assert "add a white lamp" in gemini.calls[0].request.read().decode()
+    e = r.json()
+    assert e["params"]["edit_engine"] == "AIMVA Studio edit" and not leaks(str(e)) and "flux" not in str(e).lower()
+    img = Image.open(io.BytesIO(google_only.get(e["url"]).content)).convert("RGB")
+    assert img.getpixel((16, 16))[0] > 150  # the commented spot changed
+    assert img.getpixel((60, 60)) == (20, 40, 200)  # far from the comment: untouched
+
+
+def test_spot_edit_falls_back_to_the_free_engine_when_google_fails(google_only, mock_http):
+    a = _picture(google_only, mock_http)
+    mock_http.post(GEMINI_IMG_URL).respond(500)
+    free = mock_http.get(url__startswith=POLL).respond(200, content=png((250, 250, 250)), headers={"content-type": "image/png"})
+    r = google_only.post(f"/api/content/image/{a['id']}/edit",
+                         json={"pins": [{"x": 0.5, "y": 0.5, "r": 0.1, "text": "add a white lamp"}]})
+    assert r.status_code == 200, r.text
+    assert free.called and "flux" not in str(r.json()).lower()
+
+
+def test_extend_goes_to_google(google_only, mock_http):
+    a = _picture(google_only, mock_http)
+    gemini = mock_http.post(GEMINI_IMG_URL).respond(json=gemini_answer(color=(250, 250, 250), size=(36, 64)))
+    free = mock_http.get(url__startswith=POLL).respond(500)
+    r = google_only.post(f"/api/content/image/{a['id']}/extend", json={"size": "9:16"})
+    assert r.status_code == 200, r.text
+    assert gemini.called and not free.called and r.json()["params"]["edit_engine"] == "AIMVA Studio edit"
+
+
+def test_reference_with_typeset_words_sends_the_plain_picture(google_only, mock_http):
+    mock_http.post(IMAGEN_URL).respond(json=imagen_answer(color=(20, 40, 200)))
+    r = google_only.post("/api/content/image", json={"prompt": "poster saying 'Diwali Sale'", "size": "1:1", "smart_prompt": False})
+    a = r.json()[0]
+    assert a["params"].get("text_layers"), a  # words were typeset on top
+    gemini = mock_http.post(GEMINI_IMG_URL).respond(json=gemini_answer())
+    r = google_only.post("/api/content/image", json={"prompt": "same poster at the beach", "reference": f"asset:{a['id']}",
+                                                     "smart_prompt": False})
+    assert r.status_code == 200, r.text
+    sent = json.loads(gemini.calls[0].request.content)["contents"][0]["parts"][1]["inlineData"]["data"]
+    plain = Image.open(io.BytesIO(base64.b64decode(sent))).convert("RGB")
+    assert plain.getpixel((32, 58)) == (20, 40, 200)  # no white text band copied into the reference
