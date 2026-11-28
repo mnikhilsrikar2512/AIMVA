@@ -320,3 +320,25 @@ def test_calendar_feed_lists_bookings_and_needs_the_secret_link(auth_client, cli
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/calendar")
     assert "BEGIN:VEVENT" in r.text and "SUMMARY:Visit: Ravi\\, Kumar" in r.text and "DTSTART:20261130T053000Z" in r.text
     assert client.get(path.replace(".ics", "x.ics")).status_code == 404  # a tampered link shows nothing
+
+
+def test_a_time_agreed_on_a_call_goes_on_the_calendar(auth_client, db):
+    turn_on(auth_client)
+    a = auth_client.post("/api/voice/agents", json={"name": "Desk", "language": "en-IN", "greeting": "Hi.",
+                                                   "questions": ["May I have your name?", "What's your phone number?",
+                                                                 "When would you like to visit?"]}).json()
+    cid = auth_client.post(f"/api/voice/agents/{a['id']}/calls").json()["call"]["id"]
+    for text in ["Ravi Kumar", "+919876543210", "today at 4 pm"]:
+        r = auth_client.post(f"/api/voice/calls/{cid}/turn", json={"text": text})
+        assert r.status_code == 200, r.text
+    assert r.json()["status"] == "completed"
+    b = db.scalar(select(Booking).where(Booking.source == "call"))
+    assert b and b.starts_at == ist(30, 16) and b.kind == "visit" and b.lead_id
+
+
+def test_a_question_back_on_a_call_is_not_taken_as_the_answer(auth_client, db):
+    a = auth_client.post("/api/voice/agents", json={"name": "Desk", "language": "en-IN", "greeting": "Hi.",
+                                                   "questions": ["May I have your name?", "What's your phone number?"]}).json()
+    cid = auth_client.post(f"/api/voice/agents/{a['id']}/calls").json()["call"]["id"]
+    r = auth_client.post(f"/api/voice/calls/{cid}/turn", json={"text": "Where are you located?"}).json()
+    assert r["call"]["answers"] == {} and r["status"] == "active"

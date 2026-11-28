@@ -57,7 +57,7 @@ function RailLink({ it, expanded, onNavigate, badge }) {
   const link = (
     <Link to={it.to} state={{ rail: true }} onClick={onNavigate} aria-current={isActive ? "page" : undefined}
       className={cx("relative flex rounded-md font-medium",
-        expanded ? "h-9 items-center gap-3 px-3.5 text-sm" : "flex-col items-center justify-center gap-1 px-0 py-[7px] text-[11.5px] leading-none tracking-[-0.01em] [@media(max-height:820px)]:gap-0.5 [@media(max-height:820px)]:py-[2px]",
+        expanded ? "h-9 items-center gap-3 px-3.5 text-sm" : "flex-col items-center justify-center gap-1 px-0 py-[7px] text-[11.5px] leading-none tracking-[-0.01em] [@media(max-height:920px)]:gap-0.5 [@media(max-height:920px)]:py-[2px]",
         isActive ? "bg-white/[0.06] text-bg" : "text-bg/70 hover:bg-white/[0.06] hover:text-bg")}>
       {/* Active: a still 3px cyan bar on the left edge (bright cyan is allowed on the dark rail only). */}
       {isActive && <span aria-hidden className={cx("absolute left-0 w-[3px] rounded-r bg-peach", expanded ? "top-2 bottom-2" : "top-3 bottom-3")} />}
@@ -95,7 +95,7 @@ function Sidebar({ onNavigate, expanded = true, pinned, onPin }) {
   const navigate = useNavigate();
   return (
     <div className={cx("flex h-full flex-col bg-strong text-bg [&_:focus-visible]:outline-brand-on-dark", expanded ? "px-2" : "px-1")}>
-      <div className={cx("flex h-14 shrink-0 items-center [@media(max-height:820px)]:h-11", expanded ? "px-2.5" : "justify-center")}>
+      <div className={cx("flex h-14 shrink-0 items-center [@media(max-height:920px)]:h-11", expanded ? "px-2.5" : "justify-center")}>
         <Link to="/app" className="flex items-center gap-2.5" aria-label="AIMVA home" onClick={onNavigate}>
           <img src="/logo-on-dark.svg" alt="" className="size-7 shrink-0" />
           {expanded && <span className="font-display text-base font-bold tracking-tight text-bg">AIMVA</span>}
@@ -111,8 +111,8 @@ function Sidebar({ onNavigate, expanded = true, pinned, onPin }) {
           <div key={g.group || "home"} role="group" aria-label={g.group || "Home"}>
             {/* Named groups (owner, 2026-11-29): a new user reads where things are instead of guessing. */}
             {g.group ? (
-              <span className={cx("block truncate font-semibold uppercase text-bg/45", gi > 0 && "mt-1.5 border-t border-white/10 [@media(max-height:820px)]:mt-1",
-                expanded ? "px-3.5 pb-1 pt-2 text-[11px] tracking-wider" : "px-0.5 pb-0.5 pt-1.5 text-center text-[9.5px] tracking-wide [@media(max-height:820px)]:pb-0 [@media(max-height:820px)]:pt-1 [@media(max-height:820px)]:text-[9px]")}>{g.group}</span>
+              <span className={cx("block truncate font-semibold uppercase text-bg/45", gi > 0 && "mt-1.5 border-t border-white/10 [@media(max-height:920px)]:mt-1",
+                expanded ? "px-3.5 pb-1 pt-2 text-[11px] tracking-wider" : "px-0.5 pb-0.5 pt-1.5 text-center text-[9.5px] tracking-wide [@media(max-height:920px)]:pb-0 [@media(max-height:920px)]:pt-1 [@media(max-height:920px)]:text-[9px]")}>{g.group}</span>
             ) : null}
             {g.items.map((it) => <RailLink key={it.to} it={it} expanded={expanded} onNavigate={onNavigate} badge={it.to === "/app/leads" ? unseen : 0} />)}
           </div>

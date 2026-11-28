@@ -385,3 +385,20 @@ def test_insights_rank_channels_by_buyers_not_by_count(auth_client):
     db.close()
     first = auth_client.get("/api/analytics/insights").json()["items"][0]
     assert "4 of 8 'website' leads bought" in first and "'whatsapp'" in first
+
+
+def test_incoming_call_is_answered_by_the_assistant(auth_client, client, db):
+    from app.models import Call, Lead, User
+    auth_client.post("/api/integrations/twilio/key", json={"values": {"account_sid": "AC1", "auth_token": "tok", "from_number": "+15550001"}})
+    new_agent(auth_client, questions=["Your name?", "Your email?"])
+    owner = db.query(User).filter(User.email == "owner@example.com").one()
+    db.add(Lead(user_id=owner.id, name="Ravi", phone="+919876543210", source="website", message="నాకు వివరాలు కావాలి"))
+    db.commit()
+    url = auth_client.get("/api/voice/incoming").json()["url"]
+    path = url[url.index("/api/"):]
+    r = tw_post(client, path, data={"From": "+919876543210", "To": "+15550001"})
+    assert r.status_code == 200 and "thank you for calling" in r.text.lower() and "<Gather" in r.text
+    c = db.query(Call).order_by(Call.id.desc()).first()
+    assert c.lead_id and c.transcript[0]["incoming"] and c.to_number == "+919876543210"
+    assert client.post(path, data={"From": "+911"}).status_code == 403  # no Twilio signature, no call
+    assert tw_post(client, path.replace("incoming/", "incoming/x"), data={"From": "+911"}).status_code == 404
