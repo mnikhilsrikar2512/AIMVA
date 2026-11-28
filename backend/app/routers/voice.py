@@ -110,13 +110,27 @@ def delete_agent(aid: int, user: User = Depends(current_user), db: Session = Dep
 # A switch of language must not change who is talking: same warmth, same short spoken sentences.
 SAME_TONE = ("Keep exactly the same warm, friendly, relaxed tone and short sentences as the rest of the call. Speak "
              "everyday spoken {lang}, the way people really talk on the phone (mixing in common English words is fine), "
-             "not formal or written language. Use the caller's first name only, without honorifics, as in English.")
+             "not formal or written language. Use the caller's first name only, without honorifics, as in English. "
+             + "{spoken}")
+# Sound like a person on the phone, not a form being read out (owner, 2026-11-29: "should sound more natural").
+SPOKEN = ("This is spoken aloud on a phone call, so: one or two short sentences, at most about 30 words; contractions "
+          "(I'll, you're, that's); react to what they actually said in a few words and vary it (never the same 'Got it' "
+          "every time); use their name only now and then, not in every reply; no lists, no line breaks, no emojis, no "
+          "brackets; ask one thing at a time, casually, the way a friendly receptionist would.")
 
 
 # Callers ask things the script doesn't cover ("where are you?", "do you do weekends?"). Answer, then carry on.
 OFF_SCRIPT = ("If the caller asked a question or said something off the script, first answer it in one short sentence from "
               "the facts above; if the facts don't cover it, say the team will confirm it, never guess a price, time or "
               "promise. Then carry on with the task. If their message also answers the current question, count it.")
+
+
+def spoken(text: str) -> str:
+    """Text the voice reads well: no emojis, markdown, line breaks or bracketed asides."""
+    t = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF\uFE0F]", "", text or "")
+    t = re.sub(r"[*_#`>]+", "", t)
+    t = re.sub(r"\s*\([^)]{0,80}\)", "", t)
+    return re.sub(r"\s+", " ", t).strip()
 
 
 def _asks(text: str) -> bool:
@@ -159,18 +173,23 @@ def _next_reply(agent: VoiceAgent, call: Call, user_text: str, write=None, facts
     history = "\n".join(f"{t['role']}: {t['text']}" for t in call.transcript[-12:])
     lang = ai_registry.voice_languages().get(call_lang(agent, call), LANGS.get(agent.language, "English"))
     if remaining:
-        task = f"Questions still to ask, in order: {remaining}.\nAcknowledge briefly, then ask the next question."
+        task = (f"Questions still to ask, in order: {remaining}.\nReact briefly, then ask the next question in your own casual "
+                "words, short, the way you'd say it out loud (don't read it word for word).")
     elif _wrapping(call):
         task = "You already wrapped up. Answer them in one short sentence if needed, then say goodbye. Do not ask anything."
     else:
         task = ("All questions are answered. Thank them, confirm the next step in one sentence and say goodbye. "
                 "Do not ask any question: the call ends after this.")
+    said = [t["text"] for t in call.transcript if t["role"] == "agent"][-1:]
+    name = next((a.split()[0] for q, a in (call.answers or {}).items() if re.search(r"\bname\b", q, re.I) and a.strip()), "")
+    if name and said and re.search(rf"\b{re.escape(name)}\b", said[0], re.I):
+        task += f" Don't say {name}'s name in this reply."
     ai = write and write(f"Conversation so far:\n{history}\nuser: {user_text}\n\n"
              + (f"Facts about the business (the only things you may state): {facts}\n" if facts else "")
-             + f"{task}\n{OFF_SCRIPT}\nReply in {lang} as the agent. {SAME_TONE.format(lang=lang)}",
+             + f"{task}\n{OFF_SCRIPT}\nReply in {lang} as the agent. {SAME_TONE.format(lang=lang, spoken=SPOKEN)}",
              system=agent.instructions, max_tokens=220)
     if ai:
-        return ai
+        return spoken(ai)
     if remaining:
         return ("Thanks! " if asked else "") + remaining[0]
     return "Thank you, that's everything I need. Our team will confirm your visit shortly. Have a great day!"

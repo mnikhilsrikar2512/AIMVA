@@ -70,9 +70,12 @@ def test_timeline_merges_every_channel(auth_client, client, db, mock_http):
     assert [i["at"] for i in v["timeline"]] == sorted((i["at"] for i in v["timeline"]), reverse=True)
 
 
-def test_voice_call_appears_on_lead(auth_client):
+def test_voice_call_appears_on_lead(auth_client, db):
+    from app.models import Call
     agent = auth_client.post("/api/voice/agents", json={"name": "Sales", "questions": ["Name?", "Email or phone?"]}).json()
     cid = auth_client.post(f"/api/voice/agents/{agent['id']}/calls").json()["call"]["id"]
+    db.get(Call, cid).channel = "phone"  # a real call: practice calls never make a lead
+    db.commit()
     auth_client.post(f"/api/voice/calls/{cid}/turn", json={"text": "I'm Meera"})
     out = auth_client.post(f"/api/voice/calls/{cid}/turn", json={"text": "meera@x.com, thanks so much"}).json()
     v = lead_view(auth_client, out["call"]["lead_id"])
