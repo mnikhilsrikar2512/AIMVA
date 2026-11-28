@@ -59,7 +59,27 @@ def import_lead(db: Session, user_id: int, item: dict, campaign: Optional[Campai
                        campaign_id=campaign.id if campaign else None, product_id=campaign.product_id if campaign else None)
     if lang:
         lead.language = lang
+    _call_back(db, user_id, lead, bg)
     return lead
+
+
+def _call_back(db: Session, user_id: int, lead: Lead, bg=None) -> None:
+    """Ad leads get the same call back as page leads: the call assistant rings them (inside calling hours) when
+    call-backs are on, or the lead shows why not (owner, 2026-11-29: lead -> WhatsApp -> call -> calendar)."""
+    from .routers.sites import _dial_back, _e164
+    from .security import rate_limit
+    number = _e164(lead.phone or "", "+91") if lead.phone else ""
+    if not number:
+        return
+    try:
+        rate_limit(f"callback-num:{number}", 1, 900)
+    except HTTPException:
+        return
+    db.commit()  # the call back reads the lead in its own session
+    if bg is not None:
+        bg.add_task(_dial_back, user_id, lead.id, number, None)
+    else:
+        _dial_back(user_id, lead.id, number, None)
 
 
 def import_form(db: Session, campaign: Campaign, token: str, bg=None) -> int:

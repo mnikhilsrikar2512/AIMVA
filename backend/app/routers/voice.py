@@ -225,9 +225,66 @@ def _process_turn(db: Session, agent: VoiceAgent, call: Call, text: str, written
     return {"reply": reply, "sentiment": s, "status": call.status, "call": call_out(call)}
 
 
-def _finish(db: Session, user_id: int, call: Call, bg: Optional[BackgroundTasks]) -> None:
-    if call.lead_id or not call.answers:
+TIME_QUESTION = re.compile(r"\b(when|time|date|day|visit|demo|call ?back|appointment|slot|schedule)\b", re.I)
+
+
+def _book_from_call(db: Session, user_id: int, call: Call) -> None:
+    """The time a caller agreed on the call goes on the calendar (owner, 2026-11-29: call -> calendar), when the
+    owner has set their hours. The nearest free slot that day within two hours is taken; otherwise the lead says
+    which time they asked for, so the team can confirm it."""
+    from datetime import datetime, timedelta
+    from .. import booking as B
+    from ..models import Lead
+    from .leads import add_event
+    asked = [(q, a) for q, a in (call.answers or {}).items() if TIME_QUESTION.search(q)]
+    if not asked or not B.is_on(db, user_id):
         return
+    question, text = asked[-1]
+    kind = "callback" if re.search(r"\bcall", question, re.I) and not re.search(r"visit|demo|appointment", question, re.I) else "visit"
+    day, minutes = B.parse_when(text)
+    if day is None or minutes is None:  # spoken in Telugu, Tamil...: read it in English first
+        write = writer(db, user_id, agent="call_assistant")
+        english = write and write(f"Rewrite this day and time in plain English words, like 'tomorrow at 5 pm' or 'Saturday at "
+                                  f"11 am'. Reply with only that, or 'none'.\n{text}", max_tokens=30)
+        if english and "none" not in english.lower():
+            day, minutes = B.parse_when(english)
+    user, lead = db.get(User, user_id), (db.get(Lead, call.lead_id) if call.lead_id else None)
+    if not user or day is None or minutes is None:
+        if lead:
+            add_event(db, lead, "call", "Asked for a time on the call", f"They said: {text[:200]}. Confirm a time with them.")
+            db.commit()
+        return
+    want = B.to_utc(datetime.combine(day, datetime.min.time()) + timedelta(minutes=minutes))
+    phone = (lead.phone if lead else "") or call.to_number or ""
+    slots = [x for x in B.free_slots(db, user_id, kind, start=want - timedelta(hours=2), days=1, phone=phone) if abs(x - want) <= timedelta(hours=2)]
+    if not slots:
+        if lead:
+            add_event(db, lead, "call", "Asked for a time that isn't free", f"They said: {text[:200]}. Offer them another time.")
+            db.commit()
+        return
+    at = B.nearest(slots, want, 1)[0]
+    try:
+        b = B.book(db, user, at, kind=kind, lead=lead, source="call", name=(lead.name if lead else ""), phone=phone,
+                   note=f"Agreed on a call: {text[:200]}")
+    except B.SlotTaken:
+        return
+    if lead:
+        add_event(db, lead, "call", "Booked on the call", B.booking_out(db, b).get("label", ""))
+        db.commit()
+
+
+def _finish(db: Session, user_id: int, call: Call, bg: Optional[BackgroundTasks]) -> None:
+    if call.answers and call.lead_id is None:
+        _make_lead(db, user_id, call, bg)
+    if call.answers and call.status == "completed":
+        try:
+            _book_from_call(db, user_id, call)
+        except Exception:  # booking is a bonus: a failure here must never lose the call or the lead
+            import logging
+            logging.getLogger("aimva.voice").exception("Booking from call %s failed", call.id)
+
+
+def _make_lead(db: Session, user_id: int, call: Call, bg: Optional[BackgroundTasks]) -> None:
     c = _extract_contact(call.answers)
     if c["email"] or c["phone"]:
         summary = " | ".join(f"{q} {a}" for q, a in call.answers.items())
