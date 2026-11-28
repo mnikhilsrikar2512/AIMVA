@@ -83,7 +83,7 @@ def main() -> int:
         ids = meta_ads.publish(c, acct, load=load)
     except meta_ads.MetaError as e:
         print(f"Stopped: {e}")
-        if "Facebook page" in str(e):  # usually the address-bar profile id instead of the API page id
+        if "Facebook page" in str(e) and "does not exist" in str(e):  # usually the address-bar profile id instead of the API page id
             try:
                 found = meta_ads.pages(token)
                 print("Pages this token can reach (use the id as META_SANDBOX_PAGE_ID):" if found else
