@@ -6,7 +6,7 @@ and restore. Caddy's HTTPS step could not be tested without a real domain.
 
 ## Before you start
 
-- A Linux server with Docker (Ubuntu 24.04, 2 GB RAM is enough to start; Hetzner, DigitalOcean, AWS Lightsail…).
+- A Linux server with Docker (Ubuntu 24.04, 4 GB RAM, since ClamAV malware scanning alone needs about 1.5 GB; Hetzner, DigitalOcean, AWS Lightsail…).
 - A domain, with an **A record** pointing at the server's IP (for example `app.yourbrand.com`).
 - Ports 80 and 443 open.
 - Take the legacy Google Apps Script offline first: it stores plaintext passwords (see `legacy/`).
@@ -30,6 +30,7 @@ answer `{"ok": true, "database": true}`. Then set up an uptime check (UptimeRobo
 | `app` | API and web app, `WEB_CONCURRENCY` worker processes. Migrations run on start under a lock. |
 | `db` | Postgres 16, data in the `pgdata` volume. |
 | `caddy` | HTTPS certificates (Let's Encrypt) for `DOMAIN`, `TEAM_DOMAIN` and customers' verified custom domains. |
+| `clamav` | ClamAV (`clamd`) scans every upload for malware before it is saved. Not reachable from outside. |
 | `backup` | Database dump + uploads tarball every day at `BACKUP_HOUR_UTC`, kept `BACKUP_KEEP_DAYS` days in `deploy/backups/`. |
 
 Several workers are safe: the agent scheduler runs on one at a time (database lease), rate limits live in the database,
@@ -95,6 +96,14 @@ Your staff use a separate app at `TEAM_DOMAIN` (set it in `deploy/.env` and poin
 
 Customers add a domain to a site, point a CNAME (or an A record for a bare domain) at your `DOMAIN`, and click Verify.
 Caddy then gets a certificate on the first visit. Caddy asks AIMVA first, so it only does this for verified domains.
+
+## Malware scanning
+
+Uploads (brand files, photos, reference files) are scanned by the `clamav` service before anything opens or saves
+them. `clamd` holds its signature database in memory and needs about 1.5 GB of RAM, so plan for at least 4 GB on the
+server. Its first start downloads the signatures and can take a few minutes; the app waits for it. If `clamd` stops
+answering, uploads are refused with "File checks are busy" until it is back, and production will not start without
+`CLAMAV_HOST`.
 
 ## Known limits
 

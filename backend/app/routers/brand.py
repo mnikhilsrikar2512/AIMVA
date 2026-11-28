@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from .. import malware
 from ..brand import UPLOADS, BadImage, get_kit, save_upload, suggest_palette
 from ..db import get_db
 from ..models import BrandAsset, BrandKit, User
@@ -108,6 +109,7 @@ async def upload_asset(file: UploadFile = File(...), kind: Literal["logo", "imag
     if len(_assets(db, user.id)) >= MAX_ASSETS:
         raise HTTPException(400, f"You can keep up to {MAX_ASSETS} brand files. Delete some first.")
     data = await file.read(5 * 1024 * 1024 + 1)
+    malware.scan(data, user.id)
     try:
         info = save_upload(user.id, data)
     except BadImage as e:

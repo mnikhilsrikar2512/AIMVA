@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import discreet
+from .. import discreet, malware
 from ..config import settings
 from ..db import get_db
 from ..prompt_sense import read_prompt
@@ -1083,6 +1083,7 @@ async def upload_image(file: UploadFile = File(...), description: str = Form("",
     data = await file.read(MAX_UPLOAD_BYTES + 1)
     if len(data) > MAX_UPLOAD_BYTES:
         raise HTTPException(413, "That file is over 20 MB. Export a smaller JPG or PNG and try again.")
+    malware.scan(data, user.id)
     try:
         img = Image.open(io.BytesIO(data))
         img.load()

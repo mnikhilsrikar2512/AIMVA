@@ -14,6 +14,7 @@ from PIL import Image, UnidentifiedImageError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .. import malware
 from ..brand import UPLOADS
 from ..db import get_db
 from ..models import ReferenceFile, User
@@ -114,6 +115,7 @@ async def upload_ref(file: UploadFile = File(...), user: User = Depends(current_
         raise HTTPException(400, "Files must be 15 MB or smaller.")
     if not data:
         raise HTTPException(400, "That file is empty.")
+    malware.scan(data, user.id)
     info = classify(file.filename or "upload", data)
     text = " ".join(info["text"].split())[:MAX_TEXT]  # collapse whitespace, cap length
     if info["kind"] == "document" and len(text) < 20:
