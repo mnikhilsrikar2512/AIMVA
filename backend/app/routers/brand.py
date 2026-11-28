@@ -170,4 +170,6 @@ def serve_file(path: str, user: User = Depends(current_user)):
     f = (UPLOADS / path).resolve()
     if own not in f.parents or not f.is_file():
         raise HTTPException(404, "File not found.")
-    return FileResponse(f, headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=86400"})
+    return FileResponse(f, headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=86400",
+                                     # an uploaded file can never run as a page on the app's origin
+                                     "Content-Security-Policy": "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox"})

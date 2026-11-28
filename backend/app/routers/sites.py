@@ -1670,7 +1670,7 @@ def site_brochure(slug: str, db: Session = Depends(get_db)):
     if not r or r.user_id != s.user_id or r.kind != "document" or not (UPLOADS / r.path).exists():
         raise HTTPException(404, "Brochure not found.")
     return FileResponse(UPLOADS / r.path, media_type=r.content_type, filename=r.filename,
-                        headers={"X-Content-Type-Options": "nosniff", "Content-Disposition": f'inline; filename="{re.sub(r"[^A-Za-z0-9._-]", "_", r.filename)}"'})
+                        headers={"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox", "Content-Disposition": f'inline; filename="{re.sub(r"[^A-Za-z0-9._-]", "_", r.filename)}"'})
 
 
 @router.get("/s/{slug}/privacy", response_class=HTMLResponse)
@@ -1695,7 +1695,8 @@ def site_privacy(slug: str, db: Session = Depends(get_db)):
 Meta passes your answers to us, and we may tell Meta whether your enquiry turned into a customer so our ads reach the right people.</p>
 <h2>Your choices</h2><p>Reply STOP on WhatsApp to stop messages. Ask us any time to see or delete your details.{contact}</p>
 <p><a href="/s/{H.escape(slug)}">Back to {biz}</a></p></body></html>"""
-    return HTMLResponse(html, headers={"X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin"})
+    return HTMLResponse(html, headers={"Content-Security-Policy": SITE_CSP, "X-Content-Type-Options": "nosniff",
+                                       "Referrer-Policy": "strict-origin-when-cross-origin"})
 
 
 @router.get("/s/{slug}/{page}", response_class=HTMLResponse)

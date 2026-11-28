@@ -507,6 +507,10 @@ def load_demo(db, password: str = DEFAULT_PASSWORD, random_seed: int = 42) -> li
 
 def cmd_seed(args) -> int:
     refuse_in_production("seed demo data", args.allow_production)
+    if settings.is_production and args.password == DEFAULT_PASSWORD:
+        # the default demo password is published in the docs: never let it open accounts on a real server
+        import secrets
+        args.password = secrets.token_urlsafe(18)
     current, head = alembic_heads()
     if current != head:
         sys.exit(f"The schema is at {current or 'nothing'}, not {head}. Run: scripts/db.py migrate")
