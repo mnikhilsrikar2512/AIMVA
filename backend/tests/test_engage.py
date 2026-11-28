@@ -228,7 +228,7 @@ def test_agent_crud(auth_client):
     assert auth_client.get("/api/voice/agents").json() == []
 
 
-def test_full_qualification_call_creates_lead(auth_client):
+def test_practice_call_runs_the_whole_script_but_never_makes_a_lead(auth_client):
     a = new_agent(auth_client)
     start = auth_client.post(f"/api/voice/agents/{a['id']}/calls").json()
     assert a["questions"][0] in start["reply"]
@@ -237,10 +237,9 @@ def test_full_qualification_call_creates_lead(auth_client):
     talk(auth_client, cid, "priya@acme.io or +91 99000 11122")
     talk(auth_client, cid, "A 2BHK, budget 50 lakhs")
     last = talk(auth_client, cid, "Saturday morning works great, thanks!")
-    assert last["status"] == "completed" and last["call"]["lead_id"]
+    assert last["status"] == "completed" and not last["call"]["lead_id"]
     assert last["call"]["sentiment"] > 0
-    lead = auth_client.get("/api/leads").json()[0]
-    assert lead["name"] == "Priya Sharma" and lead["email"] == "priya@acme.io" and lead["source"] == "voice"
+    assert auth_client.get("/api/leads").json() == []  # owner, 2026-11-29: practice calls are for testing, not leads
     assert auth_client.post(f"/api/voice/calls/{cid}/turn", json={"text": "hello?"}).status_code == 400
 
 
@@ -402,3 +401,16 @@ def test_incoming_call_is_answered_by_the_assistant(auth_client, client, db):
     assert c.lead_id and c.transcript[0]["incoming"] and c.to_number == "+919876543210"
     assert client.post(path, data={"From": "+911"}).status_code == 403  # no Twilio signature, no call
     assert tw_post(client, path.replace("incoming/", "incoming/x"), data={"From": "+911"}).status_code == 404
+
+
+def test_a_real_phone_call_makes_the_lead(auth_client, db):
+    from app.models import Call
+    a = new_agent(auth_client)
+    cid = auth_client.post(f"/api/voice/agents/{a['id']}/calls").json()["call"]["id"]
+    db.get(Call, cid).channel = "phone"
+    db.commit()
+    for text in ["My name is Priya Sharma", "priya@acme.io or +91 99000 11122", "A 2BHK, budget 50 lakhs", "Saturday morning"]:
+        last = talk(auth_client, cid, text)
+    assert last["status"] == "completed" and last["call"]["lead_id"]
+    lead = auth_client.get("/api/leads").json()[0]
+    assert lead["name"] == "Priya Sharma" and lead["source"] == "voice"

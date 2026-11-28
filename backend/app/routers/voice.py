@@ -274,6 +274,8 @@ def _book_from_call(db: Session, user_id: int, call: Call) -> None:
 
 
 def _finish(db: Session, user_id: int, call: Call, bg: Optional[BackgroundTasks]) -> None:
+    if call.channel == "browser":  # a practice call only shows how the assistant talks: never a lead or a booking
+        return
     if call.answers and call.lead_id is None:
         _make_lead(db, user_id, call, bg)
     if call.answers and call.status == "completed":

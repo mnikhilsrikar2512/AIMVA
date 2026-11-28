@@ -235,7 +235,7 @@ function TestCall({ agent, onEnded }) {
             <p className={cx("max-w-[80%] rounded-2xl px-3.5 py-2 text-[15px] leading-relaxed", m.role === "agent" ? "rounded-bl-sm bg-surface text-ink" : "rounded-br-sm bg-accent-soft text-strong")}>{m.text}</p>
           </div>
         ))}
-        {!active && call.lead_id && <p className="text-center text-xs text-muted">This call made a lead.</p>}
+        {!active && <p className="text-center text-xs text-muted">Practice only: nothing was saved as a lead or booking. Real calls do that.</p>}
         <div ref={endRef} />
       </div>
       {active ? (
