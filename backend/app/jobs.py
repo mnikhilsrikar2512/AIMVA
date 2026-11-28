@@ -29,6 +29,8 @@ HANDLERS = {
     "wa_reply": "app.auto_reply:run",
     "meta_lead": "app.meta_leads:fetch_lead",
     "meta_won": "app.lead_quality:send_won",
+    "booking_remind": "app.booking:remind",
+    "booking_call": "app.booking:ai_call",
 }
 LOCK = timedelta(minutes=5)  # a running job whose process died is taken over after this
 BACKOFF = (30, 120, 600, 1800)  # seconds before the 2nd, 3rd, 4th... attempt
