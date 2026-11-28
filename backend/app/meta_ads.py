@@ -51,7 +51,7 @@ _CTA_WORDS = [
     (r"call|contact|talk|reach", "CONTACT_US"),
     (r"shop|buy|order", "SHOP_NOW"),
 ]
-_LEAD_CTAS = {"GET_QUOTE", "APPLY_NOW", "SUBSCRIBE", "DOWNLOAD", "GET_OFFER", "BOOK_NOW", "SIGN_UP", "LEARN_MORE", "CONTACT_US"}
+_LEAD_CTAS = {"GET_QUOTE", "APPLY_NOW", "SUBSCRIBE", "DOWNLOAD", "GET_OFFER", "SIGN_UP", "LEARN_MORE", "CONTACT_US"}
 QUESTIONS = {"full_name": "FULL_NAME", "phone_number": "PHONE", "email": "EMAIL", "city": "CITY",
              "company_name": "COMPANY_NAME", "job_title": "JOB_TITLE"}
 
@@ -136,6 +136,8 @@ def cta_type(cta: str, destination: str = "form") -> str:
     words = (cta or "").lower()
     for pattern, kind in _CTA_WORDS:
         if re.search(pattern, words):
+            if destination == "form" and kind == "BOOK_NOW":
+                return "SIGN_UP"  # Meta refuses Book now with a lead form (seen in the sandbox, subcode 1856030)
             if destination == "form" and kind not in _LEAD_CTAS:
                 break
             return kind

@@ -113,7 +113,7 @@ def test_publish_builds_the_whole_lead_ad(auth_client, db, mock_http):
     assert spec["page_id"] == "PG1"
     ld = spec["link_data"]
     assert ld["image_hash"] == "HASH1" and ld["name"] == "Painless root canal" and ld["message"] == "Same-day appointments."
-    assert ld["call_to_action"] == {"type": "BOOK_NOW", "value": {"lead_gen_form_id": "FORM9"}}
+    assert ld["call_to_action"] == {"type": "SIGN_UP", "value": {"lead_gen_form_id": "FORM9"}}
 
     ad = form(r["ad"].calls[0])
     assert ad["adset_id"] == "AS5" and ad["creative"] == {"creative_id": "CR3"} and ad["status"] == "ACTIVE"
@@ -264,8 +264,8 @@ def test_needs_budget_and_media(auth_client, db, mock_http):
     assert "picture or video" in auth_client.post(f"/api/campaigns/{c['id']}/publish").json()["detail"]
 
 
-@pytest.mark.parametrize("cta,dest,kind", [("Book an appointment", "form", "BOOK_NOW"), ("Get a free quote", "form", "GET_QUOTE"),
-                                           ("Book a free demo", "form", "BOOK_NOW"), ("Shop now", "form", "LEARN_MORE"),
+@pytest.mark.parametrize("cta,dest,kind", [("Book an appointment", "form", "SIGN_UP"), ("Get a free quote", "form", "GET_QUOTE"),
+                                           ("Book a free demo", "form", "SIGN_UP"), ("Book a visit", "page", "BOOK_NOW"), ("Shop now", "form", "LEARN_MORE"),
                                            ("Shop now", "page", "SHOP_NOW"), ("", "page", "LEARN_MORE"),
                                            ("Claim my offer", "form", "GET_OFFER"), ("Send message", "whatsapp", "WHATSAPP_MESSAGE")])
 def test_button_words_become_meta_buttons(cta, dest, kind):
