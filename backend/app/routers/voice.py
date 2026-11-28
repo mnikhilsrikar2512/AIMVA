@@ -107,6 +107,22 @@ def delete_agent(aid: int, user: User = Depends(current_user), db: Session = Dep
 
 
 # ---- dialogue engine --------------------------------------------------------
+# A switch of language must not change who is talking: same warmth, same short spoken sentences.
+SAME_TONE = ("Keep exactly the same warm, friendly, relaxed tone and short sentences as the rest of the call. Speak "
+             "everyday spoken {lang}, the way people really talk on the phone (mixing in common English words is fine), "
+             "not formal or written language. Use the caller's first name only, without honorifics, as in English.")
+
+
+def _asks(text: str) -> bool:
+    return text.rstrip().rstrip('"\'”).').endswith(("?", "？"))
+
+
+def _wrapping(call: Call) -> bool:
+    """The agent already tried to close the call but asked something, so it waited for one more answer."""
+    agent_turns = [t for t in call.transcript if t["role"] == "agent"]
+    return bool(agent_turns and agent_turns[-1].get("wrap"))
+
+
 def _next_reply(agent: VoiceAgent, call: Call, user_text: str, write=None) -> str:
     asked = [t for t in call.transcript if t["role"] == "agent"]
     q_idx = len(call.answers)
@@ -115,9 +131,16 @@ def _next_reply(agent: VoiceAgent, call: Call, user_text: str, write=None) -> st
         q_idx += 1
     remaining = agent.questions[q_idx:]
     history = "\n".join(f"{t['role']}: {t['text']}" for t in call.transcript[-12:])
-    ai = write and write(f"Conversation so far:\n{history}\nuser: {user_text}\n\n"
-             f"Questions still to ask, in order: {remaining or 'none - wrap up, confirm next steps and say goodbye'}.\n"
-             f"Reply in {ai_registry.voice_languages().get(call_lang(agent, call), LANGS.get(agent.language, 'English'))} as the agent. Acknowledge briefly, then ask the next question.",
+    lang = ai_registry.voice_languages().get(call_lang(agent, call), LANGS.get(agent.language, "English"))
+    if remaining:
+        task = f"Questions still to ask, in order: {remaining}.\nAcknowledge briefly, then ask the next question."
+    elif _wrapping(call):
+        task = "You already wrapped up. Answer them in one short sentence if needed, then say goodbye. Do not ask anything."
+    else:
+        task = ("All questions are answered. Thank them, confirm the next step in one sentence and say goodbye. "
+                "Do not ask any question: the call ends after this.")
+    ai = write and write(f"Conversation so far:\n{history}\nuser: {user_text}\n\n{task}\n"
+             f"Reply in {lang} as the agent. {SAME_TONE.format(lang=lang)}",
              system=agent.instructions, max_tokens=200)
     if ai:
         return ai
@@ -153,15 +176,20 @@ def _process_turn(db: Session, agent: VoiceAgent, call: Call, text: str, written
     call.transcript = call.transcript + [{"role": "user", "text": text, "sentiment": s}]
     user_turns = [t["sentiment"] for t in call.transcript if t["role"] == "user"]
     call.sentiment = round(sum(user_turns) / len(user_turns), 3)
+    wrap = False
     if HANDOFF_WORDS.search(text) or s <= -0.6:
         reply = ("I understand. Let me connect you with a member of our team right away."
                  if agent.handoff_number else "I understand. A member of our team will call you back shortly.")
         call.status = "handoff"
     else:
+        wrapping = _wrapping(call)
         reply = _next_reply(agent, call, text, writer(db, agent.user_id, agent="call_assistant"))
         if len(call.answers) >= len(agent.questions):
-            call.status = "completed"
-    call.transcript = call.transcript + [{"role": "agent", "text": reply}]
+            if _asks(reply) and not wrapping:
+                wrap = True  # it asked them something: hear the answer before hanging up
+            else:
+                call.status = "completed"
+    call.transcript = call.transcript + [{"role": "agent", "text": reply, **({"wrap": True} if wrap else {})}]
     db.commit()
     return {"reply": reply, "sentiment": s, "status": call.status, "call": call_out(call)}
 
