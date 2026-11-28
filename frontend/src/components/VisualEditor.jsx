@@ -1,6 +1,6 @@
 import { createPortal } from "react-dom";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { ArrowUp, Check, ChevronUp, CloudOff, ImagePlus, Loader2, Monitor, MessageSquarePlus, MousePointerClick, Palette, PanelRightClose, PanelRightOpen, Redo2, Smartphone, Sparkles, Undo2, X } from "lucide-react";
+import { ArrowUp, Check, ChevronUp, CloudOff, ImagePlus, Loader2, Monitor, MessageSquarePlus, MousePointerClick, Palette, PanelRightClose, PanelRightOpen, Redo2, Smartphone, Sparkles, Tablet, Undo2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button, Field, Modal, cx } from "./ui";
 import { post } from "../lib/api";
@@ -487,9 +487,12 @@ const VisualEditor = forwardRef(function VisualEditor({ html, siteId, page, onSa
           <button type="button" className="btn-subtle btn-sm" onClick={() => send({ type: "undo" })} disabled={!hist.undo} aria-label="Undo" title="Undo (Ctrl/⌘ Z)"><Undo2 className="size-4" /></button>
           <button type="button" className="btn-subtle btn-sm" onClick={() => send({ type: "redo" })} disabled={!hist.redo} aria-label="Redo" title="Redo (Ctrl/⌘ Shift Z)"><Redo2 className="size-4" /></button>
           <div className="inline-flex rounded-full bg-ink/[0.05] p-0.5">
-            {[["desktop", Monitor], ["mobile", Smartphone]].map(([v, I]) => (
-              <button key={v} type="button" onClick={() => setView(v)} aria-label={`${v} view`} aria-pressed={view === v}
-                className={cx("rounded-full px-2.5 py-1.5", view === v ? "bg-surface text-strong shadow-sm" : "text-muted")}><I className="size-4" /></button>
+            {/* Check the page at each size a visitor uses (owner, 2026-11-29: "no tab layout to check the website"). */}
+            {[["desktop", Monitor, "Desktop"], ["tablet", Tablet, "Tablet"], ["mobile", Smartphone, "Phone"]].map(([v, I, l]) => (
+              <button key={v} type="button" onClick={() => setView(v)} aria-label={`${l} view`} aria-pressed={view === v} title={`${l} view`}
+                className={cx("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-medium", view === v ? "bg-surface text-strong shadow-sm" : "text-muted")}>
+                <I className="size-4" /><span className="hidden lg:inline">{l}</span>
+              </button>
             ))}
           </div>
           <div className="relative">
@@ -531,7 +534,7 @@ const VisualEditor = forwardRef(function VisualEditor({ html, siteId, page, onSa
       <div className="flex min-h-0 flex-1">
       <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden p-2 sm:p-3">
           <iframe ref={frame} title="Page editor" srcDoc={doc} sandbox="allow-scripts" 
-            className={cx("mx-auto block h-full rounded-xl bg-white shadow-sm transition-all", view === "mobile" ? "w-[390px] max-w-full" : "w-full")} />
+            className={cx("mx-auto block h-full rounded-xl bg-white shadow-sm transition-all", view === "mobile" ? "w-[390px] max-w-full" : view === "tablet" ? "w-[820px] max-w-full" : "w-full")} />
           {commenting && note && frame.current && (() => {
             const fx = frame.current.offsetLeft, fy = frame.current.offsetTop, fw = frame.current.clientWidth;
             const top = fy + note.y - scrollY;
