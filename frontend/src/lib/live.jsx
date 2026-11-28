@@ -13,7 +13,7 @@ const LiveContext = createContext({ unseen: 0, connected: false });
 export const useLive = () => useContext(LiveContext);
 
 const SOURCE_LABEL = { website: "landing page", meta: "Meta ads", google: "Google ads", linkedin: "LinkedIn ads",
-  whatsapp: "WhatsApp", voice: "voice call", manual: "manual entry" };
+  whatsapp: "WhatsApp", voice: "voice call", manual: "manual entry", booking: "booking page" };
 const BASE_TITLE = document.title;
 
 // Subscribe a component to live lead events (refresh lists, counts, timelines).
@@ -24,6 +24,17 @@ export function useLeadEvents(handler) {
     const fn = (e) => ref.current(e.detail);
     window.addEventListener("aimva:lead", fn);
     return () => window.removeEventListener("aimva:lead", fn);
+  }, []);
+}
+
+// Subscribe to live booking changes ({type: "booked" | "moved" | "cancelled", booking}).
+export function useBookingEvents(handler) {
+  const ref = useRef(handler);
+  ref.current = handler;
+  useEffect(() => {
+    const fn = (e) => ref.current(e.detail);
+    window.addEventListener("aimva:booking", fn);
+    return () => window.removeEventListener("aimva:booking", fn);
   }, []);
 }
 
@@ -82,6 +93,15 @@ export function LiveProvider({ children }) {
         });
       } else if (d.source === "whatsapp") {
         toast(`${name} messaged on WhatsApp`, { action: { label: "Open", onClick: open } });
+      }
+    });
+    es.addEventListener("booking", (e) => {
+      const d = JSON.parse(e.data);
+      window.dispatchEvent(new CustomEvent("aimva:booking", { detail: d }));
+      // A lead booked by themselves (WhatsApp or the booking page): worth a heads-up wherever you are.
+      if (d.type === "booked" && ["whatsapp", "page"].includes(d.booking.source)) {
+        toast.success(`${d.booking.name || "A lead"} booked ${d.booking.kind === "callback" ? "a call back" : "a time"}`, {
+          description: d.booking.label, action: { label: "Open", onClick: () => navigate("/app/calendar") }, duration: 8000 });
       }
     });
     es.addEventListener("agent", (e) => {

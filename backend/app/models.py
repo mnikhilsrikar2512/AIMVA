@@ -678,3 +678,59 @@ class StaffTaskUpdate(Base):
     author_email: Mapped[str] = mapped_column(String(255))
     body: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class BookingSettings(Base):
+    """When a business can see people: its weekly hours, slot length and how many people fit in one slot.
+    Nothing is offered to a lead until the owner has confirmed these once (`confirmed`), so AIMVA never offers a
+    time the business didn't say it has (app/booking.py)."""
+    __tablename__ = "booking_settings"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True, index=True)
+    confirmed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    hours: Mapped[dict] = mapped_column(JSON, default=dict)  # {"mon": [["10:00", "19:00"]], ..., "sun": []}, business time
+    slot_minutes: Mapped[int] = mapped_column(Integer, default=30)
+    capacity: Mapped[int] = mapped_column(Integer, default=1)  # people who can be booked into the same slot
+    notice_minutes: Mapped[int] = mapped_column(Integer, default=120)  # earliest bookable time from now
+    days_ahead: Mapped[int] = mapped_column(Integer, default=14)
+    label: Mapped[str] = mapped_column(String(40), default="")  # "site visit", "appointment"... "" = from the industry
+    callback_by: Mapped[str] = mapped_column(String(10), default="team")  # team (a person calls) | ai (the voice agent calls)
+    assignees: Mapped[list] = mapped_column(JSON, default=list)  # user ids who take bookings; [] = everyone on the team
+    public_key: Mapped[str] = mapped_column(String(24), unique=True, index=True)  # the public booking page /book/<key>
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class BookingBlock(Base):
+    """Time the business is closed outside its weekly hours pattern: a holiday, a day off, a busy afternoon."""
+    __tablename__ = "booking_blocks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    starts_at: Mapped[datetime] = mapped_column(DateTime, index=True)  # UTC
+    ends_at: Mapped[datetime] = mapped_column(DateTime)
+    note: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class Booking(Base):
+    """A visit/appointment in one of the business's slots, or a call back a lead asked for.
+
+    Double-booking is stopped by the database: an active booking holds a seat (0 .. capacity-1) of its start time,
+    and (user_id, kind, starts_at, seat) is unique. A cancelled booking gives its seat back (seat = NULL)."""
+    __tablename__ = "bookings"
+    __table_args__ = (UniqueConstraint("user_id", "kind", "starts_at", "seat", name="uq_bookings_seat"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    lead_id: Mapped[Optional[int]] = mapped_column(ForeignKey("leads.id", ondelete="SET NULL"), nullable=True, index=True)
+    kind: Mapped[str] = mapped_column(String(12), default="visit")  # visit | callback
+    starts_at: Mapped[datetime] = mapped_column(DateTime, index=True)  # UTC
+    ends_at: Mapped[datetime] = mapped_column(DateTime)
+    seat: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    status: Mapped[str] = mapped_column(String(12), default="booked", index=True)  # booked | done | no_show | cancelled
+    assigned_to: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    source: Mapped[str] = mapped_column(String(20), default="app")  # whatsapp | page | app | call
+    name: Mapped[str] = mapped_column(String(160), default="")
+    phone: Mapped[str] = mapped_column(String(40), default="")
+    note: Mapped[str] = mapped_column(String(500), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

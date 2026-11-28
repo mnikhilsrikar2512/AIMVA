@@ -4,7 +4,8 @@ import { Button, Modal, Spinner, cx } from "./ui";
 import { post } from "../lib/api";
 
 export const LAYOUTS = [
-  ["auto", "Fresh for me", "A layout you haven't used yet"],
+  ["auto", "Recommended", "The best design for your business"],
+  ["studio", "Studio", "Designed for your kind of business"],
   ["showcase", "Showcase", "Premium project microsite"],
   ["split", "Split", "Story left, form right"],
   ["centered", "Centred", "Big headline, form below"],
@@ -19,6 +20,7 @@ function Schematic({ layout }) {
   const s = "fill-current";
   const shapes = {
     auto: <><rect x="6" y="8" width="52" height="6" rx="2" className={s} opacity=".35" /><text x="32" y="34" textAnchor="middle" fontSize="16" className={s}>✦</text></>,
+    studio: <><rect x="6" y="6" width="30" height="9" rx="2" className={s} /><rect x="6" y="18" width="22" height="3" rx="1.5" className={s} opacity=".4" /><rect x="42" y="6" width="16" height="20" rx="3" className={s} opacity=".55" /><rect x="2" y="29" width="60" height="10" rx="2" className={s} opacity=".85" /></>,
     showcase: <><rect x="2" y="2" width="60" height="22" rx="3" className={s} opacity=".85" /><rect x="7" y="9" width="24" height="4" rx="2" fill="#fff" /><rect x="7" y="15" width="10" height="3" rx="1.5" fill="#d4af6a" /><rect x="42" y="9" width="15" height="10" rx="2" fill="#fff" opacity=".35" /><rect x="6" y="28" width="16" height="10" rx="2" className={s} opacity=".3" /><rect x="24" y="28" width="16" height="10" rx="2" className={s} opacity=".3" /><rect x="42" y="28" width="16" height="10" rx="2" className={s} opacity=".3" /></>,
     split: <><rect x="6" y="8" width="26" height="5" rx="2" className={s} /><rect x="6" y="16" width="20" height="3" rx="1.5" className={s} opacity=".4" /><rect x="38" y="8" width="20" height="22" rx="3" className={s} opacity=".55" /><rect x="6" y="34" width="52" height="4" rx="2" className={s} opacity=".25" /></>,
     centered: <><rect x="14" y="7" width="36" height="5" rx="2" className={s} /><rect x="20" y="15" width="24" height="3" rx="1.5" className={s} opacity=".4" /><rect x="26" y="21" width="12" height="4" rx="2" className={s} opacity=".7" /><rect x="10" y="29" width="44" height="10" rx="2" className={s} opacity=".25" /></>,

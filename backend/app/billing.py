@@ -68,6 +68,19 @@ PLANS = {
                 "limits": {"projects": 1, "seats": 1, "sites": 1, "images": 0, "videos": 0, "voice_minutes": 0, "ai_actions": 20}},
 }
 
+# Add-ons sit on top of a paid plan (sample prices, plus GST). Each one becomes a CreditGrant on its meter, so it is
+# spent after the plan's own allowance. "pack" = one-time, usable for `days`; "monthly" = renews with the plan.
+# A pack fills one gap; needing several kinds every month is cheaper on the next plan up.
+ADDONS = {
+    "pictures_100": {"name": "100 more pictures", "meter": "images", "quantity": 100, "price_inr": 599, "kind": "pack", "days": 60},
+    "videos_10":    {"name": "10 more videos", "meter": "videos", "quantity": 10, "price_inr": 999, "kind": "pack", "days": 60},
+    "minutes_100":  {"name": "100 more call minutes", "meter": "voice_minutes", "quantity": 100, "price_inr": 899, "kind": "pack", "days": 60},
+    "ai_2000":      {"name": "2,000 more AI runs", "meter": "ai_actions", "quantity": 2000, "price_inr": 299, "kind": "pack", "days": 60},
+    "business_1":   {"name": "One more business", "meter": "projects", "quantity": 1, "price_inr": 999, "kind": "monthly", "days": 30},
+    "seat_1":       {"name": "One more team member", "meter": "seats", "quantity": 1, "price_inr": 299, "kind": "monthly", "days": 30},
+    "pages_5":      {"name": "5 more live pages", "meter": "sites", "quantity": 5, "price_inr": 499, "kind": "monthly", "days": 30},
+}
+
 
 def enforce() -> bool:
     return os.getenv("BILLING_ENFORCE", "false").strip().lower() == "true"
@@ -250,6 +263,11 @@ def plans():
             for k, p in PLANS.items() if p["public"]]
 
 
+@router.get("/api/billing/addons")
+def addons():
+    return [{"id": k, **{f: a[f] for f in ("name", "meter", "quantity", "price_inr", "kind", "days")}} for k, a in ADDONS.items()]
+
+
 @router.get("/api/billing")
 def my_billing(user: User = Depends(current_user), db: Session = Depends(get_db)):
     return billing_out(db, user)
@@ -343,6 +361,35 @@ def grant_credits(db: Session, admin: User, user_id: int, meter: str, quantity: 
     staff.record(db, admin, "credits.grant", target, note, {"meter": meter, "quantity": quantity, "days": days})
     db.commit()
     return billing_out(db, target)
+
+
+class AddonIn(BaseModel):
+    addon: str
+    note: str = Field("", max_length=300)
+
+
+def apply_addon(db: Session, admin: User, user_id: int, addon: str, note: str = "") -> dict:
+    """Give a customer an add-on you invoiced yourself (until online payments are on). Only on top of a paid plan."""
+    a = ADDONS.get(addon)
+    if not a:
+        raise HTTPException(400, "Unknown add-on.")
+    target = db.get(User, user_id)
+    if not target:
+        raise HTTPException(404, "User not found.")
+    target = payer(db, target)
+    s = subscription(db, target.id)
+    if s.status != "active" or not PLANS[s.plan]["public"]:
+        raise HTTPException(400, "Add-ons go on top of a paid plan. Put the customer on a plan first.")
+    db.add(CreditGrant(user_id=target.id, meter=a["meter"], quantity=a["quantity"],
+                       expires_at=utcnow() + timedelta(days=a["days"]), note=note or f"Add-on {addon} by {admin.email}"))
+    staff.record(db, admin, "addon.grant", target, note, {"addon": addon, "meter": a["meter"], "quantity": a["quantity"]})
+    db.commit()
+    return billing_out(db, target)
+
+
+@router.post("/api/admin/billing/{user_id}/addon")
+def admin_addon(user_id: int, body: AddonIn, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    return apply_addon(db, admin, user_id, body.addon, body.note)
 
 
 @router.post("/api/admin/billing/{user_id}/plan")

@@ -98,8 +98,11 @@ def reply(db: Session, user_id: int, message_id: int, lead_id: Optional[int] = N
     if opt_out.is_out(db, user_id, m.contact):
         return "opted out"
     lead = _lead_for(db, user_id, m.contact, lead_id)
-    if not lead or lead.stage in CLOSED or lead.opted_out_at:
+    if not lead or lead.opted_out_at:
         return "no open lead"
+    if lead.stage in CLOSED:
+        # A closed lead (often "qualified" after booking) can still move or cancel what they booked.
+        return _booking_only(db, user, lead, m) or "no open lead"
     now = utcnow()
     if db.scalar(select(WaMessage.id).where(*mine, WaMessage.direction == "out", WaMessage.sent_by == "",
                                             WaMessage.created_at > now - HUMAN_QUIET).limit(1)):
@@ -132,6 +135,12 @@ def reply(db: Session, user_id: int, message_id: int, lead_id: Optional[int] = N
                {"lead_id": lead.id, "outcome": "handoff"})
         return "handoff"
 
+    from . import booking
+    handled = booking.handle_message(db, user, lead, m.body, language)
+    if handled:
+        text, outcome = handled
+        return f"booking: {outcome}" if _send(db, user, lead, m, text, send_whatsapp) else "failed"
+
     first_touch = not db.scalar(select(WaMessage.id).where(*mine, WaMessage.direction == "out").limit(1))
     d = lead_reply.draft(db, user, lead, "reply")
     if d["by"] != "ai" and not first_touch:
@@ -145,6 +154,16 @@ def reply(db: Session, user_id: int, message_id: int, lead_id: Optional[int] = N
     record(db, user_id, "concierge", f"Replied to {lead.name or lead.phone} on WhatsApp",
            {"lead_id": lead.id, "outcome": "sent", "by": d["by"]})
     return "sent"
+
+
+def _booking_only(db: Session, user: User, lead: Lead, m: WaMessage) -> Optional[str]:
+    from . import booking
+    from .routers.whatsapp import send_whatsapp
+    handled = booking.handle_message(db, user, lead, m.body, lead_reply.language_of(db, lead), closed=True)
+    if not handled:
+        return None
+    text, outcome = handled
+    return f"booking: {outcome}" if _send(db, user, lead, m, text, send_whatsapp) else "failed"
 
 
 def _send(db: Session, user: User, lead: Lead, m: WaMessage, text: str, send_whatsapp) -> bool:

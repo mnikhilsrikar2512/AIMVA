@@ -599,3 +599,12 @@ def test_leadgen_terms_not_accepted_gives_link():
                                                                "Facebook's Lead Generation Terms of Service."}})
     e = meta_ads._fail(r, "audience and budget")
     assert "facebook.com/ads/leadgen/tos" in str(e) and e.status == 400
+
+
+def test_no_payment_method_says_where_to_add_one():
+    r = httpx.Response(400, json={"error": {"message": "Invalid parameter", "code": 100, "error_subcode": 1359188,
+                                             "error_user_title": "No Payment Method",
+                                             "error_user_msg": "Update payment method: Visit the Billing and payment "
+                                                               "center to add a valid payment method."}})
+    e = meta_ads._fail(r, "ad")
+    assert "billing" in str(e).lower() and "Nothing has been spent" in str(e) and e.status == 400

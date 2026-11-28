@@ -256,16 +256,17 @@ export default function SkyHero({ user }) {
 
 /** Languages a lead can write in and get the hello back in (the list the reply engine knows). Borrowed from the
  *  template: a slow strip of small pills under the hero (theirs were flight routes). */
-const LANGS = ["Hindi", "Telugu", "Tamil", "Kannada", "Malayalam", "Marathi", "Bengali", "Gujarati", "Punjabi", "Odia", "Urdu", "Hinglish", "English"];
+// "Hello" in many scripts, never a list of language names (owner 2026-11-24: don't single out languages).
+const HELLOS = [["నమస్తే", "te"], ["வணக்கம்", "ta"], ["नमस्ते", "hi"], ["ನಮಸ್ಕಾರ", "kn"], ["নমস্কার", "bn"], ["നമസ്കാരം", "ml"], ["नमस्कार", "mr"], ["નમસ્તે", "gu"], ["ਸਤ ਸ੍ਰੀ ਅਕਾਲ", "pa"], ["ନମସ୍କାର", "or"], ["آداب", "ur"], ["Namaste ji", "hi-Latn"]];
 export function LanguageStrip() {
   const reduce = useReducedMotion();
-  const row = [...LANGS, ...LANGS];
+  const row = [...HELLOS, ...HELLOS];
   return (
-    <div className="relative overflow-hidden py-5 [mask-image:linear-gradient(90deg,transparent,#000_8%,#000_92%,transparent)]" aria-label={`Replies in ${LANGS.join(", ")}`}>
+    <div className="relative overflow-hidden py-5 [mask-image:linear-gradient(90deg,transparent,#000_8%,#000_92%,transparent)]" aria-label="Leads get their hello back in their own language">
       <motion.ul aria-hidden className="flex w-max gap-2.5" animate={reduce ? undefined : { x: ["0%", "-50%"] }} transition={{ duration: 38, repeat: Infinity, ease: "linear" }}>
         {row.map((l, i) => (
-          <li key={i} className="whitespace-nowrap rounded-full border border-line-strong px-3 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-muted">
-            Lead writes in {l} <span className="text-faint">→</span> reply in {l}
+          <li key={i} lang={l[1]} dir={l[1] === "ur" ? "rtl" : undefined} className="whitespace-nowrap rounded-full border border-line-strong px-3.5 py-1 text-sm font-medium text-muted">
+            {l[0]}
           </li>
         ))}
       </motion.ul>

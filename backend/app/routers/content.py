@@ -78,6 +78,15 @@ def _fal_failed(r: httpx.Response) -> HTTPException:
     return HTTPException(502, f"fal.ai error ({r.status_code}): {r.text[:200]}")
 
 
+def _public_engine(name: str) -> str:
+    """The editing engine as a customer sees it (the same names as the engine picker), never a supplier or model."""
+    if name.startswith("Free FLUX") or name.startswith("Free "):
+        return "AIMVA quick edit (approximate)"
+    if name.startswith("FLUX Fill"):
+        return "AIMVA Studio edit (precise)"
+    return "AIMVA Studio edit" if discreet.leaks(name) else name
+
+
 def _public_label(label: str, kind: str) -> str:
     """What a customer sees as the engine name: neutral, never a supplier or model name."""
     if not label:
@@ -98,6 +107,8 @@ def asset_out(a: Asset) -> dict:
         params["provider"] = discreet.out_ref(params["provider"])
     if "provider_label" in params:
         params["provider_label"] = _public_label(params["provider_label"], a.kind)
+    if isinstance(params.get("edit_engine"), str):
+        params["edit_engine"] = _public_engine(params["edit_engine"])
     if isinstance(params.get("model"), str):
         params["model"] = discreet.out_model(params["model"])
     return {"id": a.id, "kind": a.kind, "prompt": a.prompt, "model": _public_label(a.model, a.kind), "url": a.url,
@@ -186,13 +197,16 @@ def _reference(db: Session, user: User, ref: str) -> Optional[str]:
         a = db.get(Asset, int(raw))
         if not a or a.user_id != user.id or a.kind != "image" or not a.url:
             raise HTTPException(404, "Reference image not found.")
-        if a.url.startswith("/api/files/"):
+        # A picture with words typeset on it guides with the plain picture underneath, or the model copies the words
+        # into the new picture where they can't be edited (found in the 2026-11-27 live run).
+        url = (a.params or {}).get("text_plain_url") or a.url
+        if url.startswith("/api/files/"):
             from ..brand import UPLOADS
             import base64
-            f = UPLOADS / a.url[len("/api/files/"):]
+            f = UPLOADS / url[len("/api/files/"):]
             mime = "image/png" if f.suffix == ".png" else "image/webp" if f.suffix == ".webp" else "image/jpeg"
             return f"data:{mime};base64,{base64.b64encode(f.read_bytes()).decode()}"
-        return a.url
+        return url
     raise HTTPException(400, "Unknown reference image.")
 
 
@@ -1139,6 +1153,42 @@ def _pick_engine(db: Session, user: User, choice: str) -> dict:
     return engine
 
 
+GOOGLE_EDIT_ENGINE = {"ref": "builtin:google", "name": "AIMVA Studio edit", "precise": False}
+
+
+def _google_spot_edit(img, pins, base_prompt: str, masks):
+    """Spot edits on Google when there's no studio key (owner decision 2026-11-27: the paid key edits before the free
+    engine does). None when Google isn't set up or fails, so the free engine can still try."""
+    from .. import google_media
+    from .. import image_edit as IE
+    gk = google_media.primary_key()
+    if not gk:
+        return None
+    try:
+        return IE.google_redraw(lambda png, text: google_media.edit_image(gk, png, text), img, pins, base_prompt, masks)
+    except P.ProviderError as e:
+        log.warning("google spot edit failed (%s): %s; trying the free engine", e.status, e.message)
+    except Exception:  # noqa: BLE001 - any failure hands the edit to the free engine
+        log.warning("google spot edit failed; trying the free engine", exc_info=True)
+    return None
+
+
+def _google_extend(canvas, scene: str):
+    """Extend to another size on Google (the grey border is painted in). None when Google isn't set up or fails."""
+    from .. import google_media
+    from .. import image_edit as IE
+    gk = google_media.primary_key()
+    if not gk:
+        return None
+    try:
+        return IE.open_rgb(google_media.edit_image(gk, IE.png_bytes(canvas), IE.EXTEND_EDIT_PROMPT.format(scene[:500])))
+    except P.ProviderError as e:
+        log.warning("google extend failed (%s): %s; trying the free engine", e.status, e.message)
+    except Exception:  # noqa: BLE001
+        log.warning("google extend failed; trying the free engine", exc_info=True)
+    return None
+
+
 def _free_variant(src: Asset) -> str:
     return (src.model or "").split("/", 1)[1] if (src.model or "").startswith("pollinations/") else "flux"
 
@@ -1192,11 +1242,15 @@ def edit_image(asset_id: int, body: EditIn, user: User = Depends(current_user), 
         conn = resolve(db, user, ref, "image") if ref.startswith("conn:") else None
         key = fal_key if ref == "builtin:fal" else (conn["api_key"] if conn and conn["adapter"] == "fal" else "")
         out = img
+        google_used = False
         if pins:
             if key:
                 out = IE.fal_fill(key, img, pins, base_prompt, masks)
             elif ref == "builtin:pollinations":
-                out = IE.free_redraw(_pollinations, img, pins, base_prompt, (src.params or {}).get("seed"), _free_variant(src), masks)
+                out = _google_spot_edit(img, pins, base_prompt, masks)
+                google_used = out is not None
+                if out is None:
+                    out = IE.free_redraw(_pollinations, img, pins, base_prompt, (src.params or {}).get("seed"), _free_variant(src), masks)
             else:
                 out = IE.openai_edit(conn, img, pins, base_prompt, masks)
         google_done = False
@@ -1208,7 +1262,7 @@ def edit_image(asset_id: int, body: EditIn, user: User = Depends(current_user), 
                 try:
                     edited = IE.open_rgb(google_media.edit_image(gk, IE.png_bytes(out), instruction))
                     out = edited.resize(out.size, Image.LANCZOS) if edited.size != out.size else edited
-                    google_done = True
+                    google_done = google_used = True
                 except P.ProviderError as e:
                     log.warning("google whole-image edit failed (%s): %s; trying the usual engine", e.status, e.message)
                 except Exception:  # noqa: BLE001 - any failure hands the edit to the usual engine
@@ -1234,6 +1288,8 @@ def edit_image(asset_id: int, body: EditIn, user: User = Depends(current_user), 
         except BadImage as e:
             raise HTTPException(502, str(e))
         out = TL.render(out, layers)
+    if google_used and ref == "builtin:pollinations" and not (pins and key):
+        engine = GOOGLE_EDIT_ENGINE  # the label says who really did the work, never the free engine that stood by
     a = _save_version(db, user, src, out, {**words, "edits": edits, "instruction": typed, "restyle": style["name"] if style else None,
                                            "edit_engine": engine["name"],
                                            "edit_precise": engine["precise"], "edit_kind": "style" if style and not pins else "comments",
@@ -1304,7 +1360,11 @@ def extend_image(asset_id: int, body: ExtendIn, user: User = Depends(current_use
         if engine["ref"] == "builtin:fal":
             gen = IE.fill(_fal_key(db, user), canvas, new_area, prompt)
         elif engine["ref"] == "builtin:pollinations":
-            gen = IE.open_rgb(_pollinations(IE.free_url(prompt, *canvas.size, (src.params or {}).get("seed"), _free_variant(src))))
+            gen = _google_extend(canvas, src.prompt or "the scene")
+            if gen is None:
+                gen = IE.open_rgb(_pollinations(IE.free_url(prompt, *canvas.size, (src.params or {}).get("seed"), _free_variant(src))))
+            else:
+                engine = GOOGLE_EDIT_ENGINE
         else:
             conn = resolve(db, user, engine["ref"], "image")
             gen = (IE.fill(conn["api_key"], canvas, new_area, prompt) if conn["adapter"] == "fal"

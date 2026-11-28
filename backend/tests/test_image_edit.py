@@ -84,7 +84,7 @@ def test_fal_fill_paints_each_pin_in_turn(auth_client, mock_http, monkeypatch):
     assert sent["mask_url"].startswith("data:image/png;base64,") and sent["prompt"].startswith("make the sofa red")
     assert fill.calls[0].request.headers["authorization"] == "Key server-fal"
     e = r.json()
-    assert e["params"]["edit_precise"] is True and e["params"]["edit_engine"].startswith("FLUX Fill")
+    assert e["params"]["edit_precise"] is True and e["params"]["edit_engine"] == "AIMVA Studio edit (precise)"
     assert pixel(auth_client, e["url"], (64, 64)) == (0, 200, 0) and pixel(auth_client, e["url"], (205, 205)) == (0, 200, 0)
     assert pixel(auth_client, e["url"], (128, 20)) == (20, 40, 200)
 

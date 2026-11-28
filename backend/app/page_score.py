@@ -77,7 +77,8 @@ def _own_checks(html: str, brief: dict, book: dict) -> list:
     empty = len(re.findall(r"<img\b(?=[^>]*\bsrc\s*=\s*([\"'])\s*\1)[^>]*>|<img\b(?![^>]*\bsrc\s*=)[^>]*>", html or "", re.I))
     out.append(("trust", "broken_images", not empty, "warning", "No broken pictures",
                 f"{empty} picture{'s' if empty != 1 else ''} on the page {'have' if empty != 1 else 'has'} nothing in {'them' if empty != 1 else 'it'} and will show as broken."))
-    name = (book.get("name") or brief.get("business") or "").strip()
+    # The page's own business first: an agency's brand kit names the agency, not the client the page is for.
+    name = (brief.get("business") or book.get("name") or "").strip()
     if name:
         out.append(("brand", "name", name.lower() in low, "warning", "Your business name is on the page",
                     "Your business name doesn't appear on the page."))

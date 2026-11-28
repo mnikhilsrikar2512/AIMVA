@@ -55,6 +55,13 @@ def byok_owner(request, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def classic_designs(request, monkeypatch):
+    # Most site tests cover the free-form layouts and the AI full-page writer; Studio pages have their own tests.
+    if request.module.__name__.rsplit(".", 1)[-1] not in ("test_site_studio",):
+        monkeypatch.setenv("SITE_DEFAULT_DESIGN", "classic")
+
+
+@pytest.fixture(autouse=True)
 def fresh_state():
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)

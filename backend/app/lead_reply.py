@@ -443,6 +443,19 @@ def owner_brief(db: Session, user: User) -> str:
     return str(((s.config or {}) if s else {}).get("brief") or "").strip()
 
 
+def _times_line(db: Session, user: User) -> str:
+    """The business's real free times (app/booking.py), so a reply about timing names only those. Without confirmed
+    hours there are none, and the rule above (the team will confirm) holds."""
+    from . import booking
+    if not booking.is_on(db, user.id):
+        return ""
+    line = booking.offer_line(db, user.id)
+    if not line:
+        return "There are no free booking times in the next days: say the team will message them with a time."
+    return (f"Free booking times (the only times you may offer; never say a time is booked): {line}. If they want to "
+            "book, ask them to reply with the time they want.")
+
+
 def draft(db: Session, user: User, lead: Lead, intent: str = "auto") -> dict:
     """A short WhatsApp reply in the lead's language, plus whether WhatsApp will let it through."""
     language = language_of(db, lead)
@@ -466,6 +479,7 @@ def draft(db: Session, user: User, lead: Lead, intent: str = "auto") -> dict:
         f"Lead's first name: {first_name(lead)}",
         f"What they asked when they enquired: {lead.message[:600]}" if lead.message else "",
         "Conversation so far:\n" + "\n".join(lines) if lines else "",
+        _times_line(db, user),
         f"Task: {INTENTS[intent]}",
     ]))
     text = _clean(_write(db, user, prompt, system))

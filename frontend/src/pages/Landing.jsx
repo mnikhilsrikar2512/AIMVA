@@ -10,12 +10,13 @@ import { useAuth } from "../lib/auth";
 import { LanguageStrip } from "../components/marketing/SkyHero";
 import { AuroraBackdrop, AuroraFinale, AuroraHero, FeatureHub, SignalStory } from "../components/marketing/Futuristic";
 import ReplyScene from "../components/marketing/ReplyScene";
+import SampleGallery from "../components/marketing/SampleGallery";
 
 
 const FAQ = [
   ["How much does it cost?", "Nothing while AIMVA is in early access. After that, plans start at ₹1,999 a month (see Pricing), and we'll tell you at least 30 days before anything changes."],
   ["Do I need API keys or a developer?", "No. Pages, pictures, practice calls and analytics work from the first minute on AIMVA's built-in AI. Sending WhatsApp messages and placing real phone calls need your own WhatsApp Business and Twilio numbers; connect them, and your ad accounts, whenever you're ready."],
-  ["Which languages does the call assistant speak?", "Practice calls in your browser can use English (Indian and US), Hindi, Telugu, Tamil, Spanish, French, German or Arabic, where your browser has that voice. Real phone calls through Twilio are in English today; Hindi, Telugu and Tamil voices are coming."],
+  ["Which languages does AIMVA reply in?", "WhatsApp replies go back in whatever Indian language the lead writes in, in its own script, or in English letters if that is how they typed it. Practice calls in your browser use the voices your browser has. Real phone call-backs are in English for now, with more Indian languages on the way."],
   ["Can I use my own domain?", "Yes. Publish on AIMVA, point your own domain at it, or deploy to Netlify or Vercel."],
   ["Where do my leads go?", "Into Leads, in your account. You can download them as Excel, CSV or a PDF report at any time, or sync them to Google Sheets or OneDrive."],
 ];
@@ -66,7 +67,7 @@ export default function Landing() {
           <Scene>
           <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:py-20">
             <Heading label="While you're busy" title="A WhatsApp hello in their language, within seconds."
-              sub="When a lead writes in Hindi, Telugu, Hinglish or another language, the hello goes back in the same one. Then your AI assistant calls them back." />
+              sub="Whatever Indian language a lead writes in, or a mix of it with English, the hello goes back in the same one. Then your AI assistant calls them back." />
             <ReplyScene />
           </div>
           </Scene>
@@ -74,6 +75,17 @@ export default function Landing() {
 
         {/* What's inside: six tools wired into one lead */}
         <FeatureHub />
+
+        {/* Made with AIMVA: the sample pages, pictures included, as phones on a rail */}
+        <section id="samples" className="scroll-mt-20">
+          <Scene>
+          <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:py-20">
+            <Heading label="Made with AIMVA" title="Pages and pictures it made from a short brief."
+              sub="Six sample businesses, one short brief each. Every page gets a design made for its trade, and AIMVA's picture tool made the photos. Open one to scroll the real page; its form is switched off." />
+            <SampleGallery />
+          </div>
+          </Scene>
+        </section>
 
         {/* Who it's for: a teaser, the detail lives on /use-cases */}
         <section id="who">
