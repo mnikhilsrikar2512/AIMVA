@@ -353,7 +353,8 @@ def _form(c: Campaign, acct: Account, link: str) -> str:
     fields = [f for f in (lf.get("fields") or ["full_name", "phone_number"]) if f in QUESTIONS] or ["full_name", "phone_number"]
     biz = (c.name.split(" · ")[0] or c.name)[:60]
     body = {
-        "name": f"{c.name[:80]} · form #{c.id}",
+        # Meta wants form names unique per page; a rebuilt form (or a re-run) would clash without the time.
+        "name": f"{c.name[:80]} · form #{c.id} · {time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime())}",
         "locale": lf.get("locale") or "en_US",
         "questions": [{"type": QUESTIONS[f]} for f in fields],
         "privacy_policy": {"url": privacy_url(c, link, acct.privacy_url), "link_text": "Privacy notice"},
