@@ -3,7 +3,7 @@
 // be edited in place. Nothing is spent until Launch, which always asks first because it spends money.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useUrlView } from "../../lib/nav";
-import { Link, NavLink, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, NavLink, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { MoreHorizontal, Pause, Play, Plus, RefreshCw, Trash2, X, BarChart3 } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../components/shadcn/dropdown-menu";
@@ -95,6 +95,10 @@ export default function Ads() {
     if (loading || view) return;
     if (!given.current && campaigns.length) { setSelId(campaigns[0].id); setView("work"); } else setView("prompt");
   }, [loading, view, campaigns]);
+  useEffect(() => {  // the address names a campaign from another platform (Back, a tab, an old link): open this platform's own
+    if (loading || view !== "work" || sel) return;
+    if (campaigns.length) setSelId(campaigns[0].id); else setView("prompt");
+  }, [loading, view, sel, campaigns]);  // eslint-disable-line react-hooks/exhaustive-deps
 
   const replace = (c) => { setData((all) => (all.some((x) => x.id === c.id) ? all.map((x) => (x.id === c.id ? c : x)) : [c, ...all])); setSelId(c.id); reloadVersions(); };
   const draft = async (prompt) => {
@@ -152,7 +156,8 @@ export default function Ads() {
     </nav>
   );
 
-  if (view === null) return <><PageHeader title="Campaigns" /><ListSkeleton /></>;
+  if (!PLATFORMS[platform]) return <Navigate to="/app/ads/meta" replace />;  // no such ad platform: never a blank page
+  if (view === null || (view === "work" && !sel)) return <><PageHeader title="Campaigns" /><ListSkeleton /></>;
   if (error && !campaigns.length && view !== "prompt") return <><PageHeader title="Campaigns" /><LoadError error={error} what="your campaigns" onRetry={reload} /></>;
 
   if (view === "prompt") {
