@@ -80,7 +80,10 @@ export default function ImageGen() {
     if (loading || view) return;
     const want = Number(params.get("asset")) || null;
     const start = (want && assets.find((a) => a.id === want)) || assets.find((a) => !isAdSize(a));
-    if (start) { setSelId(start.id); setView("work"); } else setView("prompt");
+    // Several pictures: open on all of them, not one at a time (owner, 2026-11-29).
+    if (want && start) { setSelId(start.id); setView("work"); }
+    else if (assets.filter((a) => !isAdSize(a) && !a.params?.edited_from).length > 1) setView("all");
+    else if (start) { setSelId(start.id); setView("work"); } else setView("prompt");
     if (params.get("prompt") || params.get("asset")) setUrl({ prompt: null, asset: null }, { replace: true });
   }, [loading]);  // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -95,6 +98,9 @@ export default function ImageGen() {
     if (!root?.params?.batch) return [];
     return pictures.filter((a) => a.params?.batch === root.params.batch && !a.params?.edited_from).sort((a, b) => a.id - b.id).map((a) => latestOf(a.id));
   }, [pictures, chain]);  // eslint-disable-line react-hooks/exhaustive-deps
+  // Every picture at its latest version, newest first: the strip under the open picture and the "all" grid.
+  const allRoots = useMemo(() => pictures.filter((a) => !a.params?.edited_from).sort((a, b) => b.id - a.id).map((a) => latestOf(a.id)),
+    [pictures]);  // eslint-disable-line react-hooks/exhaustive-deps
   const versions = chain.map((a, i) => ({ id: a.id, number: i + 1, request: said(a, i === 0), by: a.by, created_at: a.created_at, current: a.id === selId })).reverse();
 
   const engine = () => {
@@ -262,11 +268,11 @@ export default function ImageGen() {
               <img key={sel.id} src={sel.url} alt={sel.prompt} className={cx("mx-auto max-h-[calc(100dvh-16rem)] w-auto max-w-full rounded-[10px] bg-surface-2 object-contain", changing && "opacity-60")} />
               {changing && <div className="absolute inset-x-0 bottom-4 mx-auto w-[min(22rem,90%)] rounded-md bg-surface p-3 ring-1 ring-line"><JobProgress seconds={20} label="Making the change…" /></div>}
             </div>
-            {batch.length > 1 && (
-              <div className="mt-5 flex flex-wrap justify-center gap-2" role="list" aria-label="From the same prompt">
-                {batch.map((a) => (
-                  <button key={a.id} type="button" role="listitem" onClick={() => setSelId(a.id)} aria-label={`Picture ${batch.indexOf(a) + 1}`} aria-current={rootId(a) === rootId(sel) || undefined}
-                    className={cx("size-16 overflow-hidden rounded-md ring-1", rootId(a) === rootId(sel) ? "ring-2 ring-strong" : "ring-line hover:ring-line-strong")}>
+            {allRoots.length > 1 && (
+              <div className="mx-auto mt-5 flex w-fit max-w-full gap-2 overflow-x-auto pb-1" role="list" aria-label="Your pictures">
+                {[...batch, ...allRoots.filter((a) => !batch.some((b) => rootId(b) === rootId(a)))].map((a, i) => (
+                  <button key={a.id} type="button" role="listitem" onClick={() => setSelId(a.id)} aria-label={`Picture ${i + 1}`} aria-current={rootId(a) === rootId(sel) || undefined}
+                    className={cx("size-16 shrink-0 overflow-hidden rounded-md ring-1", rootId(a) === rootId(sel) ? "ring-2 ring-strong" : "ring-line hover:ring-line-strong")}>
                     <img src={a.url} alt="" className="size-full object-cover" />
                   </button>
                 ))}

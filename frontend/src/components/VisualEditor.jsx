@@ -22,8 +22,8 @@ css.textContent='[data-ae-hover]{outline:2px dashed rgba(11,107,103,.55)!importa
 '[data-ae-target]{outline:3px solid #00696b!important;outline-offset:-3px}'+
 '[contenteditable=true]{outline:2px solid #00696b!important;outline-offset:3px;cursor:text;min-width:1em}'+
 '[data-ae-text]:hover{outline:1px solid rgba(0,105,107,.45);outline-offset:2px;cursor:text}img{cursor:pointer}img:hover{outline:3px solid #00696b;outline-offset:-3px}'+
-'.ae-bar{position:absolute;z-index:2147483647;display:flex;align-items:center;gap:2px;background:#0f282f;border-radius:999px;padding:4px;box-shadow:0 8px 24px rgba(0,0,0,.3);font:600 12px/1 system-ui,sans-serif;max-width:calc(100vw - 16px);flex-wrap:wrap}'+
-'.ae-bar button{all:unset;color:#fff;padding:7px 10px;border-radius:999px;cursor:pointer;white-space:nowrap}.ae-bar button:hover{background:rgba(255,255,255,.16)}'+
+'.ae-bar{position:absolute;z-index:2147483647;display:flex;align-items:center;gap:2px;background:#0f282f;border-radius:10px;padding:3px;box-shadow:0 8px 24px rgba(0,0,0,.3);font:600 12px/1 system-ui,sans-serif;max-width:calc(100vw - 16px);flex-wrap:nowrap;white-space:nowrap;overflow-x:auto;scrollbar-width:none}'+
+'.ae-bar button{all:unset;color:#fff;padding:7px 9px;border-radius:7px;cursor:pointer;white-space:nowrap}.ae-bar button:hover{background:rgba(255,255,255,.16)}'+
 '.ae-bar .ae-sw{width:18px;height:18px;padding:0;margin:0 3px;border-radius:50%;box-shadow:0 0 0 2px rgba(255,255,255,.35)}.ae-bar .ae-sw:hover{box-shadow:0 0 0 2px #fff}'+
 '[data-ae-drop=before]{box-shadow:0 -4px 0 #00696b!important}[data-ae-drop=after]{box-shadow:0 4px 0 #00696b!important}[data-ae-dragging]{opacity:.45}'+
 '[data-ae-img]{outline:3px solid #00696b!important;outline-offset:-3px}'+
@@ -48,7 +48,7 @@ function filled(el){var bg=getComputedStyle(el).backgroundColor;return bg&&bg!==
 function btn(b,label,title,fn,cls){var x=document.createElement('button');x.textContent=label;x.title=title;if(cls)x.className=cls;x.onmousedown=function(e){e.preventDefault();e.stopPropagation();fn()};b.appendChild(x);return x}
 function sep(b){var s=document.createElement('span');s.className='ae-sep';b.appendChild(s)}
 function swatches(b,apply,reset){palette().forEach(function(c){var x=btn(b,'','Use this colour',function(){apply(c)},'ae-sw');x.style.background=c});btn(b,'↺','Back to the original colour',reset)}
-function label(sec){var h=sec.querySelector('h1,h2,h3');var t=(h?h.textContent:'').replace(/\s+/g,' ').trim();return t?t.slice(0,48):(sec.getAttribute('data-aimva-section')||sec.tagName.toLowerCase())}
+function label(sec){var h=sec.querySelector('h1,h2,h3,h4')||sec.querySelector('p,strong,li,blockquote');var t=(h?h.textContent:'').replace(/\s+/g,' ').trim();return t?t.slice(0,48):'this section'}
 function setTarget(sec,lbl){if(target)target.removeAttribute('data-ae-target');target=sec;if(!sec){send({type:'target',id:null});return}
   if(!sec.getAttribute('data-ae-sid'))sec.setAttribute('data-ae-sid','s'+(++ids));sec.setAttribute('data-ae-target','');send({type:'target',id:sec.getAttribute('data-ae-sid'),label:lbl||label(sec)})}
 function sectionBar(sec){var b=bar('ae-sec');b.innerHTML='';
@@ -64,8 +64,7 @@ function sectionBar(sec){var b=bar('ae-sec');b.innerHTML='';
   btn(b,'Copy','Duplicate section',function(){if(hasForm(sec)){send({type:'notice',text:'The lead form section can only appear once.'});return}snap();var c=sec.cloneNode(true);c.removeAttribute('data-ae-sid');c.removeAttribute('data-ae-target');c.removeAttribute('data-ae-hover');sec.after(c);changed()});
   btn(b,'Remove','Remove section',function(){if(hasForm(sec)){send({type:'notice',text:"The lead form can't be removed: it's how visitors reach you."});return}snap();if(target===sec)setTarget(null);sec.remove();hide('ae-sec');changed()});
   sep(b);btn(b,'Colour','Background colour',function(){bgOpen=true;sectionBar(sec)});btn(b,'Effects','Depth, darkness and scrolling',function(){fxOpen=true;sectionBar(sec)});
-  btn(b,'+ Image','Add an image to this section',function(){if(!sec.getAttribute('data-ae-sid'))sec.setAttribute('data-ae-sid','s'+(++ids));send({type:'add-image',sid:sec.getAttribute('data-ae-sid')})});
-  btn(b,'✨ Ask AI','Change this section by describing it',function(){setTarget(sec)},'ae-ai')}
+  btn(b,'+ Image','Add an image to this section',function(){if(!sec.getAttribute('data-ae-sid'))sec.setAttribute('data-ae-sid','s'+(++ids));send({type:'add-image',sid:sec.getAttribute('data-ae-sid')})})}
   b.style.display='flex';place(b,sec,true)}
 function textBar(el){var b=bar('ae-txt');b.innerHTML='';
   btn(b,'B','Bold',function(){document.execCommand('bold')});btn(b,'I','Italic',function(){document.execCommand('italic')});
@@ -75,7 +74,7 @@ function textBar(el){var b=bar('ae-txt');b.innerHTML='';
   var fill=el.matches('a,button')&&filled(el);
   swatches(b,function(c){colorText(el,c,fill)},function(){snap();el.style.color='';el.style.backgroundColor='';el.querySelectorAll('span[style]').forEach(function(x){x.style.color='';x.style.fontSize=''});changed()});
   var a=el.closest('a');if(a){sep(b);btn(b,'Link','Where this goes',function(){if(!a.getAttribute('data-ae-id'))a.setAttribute('data-ae-id',String(++ids));send({type:'link',id:a.getAttribute('data-ae-id'),href:a.getAttribute('href')||''})})}
-  sep(b);var sec=el.closest(SECTION);btn(b,'✨ Ask AI','Select words to change only those, or change this whole section',function(){var sel=selIn(el);if(sel){var sp=wrapSel(sel);stop();setTarget(sp,'“'+sp.textContent.trim().slice(0,40)+'”')}else if(sec){stop();setTarget(sec)}},'ae-ai');
+  sep(b);var sec=el.closest(SECTION);if(sec&&target!==sec)setTarget(sec);  // the change box below now speaks to this section
   btn(b,'Delete','Delete this text',function(){snap();var t=el;stop();t.remove();changed()});btn(b,'Done','Finish editing',function(){stop()});
   b.style.display='flex';place(b,el,false)}
 function block(el){var b=el;while(b.parentElement&&b.parentElement!==document.body&&b.parentElement.children.length===1&&!b.parentElement.matches(SECTION))b=b.parentElement;return b}
@@ -139,7 +138,9 @@ document.addEventListener('click',function(e){if(e.target.closest('[data-aimva-e
   if(e.target.tagName==='IMG'){e.preventDefault();stop();hide('ae-sec');imageBar(e.target);return}
   unselectImg();
   var t=editable(e.target);if(t&&!e.target.closest('input,textarea,select')){e.preventDefault();if(editing===t)return;stop();snap();editing=t;t.__before=t.innerHTML;t.setAttribute('contenteditable','true');t.focus();hide('ae-sec');textBar(t);return}
-  if(e.target.closest('a'))e.preventDefault();stop()},true);
+  if(e.target.closest('a'))e.preventDefault();stop();
+  // Clicking a section points the one change box at it (no separate "Ask AI" button: owner, 2026-11-29).
+  var cs2=e.target.closest(SECTION);if(cs2&&cs2!==target)setTarget(cs2)},true);
 document.addEventListener('keydown',function(e){if(editing&&e.key==='Escape'){stop()}if(editing&&e.key==='Enter'&&!e.shiftKey&&!editing.matches('p,li,blockquote,dd')){e.preventDefault();stop()}
   if(!editing&&(e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?doRedo():doUndo()}});
 document.addEventListener('paste',function(e){if(!editing)return;e.preventDefault();var t=(e.clipboardData||window.clipboardData).getData('text/plain');document.execCommand('insertText',false,t)});
@@ -456,7 +457,7 @@ const VisualEditor = forwardRef(function VisualEditor({ html, siteId, page, onSa
                   <button type="button" aria-label="Change the whole page instead" onClick={() => send({ type: "clear-target" })} className="text-muted hover:text-strong"><X className="size-3.5" /></button>
                 </span>
               ) : (
-                <span className={cx("hidden items-center gap-1.5", !inPanel && "sm:flex")}><MousePointerClick className="size-3.5 text-brand" /> Click text to type · click an image to resize, move or swap it · hover a section for colour, order or <b className="text-ink">✨ Ask AI</b></span>
+                <span className={cx("hidden items-center gap-1.5", !inPanel && "sm:flex")}><MousePointerClick className="size-3.5 text-brand" /> Click text to type · click an image to resize, move or swap it · click a section, then say what to change below</span>
               )}
               {!ask && !commenting && !inPanel && <span className="hidden min-w-0 flex-1 gap-1.5 overflow-hidden lg:flex">{AI_IDEAS.slice(0, target ? 3 : 2).map((x) => (
                 <button key={x} type="button" className="shrink-0 whitespace-nowrap rounded-full bg-surface-2 px-2.5 py-1 hover:bg-lavender" onClick={() => { setAsk(x); askBox.current?.focus(); }}>{x}</button>

@@ -138,10 +138,11 @@ export function ChangesPanel({ open, onToggle, versions = [], loading, onRestore
       </aside>
     );
   }
+  const shownId = versions.find((v) => v.current)?.id;  // two versions with the same content: only the newest is "showing now"
   const list = loading && !versions.length ? <p className="px-4 py-3 text-sm text-muted">…</p>
     : !versions.length ? <p className="px-4 py-3 text-sm text-muted">Your changes will show here.</p> : (
       <ol className="divide-y divide-line">
-        {versions.map((v) => (
+        {versions.map((v0) => { const v = { ...v0, current: v0.current && v0.id === shownId }; return (
           <li key={v.id} className={cx("px-4 py-3", v.current && "bg-accent-soft/50")}>
             <p className="text-sm text-strong">
               {v.by && <span className="font-medium">{v.by}: </span>}{said(v)} <span className="text-muted">· v{v.number}</span>
@@ -162,7 +163,7 @@ export function ChangesPanel({ open, onToggle, versions = [], loading, onRestore
                 )}
             </p>
           </li>
-        ))}
+        ); })}
       </ol>
     );
   return (
