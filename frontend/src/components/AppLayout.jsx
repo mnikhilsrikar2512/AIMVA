@@ -395,7 +395,9 @@ export default function AppLayout() {
   useEffect(() => { reloadOnboarding(); }, [location.pathname, reloadOnboarding]);
   // A brand-new account opens on the start screen with no side bar; it appears once they start something
   // or open any page (owner, 2026-11-29: "before that it should be like a create new campaign button").
-  const fresh = onboarding.data?.started === false && location.pathname === "/app" && user?.workspace?.role !== "client";
+  // Projects is a window onto every project: no side bar there either (owner, 2026-11-29).
+  const fresh = location.pathname === "/app/projects"
+    || (onboarding.data?.started === false && location.pathname === "/app" && user?.workspace?.role !== "client");
   const railW = focus || fresh ? "" : pinned ? "md:pl-[264px]" : "md:pl-[92px]";
   const [pageTitle, setPageTitle] = useState(null);
 
@@ -438,7 +440,8 @@ export default function AppLayout() {
         {/* Desktop: 56px header, no border. Project name left; search, bell and account right. */}
         {!focus && (
           <header className="z-20 hidden h-14 shrink-0 items-center gap-2 border-b border-line px-8 md:flex">
-            <BackTo origin={origin} className="-ml-2 mr-1" />
+            {fresh ? <Link to="/app" aria-label="AIMVA home" className="mr-2 flex items-center gap-2"><img src="/logo.svg" alt="" className="size-7" /><span className="font-display text-base font-bold tracking-tight text-strong">AIMVA</span></Link>
+              : <BackTo origin={origin} className="-ml-2 mr-1" />}
             <HeaderTitle title={pageTitle} />
             <div className="ml-auto flex items-center gap-1">
               <Tooltip content="Ask or search (Ctrl/Cmd+K)">
