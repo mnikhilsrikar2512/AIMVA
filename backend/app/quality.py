@@ -233,14 +233,14 @@ def audit_page(html: str, brief: Optional[dict] = None, reference: str = "") -> 
                        "detail": "" if ok else detail, "fix": "" if ok else fix})
 
     add("form", form, "blocker", "Has a lead form so visitors can reach you",
-        "There's no lead form on the page.", "Regenerate, or add a <form data-aimva-lead> in the HTML editor.")
+        "There's no lead form on the page.", "In the box under the page, type: add a form that asks for name and phone.")
     add("contact", has_contact, "blocker", "The form asks for a phone number or email",
         "Leads can't be contacted without a phone or email field.", "Add a phone or email field to the form.")
     add("size", len(html) < 3_000_000, "blocker", "Page is under 3 MB", "The page is too large to publish.",
         "Use smaller images.")
     found = sorted({m.group(0).strip() for m in PLACEHOLDER_RE.finditer(text)})[:4]
     add("placeholders", not found, "blocker", "No placeholder text left on the page",
-        "Found: " + ", ".join(f"“{x}”" for x in found), "Replace these with real details, then publish.")
+        "Found: " + ", ".join(f"“{x}”" for x in found), "Click that text on your page and type your real words over it, or click its section and press Remove.")
 
     known = json.dumps(brief, ensure_ascii=False).lower() + " " + (reference or "").lower()
     known_nums = {n.replace(",", "").rstrip(".") for n in re.findall(r"\d[\d,.]*", known)}

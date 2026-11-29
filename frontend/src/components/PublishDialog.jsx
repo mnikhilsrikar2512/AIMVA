@@ -112,16 +112,19 @@ export default function PublishDialog({ site, open, onClose, onPublished, before
             {!checks ? <Spinner className="size-4 text-muted" /> : (
               <ul className="space-y-1.5 text-sm">
                 {checks.map((c) => (
-                  <li key={c.key} className="flex items-center gap-2">
+                  <li key={c.key} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                     {c.ok ? <CheckCircle2 className="size-4 text-brand" /> : c.level === "blocker" ? <XCircle className="size-4 text-danger" /> : <AlertTriangle className="size-4 text-warm" />}
                     <span className={cx(c.ok ? "text-ink" : c.level === "blocker" ? "font-medium text-danger" : "text-warm")}>{c.message}</span>
                     {!c.ok && c.key === "title" && f.seo_title && <span className="text-xs text-faint">(fixed by the SEO title above)</span>}
                     {!c.ok && c.key === "description" && f.seo_description && <span className="text-xs text-faint">(fixed by the description above)</span>}
+                    {!c.ok && c.level === "blocker" && (c.detail || c.fix) && (
+                      <span className="basis-full pl-6 text-xs text-danger">{[c.detail, c.fix].filter(Boolean).join(" ")}</span>
+                    )}
                   </li>
                 ))}
               </ul>
             )}
-            {blockers.length > 0 && <p className="mt-2 text-xs text-danger">Fix the red items (e.g. add a lead form with a phone or email field) before publishing.</p>}
+            {blockers.length > 0 && <p className="mt-2 text-xs text-danger">{blockers.length === 1 ? "Fix the red item above, then publish." : `Fix the ${blockers.length} red items above, then publish.`}</p>}
           </div>
           {error && <p className="rounded-xl bg-danger/10 px-4 py-2 text-sm text-danger">{error}</p>}
           <div className="flex justify-end">

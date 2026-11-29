@@ -1088,7 +1088,7 @@ def _rewrite_for_score(write, current: str, notes: str) -> Optional[str]:
     if "<html" not in new.lower() or "data-aimva-lead" not in new:
         return None
     scripts = re.findall(r"<script\b[\s\S]*?</script\s*>", current, re.I)  # the lead-form script and tracking are ours
-    new = _unshrink(sanitize_html(new), blobs)
+    new = drop_unasked_reviews(current, _unshrink(sanitize_html(new), blobs), "")
     if scripts:
         new = new.replace("</body>", "".join(scripts) + "</body>", 1) if "</body>" in new else new + "".join(scripts)
     return new
@@ -1239,8 +1239,54 @@ def _strip_fence(out: str) -> str:
 
 AI_EDIT_RULES = ("Keep the same language, the existing CSS classes and the CSS variables the page already defines so it still matches the page. "
                  "Never invent prices, numbers, reviews, awards or contact details that aren't already there. "
-                 "Keep every placeholder that looks like __AIMVA_IMG_0__ and every HTML comment exactly as they are. "
+                 "Never add a reviews or testimonials section unless the owner asks for one. "
+                 "Pictures appear as placeholders like __AIMVA_IMG_0__: keep each one exactly as it is, unless the owner asks to "
+                 "remove or change that picture. Then remove its <img> element (and a wrapper left empty by that) and keep the "
+                 "rest of the layout tidy. Keep every HTML comment exactly as it is. "
                  "No <script> tags, no inline event handlers.")
+
+_ASKS_REVIEWS = re.compile(r"\b(?:reviews?|testimonials?|ratings?|what (?:our )?(?:customers|clients) say|feedback)\b", re.I)
+_ASKS_PICTURES = re.compile(r"\b(?:photos?|pictures?|images?|pics?|imgs?)\b", re.I)
+
+
+def _blocks_with(html: str, needle: str) -> list:
+    """(start, end) of the nearest <section> (else <div>) around each `needle`."""
+    spans = []
+    for tag in ("section", "div"):
+        for m in re.finditer(re.escape(needle), html):
+            pos, start = m.start(), None
+            for o in re.finditer(rf"<{tag}\b", html[:pos], re.I):
+                start = o.start()
+            if start is None:
+                continue
+            depth, end = 0, None
+            for t in re.finditer(rf"<{tag}\b|</{tag}\s*>", html[start:], re.I):
+                depth += -1 if t.group(0).startswith("</") else 1
+                if depth == 0:
+                    end = start + t.end()
+                    break
+            if end and end > pos and not any(a <= start and end <= b for a, b in spans):
+                spans = [(a, b) for a, b in spans if not (start <= a and b <= end)] + [(start, end)]
+        if spans:
+            return spans
+    return spans
+
+
+def drop_unasked_reviews(before: str, after: str, instruction: str) -> str:
+    """An AI edit that adds an empty reviews section the owner didn't ask for blocks publishing (layman walkthrough
+    2026-11-29). Take it out again; keep it when they asked for reviews, or when it was already on the page."""
+    if REVIEW_PLACEHOLDER not in after or REVIEW_PLACEHOLDER in before or _ASKS_REVIEWS.search(instruction or ""):
+        return after
+    for a, b in sorted(_blocks_with(after, REVIEW_PLACEHOLDER), reverse=True):
+        after = after[:a] + after[b:]
+    return after
+
+
+def _picture_notes(blobs: list) -> str:
+    """Tell the writer what each picture placeholder shows, so "remove the classroom photo" can find it."""
+    from ..site_stock import describe
+    notes = [f"__AIMVA_IMG_{i}__ is {d}" for i, d in enumerate(describe(b) for b in blobs) if d]
+    return (" What the pictures show: " + "; ".join(notes) + ".") if notes else ""
 
 
 @router.post("/api/sites/{site_id}/ai-edit")
@@ -1260,6 +1306,7 @@ def ai_edit(site_id: int, body: AiEditIn, req: Request, user: User = Depends(cur
         small, blobs = _shrink(src)
         out = write("You are editing ONE part of a landing page (a section, or just a few selected words). Here is its HTML:\n\n" + small
                     + f"\n\nChange it as the owner asks: \"{instruction}\". " + _edit_rules(s.brief)
+                    + (_picture_notes(blobs) if _ASKS_PICTURES.search(instruction) else "")
                     + " Keep the outer element's tag and its data-aimva-section attribute if it has one."
                     + " If the section contains the lead form (form data-aimva-lead), keep that form and all its fields working."
                     + " Return ONLY the new HTML for this section, nothing else.", max_tokens=6000)
@@ -1270,7 +1317,7 @@ def ai_edit(site_id: int, body: AiEditIn, req: Request, user: User = Depends(cur
             raise HTTPException(502, "The AI didn't return a usable section. Try saying it another way.")
         if "data-aimva-lead" in src and "data-aimva-lead" not in new:
             raise HTTPException(502, "The AI removed your lead form, so the change was not applied. Try again.")
-        new = _unshrink(sanitize_html(new), blobs)
+        new = drop_unasked_reviews(src, _unshrink(sanitize_html(new), blobs), instruction)
         missing = [m for m in _MARKER.findall(src) if m not in new]
         return {"section": new + "".join(missing)}
     page = _page(s, body.page) if body.page else None
@@ -1279,14 +1326,15 @@ def ai_edit(site_id: int, body: AiEditIn, req: Request, user: User = Depends(cur
     if len(small) > 120_000:
         raise HTTPException(400, "This page is too big to change all at once. Click a section first, then ask.")
     out = write("Here is a complete landing page:\n\n" + small + f"\n\nChange it as the owner asks: \"{instruction}\". "
-                + _edit_rules(s.brief) + " Keep the lead form (form data-aimva-lead) and all its fields. "
+                + _edit_rules(s.brief) + (_picture_notes(blobs) if _ASKS_PICTURES.search(instruction) else "")
+                + " Keep the lead form (form data-aimva-lead) and all its fields. "
                 "Return ONLY the full HTML document.", max_tokens=12000)
     new = _strip_fence(out or "")
     if "<html" not in new.lower() or "data-aimva-lead" not in new:
         raise HTTPException(502, "The AI didn't return a usable page, so nothing was changed. Try saying it another way.")
     # The lead-form script and tracking tags are ours, not the AI's: carry them over from the current page.
     scripts = re.findall(r"<script\b[\s\S]*?</script\s*>", current, re.I)
-    new = _unshrink(sanitize_html(new), blobs)
+    new = drop_unasked_reviews(current, _unshrink(sanitize_html(new), blobs), instruction)
     if scripts:
         new = new.replace("</body>", "".join(scripts) + "</body>", 1) if "</body>" in new else new + "".join(scripts)
     if page:
