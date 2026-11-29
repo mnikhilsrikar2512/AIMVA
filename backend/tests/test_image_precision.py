@@ -227,7 +227,7 @@ def test_words_are_set_like_an_ad_not_a_caption_strip():
         {"kicker": "Weekend special", "headline": "2 coffees for ₹199", "cta": "Order now"}
     assert TL.split_words("Diwali Sale 50% Off") == {"kicker": None, "headline": "Diwali Sale 50% Off", "cta": None}
     assert TL.default_cta("filter coffee cafe") == "Order now" and TL.default_cta("dental clinic") == "Book now"
-    busy_top = Image.new("RGB", (512, 512), (200, 150, 90))
+    busy_top = Image.new("RGB", (512, 512), (60, 90, 140))
     d = ImageDraw.Draw(busy_top)
     for i in range(0, 512, 6):
         d.line((i, 0, i, 180), fill=(0, 0, 0))  # detail across the top: the words should go to the bottom
@@ -253,3 +253,15 @@ def test_a_button_asked_for_in_the_prompt_is_drawn_not_painted():
     r = read_prompt('cafe ad with text "2 coffees for ₹199" and a "Order now" button')
     assert r["button"] == "Order now" and "Order now" not in r["scene"] and "room for a headline" in r["scene"]
     assert read_prompt("photo of a gym, square")["button"] is None
+
+
+def test_words_keep_off_faces_and_prices_stand_out():
+    # A face-coloured patch in the top left: the headline moves to another corner instead of covering it.
+    img = Image.new("RGB", (512, 512), (60, 70, 90))
+    ImageDraw.Draw(img).ellipse((40, 30, 230, 200), fill=(198, 134, 102))
+    side = TL.calm_side(img)
+    assert side != ("top", "left")
+    head = TL.design(img, "Weekend special: 2 coffees for ₹199", context="cafe")[0]
+    assert head["accent"] and head["align"] == side[1]
+    assert [w for w in "2 coffees for ₹199 30% off FREE 3 months".split() if TL.PRICE.match(w)] == ["₹199", "30%", "FREE"]
+    assert "accent" not in TL.design(img, "Fresh coffee every morning")[0]  # nothing to pick out

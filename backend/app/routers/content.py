@@ -1350,6 +1350,7 @@ class TextLayerIn(BaseModel):
     bg: Literal["none", "band", "pill"] = "none"
     align: Literal["left", "center", "right"] = "center"
     scrim: float = Field(0, ge=0, le=0.75)  # a soft gradient from the nearest edge, over this share of the height
+    accent: Optional[str] = Field(None, pattern=r"^#[0-9a-fA-F]{6}$")  # prices and "free" in this colour
 
 
 class TextIn(BaseModel):

@@ -23,6 +23,8 @@ const onColour = (hex) => { const n = parseInt(hex.slice(1), 16); return 0.299 *
 const newLayer = (x = 0.5, y = 0.5) => ({ id: Date.now() + Math.random(), text: "", x, y, size: 0.06, color: "#ffffff", weight: "bold", bg: "none" });
 // A designed button in the brand's colour (or marigold), placed bottom left like the ones new pictures get.
 const newButton = (colour) => ({ ...newLayer(0.2, 0.86), text: "Book now", size: 0.045, color: colour || "#F5A524", bg: "pill", align: "left" });
+// Prices, discounts and "free" in a headline take its accent colour (same rule as app/text_layers.py PRICE).
+const PRICE = /^(?:₹|rs\.?|inr)\s?\d[\d,.]*(?:\/-|k)?[!.,:]?$|^\d[\d,.]*(?:%|\/-)\S*$|^(?:free|मुफ़्त|मुफ्त|ఉచితం|இலவசம்)[!.,]?$/i;
 const isBold = (l) => l.weight === "bold" || l.weight === "black";
 
 /** Image editor, chat style: click the image and type what to change there, or type in the box below for the whole
@@ -477,7 +479,8 @@ function TextMark({ layer: l, box, update }) {
         lineHeight: l.weight === "black" ? 1.12 : undefined, letterSpacing: l.weight === "black" ? "-0.02em" : undefined,
         boxShadow: pill ? "0 4px 14px -4px rgba(0,0,0,.45)" : undefined,
         textShadow: l.bg === "none" ? "0 2px 10px rgba(0,0,0,.55)" : undefined, fontFamily: "Inter, 'Noto Sans', system-ui, sans-serif" }}>
-      <span style={pill ? { color: onColour(l.color) } : undefined}>{l.text || "Your text"}</span>
+      <span style={pill ? { color: onColour(l.color) } : undefined}>{!l.text ? "Your text" : !l.accent ? l.text
+        : l.text.split(/(\s+)/).map((w, i) => (PRICE.test(w) ? <span key={i} style={{ color: l.accent }}>{w}</span> : w))}</span>
     </div>
   );
 }

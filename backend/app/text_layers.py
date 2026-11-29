@@ -34,6 +34,8 @@ SCRIPTS = [
     ((0x0D00, 0x0D7F), "Malayalam"),
 ]
 COLOURS = re.compile(r"^#[0-9a-fA-F]{6}$")
+# The words that sell: prices, discounts and "free", picked out in the accent colour inside a headline.
+PRICE = re.compile(r"^(?:₹|rs\.?|inr)\s?\d[\d,.]*(?:/-|k)?[!.,:]?$|^\d[\d,.]*(?:%|/-)\S*$|^(?:free|मुफ़्त|मुफ्त|ఉచితం|இலவசம்)[!.,]?$", re.I)
 MAX_LAYERS = 8
 
 
@@ -174,6 +176,7 @@ def render(img: Image.Image, layers: List[dict]) -> Image.Image:
         weight = _weight(layer)
         align = layer.get("align") if layer.get("align") in ("left", "right") else "center"
         colour = _hex(layer.get("color", "#ffffff"))
+        accent = _hex(layer.get("accent"), None) if layer.get("accent") else None
         bg = layer.get("bg", "none")
         over = Image.new("RGBA", base.size, (0, 0, 0, 0))
         draw = ImageDraw.Draw(over)
@@ -214,7 +217,8 @@ def render(img: Image.Image, layers: List[dict]) -> Image.Image:
             x = left + {"left": 0, "right": block_w - lw}.get(align, (block_w - lw) / 2)
             y = top + i * line_h
             for word, f in line:
-                draw.text((x, y), word, font=f, fill=colour + (255,))
+                ink = accent if accent and PRICE.match(word) else colour
+                draw.text((x, y), word, font=f, fill=ink + (255,))
                 x += draw.textlength(word, font=f) + space
         base = Image.alpha_composite(base, over)
     return base.convert("RGB")
@@ -280,20 +284,39 @@ def _accent(img: Image.Image, brand: Optional[List[str]]) -> str:
     return "#%02X%02X%02X" % (int(r * 255), int(g * 255), int(b * 255))
 
 
+def _skin(img: Image.Image):
+    """A 128x128 map of skin-tone pixels (YCrCb box that holds light to dark Indian skin), to keep words off faces."""
+    import numpy as np
+    ycc = np.asarray(img.convert("YCbCr").resize((128, 128)), dtype=np.int16)
+    y, cb, cr = ycc[..., 0], ycc[..., 1], ycc[..., 2]
+    return ((y > 50) & (cr >= 138) & (cr <= 175) & (cb >= 82) & (cb <= 128)).astype(np.float32)
+
+
+def _readable(hex_colour: str) -> str:
+    """The colour, lifted towards white until it reads on the dark scrim (a deep brand green becomes a light one)."""
+    r, g, b = _hex(hex_colour, (245, 165, 36))
+    while 0.299 * r + 0.587 * g + 0.114 * b < 150:
+        r, g, b = (int(c + (255 - c) * 0.2) for c in (r, g, b))
+    return "#%02X%02X%02X" % (r, g, b)
+
+
 def calm_side(img: Image.Image) -> tuple:
-    """("top" | "bottom", "left" | "right"): the corner with less detail, where words read cleanly without covering
-    the subject. Ties go to the top left, the classic ad layout (and where the picture was asked to leave room)."""
-    g = img.convert("L").resize((128, 128)).filter(ImageFilter.FIND_EDGES)
-
-    def busy(box):
-        crop = g.crop(box)
-        return sum(crop.getdata()) / (crop.width * crop.height)
-
-    band, col = int(128 * 0.36), int(128 * 0.6)
-    v = "top" if busy((0, 0, 128, band)) <= busy((0, 128 - band, 128, 128)) * 1.08 else "bottom"
-    y0, y1 = (0, band) if v == "top" else (128 - band, 128)
-    h = "left" if busy((0, y0, col, y1)) <= busy((128 - col, y0, 128, y1)) * 1.15 else "right"
-    return v, h
+    """("top" | "bottom", "left" | "right"): the corner where words cover the least. Detail (edges) counts, and skin
+    counts much more, so a headline lands beside a face or a hand, not on it. Ties go to the top left, the classic ad
+    layout (and where the picture was asked to leave room)."""
+    import numpy as np
+    edges = np.asarray(img.convert("L").resize((128, 128)).filter(ImageFilter.FIND_EDGES), dtype=np.float32) / 255
+    skin = _skin(img)
+    band, col = int(128 * 0.4), int(128 * 0.62)
+    best, cost = ("top", "left"), None
+    for i, (v, h) in enumerate([("top", "left"), ("top", "right"), ("bottom", "left"), ("bottom", "right")]):
+        rows = slice(0, band) if v == "top" else slice(128 - band, 128)
+        cols = slice(0, col) if h == "left" else slice(128 - col, 128)
+        c = edges[rows, cols].mean() + 1.5 * skin[rows, cols].mean()
+        c *= 1 + 0.06 * i  # a small lean towards the usual reading order: top left, top right, then the bottom
+        if cost is None or c < cost:
+            best, cost = (v, h), c
+    return best
 
 
 def design(img: Image.Image, words: str, cta: Optional[str] = None, brand_colors: Optional[List[str]] = None,
@@ -330,12 +353,13 @@ def design(img: Image.Image, words: str, cta: Optional[str] = None, brand_colors
     blocks = []  # (layer, height px, gap after px)
     if parts["kicker"]:
         kw, kh, _ = measure(W, parts["kicker"].upper(), k_size, "bold")
-        light = sum(a * b for a, b in zip(_hex(accent), (0.299, 0.587, 0.114))) > 150
-        blocks.append(({"text": parts["kicker"].upper(), "size": round(k_size, 4), "color": accent if light else "#FFFFFF", "weight": "bold", "bg": "none"},
+        blocks.append(({"text": parts["kicker"].upper(), "size": round(k_size, 4), "color": _readable(accent), "weight": "bold", "bg": "none"},
                        kh, kw, H * 0.012))
     if parts["headline"]:
-        blocks.append(({"text": "\n".join(rows), "size": round(size, 4), "color": "#FFFFFF", "weight": "black", "bg": "none"},
-                       bh, bw, H * 0.035))
+        head = {"text": "\n".join(rows), "size": round(size, 4), "color": "#FFFFFF", "weight": "black", "bg": "none"}
+        if any(PRICE.match(w) for w in parts["headline"].split()):
+            head["accent"] = _readable(accent)
+        blocks.append((head, bh, bw, H * 0.035))
     if button:
         tw, th, _ = measure(W, button, b_size, "bold")
         pad_x = W * b_size * 0.95
