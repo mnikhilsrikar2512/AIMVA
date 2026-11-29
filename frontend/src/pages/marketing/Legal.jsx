@@ -1,4 +1,5 @@
 // Privacy policy, Terms of service, Refund policy and Contact: the pages Meta app review and Razorpay KYC ask for.
+// TODO(lawyer): all legal text on these pages needs review by a lawyer before launch.
 // Written to match what the product does today (checked against the backend in Nov 2026). DRAFTS: a lawyer must
 // review them before launch. Business details live in components/marketing/legal.js and show as [placeholders]
 // until filled in. If the product changes what it collects or who it sends data to, update the matching section.
@@ -272,8 +273,9 @@ export function TermsPage() {
 
       <H>9. Plans and payment</H>
       <p>
-        Paid plans are billed monthly in advance in Indian rupees, plus GST, and renew automatically until you cancel. New
-        accounts start with a free trial. We will give you at least 30 days' notice before a price change applies to you.
+        AIMVA is free during early access. Once paid plans start, they are billed monthly in advance in Indian rupees, plus
+        GST, and renew automatically until you cancel. We will give you at least 30 days' notice before paid plans start
+        and before any price change applies to you.
         Refunds follow our <Link to="/refund" className="text-strong underline underline-offset-2">Refund policy</Link>.
       </p>
 
@@ -318,8 +320,8 @@ export function RefundPage() {
         plans start. We will tell you before that happens.
       </p>
 
-      <H>Free trial</H>
-      <p>New accounts start with a free trial. No card is needed, and nothing is charged when it ends unless you choose a plan.</p>
+      <H>Free during early access</H>
+      <p>AIMVA is free during early access. No card is needed, and nothing is charged unless you choose a paid plan after paid plans start.</p>
 
       <H>Cancelling</H>
       <p>

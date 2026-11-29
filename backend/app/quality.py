@@ -67,6 +67,24 @@ PLAYBOOKS = {
                     "customer logos, user counts or uptime figures.",
         "image_hint": "clean product UI on a laptop, minimal desk, soft gradient background, modern",
     },
+    # Salons and beauty (2026-11-29): people book an appointment for a service from a menu, often with a stylist they
+    # like. Checked before retail so a "barber shop" is a salon, not a store. "Get a free quote" and "the job" read wrong here, so they have their own words.
+    "beauty": {
+        "label": "Salon / beauty",
+        "keywords": ["salon", "parlour", "parlor", "spa ", "beauty", "makeup", "make-up", "barber", "bridal",
+                     "mehendi", "mehndi", "nail", "haircut", "hair colour", "hair color", "facial", "unisex", "beautician"],
+        "page_type": "service", "cta": "Book now", "form_title": "Book an appointment",
+        "form_fields": ["name", "phone", "preferred_date", "message"],
+        "sections": ["features", "gallery", "pricing", "faq", "contact_info"],
+        "location": True, "pricing": True,
+        "safe_features": ["Book an appointment at a time that suits you", "See the service menu before you book",
+                          "Ask for your favourite stylist"],
+        "guidance": "Hero: the main services and the area, with the appointment form (button: Book now). Then the service "
+                    "menu (services with prices and how long each takes, only as given), the stylists (only names given), "
+                    "gallery, timings and address. Say appointment, never meeting or quote. No before/after or "
+                    "skin/hair result promises.",
+        "image_hint": "bright modern salon interior, stylist at work, soft flattering light, clean and inviting",
+    },
     "retail": {
         "label": "Retail / e-commerce",
         "keywords": ["shop", "store", "retail", "boutique", "fashion", "jewel", "furniture", "e-commerce", "ecommerce", "brand",
@@ -94,7 +112,7 @@ PLAYBOOKS = {
     },
     "services": {
         "label": "Local services",
-        "keywords": ["service", "repair", "cleaning", "plumb", "electric", "salon", "spa", "interior", "agency", "consult",
+        "keywords": ["service", "repair", "cleaning", "plumb", "electric", "interior", "agency", "consult",
                      "legal", "accountant", "ca ", "travel", "event", "wedding", "photograph", "gym", "fitness", "pest", "movers"],
         "page_type": "service", "cta": "Get a free quote", "form_title": "Get a free quote",
         "form_fields": ["name", "phone", "city", "message"],
@@ -233,14 +251,14 @@ def audit_page(html: str, brief: Optional[dict] = None, reference: str = "") -> 
                        "detail": "" if ok else detail, "fix": "" if ok else fix})
 
     add("form", form, "blocker", "Has a lead form so visitors can reach you",
-        "There's no lead form on the page.", "Regenerate, or add a <form data-aimva-lead> in the HTML editor.")
+        "There's no lead form on the page.", "In the box under the page, type: add a form that asks for name and phone.")
     add("contact", has_contact, "blocker", "The form asks for a phone number or email",
         "Leads can't be contacted without a phone or email field.", "Add a phone or email field to the form.")
     add("size", len(html) < 3_000_000, "blocker", "Page is under 3 MB", "The page is too large to publish.",
         "Use smaller images.")
     found = sorted({m.group(0).strip() for m in PLACEHOLDER_RE.finditer(text)})[:4]
     add("placeholders", not found, "blocker", "No placeholder text left on the page",
-        "Found: " + ", ".join(f"“{x}”" for x in found), "Replace these with real details, then publish.")
+        "Found: " + ", ".join(f"“{x}”" for x in found), "Click that text on your page and type your real words over it, or click its section and press Remove.")
 
     known = json.dumps(brief, ensure_ascii=False).lower() + " " + (reference or "").lower()
     known_nums = {n.replace(",", "").rstrip(".") for n in re.findall(r"\d[\d,.]*", known)}

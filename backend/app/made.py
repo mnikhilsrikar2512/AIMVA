@@ -510,11 +510,37 @@ def draft_campaign(db: Session, user: User, prompt: str, platform: str, asset_id
     return c
 
 
-def change_campaign(db: Session, user: User, c: Campaign, request: str) -> None:
+_GENDER = re.compile(r"\b(?:only\s+)?(women|ladies|females?|girls|men|gents|males?|boys)(?:\s+only)?\b", re.I)
+_BUTTON = re.compile(r"\bbutton\b(?:\s+(?:should|to|must|can))?(?:\s+(?:say|says|read|reads|be))?\s*:?\s*[\"“']?"
+                     r"([A-Za-z][A-Za-z ]{1,24}?)[\"”']?\s*(?=$|[,.;]|\band\b)", re.I)
+_PICK_PICTURE = re.compile(r"\b(?:use|with|put|add|show)\s+(?:my|our|the|that)\s+((?:[\w%₹-]+\s+){0,6}?)"
+                           r"(?:poster|picture|image|photo|pic|banner|creative)s?\b", re.I)
+_CLAUSE = re.compile(r"\s*(?:,|;|\.\s|\band\b|\balso\b)\s*", re.I)
+_STOP = {"my", "our", "the", "a", "an", "new", "latest", "for", "of", "with", "and", "off", "till", "to", "in"}
+
+
+def _picture_named(db: Session, user: User, words: str) -> Optional[str]:
+    """The owner's own picture best matching "wedding offer", newest first on a tie."""
+    want = {w for w in re.findall(r"\w+", words.lower()) if w not in _STOP and len(w) > 2}
+    if not want:
+        return None
+    best, score = None, 0
+    for a in db.scalars(select(Asset).where(Asset.user_id == user.id, Asset.kind == "image", Asset.status == "done")
+                        .order_by(Asset.id.desc()).limit(60)):
+        n = len(want & set(re.findall(r"\w+", (a.prompt or "").lower())))
+        if n > score:
+            best, score = a, n
+    return best.url if best else None
+
+
+def change_campaign(db: Session, user: User, c: Campaign, request: str) -> list:
+    """Apply a typed change. Returns what couldn't be done, each with why, so nothing is skipped silently
+    (layman walkthrough 2026-11-29: "women 18 to 45, use my wedding poster, button Book now" quietly did half)."""
     from .agents.launch import clip
     req = request.strip()
     creative, targeting = dict(c.creative or {}), dict(c.targeting or {})
     done = False
+    handled, not_done = [], []
     budget = budget_in(req)
     if budget is None:
         m = re.search(r"budget\s+(?:to|of|at)?\s*([\d,]+)", req, re.I)
@@ -535,12 +561,32 @@ def change_campaign(db: Session, user: User, c: Campaign, request: str) -> None:
         img = _latest_image(db, user)
         if img:
             creative["image_url"], done = img, True
+    else:
+        pick = _PICK_PICTURE.search(req)
+        if pick:
+            img = _picture_named(db, user, pick.group(1)) or (_latest_image(db, user) if not pick.group(1).strip() else None)
+            if img:
+                creative["image_url"], done = img, True
+                handled.append(pick.group(0))
+            else:
+                not_done.append({"ask": pick.group(0).strip(), "why": "I couldn't find that picture. Make it in Pictures, "
+                                 "or pick one with the picture button on the ad."})
+    button = _BUTTON.search(req)
+    if button and button.group(1).strip():
+        creative["cta"] = button.group(1).strip()[:20].capitalize()
+        done = True
+        handled.append(button.group(0))
+    gender = _GENDER.search(req)
+    if gender:
+        not_done.append({"ask": gender.group(0).strip(), "why": "Showing the ad to only women or only men isn't something "
+                         "AIMVA sets yet, so it shows to everyone in your area and ages."})
+        handled.append(gender.group(0))
     quoted = re.search(r"[\"“']([^\"”']{3,120})[\"”']", req)
     if quoted and re.search(r"headline|title", req, re.I):
         creative["headline"], done = clip(quoted.group(1), 40), True
     elif quoted and re.search(r"\btext\b|copy|body|description", req, re.I):
         creative["text"], done = quoted.group(1)[:500], True
-    if not done:
+    if not done and not not_done:
         write = _writer(db, user)
         ai = _json(write("Here is an ad as JSON {\"headline\": max 40 chars, \"text\": max 300 chars}. Apply the owner's "
                          "change and return the same JSON. No invented numbers, awards or claims; no exclamation marks.\n"
@@ -556,8 +602,29 @@ def change_campaign(db: Session, user: User, c: Campaign, request: str) -> None:
                 creative["text"] = clip(creative.get("text", "").split("\n")[0], 120)
             done = True
     if not done:
+        if not_done:
+            raise HTTPException(422, " ".join(n["why"] for n in not_done))
         raise HTTPException(422, "That change needs a hand: click the headline, text or budget on the ad to edit it.")
     c.creative, c.targeting = creative, targeting
+    return not_done + _unread_parts(req, handled)
+
+
+_UNDERSTOOD = [r"[₹\d]", r"\bkm\b", r"\b(?:around|near|within|in)\s+[A-Z]", r"whats\s?app", r"\b(?:page|website|site)\b",
+               r"headline|title", r"\btext\b|copy|body|description", r"\bshort(?:er)?\b", r"picture|image|photo|poster"]
+
+
+def _unread_parts(req: str, handled: list) -> list:
+    """Parts of a request no rule touched: "a festive look" next to "₹300 a day". Said back, never guessed."""
+    rest = req
+    for h in handled:
+        rest = rest.replace(h, " ")
+    out = []
+    for part in _CLAUSE.split(rest):
+        part = part.strip(" .,")
+        if len(part) < 3 or any(re.search(p, part, re.I) for p in _UNDERSTOOD):
+            continue
+        out.append({"ask": part, "why": "I didn't change this. Click that part of the ad to change it by hand."})
+    return out
 
 
 @router.post("/api/campaigns/draft")
@@ -578,8 +645,8 @@ def change_campaign_route(cid: int, body: ChangeIn, req: Request, user: User = D
     c = _target(db, user, "campaign", cid)
     if not db.scalar(select(MadeVersion.id).where(MadeVersion.kind == "campaign", MadeVersion.ref_id == c.id)):
         record(db, "campaign", c, None, note="Before your changes")
-    change_campaign(db, user, c, body.request)
+    not_done = change_campaign(db, user, c, body.request)
     record(db, "campaign", c, _person(req), request=body.request)
     db.commit()
     from .routers.campaigns import campaign_out
-    return campaign_out(c)
+    return {**campaign_out(c), "not_done": not_done}

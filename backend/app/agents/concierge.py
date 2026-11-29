@@ -26,6 +26,7 @@ NEXT = {  # the welcome's suggested next step, by industry
     "healthcare": "Would you like us to book you an appointment? Reply with a day that suits you.",
     "education": "Would you like to book a free demo class? Reply with a day that suits you.",
     "restaurant": "Would you like to reserve a table? Reply with the day, time and number of guests.",
+    "beauty": "Would you like to book an appointment? Reply with the service you'd like and a day and time that suits you.",
 }
 SCHEDULE = (("day2", timedelta(days=2)), ("day7", timedelta(days=7)))
 
@@ -97,7 +98,7 @@ def _deliver(db: Session, user: User, lead: Lead, step: str) -> tuple:
             db.commit()
             return "failed", str(e.detail)
         return "sent", ""  # the message itself shows on the lead's timeline from the WhatsApp inbox
-    add_event(db, lead, "note", f"{label} ready to send", text + "\n\nConnect WhatsApp in Settings and AIMVA will send these for you.",
+    add_event(db, lead, "note", f"{label} ready to send", text + "\n\nNot sent: your WhatsApp number isn't connected yet. Press WhatsApp on this lead to send it from your own phone.",
               agent="concierge", draft=True)
     db.commit()
     return "drafted", "WhatsApp isn't connected"

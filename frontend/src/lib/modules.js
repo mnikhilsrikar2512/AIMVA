@@ -1,7 +1,8 @@
 import {
-  AudioLines, BarChart3, CalendarDays, Compass, Globe, Image, LayoutDashboard, Linkedin, MessageCircle, Megaphone,
-  Palette, Search, Server, Settings, Users, Video, Facebook,
+  AudioLines, BarChart3, CalendarDays, Compass, Globe, Image, LayoutDashboard, MessageCircle, Megaphone,
+  Palette, Search, Server, Settings, Users, Video,
 } from "lucide-react";
+import { Facebook, Linkedin } from "./brandIcons";
 
 // Single source of truth for the app's modules. The rail keeps only the main jobs (2026-11-08 owner rule:
 // "main options only, no more no less"): Home, Leads, WhatsApp, Pages, Pictures, Videos, Campaigns, Results, Settings.
@@ -32,11 +33,12 @@ export const NAV = [
     { to: "/app/campaigns", match: "/app/campaigns", label: "Campaigns", icon: Megaphone, desc: "Meta, Google and LinkedIn ads", keywords: "ads facebook instagram" },
     { to: "/app/campaigns/google", label: "Google campaigns", icon: Search, rail: false, keywords: "ads google search" },
     { to: "/app/campaigns/linkedin", label: "LinkedIn campaigns", icon: Linkedin, rail: false, keywords: "ads linkedin b2b" },
-    { to: "/app/domains", label: "Domains and deploys", short: "Domains", icon: Server, desc: "Publish, domains, Netlify, Vercel", keywords: "hosting domain" },
+    { to: "/app/web-address", label: "Web address", icon: Server, desc: "Your page's own web address", keywords: "domain hosting deploy netlify vercel dns" },
   ]},
   { group: "Results", items: [
     { to: "/app/results", label: "Results", icon: Compass, client: true, desc: "Spend, leads and sales per campaign", keywords: "command center roi" },
-    { to: "/app/analytics", label: "Analytics", icon: BarChart3, client: true, desc: "Charts and insights", keywords: "kpi charts" },
+    // Analytics is a section of Results now (2026-11-29); the palette still finds the charts by their old words.
+    { to: "/app/results#charts", label: "Charts", icon: BarChart3, rail: false, client: true, desc: "Leads per day, sources and spend", keywords: "analytics charts kpi insights" },
   ]},
   { group: "Account", items: [
     { to: "/app/settings", label: "Settings", icon: Settings, desc: "Accounts, brand, team", keywords: "integrations connect" },
@@ -71,7 +73,7 @@ export const FEATURES = [
   { title: "Lead Syncing", icon: Users, tone: "amber", to: "/app/leads",
     text: "Every lead lands in one CRM, deduplicated and scored, then syncs to Google Sheets or OneDrive.",
     tags: ["Google Sheets", "OneDrive", "Dedupe"] },
-  { title: "AI Analytics", icon: BarChart3, tone: "blue", to: "/app/analytics",
+  { title: "AI Analytics", icon: BarChart3, tone: "blue", to: "/app/results",
     text: "Live dashboards, predictive lead scores and AI insights that tell you where to put your budget.",
     tags: ["Lead score", "ROI", "Insights"] },
 ];

@@ -4,6 +4,7 @@ import { AlertTriangle, CheckCircle2, ExternalLink, PartyPopper, Rocket, Server,
 import { Button, Field, Modal, Spinner, cx } from "./ui";
 import { get, post } from "../lib/api";
 import { useApi } from "../lib/hooks";
+import { ShareLink, liveUrl } from "./ShareLink";
 
 const toSlug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50);
 const TARGETS = [["aimva", "AIMVA hosting", "Free, instant"], ["netlify", "Netlify", "Your Netlify account"], ["vercel", "Vercel", "Your Vercel account"]];
@@ -66,14 +67,13 @@ export default function PublishDialog({ site, open, onClose, onPublished, before
           <div className="mx-auto grid size-14 place-items-center rounded-2xl bg-lavender text-brand"><PartyPopper className="size-7" /></div>
           <div>
             <p className="font-semibold text-strong">{done.name} is published</p>
-            <a href={done.deploy_url || done.url} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 break-all text-sm text-brand hover:underline">
-              {(done.deploy_url || done.url).replace(/^https?:\/\//, "")} <ExternalLink className="size-3.5" />
-            </a>
-            {done.custom_domain && <p className="mt-2 text-xs text-muted">Point <b>{done.custom_domain}</b> at it from Hosting to use your own domain.</p>}
+            <p className="mt-1 text-sm text-muted">Share this link anywhere: WhatsApp, Instagram bio, Google profile.</p>
+            <ShareLink url={liveUrl(done)} className="mt-3" />
+            {done.custom_domain && <p className="mt-2 text-xs text-muted">Finish setting up <b>{done.custom_domain}</b> on the Web address page.</p>}
           </div>
           <div className="flex flex-wrap justify-center gap-2">
-            <a className="btn-primary" href={done.deploy_url || done.url} target="_blank" rel="noreferrer"><ExternalLink className="size-4" /> Open live page</a>
-            <Button variant="ghost" onClick={() => navigate("/app/domains")}><Server className="size-4" /> Go to Hosting</Button>
+            <a className="btn-ghost" href={liveUrl(done)} target="_blank" rel="noreferrer"><ExternalLink className="size-4" /> Open live page</a>
+            <Button variant="ghost" onClick={() => navigate("/app/web-address")}><Server className="size-4" /> Use your own web address</Button>
             <Button variant="subtle" onClick={onClose}>Done</Button>
           </div>
         </div>
@@ -112,16 +112,19 @@ export default function PublishDialog({ site, open, onClose, onPublished, before
             {!checks ? <Spinner className="size-4 text-muted" /> : (
               <ul className="space-y-1.5 text-sm">
                 {checks.map((c) => (
-                  <li key={c.key} className="flex items-center gap-2">
+                  <li key={c.key} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                     {c.ok ? <CheckCircle2 className="size-4 text-brand" /> : c.level === "blocker" ? <XCircle className="size-4 text-danger" /> : <AlertTriangle className="size-4 text-warm" />}
                     <span className={cx(c.ok ? "text-ink" : c.level === "blocker" ? "font-medium text-danger" : "text-warm")}>{c.message}</span>
                     {!c.ok && c.key === "title" && f.seo_title && <span className="text-xs text-faint">(fixed by the SEO title above)</span>}
                     {!c.ok && c.key === "description" && f.seo_description && <span className="text-xs text-faint">(fixed by the description above)</span>}
+                    {!c.ok && c.level === "blocker" && (c.detail || c.fix) && (
+                      <span className="basis-full pl-6 text-xs text-danger">{[c.detail, c.fix].filter(Boolean).join(" ")}</span>
+                    )}
                   </li>
                 ))}
               </ul>
             )}
-            {blockers.length > 0 && <p className="mt-2 text-xs text-danger">Fix the red items (e.g. add a lead form with a phone or email field) before publishing.</p>}
+            {blockers.length > 0 && <p className="mt-2 text-xs text-danger">{blockers.length === 1 ? "Fix the red item above, then publish." : `Fix the ${blockers.length} red items above, then publish.`}</p>}
           </div>
           {error && <p className="rounded-xl bg-danger/10 px-4 py-2 text-sm text-danger">{error}</p>}
           <div className="flex justify-end">

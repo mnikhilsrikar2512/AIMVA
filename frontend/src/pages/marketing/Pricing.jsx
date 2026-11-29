@@ -1,4 +1,4 @@
-// Pricing: the three public plans, what every plan includes, the free trial, and the money questions.
+// Pricing: the three public plans, what every plan includes, early access, and the money questions.
 // Plan names, prices and limits come from the backend (GET /api/billing/plans, defined once in backend/app/billing.py).
 // FALLBACK mirrors it so the page paints at once and still works if the API is down; the fetched list wins.
 import { useEffect, useState } from "react";
@@ -23,7 +23,6 @@ const ADDONS_FALLBACK = [
   { id: "pages_5", name: "5 more live pages", price_inr: 499, kind: "monthly" },
 ];
 const ADDON_GROUPS = [["pack", "Packs", "One-time. Use within 60 days, after your plan's own allowance."], ["monthly", "Monthly", "Renews with your plan. Cancel any time."]];
-const TRIAL = { days: 14, limits: { sites: 1, images: 30, videos: 2, voice_minutes: 15, ai_actions: 100 } };
 
 const FOR = {
   starter: "One business getting its first steady leads.",
@@ -40,7 +39,7 @@ const ROWS = [
   ["images", "AI pictures and edits", true],
   ["videos", "AI videos", true],
   ["voice_minutes", "call assistant minutes", true],
-  ["ai_actions", "AI writing and agent runs", true],
+  ["ai_actions", "pages, ads and messages written for you", true],
 ];
 
 const EVERY_PLAN = [
@@ -164,7 +163,7 @@ export default function Pricing() {
           {plans.map((p) => <Plan key={p.id} plan={p} user={user} />)}
         </div>
         <p className="mt-5 text-center text-sm text-muted">
-          Every account starts with a {TRIAL.days}-day free trial: {TRIAL.limits.sites} live page, {TRIAL.limits.images} pictures, {TRIAL.limits.videos} videos, {TRIAL.limits.voice_minutes} call minutes and {TRIAL.limits.ai_actions} AI runs. Billed monthly in rupees, plus GST.
+          Everything is free during early access, with no card. When the plans start, they're billed monthly in rupees, plus GST.
         </p>
       </section>
 

@@ -11,6 +11,7 @@ import { parseServerDate } from "../lib/hooks";
 import { useLeadEvents } from "../lib/live";
 import { MomentScene } from "./MomentScenes";
 import { Mascot, stageSize } from "./Mascot";
+import { ShareLink, liveUrl } from "./ShareLink";
 
 /* ---- milestones ----------------------------------------------------------------------------------- */
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -56,8 +57,9 @@ const busyNow = () => !!document.querySelector("[role=dialog], [data-aimva-edito
   || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "") || document.activeElement?.isContentEditable;
 
 async function readFacts(onboarding, user) {
-  const leads = await get("/api/leads").catch(() => null);
+  const [leads, sites] = await Promise.all([get("/api/leads").catch(() => null), get("/api/sites").catch(() => [])]);
   if (!leads) return null;
+  const live = liveUrl((sites || []).find((x) => x.published));
   const s = Object.fromEntries((onboarding?.steps || []).map((x) => [x.key, x.done]));
   const first = [...leads].sort((a, b) => (a.created_at < b.created_at ? -1 : 1))[0];
   const signup = user?.created_at ? parseServerDate(user.created_at) : null;
@@ -68,6 +70,7 @@ async function readFacts(onboarding, user) {
     firstLeadId: first?.id, firstLeadName: first?.name?.split(" ")[0], firstLeadMessage: first?.message || "",
     wonValue: leads.filter((l) => l.stage === "won").reduce((t, l) => t + (Number(l.value) || 0), 0),
     daysSinceSignup: signup && firstAt ? Math.floor((firstAt - signup) / 86400000) : null,
+    liveUrl: live, domain: live ? live.replace(/^https?:\/\//, "") : undefined,
   };
 }
 
@@ -139,6 +142,7 @@ export function Celebrations({ onboarding }) {
         <MomentScene id={moment.id} facts={moment.facts} />
         <p className="serif-moment text-[40px] leading-tight text-strong">{moment.title}</p>
         <p className="mt-4 inline-block rounded-md bg-accent-soft px-3 py-1.5 text-base text-strong">{moment.text}</p>
+        {moment.id === "first_page_live" && moment.facts?.liveUrl && <ShareLink url={moment.facts.liveUrl} className="mt-5" />}
         <div className="mt-8 flex items-center justify-center gap-2">
           {moment.action && <Link to={moment.action.to} className="btn-accent" onClick={() => setMoment(null)}>{moment.action.label}</Link>}
           <button type="button" className="btn-subtle" onClick={() => setMoment(null)} autoFocus>Back to work</button>

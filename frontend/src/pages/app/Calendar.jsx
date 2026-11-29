@@ -33,6 +33,9 @@ export function viewRange(mode, anchor) {
   return [anchor, 21];
 }
 
+/** "demo class" -> "demo classes", "appointment" -> "appointments". */
+const plural = (w = "") => (/(s|sh|ch|x)$/.test(w) ? `${w}es` : `${w}s`);
+
 function Pill({ b, offset, onOpen, className }) {
   return (
     <button type="button" onClick={() => onOpen(b)} title={`${timeText(b.starts_at, offset)} ${b.name || b.phone || ""}`}
@@ -349,7 +352,7 @@ export default function Calendar() {
         <Button onClick={() => setBooking(true)}><Plus className="size-4" /> Book</Button>
       </>} />
       <p className="mb-4 text-sm text-muted">
-        {hoursSummary(settings.hours)} · {settings.label_shown}s of {SLOT_TEXT(settings.slot_minutes)}.{" "}
+        {hoursSummary(settings.hours)} · {plural(settings.label_shown)} of {SLOT_TEXT(settings.slot_minutes)}.{" "}
         <a href={settings.page_url} target="_blank" rel="noreferrer" className="underline hover:text-ink">Your booking page</a>
       </p>
       <div className="mb-4 flex flex-wrap items-center gap-2">

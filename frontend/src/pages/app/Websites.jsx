@@ -609,7 +609,7 @@ function Editor({ site, onClose, onChange, feedback }) {
               [Code2, "Edit HTML code", async () => { await flush(); setCode(htmlOf(site, pageSlug)); }],
               [ShieldCheck, "Launch checks", async () => { await flush(); ed.current?.showPanel("checks"); }],
               ...(site.published ? [[ExternalLink, "Open live page", () => window.open(liveUrl, "_blank", "noopener")],
-                [Globe, "Domains & deploys", async () => { await flush(); navigate("/app/domains"); }]] : []),
+                [Globe, "Web address", async () => { await flush(); navigate("/app/web-address"); }]] : []),
             ].map(([I, l, fn]) => (
               <button key={l} type="button" className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-ink hover:bg-surface-2"
                 onClick={() => { setMenu(false); fn(); }}><I className="size-4 text-muted" /> {l}</button>

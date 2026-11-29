@@ -66,6 +66,13 @@ def overview(days: int = Query(30, ge=1, le=365), user: User = Depends(current_u
     }
 
 
+def plain_money(line: str) -> str:
+    """The app counts in rupees: "$0" or "500 dollars" in a written tip becomes ₹ (layman walkthrough 2026-11-29)."""
+    import re
+    line = re.sub(r"\$\s?(\d)", r"₹\1", line)
+    return re.sub(r"\b(\d[\d,]*)\s*(?:dollars|USD)\b", r"₹\1", line)
+
+
 def best_or_none(x) -> str:
     return f"{x[1]} of {x[0]}" if x[1] else f"none of {x[0]}"
 
@@ -75,11 +82,13 @@ def insights(user: User = Depends(current_user), db: Session = Depends(get_db)):
     data = overview(30, user, db)  # direct call: pass days explicitly
     k, src = data["kpis"], data["by_source"]
     write = writer(db, user.id, agent="analyst")
-    ai = write and write(f"You are a marketing analyst. Given these KPIs {k} and lead sources {src} and funnel {data['funnel']}, "
-             f"give 3 short, specific, actionable recommendations (one line each, no preamble) on where to focus budget. "
+    ai = write and write(f"You are helping a small Indian business owner who has never run ads. Given these numbers {k}, lead "
+             f"sources {src} and lead stages {data['funnel']}, give 3 short next steps (one line each, no preamble). "
+             f"Use everyday words a shopkeeper uses. Money is in rupees: write ₹, never $ or dollars. Never use words like ROI, "
+             f"CTR, funnel, conversion, mid-funnel, KPI, tactics or statistically significant. "
              f"Only claim what these numbers support; treat any source with fewer than 5 leads as too small to judge.")
     if ai:
-        return {"source": "ai", "items": [l.strip("-•* ").strip() for l in ai.splitlines() if l.strip()][:3]}
+        return {"source": "ai", "items": [plain_money(l.strip("-•* ").strip()) for l in ai.splitlines() if l.strip()][:3]}
     items = []
     leads = list(db.scalars(select(Lead).where(Lead.user_id == user.id)))
     if not leads:

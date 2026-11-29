@@ -3,7 +3,7 @@
 local_service	healthcare	Hyderabad	Child specialist clinic in Manikonda
 local_service	healthcare	-	Ortho and spine clinic
 local_service	healthcare	Mysuru	Dental care in Mysore, painless root canals
-local_service	services	Hyderabad	Bridal mehendi artist in Secunderabad
+local_service	beauty	Hyderabad	Bridal mehendi artist in Secunderabad
 local_service	services	-	Packers and movers
 local_service	services	Goa	Beach shack restaurant in Goa
 local_service	services	-	Wedding planner for destination weddings
@@ -50,5 +50,5 @@ product_seller	retail	-	हम ऑर्गेनिक घी ऑनलाइ�
 local_service	services	Kanpur	Kanpur mein gym chalate hai
 product_seller	retail	-	saree ka business hai, whatsapp pe bechte hai
 idea_only	other	-	cafe kholna chahta hu
-local_service	services	Coimbatore	கோவையில் அழகு நிலையம்
+local_service	beauty	Coimbatore	கோவையில் அழகு நிலையம்
 local_service	healthcare	Mysuru	ಮೈಸೂರಿನಲ್ಲಿ ಕ್ಲಿನಿಕ್ ಇದೆ

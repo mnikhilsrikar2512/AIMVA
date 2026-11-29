@@ -1,7 +1,6 @@
-import { useState } from "react";
-import { BarChart3, Eye, Lightbulb, MousePointerClick, TrendingUp, Users, Wallet } from "lucide-react";
+import { Eye, Lightbulb, MousePointerClick, TrendingUp, Users, Wallet } from "lucide-react";
 import { Area, AreaChart, Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Card, PageHeader, Spinner, Stat, StatStrip, Tabs } from "../../components/ui";
+import { Card, Spinner, Stat, StatStrip } from "../../components/ui";
 import { useApi } from "../../lib/hooks";
 import { DownloadMenu } from "../../components/DownloadMenu";
 import { useLeadEvents } from "../../lib/live";
@@ -13,36 +12,37 @@ import { LoadError } from "../../components/LoadError";
 const COLORS = { website: "#0f282f", meta: "#00696b", google: "#008b8d", linkedin: "#3e9c9e", whatsapp: "#00a3a4", voice: "#52656a", manual: "#7e9296" };  // design.md v3 chart steps
 const axis = { tick: { fill: "#52656a", fontSize: 12 }, axisLine: false, tickLine: false };
 
-export default function Analytics() {
+// Results and Analytics are one page (owner, 2026-11-29): spend, leads and bookings per campaign stay on top of
+// Results, and these charts sit below them as a section. /app/analytics sends you to /app/results.
+export function AnalyticsCharts({ days }) {
   const { user } = useAuth();
   const business = user?.workspace?.name || user?.company || user?.name || "";
-  const [days, setDays] = useState("30");
   const { data, loading, reload, error } = useApi(`/api/analytics/overview?days=${days}`);
   const { data: insights, reload: reloadInsights } = useApi("/api/analytics/insights");
   useLeadEvents(() => { reload(); reloadInsights(); });
   const k = data?.kpis;
 
   return (
-    <div>
-      <PageHeader icon={BarChart3} tone="blue" title="Analytics" subtitle="Performance across every channel, with AI recommendations."
-        actions={<div className="flex flex-wrap gap-2">
-          <DownloadMenu name="Analytics" disabled={!k || (!k.leads && !k.spend && !data.series.some((x) => x.leads > 0))}
+    <section id="charts" className="scroll-mt-6">
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+        <div><h2 className="text-lg font-bold sm:text-xl">Charts</h2>
+          <p className="text-sm text-muted">How your pages, ads, WhatsApp and calls are doing over the last {days} days.</p></div>
+        <DownloadMenu name="Charts" disabled={!k || (!k.leads && !k.spend && !data.series.some((x) => x.leads > 0))}
             excel={() => [
               { name: "Leads per day", columns: [{ key: "date", label: "Date" }, { key: "leads", label: "Leads" }], rows: data.series },
               { name: "Sources", columns: [{ key: "source", label: "Source" }, { key: "count", label: "Leads" }], rows: data.by_source },
               { name: "Pipeline", columns: [{ key: "stage", label: "Stage" }, { key: "count", label: "Leads" }], rows: data.funnel },
             ]}
             pdf={async (filename) => (await import("../../lib/reports/analytics")).analyticsReport({ data, days, business, filename })} />
-          <Tabs value={days} onChange={setDays} tabs={[{ value: "7", label: "7d" }, { value: "30", label: "30d" }, { value: "90", label: "90d" }]} />
-        </div>} />
+      </div>
       {!k && error ? <Card><LoadError error={error} what="your numbers" onRetry={reload} /></Card>
         : !k ? <div className="grid h-60 place-items-center"><Spinner className="size-6" /></div> : (
         <div className="space-y-6">
           <StatStrip>
             <Stat label={`Leads (${days}d)`} value={k.leads} icon={Users} tone="amber" sub={`${k.hot_leads} hot · avg score ${k.avg_score}`} />
             <Stat label="Cost per lead" value={k.cpl ? `₹${k.cpl.toLocaleString("en-IN")}` : "—"} icon={Wallet} tone="green" sub={`₹${k.spend.toLocaleString("en-IN")} total spend`} />
-            <Stat label="ROI" value={k.roi != null ? `${k.roi}%` : "—"} icon={TrendingUp} tone="violet" sub={`₹${k.won_value.toLocaleString("en-IN")} won`} />
-            <Stat label="Site conversion" value={k.site_visits ? `${k.conversion}%` : "—"} icon={MousePointerClick} tone="pink" sub={<span className="inline-flex items-center gap-1"><Eye className="size-3" /> {k.site_visits} visits</span>} />
+            <Stat label="Money back" value={k.roi != null ? `${k.roi}%` : "—"} icon={TrendingUp} tone="violet" sub={`₹${k.won_value.toLocaleString("en-IN")} won`} />
+            <Stat label="Visitors who asked" value={k.site_visits ? `${k.conversion}%` : "—"} icon={MousePointerClick} tone="pink" sub={<span className="inline-flex items-center gap-1"><Eye className="size-3" /> {k.site_visits} visits</span>} />
           </StatStrip>
 
           <div className="grid gap-6 lg:grid-cols-3">
@@ -89,7 +89,7 @@ export default function Analytics() {
 
           <div className="grid gap-6 lg:grid-cols-3">
             <Card>
-              <h2 className="mb-4 font-semibold text-strong">Pipeline funnel</h2>
+              <h2 className="mb-4 font-semibold text-strong">Where your leads are</h2>
               <div className="h-56">
                 <ResponsiveContainer>
                   <BarChart data={data.funnel} layout="vertical" margin={{ left: 10 }}>
@@ -117,17 +117,16 @@ export default function Analytics() {
               )}
             </Card>
             <Card>
-              <div className="mb-4 flex items-center gap-2"><Lightbulb className="size-4 text-warm" /><h2 className="font-semibold text-strong">AI recommendations</h2></div>
+              <div className="mb-4 flex items-center gap-2"><Lightbulb className="size-4 text-warm" /><h2 className="font-semibold text-strong">What to do next</h2></div>
               <ol className="space-y-3">
                 {(insights?.items || []).map((t, i) => (
                   <li key={i} className="flex gap-3 text-sm text-ink"><span className="grid size-6 shrink-0 place-items-center rounded-full bg-warm-soft0/15 text-xs font-bold text-warm">{i + 1}</span>{t}</li>
                 ))}
               </ol>
-              <p className="mt-4 text-xs text-faint">Source: {insights?.source === "ai" ? "your AI writer" : "rule engine"}</p>
             </Card>
           </div>
         </div>
       )}
-    </div>
+    </section>
   );
 }

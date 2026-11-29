@@ -4,10 +4,12 @@ import { useUrlState } from "../../lib/nav";
 import { CampaignFocus } from "../../components/CampaignFocus";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
-  ArrowDownRight, ArrowUpRight, BadgeIndianRupee, Check, ChevronDown, Clock, Copy, ExternalLink, Facebook, Globe,
-  Linkedin, Megaphone, MoreHorizontal, Package, Pause, Pencil, PhoneCall, Play, Plus, Search, Sparkles, Target, Trash2,
+  ArrowDownRight, ArrowUpRight, BadgeIndianRupee, Check, ChevronDown, Clock, Copy, ExternalLink, Globe,
+  Megaphone, MoreHorizontal, Package, Pause, Pencil, PhoneCall, Play, Plus, Search, Sparkles, Target, Trash2,
   TrendingUp, X,
 } from "lucide-react";
+import { AnalyticsCharts } from "./Analytics";
+import { Facebook, Linkedin } from "../../lib/brandIcons";
 import { toast } from "sonner";
 import { Button, Card, Chip, Empty, Field, Modal, PageHeader, Spinner, Tabs, cx, IconButton } from "../../components/ui";
 import { LoadError } from "../../components/LoadError";
@@ -35,7 +37,7 @@ const HEALTH = {
   great: ["green", "Cheap leads"], ok: ["blue", "On target"], attention: ["rose", "Needs attention"], learning: ["amber", "Learning"],
   no_data: ["slate", "No results yet"], paused: ["slate", "Paused"], draft: ["slate", "Draft"], untracked: ["amber", "Leads not tracked"],
 };
-const SORTS = [["period_spend", "Spend"], ["leads", "Leads"], ["cpl", "Cost per lead"], ["ctr", "CTR"], ["name", "Name"]];
+const SORTS = [["period_spend", "Spend"], ["leads", "Leads"], ["cpl", "Cost per lead"], ["ctr", "Click rate"], ["name", "Name"]];
 
 function Delta({ value, invert }) {
   if (value === null || value === undefined) return null;
@@ -93,7 +95,7 @@ function Pulse({ k, summary, brief, onBrief, briefBusy }) {
           sub={<span className="inline-flex items-center gap-1.5"><Delta value={k.leads_change} />{k.hot > 0 && <span className="font-semibold text-danger">{k.hot} hot</span>}</span>} />
         <FlowLink active={k.won > 0} label={winRate !== null ? `${winRate}% won` : "—"} />
         <FlowNode label="Revenue won" tone="text-brand" value={<CountUp value={k.revenue} format={compact} />}
-          sub={k.roas ? <span className="font-semibold text-brand">{times(k.roas)} return</span> : `${k.won} won`} />
+          sub={k.roas ? <span className="font-semibold text-brand">{times(k.roas)} back</span> : `${k.won} won`} />
       </motion.div>
       {/* On phones the connectors collapse into one line of ratios. */}
       <p className="relative mt-2 flex justify-center gap-3 text-xs font-semibold text-brand sm:hidden">
@@ -112,7 +114,7 @@ function Pulse({ k, summary, brief, onBrief, briefBusy }) {
 
 /* ---- side column: week ahead, pacing, decisions ------------------------------------------------------- */
 function WeekAhead({ plan, typical }) {
-  const rows = [["Leads", plan.leads_next_7, (v) => (v === 0 ? "0" : v.toFixed(v < 10 ? 1 : 0))], ["Spend", plan.spend_next_7, (v) => (v >= 1e4 && v < 1e5 ? `₹${(v / 1e3).toFixed(1)}k` : compact(v))]  /* three columns: ₹11,520 would be cut off */, ["Per lead", plan.cpl_next_7, (v) => (v && plan.leads_next_7 ? inr(v) : "—")]];
+  const rows = [["Leads", plan.leads_next_7, (v) => (v === 0 ? "0" : v < 1 ? "Under 1" : String(Math.round(v)))], ["Spend", plan.spend_next_7, (v) => (v >= 1e4 && v < 1e5 ? `₹${(v / 1e3).toFixed(1)}k` : compact(v))]  /* three columns: ₹11,520 would be cut off */, ["Per lead", plan.cpl_next_7, (v) => (v && plan.leads_next_7 ? inr(v) : "—")]];
   return (
     <Card className="p-5">
       <h2 className="font-semibold text-strong">Next 7 days</h2>
@@ -216,7 +218,7 @@ function ProductCard({ p, selected, onSelect, onEdit }) {
         <Metric label="Leads" value={<span className="flex flex-wrap items-center gap-x-1.5">{p.leads}<Delta value={p.leads_change} /></span>} />
         <Metric label={p.target_cpl ? `Per lead · target ${inr(p.target_cpl)}` : "Per lead"} value={inr(p.cpl)}
           hint={p.target_cpl ? <Meter value={p.cpl || 0} max={p.target_cpl} invert className="mt-1" /> : null} />
-        <Metric label="Return on ads" value={p.roas ? <span className="text-brand">{times(p.roas)}</span> : p.won ? `${p.won} won` : "—"} />
+        <Metric label="Back per ₹1 spent" value={p.roas ? <span className="text-brand">{times(p.roas)}</span> : p.won ? `${p.won} won` : "—"} />
       </div>
       <div className="mt-3"><Sparkline points={trend} height={30} /></div>
       <div className="mt-auto flex items-center justify-between gap-2 pt-3">
@@ -342,7 +344,7 @@ function Campaigns({ campaigns, products, pages, filter, setFilter, onChanged, o
                 <tr className="border-b border-line">
                   <th className="px-4 py-3">Campaign</th><th className="w-[104px] px-3 py-3 text-right">Budget / day</th>
                   <th className="w-[92px] px-3 py-3 text-right">Spend</th><th className="w-[76px] px-3 py-3 text-right">Leads</th><th className="w-[104px] px-3 py-3">Per lead</th>
-                  <th className="w-[64px] px-3 py-3 text-right">CTR</th><th className="w-[84px] px-3 py-3">Leads / day</th><th className="w-[150px] px-3 py-3" />
+                  <th className="w-[64px] px-3 py-3 text-right" title="Out of 100 people who saw the ad, how many clicked">Click rate</th><th className="w-[84px] px-3 py-3">Leads / day</th><th className="w-[150px] px-3 py-3" />
                 </tr>
               </thead>
               <motion.tbody variants={stagger} initial="hidden" animate="show">
@@ -388,7 +390,7 @@ function Campaigns({ campaigns, products, pages, filter, setFilter, onChanged, o
                   <div className="mt-2"><Chip tone={tone}>{hlabel}</Chip></div>
                   <div className="mt-3 grid grid-cols-4 gap-2">
                     <Metric label="Spend" value={compact(c.period_spend)} /><Metric label="Leads" value={c.leads} />
-                    <Metric label="Per lead" value={inr(c.cpl)} /><Metric label="CTR" value={pct(c.ctr)} />
+                    <Metric label="Per lead" value={inr(c.cpl)} /><Metric label="Click rate" value={pct(c.ctr)} />
                   </div>
                   <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-2">
                     <span className="text-xs text-muted">Budget <BudgetCell c={c} onSave={(v) => saveBudget(c, v)} /></span>
@@ -538,7 +540,7 @@ function CampaignModal({ open, products, defaultProduct, onClose, onSaved }) {
 const CAMP_COLS = [
   { key: "name", label: "Campaign" }, { key: "platform", label: "Platform" }, { key: "product_name", label: "Product" }, { key: "status", label: "Status" },
   { key: "period_spend", label: "Spent (₹)", pdf: (v) => inr(v) }, { key: "leads", label: "Leads" }, { key: "cpl", label: "Cost per lead (₹)", pdf: (v) => inr(v) },
-  { key: "target_cpl", label: "Target cost per lead (₹)", pdf: (v) => inr(v) }, { key: "ctr", label: "CTR %", pdf: (v) => pct(v) },
+  { key: "target_cpl", label: "Target cost per lead (₹)", pdf: (v) => inr(v) }, { key: "ctr", label: "Click rate %", pdf: (v) => pct(v) },
   { key: "health", label: "Health", get: (c) => HEALTH[c.health]?.[1] || c.health },
 ];
 const PROD_COLS = [{ key: "name", label: "Product" }, { key: "campaigns", label: "Campaigns", get: (p) => p.campaigns?.length || 0 }, { key: "pages", label: "Pages", get: (p) => p.pages?.length || 0 }];
@@ -593,8 +595,8 @@ export default function Command() {
       {focus && <div className="mb-10"><CampaignFocus c={focus} days={days} onAll={() => setUrl({ campaign: null })} /></div>}
       <StoryLine module="results" />
       <div className="mb-6">
-        <AgentSwitch kind="autopilot" title="Campaign Autopilot" modes={{ suggest: "Suggest", auto: "Fix safely" }}
-          text="Checks every campaign each morning. Suggest puts fixes in For you (the bell); Fix safely pauses money-wasters and trims overspend itself, never raising budgets." />
+        <AgentSwitch kind="autopilot" title="Daily ad check" modes={{ suggest: "Tell me", auto: "Fix it for me" }}
+          text="Looks at your ads every morning. Tell me: it puts what to fix under the bell. Fix it for me: it pauses ads that waste money and trims overspending by itself. It never raises a budget." />
       </div>
 
       {!data && error ? <LoadError error={error} what="your results" onRetry={reload} />
@@ -638,6 +640,8 @@ export default function Command() {
           <Pages pages={pages} products={products} onChanged={reload} />
         </div>
       )}
+
+      {!loading && <div className="mt-10"><AnalyticsCharts days={days} /></div>}
 
       <ProductModal open={productModal.open} product={productModal.product} onClose={() => setProductModal({ open: false, product: null })} onSaved={reload} />
       <ResultsModal campaign={results} onClose={() => setResults(null)} onSaved={reload} />

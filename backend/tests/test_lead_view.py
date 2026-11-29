@@ -106,7 +106,7 @@ def test_call_lead_requirements_and_success(auth_client, mock_http):
     assert r.status_code == 400 and "voice agent" in r.json()["detail"]
     auth_client.post("/api/voice/agents", json={"name": "Sales"})
     r = auth_client.post(f"/api/leads/{lead['id']}/call", json={})
-    assert r.status_code == 400 and "Twilio" in r.json()["detail"]
+    assert r.status_code == 400 and "phone line isn't connected" in r.json()["detail"]
 
     auth_client.post("/api/integrations/twilio/key", json={"values": {"account_sid": "AC1", "auth_token": "t", "from_number": "+15550001"}})
     route = mock_http.post("https://api.twilio.com/2010-04-01/Accounts/AC1/Calls.json").respond(201, json={"sid": "CA1"})

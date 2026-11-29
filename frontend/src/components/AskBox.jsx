@@ -6,6 +6,7 @@ import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { ArrowUp, FileText, Globe, Image as ImageIcon, Megaphone, Paperclip, Video, X } from "lucide-react";
 import { post } from "../lib/api";
+import { useVideoOn } from "../lib/hooks";
 import { moduleHref } from "../lib/projects";
 import { readUiLang } from "../lib/setupCopy";
 import { Mascot } from "./Mascot";
@@ -36,7 +37,7 @@ const FESTIVALS = [
 const festival = (d = new Date()) => FESTIVALS[(d.getMonth() + (d.getDate() > 20 ? 1 : 0)) % 12][1];
 
 /** Up to four starters, from what is missing first. Each is a sentence the box sends as if typed. */
-export function starters({ hasPage, waiting, modules }) {
+export function starters({ hasPage, waiting, modules, videoOn = false }) {
   const out = [];
   const has = (k) => !modules?.length || modules.includes(k);
   if (waiting > 0) out.push({ text: `Reply to ${waiting === 1 ? "the customer" : `the ${waiting} customers`} waiting`, to: "/app/leads" });
@@ -45,7 +46,7 @@ export function starters({ hasPage, waiting, modules }) {
   out.push({ text: `A ${f} offer poster` });
   if (has("campaigns")) out.push({ text: "Run a ₹500 ad this week" });
   if (hasPage && out.length < 4) out.push({ text: "How are my ads doing?" });
-  if (out.length < 4) out.push({ text: "A 15-second video of my shop" });
+  if (videoOn && out.length < 4) out.push({ text: "A 15-second video of my shop" });
   return out.slice(0, 4);
 }
 
@@ -60,7 +61,8 @@ export function AskBox({ hasPage, waiting = 0, modules = [] }) {
   const fileRef = useRef(null);
   const [refs, setRefs] = useState([]);  // pictures or documents attached as a reference (owner, 2026-11-29)
   const [uploading, upload] = useReferenceUpload((r) => setRefs((all) => [...all, r]));
-  const chips = useMemo(() => starters({ hasPage, waiting, modules }), [hasPage, waiting, modules]);
+  const videoOn = useVideoOn();
+  const chips = useMemo(() => starters({ hasPage, waiting, modules, videoOn: videoOn === true }), [hasPage, waiting, modules, videoOn]);
 
   const open = (module, prompt) => {
     if (["pictures", "page", "campaigns", "videos", "calls"].includes(module)) markAutoRun(prompt, refs);
@@ -112,7 +114,7 @@ export function AskBox({ hasPage, waiting = 0, modules = [] }) {
         <div className="mt-3" role="group" aria-label={w.which}>
           <p className="mb-2 flex items-center gap-2 text-sm text-muted"><Mascot mood="confused" size={34} arrive="pop" alive={false} /> {w.which}</p>
           <div className="flex flex-wrap gap-2">
-            {CHOICES.filter((c) => !modules?.length || modules.includes(c.module) || c.module === "pictures").map((c) => (
+            {CHOICES.filter((c) => (c.module !== "videos" || videoOn === true) && (!modules?.length || modules.includes(c.module) || c.module === "pictures")).map((c) => (
               <button key={c.module} type="button" onClick={() => open(c.module, unsure)}
                 className="inline-flex h-9 items-center gap-2 rounded-full bg-surface-2 px-3.5 text-sm font-medium text-strong hover:bg-lavender">
                 <c.icon className="size-4 text-muted" /> {c.label}

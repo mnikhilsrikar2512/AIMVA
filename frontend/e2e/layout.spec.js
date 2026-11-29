@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test";
 const WIDTHS = [320, 375, 414, 768, 1024, 1280, 1440, 1920];
 const PUBLIC = ["/", "/tour", "/pricing", "/use-cases", "/use-cases/local-businesses", "/privacy", "/terms", "/contact", "/login", "/signup", "/forgot", "/no-such-page"];
 const APP = ["/app", "/app/projects", "/app/leads", "/app/pages", "/app/pictures", "/app/videos", "/app/campaigns/meta", "/app/calls",
-  "/app/whatsapp", "/app/analytics", "/app/settings", "/app/brand", "/app/results", "/app/calendar", "/app/domains"];
+  "/app/whatsapp", "/app/settings", "/app/brand", "/app/results", "/app/calendar", "/app/web-address"];
 const DEMO = { email: "solo@aimva-demo.example.com", password: "Demo-pass-2026!" };
 
 /** Runs in the page: how far the page scrolls sideways, and which visible elements run off the screen. */

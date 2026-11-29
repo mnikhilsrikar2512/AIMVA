@@ -139,7 +139,7 @@ def test_hot_leads_need_twilio_and_say_so(auth_client):
     assert out.status_code == 400 and "voice agent" in out.json()["detail"]
     auth_client.post("/api/voice/agents", json={"name": "Asha", "greeting": "Hi", "questions": ["Name?"]})
     out = auth_client.post(f"/api/command/recommendations/{r['key']}/decide", json={"decision": "accepted"})
-    assert out.status_code == 400 and "Twilio" in out.json()["detail"]
+    assert out.status_code == 400 and "phone line isn't connected" in out.json()["detail"]
     assert auth_client.get("/api/command/overview").json()["decisions"] == []  # nothing logged when it didn't run
 
 

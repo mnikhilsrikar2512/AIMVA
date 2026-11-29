@@ -16,7 +16,7 @@ from ..security import current_user
 
 router = APIRouter(prefix="/api/onboarding", tags=["onboarding"])
 
-Industry = Literal["real_estate", "healthcare", "education", "saas", "retail", "services", "other"]
+Industry = Literal["real_estate", "healthcare", "education", "saas", "retail", "beauty", "services", "other"]
 Goal = Literal["more_leads", "book_visits", "sell_online", "support"]
 
 TEMPLATES = {
@@ -61,6 +61,15 @@ TEMPLATES = {
         "agent": {"greeting": "Hi! Thanks for reaching out. I can help you find the right product.",
                   "questions": ["May I have your name?", "What's the best phone number or email for you?",
                                 "What are you looking for today?", "What's your budget?"]},
+    },
+    "beauty": {
+        "label": "Salon / beauty",
+        "site": {"offer": "Book your appointment", "cta": "Book now",
+                 "features": ["See the service menu before you book", "Ask for your favourite stylist", "Timings that suit you"]},
+        "agent": {"greeting": "Hi! Thanks for calling. I can help you book an appointment.",
+                  "questions": ["May I have your name?", "What's the best phone number to reach you?",
+                                "Which service would you like?", "Do you have a stylist you prefer?",
+                                "Which day and time suit you best?"]},
     },
     "services": {
         "label": "Local services",

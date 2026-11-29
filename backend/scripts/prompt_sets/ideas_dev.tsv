@@ -3,7 +3,7 @@ local_service	healthcare	Hyderabad	Dr. Rao's Dental, implants and braces in Kuka
 local_service	healthcare	Bengaluru	Multispeciality hospital in Jayanagar, Bengaluru
 local_service	healthcare	Mumbai	Homeopathy clinic in Andheri
 local_service	healthcare	-	Diagnostic lab with home sample collection
-local_service	services	Pune	Beauty parlour and bridal makeup in Pune
+local_service	beauty	Pune	Beauty parlour and bridal makeup in Pune
 local_service	services	Hyderabad	Car wash and detailing in Kondapur
 local_service	services	Gurugram	Interior designer for homes in Gurgaon
 local_service	services	-	Plumbing and electrician services on call
@@ -41,14 +41,14 @@ idea_only	other	-	I want to start a food truck
 idea_only	retail	-	Planning to sell handmade candles online
 idea_only	other	Chennai	Thinking about opening a co-working space in Chennai
 idea_only	education	-	Idea: an app to teach kids Hindi
-idea_only	services	Bengaluru	Want to start a salon in Bangalore
+idea_only	beauty	Bengaluru	Want to start a salon in Bangalore
 unclear	other	-	hi
 unclear	other	-	asdf
 unclear	other	-	my business
 local_service	healthcare	Vijayawada	విజయవాడలో మా హాస్పిటల్
 local_service	education	-	మా కోచింగ్ సెంటర్ కి విద్యార్థులు కావాలి
 product_seller	retail	-	హోమ్ మేడ్ పచ్చళ్లు అమ్ముతాను
-local_service	services	Mumbai	मुंबई में ब्यूटी पार्लर है
+local_service	beauty	Mumbai	मुंबई में ब्यूटी पार्लर है
 product_seller	retail	-	हम साड़ियाँ ऑनलाइन बेचते हैं
 idea_only	other	Jaipur	जयपुर में रेस्टोरेंट खोलना चाहता हूँ
 local_service	real_estate	Pune	पुणे में फ्लैट बेचते हैं
@@ -56,4 +56,4 @@ local_service	healthcare	Nagpur	Nagpur mein hamara clinic hai
 product_seller	retail	-	kapde bechte hai instagram pe
 idea_only	other	-	ek bakery kholna hai
 local_service	healthcare	Chennai	சென்னையில் பல் மருத்துவமனை
-local_service	services	Bengaluru	ಬೆಂಗಳೂರಿನಲ್ಲಿ ಸಲೂನ್
+local_service	beauty	Bengaluru	ಬೆಂಗಳೂರಿನಲ್ಲಿ ಸಲೂನ್

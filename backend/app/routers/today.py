@@ -45,6 +45,14 @@ def today(since: Optional[str] = None, user: User = Depends(current_user), db: S
                                  .order_by(Lead.created_at.desc()).limit(300)))
     act = lead_reply.activity(db, uid, open_leads)
     waiting = [l for l in lead_reply.needs_first(open_leads, act) if act[l.id]["needs_reply"]]
+    # Nobody has written to them yet: the welcome is only a draft (WhatsApp not connected) or failed, and no
+    # message or call has gone out since, even if a time was booked. Home must not say "nobody is waiting" then
+    # (layman walkthrough 2026-11-29).
+    drafts = welcomes(db, uid, [l for l in open_leads if not act[l.id]["needs_reply"] and not act[l.id]["last_out_at"]])
+    for l in open_leads:
+        if (drafts.get(l.id) or {}).get("status") in ("drafted", "failed"):
+            act[l.id] = {**act[l.id], "waiting_since": l.created_at.isoformat(), "needs_reply": True}
+            waiting.append(l)
 
     new = list(db.scalars(select(Lead).where(Lead.user_id == uid, Lead.created_at >= t0).order_by(Lead.created_at.desc())))
     wel = welcomes(db, uid, new)

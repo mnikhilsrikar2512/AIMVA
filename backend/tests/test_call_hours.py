@@ -94,4 +94,4 @@ def test_waiting_call_can_be_cancelled_and_old_ones_expire(auth_client, mock_htt
 def test_twilio_missing_is_still_said_at_night(auth_client, clock):
     a = auth_client.post("/api/voice/agents", json={"name": "Sales"}).json()
     r = auth_client.post(f"/api/voice/agents/{a['id']}/dial", json={"to": PHONE})
-    assert r.status_code == 400 and "Twilio" in r.json()["detail"]
+    assert r.status_code == 400 and "phone line isn't connected" in r.json()["detail"]

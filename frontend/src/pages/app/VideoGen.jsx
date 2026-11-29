@@ -126,7 +126,7 @@ export default function VideoGen() {
     return () => window.removeEventListener("keydown", k);
   }, [view, sel]);
 
-  const notOn = !optsLoading && options.length > 0 && !available ? "Video isn't switched on for your account yet." : null;
+  const notOn = !optsLoading && !available;
   const more = (
     <DropdownMenu>
       <Tooltip content="More"><DropdownMenuTrigger asChild><button type="button" className="btn-subtle btn-sm w-8 px-0" aria-label="More"><MoreHorizontal className="size-4" /></button></DropdownMenuTrigger></Tooltip>
@@ -146,11 +146,22 @@ export default function VideoGen() {
   if (view === null) return <><PageHeader title="Videos" /><ListSkeleton /></>;
   if (error && !assets.length && view !== "prompt") return <><PageHeader title="Videos" /><LoadError error={error} what="your videos" onRetry={reload} /></>;
 
+  if (view === "prompt" && notOn) {
+    return (
+      <div>
+        <PageHeader title="Videos" />
+        <Empty icon={Video} title="Videos are coming soon"
+          text="Until then, make a picture: it works for posts, ads and your page."
+          action={<Button onClick={() => navigate("/app/pictures?view=prompt")}>Make a picture</Button>} />
+      </div>
+    );
+  }
+
   if (view === "prompt") {
     return (
       <div>
         <PageHeader title="Videos" />
-        <ModulePrompt moduleKey="videos" given={given.current} busy={busy} submitLabel="Make the video" onSubmit={make} attach="images" disabled={!!notOn || optsLoading} note={notOn}
+        <ModulePrompt moduleKey="videos" given={given.current} busy={busy} submitLabel="Make the video" onSubmit={make} attach="images" disabled={optsLoading}
           outcome="You'll get a short video with sound. It takes a few minutes, and you can leave this page."
           secondary={assets.length > 0 && <button type="button" className="font-medium text-brand hover:underline" onClick={() => setView(sel ? "work" : "all")}>Back to my videos</button>} />
         {advanced}

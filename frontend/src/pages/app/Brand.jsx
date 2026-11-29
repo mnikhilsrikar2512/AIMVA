@@ -184,8 +184,8 @@ export default function Brand() {
 
           <Section title="Name & tagline">
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Brand name"><input className="input" value={kit.name} onChange={(e) => set("name", e.target.value)} placeholder="Skyline Homes" /></Field>
-              <Field label="Tagline"><input className="input" value={kit.tagline} onChange={(e) => set("tagline", e.target.value)} placeholder="Homes near everything you love" /></Field>
+              <Field label="Brand name"><input className="input" value={kit.name} onChange={(e) => set("name", e.target.value)} placeholder="Your business name" /></Field>
+              <Field label="Tagline"><input className="input" value={kit.tagline} onChange={(e) => set("tagline", e.target.value)} placeholder="A short line about what you do" /></Field>
             </div>
           </Section>
 

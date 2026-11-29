@@ -41,7 +41,14 @@ def _assets(db: Session, user_id: int) -> list:
 
 @router.get("/api/brand")
 def get_brand(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    return kit_out(get_kit(db, user.id), _assets(db, user.id))
+    out = kit_out(get_kit(db, user.id), _assets(db, user.id))
+    if not out["name"] or not out["colors"]:
+        # Start from what setup and the first page already know (layman walkthrough 2026-11-29: an empty kit with
+        # "Skyline Homes" as the example). Shown as a start; saved only when the owner saves.
+        from .. import brand_book as bb
+        book = bb.build(db, user)
+        out = {**out, "name": out["name"] or book.get("name", ""), "colors": out["colors"] or list(book.get("colors") or [])[:8]}
+    return out
 
 
 class BrandIn(BaseModel):

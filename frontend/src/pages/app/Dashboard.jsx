@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { AudioLines, Globe, Image as ImageIcon, Megaphone, MessageCircle, Plus, Sparkles, Video } from "lucide-react";
 import { Modal, cx } from "../../components/ui";
 import { useOnboarding, useProjectsContext } from "../../components/AppLayout";
@@ -7,12 +7,13 @@ import { FirstLeadPath } from "../../components/Onboarding";
 import { post } from "../../lib/api";
 import { useLeadEvents } from "../../lib/live";
 import { useAuth } from "../../lib/auth";
-import { timeAgo, useApi } from "../../lib/hooks";
+import { timeAgo, useApi, useVideoOn } from "../../lib/hooks";
 import { LaunchCard } from "../../components/Agents";
 import { RecentWork } from "../../components/RecentWork";
 import { answersFrom } from "../../lib/onboardingAnswers";
 import { LoadErrorBar } from "../../components/LoadError";
 import { AskBox } from "../../components/AskBox";
+import { readSetup } from "../../lib/setupResume";
 import { Mascot, homeLine } from "../../components/Mascot";
 
 export const SOURCE_TONE = { website: "pink", meta: "blue", google: "green", linkedin: "cyan", whatsapp: "green", voice: "violet", manual: "slate" };
@@ -172,6 +173,8 @@ const STARTS = [
 /** A brand-new account's first screen: no side bar, one clear way in (owner, 2026-11-29). The side bar comes once
  *  they start something; "Show all pages" opens it straight away for anyone who wants to look around. */
 function StartScreen({ first, onLaunch, onBrowse }) {
+  const videoOn = useVideoOn();
+  const starts = STARTS.filter((x) => videoOn === true || !x.to.startsWith("/app/videos"));
   return (
     <div className="mx-auto flex min-h-[calc(100dvh-9rem)] max-w-3xl flex-col justify-center py-6">
       <h1 className="text-center text-[32px] font-semibold leading-tight text-strong">What do you want to start, {first}?</h1>
@@ -179,8 +182,8 @@ function StartScreen({ first, onLaunch, onBrowse }) {
       <div className="mt-8 flex justify-center">
         <Link to="/app/campaigns?view=prompt" className="btn-primary h-12 px-6 text-base"><Plus className="size-5" /> Create new campaign</Link>
       </div>
-      <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {STARTS.map((x) => (
+      <div className={cx("mt-6 grid grid-cols-2 gap-3", starts.length === 4 ? "sm:grid-cols-4" : "sm:grid-cols-3")}>
+        {starts.map((x) => (
           <Link key={x.to} to={x.to} className="group rounded-xl bg-surface p-4 ring-1 ring-line hover:ring-line-strong">
             <x.icon className="size-5 text-muted group-hover:text-strong" />
             <span className="mt-3 block text-sm font-semibold text-strong">{x.label}</span>
@@ -197,7 +200,14 @@ function StartScreen({ first, onLaunch, onBrowse }) {
   );
 }
 
-export default function Dashboard() {
+/** Setup left half-way (tab closed after the first answer): Home sends the owner back to the same question. */
+export default function DashboardGate() {
+  const { user } = useAuth();
+  const [resume] = useState(() => !!readSetup(user?.id)?.start);
+  return resume ? <Navigate to="/start" replace /> : <Dashboard />;
+}
+
+function Dashboard() {
   const { user } = useAuth();
   const [params, setParams] = useSearchParams();
   const onboarding = useOnboarding();
@@ -267,7 +277,7 @@ export default function Dashboard() {
           <Today t={data} error={error} onRetry={reload} isClient={isClient} />
           <div className="mt-10 max-w-3xl">
             <RecentWork limit={8} />
-            <p className="mt-4 text-xs text-muted">Your 30-day numbers and charts are on <Link to="/app/analytics" className="font-medium text-brand hover:underline">Results</Link>.</p>
+            <p className="mt-4 text-xs text-muted">Your 30-day numbers and charts are on <Link to="/app/results#charts" className="font-medium text-brand hover:underline">Results</Link>.</p>
           </div>
         </>
       )}

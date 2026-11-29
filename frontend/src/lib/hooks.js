@@ -69,3 +69,12 @@ export const timeAgo = (iso) => {
   if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
   return `${Math.floor(s / 86400)}d ago`;
 };
+
+
+/** true once a video engine is switched on for this account, false when none is, null while checking. Home and the
+ *  Ask box never suggest a video when it's false (layman walkthrough 2026-11-29: the chip led to a dead end). */
+export function useVideoOn() {
+  const { data, loading } = useApi("/api/providers/options?kind=video", []);
+  if (loading) return null;
+  return (data || []).some((o) => o.available);
+}

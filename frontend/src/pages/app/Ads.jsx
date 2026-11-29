@@ -111,7 +111,13 @@ export default function Ads() {
   };
   const change = async (request) => {
     setBusy(true);
-    try { replace(await post(`/api/campaigns/${sel.id}/change`, { request })); return true; }
+    try {
+      const { not_done: notDone = [], ...c } = await post(`/api/campaigns/${sel.id}/change`, { request });
+      replace(c);
+      // Say what wasn't done and why, instead of skipping it quietly (layman walkthrough 2026-11-29).
+      if (notDone.length) toast(`Done, except: ${notDone.map((n) => `"${n.ask}"`).join(", ")}`, { description: notDone.map((n) => n.why).filter((w, i, a) => a.indexOf(w) === i).join(" "), duration: 12000 });
+      return true;
+    }
     catch (e) { toast.error(e.message); return false; } finally { setBusy(false); }
   };
   const save = async (fields) => { try { replace(await patch(`/api/campaigns/${sel.id}`, fields)); } catch (e) { toast.error(e.message); } };
