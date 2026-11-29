@@ -13,6 +13,7 @@ import { useAuth } from "../lib/auth";
 import { useAgentEvents, LiveProvider } from "../lib/live";
 import { MODULE_LABEL, MODULE_ROUTES } from "../lib/projects";
 import { UI_LANGS, readUiLang, saveUiLang, setupCopy } from "../lib/setupCopy";
+import { clearSetup, readSetup, saveSetup } from "../lib/setupResume";
 
 const LANGS = [["te-IN", "Telugu"], ["hi-IN", "Hindi"], ["en", "English"], ["hi-Latn", "Hinglish"], ["ta-IN", "Tamil"], ["kn-IN", "Kannada"],
   ["ml-IN", "Malayalam"], ["mr-IN", "Marathi"], ["bn-IN", "Bengali"], ["gu-IN", "Gujarati"], ["pa-IN", "Punjabi"], ["od-IN", "Odia"], ["ur-IN", "Urdu"]];
@@ -192,14 +193,15 @@ function StartFlow() {
   const [lang, setLang] = useState(readUiLang);
   const t = setupCopy(lang);
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
-  const [idea, setIdea] = useState("");
-  const [link, setLink] = useState("");
+  const [saved] = useState(() => (isNew ? null : readSetup(user?.id)));
+  const [idea, setIdea] = useState(saved?.idea || "");
+  const [link, setLink] = useState(saved?.link || "");
   const [showLink, setShowLink] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [start, setStart] = useState(null);      // the /api/start reply
-  const [gapIndex, setGapIndex] = useState(-1);  // -1: idea screen; 0..n-1: a gap; n: the reveal
-  const [answers, setAnswers] = useState({});
+  const [start, setStart] = useState(saved?.start || null);      // the /api/start reply
+  const [gapIndex, setGapIndex] = useState(saved?.start ? saved.gapIndex ?? 0 : -1);  // -1: idea screen; 0..n-1: a gap; n: the reveal
+  const [answers, setAnswers] = useState(saved?.answers || {});
   const [saving, setSaving] = useState(false);
   const field = useRef(null);
   useEffect(() => { document.title = "Start · AIMVA"; return () => { document.title = "AIMVA"; }; }, []);
@@ -208,6 +210,12 @@ function StartFlow() {
   const total = 1 + (start ? gaps.length : 2);
   const step = gapIndex < 0 ? 1 : Math.min(gapIndex + 2, total);
   const revealing = start && gapIndex >= gaps.length;
+  // Keep the place (and the words typed so far) so a closed tab comes back to it; leaving the summary ends setup.
+  useEffect(() => {
+    if (isNew) return;
+    if (idea || link || start) saveSetup(user?.id, { idea, link, start, gapIndex, answers });
+  }, [isNew, user?.id, idea, link, start, gapIndex, answers]);
+  useEffect(() => () => { if (!isNew) clearSetup(user?.id); }, [isNew, user?.id]);
 
   const submit = async (e) => {
     e?.preventDefault();
@@ -269,7 +277,7 @@ function StartFlow() {
             <div className="mt-8 rounded-[10px] bg-surface ring-1 ring-line-strong focus-within:ring-2 focus-within:ring-brand/50">
               <textarea ref={field} className="block min-h-[120px] w-full resize-none rounded-t-[10px] bg-transparent px-4 py-3.5 text-base text-strong placeholder:text-muted focus:outline-none"
                 value={idea} onChange={(e) => setIdea(e.target.value)} maxLength={1000} autoFocus disabled={busy} aria-label="Your idea"
-                onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) submit(e); }}
+                onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) submit(e); }}
                 placeholder={t.ideaPlaceholder} />
               <div className="flex items-center gap-2 px-3 pb-3">
                 {showLink ? (
@@ -319,7 +327,7 @@ export default function Start() {
   const [params] = useSearchParams();
   // Accounts that are already set up skip /start (design.md 3, owner decision 2026-11-15), unless starting a new project.
   // Decided once on arrival: finishing the idea screen sets the account up, and that must not bounce the reveal away.
-  const [skip] = useState(() => !!user?.industry && params.get("new") !== "1");
+  const [skip] = useState(() => !!user?.industry && params.get("new") !== "1" && !readSetup(user?.id)?.start);
   if (skip) return <Navigate to="/app" replace />;
   return <LiveProvider><StartFlow /></LiveProvider>;
 }

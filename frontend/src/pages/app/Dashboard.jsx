@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { AudioLines, Globe, Image as ImageIcon, Megaphone, MessageCircle, Plus, Sparkles, Video } from "lucide-react";
 import { Modal, cx } from "../../components/ui";
 import { useOnboarding, useProjectsContext } from "../../components/AppLayout";
@@ -13,6 +13,7 @@ import { RecentWork } from "../../components/RecentWork";
 import { answersFrom } from "../../lib/onboardingAnswers";
 import { LoadErrorBar } from "../../components/LoadError";
 import { AskBox } from "../../components/AskBox";
+import { readSetup } from "../../lib/setupResume";
 import { Mascot, homeLine } from "../../components/Mascot";
 
 export const SOURCE_TONE = { website: "pink", meta: "blue", google: "green", linkedin: "cyan", whatsapp: "green", voice: "violet", manual: "slate" };
@@ -199,7 +200,14 @@ function StartScreen({ first, onLaunch, onBrowse }) {
   );
 }
 
-export default function Dashboard() {
+/** Setup left half-way (tab closed after the first answer): Home sends the owner back to the same question. */
+export default function DashboardGate() {
+  const { user } = useAuth();
+  const [resume] = useState(() => !!readSetup(user?.id)?.start);
+  return resume ? <Navigate to="/start" replace /> : <Dashboard />;
+}
+
+function Dashboard() {
   const { user } = useAuth();
   const [params, setParams] = useSearchParams();
   const onboarding = useOnboarding();
