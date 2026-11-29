@@ -151,6 +151,16 @@ class LeadConsent(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
 
 
+class DndCheck(Base):
+    """Cached answer from the DND (NCPR) lookup service for one Indian mobile number (app/dnd.py)."""
+    __tablename__ = "dnd_checks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    number: Mapped[str] = mapped_column(String(16), unique=True)  # 10 digits
+    on_list: Mapped[bool] = mapped_column(Boolean)
+    provider: Mapped[str] = mapped_column(String(20), default="")
+    checked_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 class VoiceAgent(Base):
     __tablename__ = "voice_agents"
     id: Mapped[int] = mapped_column(primary_key=True)

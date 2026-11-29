@@ -650,8 +650,10 @@ def _twilio(db: Session, user_id: int):
 
 
 def _dial(db: Session, c: Call) -> None:
-    from .. import usage
+    from .. import dnd, usage
+    from ..models import Lead as _Lead
     usage.check_call(db, c.user_id)  # fair-use cap on call minutes (app/usage.py), checked again for a deferred call
+    dnd.guard_call(db, c.user_id, c.to_number, db.get(_Lead, c.lead_id) if c.lead_id else None)
     sid, tok, frm = _twilio(db, c.user_id)
     c.status = "active"  # before dialling: Twilio's /start webhook only answers active calls
     db.commit()
@@ -671,8 +673,10 @@ def place_phone_call(db: Session, user: User, agent: VoiceAgent, to: str, lead_i
     from .. import opt_out
     opt_out.guard(db, user.id, to)  # they replied STOP: no calls either
     _twilio(db, user.id)  # say "connect Twilio" now, not hours later
-    from .. import usage
+    from .. import dnd, usage
     usage.check_call(db, user)
+    from ..models import Lead as _Lead
+    dnd.guard_call(db, user.id, to, db.get(_Lead, lead_id) if lead_id else None)  # dormant until DND_PROVIDER is set
     if not call_hours.is_open(to):
         waiting = db.scalar(select(Call).where(Call.user_id == user.id, Call.status == "scheduled", Call.to_number == to))
         if waiting:  # pressing "AI call" twice at night still makes one call in the morning
