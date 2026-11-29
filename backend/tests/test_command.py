@@ -248,3 +248,31 @@ def test_judge_waits_for_enough_data():
     assert judge(5000, 0, 200, 500)["verdict"] == "pause"
     assert judge(1500, 1, 40, 500)["verdict"] is None  # ₹1,500 a lead after one lead: too early
     assert judge(20000, 8, 600, 500)["verdict"] == "fix"
+
+
+def test_results_funnel_counts_one_period_in_order(auth_client, db):
+    """Results' journey: leads made in the period, then how many got a reply, a call, a booking or a sale."""
+    from datetime import timedelta
+    from app.models import Lead, WaMessage, utcnow
+    a = auth_client.post("/api/leads", json={"phone": "+919800000001", "name": "A"}).json()
+    b = auth_client.post("/api/leads", json={"phone": "+919800000002", "name": "B"}).json()
+    auth_client.post("/api/leads", json={"phone": "+919800000003", "name": "C"})
+    old = auth_client.post("/api/leads", json={"phone": "+919800000004", "name": "Old"}).json()
+    row = db.get(Lead, old["id"])
+    row.created_at = utcnow() - timedelta(days=10)  # outside a 7-day window, inside the 7 days before it
+    lead_a = db.get(Lead, a["id"])
+    db.add(WaMessage(user_id=lead_a.user_id, contact="919800000001", direction="out", body="Hi"))
+    db.commit()
+    auth_client.patch(f"/api/leads/{b['id']}", json={"stage": "won", "value": 500})
+    f = auth_client.get("/api/command/overview?days=7").json()["funnel"]
+    assert (f["leads"], f["replied"], f["booked"], f["won"]) == (3, 2, 1, 1)
+    assert f["prev"]["leads"] == 1 and f["days"] == 7 and f["any_leads"]
+    assert f["seen"] is None and f["clicked"] is None  # no ads: not tracked, never a fake 0
+    assert f["per_booking"] is None and f["spend"] == 0
+    assert any("1 of 3 leads never got a reply" in t for t in f["reading"])
+
+
+def test_results_funnel_empty_is_honest(auth_client):
+    f = auth_client.get("/api/command/overview?days=30").json()["funnel"]
+    assert f["leads"] == 0 and not f["any_leads"] and not f["has_ads"]
+    assert f["reading"] == ["No leads in these 30 days. Launch an ad or share your page to start getting enquiries."]

@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useUrlState } from "../../lib/nav";
 import { CampaignFocus } from "../../components/CampaignFocus";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import {
-  ArrowDownRight, ArrowUpRight, BadgeIndianRupee, Check, ChevronDown, Clock, Copy, ExternalLink, Globe,
-  Megaphone, MoreHorizontal, Package, Pause, Pencil, PhoneCall, Play, Plus, Search, Sparkles, Target, Trash2,
-  TrendingUp, X,
+  ArrowDownRight, ArrowUpRight, Check, ChevronDown, Copy, ExternalLink, Globe,
+  Megaphone, MoreHorizontal, Package, Pause, Pencil, Play, Plus, Search, Trash2,
 } from "lucide-react";
 import { AnalyticsCharts } from "./Analytics";
 import { Facebook, Linkedin } from "../../lib/brandIcons";
@@ -16,10 +15,10 @@ import { LoadError } from "../../components/LoadError";
 import { AgentSwitch } from "../../components/Agents";
 import { DownloadMenu } from "../../components/DownloadMenu";
 import { useAuth } from "../../lib/auth";
-import { del, get, patch, post, put } from "../../lib/api";
+import { del, patch, post, put } from "../../lib/api";
 import { timeAgo, useAction, useApi } from "../../lib/hooks";
-import { CountUp, Meter, Reveal, Sparkline, ease, rise, stagger } from "../../components/Motion";
-import { StoryLine } from "../../components/Story";
+import { CountUp, Meter, Sparkline, rise, stagger } from "../../components/Motion";
+import { Detail, Headline, Journey, KeyNumbers, Reading, useDetails } from "../../components/ResultsSummary";
 
 /* ---- formatting & vocabulary --------------------------------------------------------------------------- */
 const inr = (v, d = 0) => (v === null || v === undefined ? "—" : `₹${Number(v).toLocaleString("en-IN", { maximumFractionDigits: d })}`);
@@ -47,11 +46,12 @@ function Delta({ value, invert }) {
   return <span className={cx("inline-flex items-center gap-0.5 text-xs font-semibold tabular-nums", good ? "text-brand" : "text-danger")}><I className="size-3.5" />{Math.abs(value)}%</span>;
 }
 
-function Section({ id, title, sub, actions, children, className }) {
+function Section({ id, sub, actions, children, className }) {
+  // Inside a Details row, which already carries the title: only the hint and the actions are shown here.
   return (
     <section id={id} className={cx("scroll-mt-6", className)}>
       <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-        <div><h2 className="text-lg font-bold sm:text-xl">{title}</h2>{sub && <p className="text-sm text-muted">{sub}</p>}</div>
+        <div>{sub && <p className="text-sm text-muted">{sub}</p>}</div>
         {actions}
       </div>
       {children}
@@ -59,60 +59,7 @@ function Section({ id, title, sub, actions, children, className }) {
   );
 }
 
-/* ---- 1. pulse: spend → leads → revenue -------------------------------------------------------------- */
-function FlowNode({ label, value, sub, tone }) {
-  return (
-    <motion.div variants={rise} className="relative z-10 min-w-0 px-1.5 py-1 text-center sm:rounded-3xl sm:bg-surface/90 sm:px-5 sm:py-4 sm:shadow-[var(--shadow-soft)] sm:backdrop-blur">
-      <p className={cx("text-xs font-semibold leading-tight sm:truncate sm:uppercase sm:tracking-wider", tone)}>{label}</p>
-      <p className="mt-1 truncate font-display text-lg font-bold text-strong sm:text-2xl lg:text-4xl">{value}</p>
-      <div className="mt-0.5 min-h-4 truncate text-xs text-muted sm:text-xs">{sub}</div>
-    </motion.div>
-  );
-}
-
-function FlowLink({ label, active }) {
-  const reduce = useReducedMotion();
-  return (
-    <motion.div variants={rise} className="relative hidden items-center justify-center sm:flex">
-      <svg className="absolute inset-0 h-full w-full" preserveAspectRatio="none" viewBox="0 0 100 20" aria-hidden="true">
-        <motion.line x1="0" y1="10" x2="100" y2="10" stroke="var(--color-brand)" strokeOpacity="0.45" strokeWidth="2" strokeDasharray="4 6"
-          vectorEffect="non-scaling-stroke" animate={active && !reduce ? { strokeDashoffset: [0, -20] } : {}} transition={{ repeat: Infinity, duration: 1.2, ease: "linear" }} />
-      </svg>
-      <span className="relative whitespace-nowrap rounded-full bg-lavender px-2.5 py-1 text-xs font-semibold text-brand">{label}</span>
-    </motion.div>
-  );
-}
-
-function Pulse({ k, summary, brief, onBrief, briefBusy }) {
-  const winRate = k.leads ? Math.round((k.won / k.leads) * 100) : null;
-  return (
-    <section className="relative overflow-hidden rounded-[1.75rem] p-3 sm:p-5">
-      <motion.div variants={stagger} initial="hidden" animate="show"
-        className="relative grid grid-cols-3 gap-2 sm:grid-cols-[1fr_minmax(70px,0.5fr)_1fr_minmax(70px,0.5fr)_1fr] sm:gap-1">
-        <FlowNode label="Ad spend" tone="text-brand" value={<CountUp value={k.spend} format={compact} />} sub={<Delta value={k.spend_change} invert />} />
-        <FlowLink active={k.leads > 0} label={k.cpl ? `${inr(k.cpl)} / lead` : k.leads > 0 ? "no spend tracked" : "no leads yet"} />
-        <FlowNode label="Leads" tone="text-brand" value={<CountUp value={k.leads} />}
-          sub={<span className="inline-flex items-center gap-1.5"><Delta value={k.leads_change} />{k.hot > 0 && <span className="font-semibold text-danger">{k.hot} hot</span>}</span>} />
-        <FlowLink active={k.won > 0} label={winRate !== null ? `${winRate}% won` : "—"} />
-        <FlowNode label="Revenue won" tone="text-brand" value={<CountUp value={k.revenue} format={compact} />}
-          sub={k.roas ? <span className="font-semibold text-brand">{times(k.roas)} back</span> : `${k.won} won`} />
-      </motion.div>
-      {/* On phones the connectors collapse into one line of ratios. */}
-      <p className="relative mt-2 flex justify-center gap-3 text-xs font-semibold text-brand sm:hidden">
-        <span>{k.cpl ? `${inr(k.cpl)} / lead` : k.leads > 0 ? "no spend tracked" : "no leads yet"}</span><span className="text-faint">·</span><span>{winRate !== null ? `${winRate}% won` : "—"}</span>
-      </p>
-      <Reveal delay={0.35} className="relative mt-3 flex items-start gap-2.5 rounded-2xl bg-surface/75 px-4 py-3 text-sm text-ink backdrop-blur">
-        <Sparkles className="mt-0.5 size-4 shrink-0 text-brand" />
-        <p className="flex-1">{brief?.text || summary}{" "}
-          {!brief && <button className="whitespace-nowrap font-semibold text-brand hover:underline disabled:opacity-50" onClick={onBrief} disabled={briefBusy}>
-            {briefBusy ? "Writing…" : "Weekly brief →"}</button>}
-        </p>
-      </Reveal>
-    </section>
-  );
-}
-
-/* ---- side column: week ahead, pacing, decisions ------------------------------------------------------- */
+/* ---- details: week ahead, pacing, decisions ------------------------------------------------------- */
 function WeekAhead({ plan, typical }) {
   const rows = [["Leads", plan.leads_next_7, (v) => (v === 0 ? "0" : v < 1 ? "Under 1" : String(Math.round(v)))], ["Spend", plan.spend_next_7, (v) => (v >= 1e4 && v < 1e5 ? `₹${(v / 1e3).toFixed(1)}k` : compact(v))]  /* three columns: ₹11,520 would be cut off */, ["Per lead", plan.cpl_next_7, (v) => (v && plan.leads_next_7 ? inr(v) : "—")]];
   return (
@@ -318,7 +265,7 @@ function Campaigns({ campaigns, products, pages, filter, setFilter, onChanged, o
     off: campaigns.filter((c) => ["paused", "draft"].includes(c.status)).length,
   };
   return (
-    <Section id="campaigns" title="Campaigns" sub="Every campaign across products. Click a budget to change it."
+    <Section sub="Every campaign across products. Click a budget to change it."
       actions={<Button size="sm" onClick={onAdd}><Plus className="size-3.5" /> Add campaign</Button>}>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <select className="input h-9 w-auto pr-8 text-sm" value={filter} onChange={(e) => setFilter(e.target.value === "all" || e.target.value === "none" ? e.target.value : Number(e.target.value))} aria-label="Product">
@@ -413,7 +360,7 @@ function Pages({ pages, products, onChanged }) {
     try { await post("/api/products/link", { kind: "site", id: s.id, product_id: pid }); toast.success("Saved"); onChanged(); } catch (e) { toast.error(e.message); }
   };
   return (
-    <Section title="Landing pages" sub="Link each page to what it sells, so its leads and tracking links line up.">
+    <Section sub="Link each page to what it sells, so its leads line up. Visits are counted since each page went live.">
       <div className="card divide-y divide-line">
         {pages.map((s) => (
           <div key={s.id} className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
@@ -553,95 +500,111 @@ export default function Command() {
   const [productModal, setProductModal] = useState({ open: false, product: null });
   const [results, setResults] = useState(null);
   const [adding, setAdding] = useState(false);
-  const [brief, setBrief] = useState(null);
-  const [briefBusy, setBriefBusy] = useState(false);
   const [filter, setFilter] = useState("all");
+  const details = useDetails();
 
-  // Arriving from For you with #campaigns or #product-3: scroll there once the numbers are in.
+  // Arriving from For you with #campaigns, #product-3 or #charts: open that part of Details and scroll there.
   const { hash } = useLocation();
   useEffect(() => {
-    if (!data || !hash) return;
-    const t = setTimeout(() => document.querySelector(hash)?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
+    if (!data || !hash) return undefined;
+    details.show(hash.startsWith("#product") ? "products" : hash.slice(1));
+    const t = setTimeout(() => document.querySelector(hash)?.scrollIntoView({ behavior: "smooth", block: "start" }), 260);
     return () => clearTimeout(t);
-  }, [data, hash]);
-  const loadBrief = async () => {
-    setBriefBusy(true);
-    try { setBrief(await get("/api/command/brief")); } catch (e) { toast.error(e.message); } finally { setBriefBusy(false); }
-  };
+  }, [data, hash]); // eslint-disable-line react-hooks/exhaustive-deps
   const selectProduct = (pid) => {
     setFilter((f) => (f === pid ? "all" : pid));
-    requestAnimationFrame(() => document.getElementById("campaigns")?.scrollIntoView({ behavior: "smooth" }));
+    details.show("campaigns");
+    setTimeout(() => document.getElementById("campaigns")?.scrollIntoView({ behavior: "smooth" }), 260);
   };
 
   const products = data?.products || [];
   const campaigns = useMemo(() => (data ? [...products.flatMap((p) => p.campaigns), ...data.unassigned.campaigns] : []), [data]); // eslint-disable-line react-hooks/exhaustive-deps
   const pages = useMemo(() => (data ? [...products.flatMap((p) => p.pages), ...data.unassigned.pages] : []), [data]); // eslint-disable-line react-hooks/exhaustive-deps
-  const empty = data && !products.length && !campaigns.length;
+  const f = data?.funnel;
+  // Nothing to report at all: no leads ever, no ads, nothing you sell. A period that is only quiet is handled below.
+  const empty = f && !f.any_leads && !f.has_ads && !products.length;
+  const quiet = f && !empty && !f.leads && !f.spend;
   // ?campaign=ID: open on that one campaign's overview (after Launch, "See results", Home's "Live now").
   const [urlParams, setUrl] = useUrlState();
   const focusId = Number(urlParams.get("campaign")) || null;
   const focus = focusId ? campaigns.find((c) => c.id === focusId) : null;
+  const attention = campaigns.filter((c) => ["attention", "untracked"].includes(c.health)).length;
+  const live = pages.filter((p) => p.published).length;
 
   return (
-    <div>
+    <div className="mx-auto max-w-5xl">
       <PageHeader title="Results"
-        actions={<div className="flex flex-wrap gap-2">
+        actions={<div className="flex flex-wrap items-center gap-2">
           <DownloadMenu name="Results" disabled={!data || empty}
             excel={() => [{ name: "Campaigns", columns: CAMP_COLS, rows: campaigns }, { name: "Products", columns: PROD_COLS, rows: products }]}
             pdf={async (filename) => (await import("../../lib/reports/results")).resultsReport({ data, days, business, filename })} />
           <Tabs value={days} onChange={setDays} tabs={[{ value: "7", label: "7 days" }, { value: "30", label: "30 days" }, { value: "90", label: "90 days" }]} />
-          <Button onClick={() => setProductModal({ open: true, product: null })}><Plus className="size-4" /> Add product</Button>
         </div>} />
       {focus && <div className="mb-10"><CampaignFocus c={focus} days={days} onAll={() => setUrl({ campaign: null })} /></div>}
-      <StoryLine module="results" />
-      <div className="mb-6">
-        <AgentSwitch kind="autopilot" title="Daily ad check" modes={{ suggest: "Tell me", auto: "Fix it for me" }}
-          text="Looks at your ads every morning. Tell me: it puts what to fix under the bell. Fix it for me: it pauses ads that waste money and trims overspending by itself. It never raises a budget." />
-      </div>
 
       {!data && error ? <LoadError error={error} what="your results" onRetry={reload} />
         : loading || !data ? <div className="grid h-60 place-items-center"><Spinner className="size-6" /></div> : empty ? (
-        <Empty icon={Package} title="Start with what you sell"
-          text="Add a product, service or offer. Then link its campaigns and landing page, and AIMVA shows how each one performs and what to do next."
-          action={<Button onClick={() => setProductModal({ open: true, product: null })}><Plus className="size-4" /> Add your first product</Button>} />
+        <Empty title="No results yet"
+          text="When an ad or your page brings in enquiries, this page tells you how many came, how many booked, what it cost and what to do next."
+          action={<Link to="/app/campaigns?view=prompt" className="btn-primary"><Plus className="size-4" /> Create a campaign</Link>}
+          secondary={<Button variant="ghost" onClick={() => setProductModal({ open: true, product: null })}>Add what you sell</Button>} />
       ) : (
         <div className="space-y-8">
           {focus && <h2 className="border-t border-line pt-6 text-sm font-semibold text-strong">All results</h2>}
-          <Pulse k={data.kpis} summary={data.summary} brief={brief} onBrief={loadBrief} briefBusy={briefBusy} />
-
-          {/* Next steps live only in the For you panel (design.md: nothing said twice); this line points there. */}
-          {data.recommendations.length > 0 && (
-            <button type="button" onClick={() => window.dispatchEvent(new CustomEvent("aimva:foryou"))}
-              className="-mt-4 flex w-full items-center gap-2 border-b border-line pb-3 text-left text-sm text-muted hover:text-strong">
-              <span className="size-2 shrink-0 rounded-full bg-warm" aria-hidden />
-              <span className="flex-1"><span className="font-semibold text-strong">Next steps</span> for these campaigns, ranked by impact, are in For you</span>
-              <span className="font-medium text-brand">Open</span>
-            </button>
+          {quiet ? (
+            <Empty filtered title={`No leads in the last ${days} days`} text={f.reading[0]}
+              action={days !== "90" ? <Button variant="ghost" onClick={() => setDays("90")}>Show the last 90 days</Button> : null} />
+          ) : (
+            <>
+              <Headline f={f} project={business} />
+              <KeyNumbers f={f} />
+              <div className="grid gap-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+                {f.leads > 0 ? <Journey f={f} /> : <div className="hidden lg:block" />}
+                <Reading items={f.reading} recs={data.recommendations.length} onForYou={() => window.dispatchEvent(new CustomEvent("aimva:foryou"))} />
+              </div>
+            </>
           )}
+
           <div>
-            <motion.aside variants={stagger} initial="hidden" animate="show" className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-5 sm:grid-cols-2 xl:grid-cols-3">
-              <motion.div variants={rise}><WeekAhead plan={data.plan} typical={data.account_cpl} /></motion.div>
-              <motion.div variants={rise}><Pacing products={products} /></motion.div>
-              <motion.div variants={rise} className="sm:col-span-2 xl:col-span-1"><Decisions items={data.decisions} /></motion.div>
-            </motion.aside>
+            <h2 className="border-b border-line pb-2 text-xs font-semibold uppercase tracking-wider text-faint">Details</h2>
+            <Detail id="campaigns" title="Campaigns" open={details.open.has("campaigns")} onToggle={() => details.toggle("campaigns")}
+              summary={campaigns.length ? `${campaigns.length} campaign${campaigns.length === 1 ? "" : "s"}${attention ? ` · ${attention} need${attention === 1 ? "s" : ""} attention` : " · all on track"}` : "None yet"}>
+              <div className="mb-5">
+                <AgentSwitch kind="autopilot" title="Daily ad check" modes={{ suggest: "Tell me", auto: "Fix it for me" }}
+                  text="Looks at your ads every morning. Tell me: it puts what to fix under the bell. Fix it for me: it pauses ads that waste money and trims overspending by itself. It never raises a budget." />
+              </div>
+              <Campaigns campaigns={campaigns} products={products} pages={pages} filter={filter} setFilter={setFilter}
+                onChanged={reload} onResults={setResults} onAdd={() => setAdding(true)} />
+              {data.decisions.length > 0 && <div className="mt-6 max-w-xl"><Decisions items={data.decisions} /></div>}
+            </Detail>
+            <Detail id="products" title="What you sell" open={details.open.has("products")} onToggle={() => details.toggle("products")}
+              summary={products.length ? `${products.length} item${products.length === 1 ? "" : "s"}, each with its own spend and leads` : "Nothing added yet"}>
+              <div className="mb-3 flex justify-end"><Button size="sm" onClick={() => setProductModal({ open: true, product: null })}><Plus className="size-3.5" /> Add</Button></div>
+              {products.length ? (
+                <motion.div variants={stagger} initial="hidden" animate="show" className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  {products.map((p) => <ProductCard key={p.id} p={p} selected={filter === p.id} onSelect={selectProduct} onEdit={(prod) => setProductModal({ open: true, product: prod })} />)}
+                </motion.div>
+              ) : <p className="text-sm text-muted">Add a product, service or offer to see its spend, leads and cost per lead on its own.</p>}
+            </Detail>
+            <Detail id="budget" title="Budget and the week ahead" open={details.open.has("budget")} onToggle={() => details.toggle("budget")}
+              summary={data.plan.leads_next_7 ? `At this pace: about ${Math.round(data.plan.leads_next_7) || "under 1"} lead${Math.round(data.plan.leads_next_7) === 1 ? "" : "s"} next week` : "No pace yet"}>
+              <div className="grid grid-cols-[minmax(0,1fr)] gap-5 sm:grid-cols-2">
+                <WeekAhead plan={data.plan} typical={data.account_cpl} />
+                <Pacing products={products} />
+              </div>
+            </Detail>
+            <Detail id="charts" title="Charts" open={details.open.has("charts")} onToggle={() => details.toggle("charts")} summary="Leads per day, where they came from, spend per campaign">
+              <AnalyticsCharts days={days} campaigns={campaigns} />
+            </Detail>
+            {pages.length > 0 && (
+              <Detail id="pages" title="Landing pages" open={details.open.has("pages")} onToggle={() => details.toggle("pages")}
+                summary={`${live} live of ${pages.length}`}>
+                <Pages pages={pages} products={products} onChanged={reload} />
+              </Detail>
+            )}
           </div>
-
-          {products.length > 0 && (
-            <Section title="Products" sub="What you sell, and how its advertising is doing.">
-              <motion.div variants={stagger} initial="hidden" animate="show" className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                {products.map((p) => <ProductCard key={p.id} p={p} selected={filter === p.id} onSelect={selectProduct} onEdit={(prod) => setProductModal({ open: true, product: prod })} />)}
-              </motion.div>
-            </Section>
-          )}
-
-          <Campaigns campaigns={campaigns} products={products} pages={pages} filter={filter} setFilter={setFilter}
-            onChanged={reload} onResults={setResults} onAdd={() => setAdding(true)} />
-
-          <Pages pages={pages} products={products} onChanged={reload} />
         </div>
       )}
-
-      {!loading && <div className="mt-10"><AnalyticsCharts days={days} /></div>}
 
       <ProductModal open={productModal.open} product={productModal.product} onClose={() => setProductModal({ open: false, product: null })} onSaved={reload} />
       <ResultsModal campaign={results} onClose={() => setResults(null)} onSaved={reload} />
