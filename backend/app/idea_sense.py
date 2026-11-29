@@ -219,11 +219,39 @@ def find_name(text: str) -> str:
     return ""
 
 
+# Words that describe who the customers are, not what the business does. "A salon … mostly college students nearby"
+# is a salon; "a dental clinic for families and kids" is a clinic. Phrases like these are dropped before the trade
+# rules run, so a customer word never decides the trade (layman walkthrough 2026-11-29).
+AUDIENCE = re.compile(
+    r"\b(?:mostly|mainly|largely|especially|popular with|loved by|serving|serves|for|our customers are|customers are|"
+    r"clients are|we get)\s+(?:\w+\s+){0,4}?(?:students?|kids|children|families|parents|patients|women|men|ladies|"
+    r"girls|boys|professionals|people|employees|couples|seniors|elders)\b(?:\s+(?:nearby|around|in the area|here))?",
+    re.I)
+
+
+def _hits(t: str) -> list:
+    """(kind, industry) for every rule that matches, local services ordered by where their word first appears:
+    people name their trade first and their customers after it."""
+    core = AUDIENCE.sub(" ", t)
+    found = []
+    for n, (rx, kind, ind) in enumerate(_CUES):
+        m = rx.search(core) or (rx.search(t) if kind != "local_service" else None)
+        if m:
+            found.append((m.start() if kind == "local_service" else -1, n, kind, ind))
+    if not any(k == "local_service" for _, _, k, _ in found):  # the trade was only in the customer words: keep it
+        for n, (rx, kind, ind) in enumerate(_CUES):
+            m = rx.search(t) if kind == "local_service" else None
+            if m:
+                found.append((m.start(), n, kind, ind))
+    found.sort(key=lambda f: (f[2] == "local_service", f[0] if f[2] == "local_service" else f[1]))
+    return [(k, i) for _, _, k, i in found]
+
+
 def read_kind(text: str) -> tuple:
     """(kind, industry) for an idea."""
     t = _norm(text)
     words = re.findall(r"\w+", t)
-    hits = [(kind, ind) for rx, kind, ind in _CUES if rx.search(t)]
+    hits = _hits(t)
     if IDEA_ONLY.search(t):
         ind = next((i for k, i in hits if i in ("healthcare", "education", "services") and k == "local_service"), None)
         if any(k == "product_seller" for k, _ in hits) and not ind:
