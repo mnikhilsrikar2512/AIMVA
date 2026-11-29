@@ -1297,7 +1297,7 @@ def ai_edit(site_id: int, body: AiEditIn, req: Request, user: User = Depends(cur
     s = _own(db, user, site_id)
     write = writer(db, user.id, (s.brief or {}).get("writer") or "auto", agent="page_writer")
     if not write:
-        raise HTTPException(400, "Ask AI needs an AI writer. Add one in Settings → AI providers, or edit the page by clicking on it.")
+        raise HTTPException(400, "Changing the page by typing isn't available right now. Click on the page to edit it directly.")
     instruction = body.instruction.strip()
     if body.section is not None:
         src = body.section.strip()
@@ -1314,9 +1314,9 @@ def ai_edit(site_id: int, body: AiEditIn, req: Request, user: User = Depends(cur
         if src.startswith("<span") and new and not new.startswith("<") and len(new) < 2000:
             new = f"<span>{H.escape(new)}</span>"  # selected words often come back as plain text
         if not re.match(r"^<[a-zA-Z]", new):
-            raise HTTPException(502, "The AI didn't return a usable section. Try saying it another way.")
+            raise HTTPException(502, "That didn't work. Try saying it another way.")
         if "data-aimva-lead" in src and "data-aimva-lead" not in new:
-            raise HTTPException(502, "The AI removed your lead form, so the change was not applied. Try again.")
+            raise HTTPException(502, "That change would have removed your lead form, so it wasn't made. Try again.")
         new = drop_unasked_reviews(src, _unshrink(sanitize_html(new), blobs), instruction)
         missing = [m for m in _MARKER.findall(src) if m not in new]
         return {"section": new + "".join(missing)}
@@ -1331,7 +1331,7 @@ def ai_edit(site_id: int, body: AiEditIn, req: Request, user: User = Depends(cur
                 "Return ONLY the full HTML document.", max_tokens=12000)
     new = _strip_fence(out or "")
     if "<html" not in new.lower() or "data-aimva-lead" not in new:
-        raise HTTPException(502, "The AI didn't return a usable page, so nothing was changed. Try saying it another way.")
+        raise HTTPException(502, "That didn't work, so nothing was changed. Try saying it another way.")
     # The lead-form script and tracking tags are ours, not the AI's: carry them over from the current page.
     scripts = re.findall(r"<script\b[\s\S]*?</script\s*>", current, re.I)
     new = drop_unasked_reviews(current, _unshrink(sanitize_html(new), blobs), instruction)

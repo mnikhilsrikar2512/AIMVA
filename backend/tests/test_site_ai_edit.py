@@ -24,7 +24,7 @@ def fake_writer(reply, seen=None):
 def test_ai_edit_needs_a_writer(auth_client):
     s = make_site(auth_client)
     r = auth_client.post(f"/api/sites/{s['id']}/ai-edit", json={"instruction": "make it darker", "section": "<section>Hi</section>"})
-    assert r.status_code == 400 and "AI writer" in r.json()["detail"]
+    assert r.status_code == 400 and "isn't available right now" in r.json()["detail"]
 
 
 def test_section_edit_returns_sanitized_section_and_keeps_images(auth_client, monkeypatch):

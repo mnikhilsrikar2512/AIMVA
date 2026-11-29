@@ -7,15 +7,20 @@ export class ApiError extends Error {
   }
 }
 
-function detailMessage(detail) {
-  if (!detail) return null;
-  if (typeof detail === "string") return detail;
-  if (Array.isArray(detail)) {
-    return detail
-      .map((d) => `${(d.loc || []).slice(1).join(".") || "field"}: ${d.msg}`)
-      .join("; ");
+// Owners read these: plain words that say what to do, never server or provider talk (layman walkthrough
+// 2026-11-29: "Can't reach the AIMVA server. Is the backend running?" and a raw "AI provider timed out").
+export const OFFLINE = "We couldn't reach AIMVA. Check your internet and try again.";
+const TECHNICAL = /\b(?:provider|backend|server error|internal|exception|traceback|timed? ?out|timeout|gateway|upstream|api key|token|http \d{3}|status code)\b/i;
+
+export function plainError(detail, status) {
+  if (Array.isArray(detail)) return "Please check what you typed and try again.";
+  const text = typeof detail === "string" ? detail.trim() : "";
+  if (status >= 500 && (!text || TECHNICAL.test(text))) {
+    return /timed? ?out|timeout/i.test(text) ? "That took too long. Please try again." : "Something went wrong on our side. Please try again in a minute.";
   }
-  return null;
+  if (text) return text;
+  if (status === 404) return "We couldn't find that. It may have been deleted.";
+  return "That didn't work. Please try again.";
 }
 
 // Guardrail: the same write (method + path + body) fired again while the first is still in flight returns the first
@@ -44,7 +49,7 @@ async function request(path, { method = "GET", body, form } = {}) {
   try {
     res = await fetch(path, opts);
   } catch {
-    throw new ApiError("Can't reach the AIMVA server. Is the backend running?", 0);
+    throw new ApiError(OFFLINE, 0);
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -53,8 +58,7 @@ async function request(path, { method = "GET", body, form } = {}) {
     if (res.status === 403 && /access to that workspace/i.test(String(data.detail || ""))) {
       window.dispatchEvent(new CustomEvent("aimva:workspace-lost"));
     }
-    const fallback = res.status >= 500 ? "Can't reach the AIMVA server. Please try again in a moment." : `Request failed (${res.status})`;
-    throw new ApiError(detailMessage(data.detail) || fallback, res.status, data);
+    throw new ApiError(plainError(data.detail, res.status), res.status, data);
   }
   return data;
 }
