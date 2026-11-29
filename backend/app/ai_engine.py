@@ -40,6 +40,9 @@ TASKS = {
                       "rules": "Industry style hints and composition rules", "free": True, "memory": True},
     "call_assistant": {"name": "Call Assistant", "does": "Talks to callers during voice-agent calls.", "module": "Voice agent",
                        "rules": "Your scripted questions, asked in order", "free": False, "memory": False},  # live calls can't wait for a slow free reply
+    "call_notes": {"name": "Call Notes", "does": "Writes what each call was about, in plain English, whatever language it was in.",
+                   "module": "Voice agent", "rules": "The caller's answers, the agreed time and how the call ended", "free": True,
+                   "memory": False},
     "analyst": {"name": "Growth Analyst", "does": "Explains your results and writes the weekly brief.", "module": "Analytics & Command Center",
                 "rules": "Rule-based insights from your numbers", "free": True, "memory": True},
     "lead_replier": {"name": "Lead Replier", "does": "Drafts WhatsApp replies to leads in the language they write in.", "module": "Leads",
