@@ -21,7 +21,8 @@ const CanRecord = typeof window !== "undefined" && !!window.MediaRecorder && !!n
 const VoiceOrb = lazy(() => import("../../components/VoiceOrb"));
 const SCRIPT = ["name", "language", "greeting", "instructions", "questions", "handoff_number"];
 const STATUS = { completed: "Finished", handoff: "Handed to you", active: "On the call", scheduled: "Waiting for 9 am", failed: "Didn't connect",
-  busy: "Busy, call later", declined: "Not interested", opted_out: "Asked not to be called", no_answer: "No one spoke", voicemail: "Voicemail, no message left" };
+  busy: "Busy, call later", declined: "Not interested", opted_out: "Asked not to be called", no_answer: "No one spoke", voicemail: "Voicemail, no message left",
+  missed: "Didn't pick up", ended: "Hung up part-way" };
 
 /** A line of the script that becomes a text box when clicked (edit directly, design.md 7.3). */
 function EditLine({ value, onSave, label, multiline, className, onRemove }) {

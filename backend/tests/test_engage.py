@@ -491,3 +491,85 @@ def test_silence_closes_the_call_instead_of_looping(auth_client, client, db):
     assert "<Gather" not in r.text and "Goodbye" in r.text
     db.expire_all()
     assert db.get(Call, cid).status == "no_answer"
+
+
+# ---- a lead who couldn't pick up ---------------------------------------------------------------------------------
+def _callback_call(auth_client, db):
+    from app.models import Call, Lead, User
+    auth_client.post("/api/integrations/twilio/key", json={"values": {"account_sid": "AC1", "auth_token": "tok", "from_number": "+15550001"}})
+    a = new_agent(auth_client)
+    owner = db.query(User).filter(User.email == "owner@example.com").one()
+    lead = Lead(user_id=owner.id, name="Ravi Kumar", phone="+919845012345", source="website")
+    db.add(lead)
+    db.commit()
+    c = Call(user_id=owner.id, agent_id=a["id"], channel="phone", to_number="+919845012345", lead_id=lead.id, status="active",
+             transcript=[{"role": "agent", "text": "Hi", "permission": "asked"}])
+    db.add(c)
+    db.commit()
+    return c.id, lead.id
+
+
+def test_an_unanswered_call_is_followed_up_and_tried_again(auth_client, client, db, monkeypatch):
+    from app.models import Call, Job, LeadEvent
+    from app.routers import voice
+    cid, lid = _callback_call(auth_client, db)
+    r = tw_post(client, f"/api/public/voice/twilio/{cid}/status", {"CallStatus": "no-answer"})
+    assert r.status_code == 204
+    db.expire_all()
+    assert db.get(Call, cid).status == "missed"
+    titles = [e.title for e in db.query(LeadEvent).filter(LeadEvent.lead_id == lid)]
+    assert "Didn't pick up (try 1 of 3)" in titles and "Message ready to send" in titles  # no WhatsApp connected: drafted
+    job = db.query(Job).filter(Job.kind == "call_retry").one()
+    assert job.payload["tries"] == 1
+    placed = []
+    monkeypatch.setattr(voice, "place_phone_call", lambda db, user, agent, to, lead_id=None: placed.append(to) or db.get(Call, cid))
+    voice.retry_call(**job.payload)
+    assert placed == ["+919845012345"]
+
+
+def test_no_retry_once_they_have_replied(auth_client, client, db, monkeypatch):
+    from app.models import Job, WaMessage, Lead
+    from app.routers import voice
+    cid, lid = _callback_call(auth_client, db)
+    tw_post(client, f"/api/public/voice/twilio/{cid}/status", {"CallStatus": "busy"})
+    db.expire_all()
+    lead = db.get(Lead, lid)
+    db.add(WaMessage(user_id=lead.user_id, contact="+919845012345", direction="in", body="call me at 6"))
+    db.commit()
+    placed = []
+    monkeypatch.setattr(voice, "place_phone_call", lambda *a, **k: placed.append(1))
+    voice.retry_call(**db.query(Job).filter(Job.kind == "call_retry").one().payload)
+    assert placed == []
+
+
+def test_third_miss_stops_trying(auth_client, client, db):
+    from app.models import Call, Job
+    cid, lid = _callback_call(auth_client, db)
+    c = db.get(Call, cid)
+    c.transcript = [{**c.transcript[0], "try": 3}]
+    db.commit()
+    tw_post(client, f"/api/public/voice/twilio/{cid}/status", {"CallStatus": "no-answer"})
+    assert db.query(Job).filter(Job.kind == "call_retry").count() == 0
+
+
+def test_an_answered_call_is_not_followed_up(auth_client, client, db):
+    from app.models import Call, Job
+    cid, lid = _callback_call(auth_client, db)
+    c = db.get(Call, cid)
+    c.status = "completed"
+    db.commit()
+    tw_post(client, f"/api/public/voice/twilio/{cid}/status", {"CallStatus": "completed"})
+    db.expire_all()
+    assert db.get(Call, cid).status == "completed" and db.query(Job).filter(Job.kind == "call_retry").count() == 0
+
+
+def test_busy_on_the_call_is_tried_again_later_without_a_missed_you_message(auth_client, client, db):
+    from app.models import Job, LeadEvent
+    cid, lid = _callback_call(auth_client, db)
+    r = talk(auth_client, cid, "I'm driving, call me later")
+    assert r["status"] == "busy"
+    tw_post(client, f"/api/public/voice/twilio/{cid}/status", {"CallStatus": "completed"})
+    tw_post(client, f"/api/public/voice/twilio/{cid}/status", {"CallStatus": "completed"})  # Twilio retrying the callback
+    titles = [e.title for e in db.query(LeadEvent).filter(LeadEvent.lead_id == lid)]
+    assert titles.count("Busy, asked us to call later (try 1 of 3)") == 1 and "Message ready to send" not in titles
+    assert db.query(Job).filter(Job.kind == "call_retry").count() == 1

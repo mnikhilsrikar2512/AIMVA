@@ -651,7 +651,8 @@ def _dial(db: Session, c: Call) -> None:
     db.commit()
     r = httpx.post(f"https://api.twilio.com/2010-04-01/Accounts/{sid}/Calls.json", auth=(sid, tok), timeout=30,
                    data={"To": c.to_number, "From": frm, "Url": f"{settings.public_url}/api/public/voice/twilio/{c.id}/start",
-                         "MachineDetection": "Enable"})  # an answering machine is not talked to (twilio_start)
+                         "MachineDetection": "Enable",  # an answering machine is not talked to (twilio_start)
+                         "StatusCallback": f"{settings.public_url}/api/public/voice/twilio/{c.id}/status"})  # unanswered: missed()
     if r.status_code >= 400:
         c.status = "failed"
         db.commit()
@@ -855,6 +856,126 @@ def twilio_start(cid: int, AnsweredBy: str = Form(""), tw: TwilioRequest = Depen
         db.commit()
         return Response('<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>', media_type="application/xml")
     return _twiml(db.get(VoiceAgent, c.agent_id), c, c.transcript[0]["text"], True)
+
+
+# ---- a lead who couldn't pick up (owner, 2026-11-29: "what if the customer is interested but couldn't lift the call?")
+# Right away a WhatsApp ("sorry we missed you: reply with a good time, or book here"), then up to two more tries:
+# about 2 hours later and the next day, inside calling hours. Any reply, booking, opt-out or answered call stops them.
+MISSED = {"no-answer", "busy", "failed", "canceled"}
+RETRY_AFTER = (2 * 3600, 22 * 3600)  # seconds after the 1st and 2nd missed try
+MAX_TRIES = 1 + len(RETRY_AFTER)
+
+
+@router.post("/api/public/voice/twilio/{cid}/status")
+def twilio_status(cid: int, CallStatus: str = Form(""), tw: TwilioRequest = Depends(twilio_request), db: Session = Depends(get_db)):
+    """Twilio's last word on a call. A call nobody really answered is followed up instead of left 'on the call'."""
+    c = db.get(Call, cid)
+    if not c:
+        raise HTTPException(404)
+    tw.verify(_twilio_token(db, c.user_id))
+    if (c.transcript[0] if c.transcript else {}).get("followed_up"):
+        return Response(status_code=204)  # Twilio retries a callback it thinks failed: follow up only once
+    if CallStatus in MISSED or c.status in ("voicemail", "no_answer", "busy") or (CallStatus == "completed" and c.status == "active"
+                                                          and not [t for t in c.transcript if t["role"] == "user"]):
+        missed(db, c)
+    elif CallStatus == "completed" and c.status == "active":
+        c.status = "ended"  # they hung up part-way: what they said is kept, the team can follow up
+        db.commit()
+    return Response(status_code=204)
+
+
+def missed(db: Session, c: Call) -> None:
+    from .. import jobs, lead_reply, opt_out
+    from ..models import Lead
+    from .leads import add_event
+    said_busy = c.status == "busy"  # they picked up and said "not now": try later, no "missed you" message
+    if c.status not in ("voicemail", "no_answer", "busy"):
+        c.status = "missed"
+    tries = int((c.transcript[0] if c.transcript else {}).get("try", 1))
+    if c.transcript:
+        _remember(c, followed_up=True)
+    lead = db.get(Lead, c.lead_id) if c.lead_id else None
+    db.commit()
+    if not lead or opt_out.is_out(db, c.user_id, c.to_number or lead.phone or ""):
+        return
+    more = tries < MAX_TRIES
+    add_event(db, lead, "call", f"Busy, asked us to call later (try {tries} of {MAX_TRIES})" if said_busy else
+              f"Didn't pick up (try {tries} of {MAX_TRIES})",
+              "We'll try again later." if more else "No more automatic tries. Call them yourself if they're worth it.")
+    db.commit()
+    if tries == 1 and not said_busy:
+        _missed_message(db, c.user_id, lead)
+    if more:
+        jobs.enqueue(db, "call_retry", {"lead_id": lead.id, "agent_id": c.agent_id, "number": c.to_number, "tries": tries,
+                                        "since": c.created_at.isoformat()},
+                     user_id=c.user_id, key=f"call_retry:{lead.id}:{c.created_at:%Y%m%d}:{tries}",
+                     delay_s=RETRY_AFTER[tries - 1], max_attempts=2)
+
+
+def _missed_message(db: Session, user_id: int, lead) -> None:
+    """One WhatsApp straight after the first missed try: sent when the chat is open, otherwise drafted on the lead."""
+    from .. import booking as B, lead_reply
+    from ..made import _business
+    from ..services import get_integration
+    from .leads import add_event
+    from .whatsapp import send_whatsapp
+    user = db.get(User, user_id)
+    if not user or not lead.phone:
+        return
+    first = (lead.name or "").split()[0] if (lead.name or "").strip() else ""
+    link = B.page_url(B.get_settings(db, user_id)) if B.is_on(db, user_id) else ""
+    text = (f"Hi{' ' + first if first else ''}, this is {_business(user)}. We just tried calling you about your enquiry "
+            "and missed you. Reply here with a good time to talk"
+            + (f", or pick a time that suits you: {link}" if link else ".") )
+    lang = lead_reply.language_of(db, lead)
+    if lang and lang != "en":
+        text = lead_reply.translate(db, user, text, lang) or text
+    if get_integration(db, user_id, "whatsapp") and lead_reply.window_open(db, user_id, lead.phone):
+        try:
+            send_whatsapp(db, user_id, lead.phone, text, lead.name, sent_by="agent")
+            add_event(db, lead, "call", "Sent a 'sorry we missed you' message", text[:300])
+            db.commit()
+            return
+        except HTTPException:
+            pass
+    add_event(db, lead, "call", "Message ready to send", text, draft=True)
+    db.commit()
+
+
+def retry_call(lead_id: int, agent_id: Optional[int], number: str, tries: int, since: str) -> None:
+    """Job entry point (kind call_retry): ring a lead who missed the last call, unless they've since got in touch."""
+    from datetime import datetime
+    from .. import opt_out
+    from ..db import SessionLocal
+    from ..models import Booking, Lead, WaMessage
+    from .leads import add_event
+    db = SessionLocal()
+    try:
+        lead = db.get(Lead, lead_id)
+        if not lead or opt_out.is_out(db, lead.user_id, number) or lead.stage in ("won", "lost"):
+            return
+        after, digits = datetime.fromisoformat(since), re.sub(r"\D", "", number)[-10:]
+        replied = db.scalar(select(WaMessage.id).where(WaMessage.user_id == lead.user_id, WaMessage.direction == "in",
+                                                       WaMessage.contact.like(f"%{digits}"),
+                                                       WaMessage.created_at > after))
+        booked = db.scalar(select(Booking.id).where(Booking.lead_id == lead.id, Booking.created_at > after))
+        talked = db.scalar(select(Call.id).where(Call.lead_id == lead.id, Call.created_at > after,
+                                                 Call.status.in_(("active", "completed", "handoff", "ended", "scheduled"))))
+        if replied or booked or talked:
+            return  # they got in touch another way: no more calls
+        user = db.get(User, lead.user_id)
+        agent = (db.get(VoiceAgent, agent_id) if agent_id else None)
+        if not user or not agent or agent.user_id != user.id or agent.enabled is False:
+            return
+        try:
+            c = place_phone_call(db, user, agent, number, lead_id=lead.id)
+            c.transcript = [{**c.transcript[0], "try": tries + 1}] + c.transcript[1:]
+            db.commit()
+        except HTTPException as e:
+            add_event(db, lead, "call", "Couldn't try the call again", str(e.detail))
+            db.commit()
+    finally:
+        db.close()
 
 
 @router.post("/api/public/voice/twilio/{cid}/turn")
