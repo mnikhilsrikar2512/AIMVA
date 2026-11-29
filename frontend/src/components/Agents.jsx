@@ -9,6 +9,8 @@ import { LoadErrorBar } from "./LoadError";
 import { parseServerDate, timeAgo, useApi } from "../lib/hooks";
 import { useAgentEvents } from "../lib/live";
 import { ease } from "./Motion";
+import { useAuth } from "../lib/auth";
+import { adPlatformOn } from "../lib/modules";
 
 /*
  * The work agents (backend: app/agents) show up where their work lands rather than on a page of their own:
@@ -48,6 +50,8 @@ const PLATFORMS = [["meta", "Meta"], ["google", "Google"], ["linkedin", "LinkedI
 /** One link, brochure or sentence → product, page, ad drafts, voice assistant and follow-ups (the Launch Agent). */
 export function LaunchCard({ initialWhat = "" } = {}) {
   const { data: docs } = useApi("/api/references?kind=document", []);
+  const { user } = useAuth();
+  const platforms = PLATFORMS.filter(([v]) => adPlatformOn(user, v));
   const [f, setF] = useState({ what: initialWhat, reference_id: "", monthly_budget: "", platforms: ["meta"], publish: false });
   const [job, setJob] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -103,15 +107,15 @@ export function LaunchCard({ initialWhat = "" } = {}) {
             </select>
             <input className="input" type="number" min="0" inputMode="numeric" placeholder="Monthly ad budget (₹)" value={f.monthly_budget}
               onChange={(e) => setF({ ...f, monthly_budget: e.target.value })} aria-label="Monthly ad budget" />
-            <div className="flex items-center gap-1.5">
-              {PLATFORMS.map(([v, l]) => {
+            {platforms.length > 1 && <div className="flex items-center gap-1.5">
+              {platforms.map(([v, l]) => {
                 const on = f.platforms.includes(v);
                 return (
                   <button key={v} type="button" aria-pressed={on} onClick={() => setF({ ...f, platforms: on ? f.platforms.filter((x) => x !== v) : [...f.platforms, v] })}
                     className={cx("rounded-full px-3 py-1.5 text-xs font-medium transition", on ? "bg-strong text-white" : "bg-surface-2 text-ink hover:bg-lavender")}>{l}</button>
                 );
               })}
-            </div>
+            </div>}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <label className="flex items-center gap-2 text-sm text-ink">

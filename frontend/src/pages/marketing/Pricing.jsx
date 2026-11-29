@@ -45,7 +45,7 @@ const ROWS = [
 const EVERY_PLAN = [
   "No cap on WhatsApp replies: every new lead is welcomed in seconds, in 10 Indian languages",
   "Every lead from every ad, page and call in one list",
-  "Ad drafts for Meta, Google and LinkedIn",
+  "Ad drafts for Facebook and Instagram",
   "Invite your team to any project as Admin or Editor",
   "One bill for all your businesses, with what each one used",
   "Download your leads as Excel, CSV or PDF any time",
@@ -55,7 +55,7 @@ const FAQ = [
   ["Is AIMVA free right now?", "Yes. While AIMVA is in early access everything is free and nothing asks for a card. The prices on this page apply once paid plans start, and we'll tell you at least 30 days before that happens."],
   ["Does one plan cover more than one business?", "Yes. Starter covers one business, Growth three and Pro ten. They share one allowance and one bill, and you see what each one used."],
   ["What happens when I run out?", "The thing you ran out of, say pictures or call minutes, pauses until your month resets, you add a pack, or you move up a plan. Your pages stay live and new leads keep coming in."],
-  ["What isn't included?", "Your ad spend goes straight to Meta, Google or LinkedIn. Messages from your own WhatsApp Business number and calls from your own phone number are billed by those providers."],
+  ["What isn't included?", "Your ad spend goes straight to Meta (Facebook and Instagram). Messages from your own WhatsApp Business number and calls from your own phone number are billed by those providers."],
   ["Can I change or cancel?", "Any time. Cancelling stops the next renewal and you keep your plan to the end of the month you paid for. Part-months aren't refunded; the refund policy has the details."],
 ];
 

@@ -221,7 +221,8 @@ def _rz(name: str) -> str:
 
 
 def razorpay_ready() -> bool:
-    return bool(_rz("RAZORPAY_KEY_ID") and _rz("RAZORPAY_KEY_SECRET") and _rz("RAZORPAY_WEBHOOK_SECRET"))
+    from .config import settings
+    return settings.feature_payments and bool(_rz("RAZORPAY_KEY_ID") and _rz("RAZORPAY_KEY_SECRET") and _rz("RAZORPAY_WEBHOOK_SECRET"))
 
 
 def _razorpay_plan(plan: str) -> str:

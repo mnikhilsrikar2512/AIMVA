@@ -62,6 +62,16 @@ def classic_designs(request, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def untested_modules_on(request, monkeypatch):
+    """Google Ads, LinkedIn and Razorpay are off in a real install until tested live (settings.feature_*). The suite
+    keeps testing their code with them on; test_feature_flags.py checks that they really are off by default."""
+    if request.module.__name__.rsplit(".", 1)[-1] != "test_feature_flags":
+        from app.config import settings
+        for flag in ("feature_google_ads", "feature_linkedin_ads", "feature_payments"):
+            monkeypatch.setattr(settings, flag, True)
+
+
+@pytest.fixture(autouse=True)
 def fresh_state():
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)

@@ -71,6 +71,22 @@ class Settings:
     # Agency features (client role, client approvals). Off for release 1: AIMVA is for business owners only
     # (owner decision 2026-11-15). The code and tables stay so the decision can be reversed without a migration.
     agency_features = _env("AGENCY_FEATURES", "false").lower() == "true"
+    # Modules built but never tested against the real service stay hidden until switched on here (2026-11-29):
+    # Google Ads and LinkedIn ads (drafting, publishing, syncing) and Razorpay payments. Google sign-in and Google
+    # Sheets sync are not affected. Turn one on only after a live test.
+    feature_google_ads = _env("FEATURE_GOOGLE_ADS", "false").lower() == "true"
+    feature_linkedin_ads = _env("FEATURE_LINKEDIN_ADS", "false").lower() == "true"
+    feature_payments = _env("FEATURE_PAYMENTS", "false").lower() == "true"
+
+    def ad_platforms(self) -> tuple:
+        """Ad platforms a customer can use right now ("other" = results entered by hand)."""
+        return tuple(p for p, on in (("meta", True), ("google", self.feature_google_ads),
+                                     ("linkedin", self.feature_linkedin_ads), ("other", True)) if on)
+
+    def features(self) -> dict:
+        return {"google_ads": self.feature_google_ads, "linkedin_ads": self.feature_linkedin_ads,
+                "payments": self.feature_payments}
+
     # Owners who can see platform-wide quality and usage metrics (comma-separated emails).
     admin_emails = {e.strip().lower() for e in _env("ADMIN_EMAILS").split(",") if e.strip()}
 
