@@ -1,7 +1,7 @@
 import { Component, createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, matchPath, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { ForYou } from "./ForYou";
-import { ArrowLeft, Compass, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, SquareStack, Users, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronsUpDown, Compass, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, SquareStack, Users, X } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "./shadcn/dialog";
 import { Sheet, SheetContent, SheetTitle } from "./shadcn/sheet";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "./shadcn/dropdown-menu";
@@ -11,7 +11,8 @@ import { useAuth } from "../lib/auth";
 import { NAV, visibleNav } from "../lib/modules";
 import { CommandPalette } from "./CommandPalette";
 import { Celebrations } from "./Celebrate";
-import { useProjectGuards, useProjects } from "../lib/projects";
+import { openProject, useProjectGuards, useProjects } from "../lib/projects";
+import { post } from "../lib/api";
 import { PageTitleContext, cx } from "./ui";
 import { useApi } from "../lib/hooks";
 import { recordOrigin, useGoToOrigin } from "../lib/nav";
@@ -361,6 +362,55 @@ function BackTo({ origin, className }) {
   );
 }
 
+/**
+ * Which project everything on screen belongs to, and the way to another one. Every page shows only the open
+ * project's data (owner, 2026-11-29: "everything that we show should be project specific"), so its name is always in
+ * the header once there are two or more projects, and one tap opens any other project without the Projects window.
+ * Opening one reloads the app, so nothing from the previous project stays on screen.
+ */
+export function ProjectSwitcher({ compact = false }) {
+  const { list, active } = useProjectsContext();
+  const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
+  if (!active || list.length < 2) return null;
+  const others = list.filter((p) => !p.active);
+  const create = async () => {
+    setBusy(true);
+    try { await post("/api/projects", {}); window.location.assign("/start?new=1"); } catch { setBusy(false); }
+  };
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button type="button" disabled={busy} aria-label={`Project: ${active.name}. Switch project`}
+          className={cx("inline-flex min-w-0 max-w-[14rem] items-center gap-1.5 rounded-md text-muted hover:bg-surface-2 hover:text-strong",
+            compact ? "max-w-[45%] shrink px-1.5 py-1 text-sm font-medium" : "-ml-1.5 px-1.5 py-1 text-[20px] font-semibold leading-none")}>
+          <span className="grid size-5 shrink-0 place-items-center rounded bg-strong text-[11px] font-bold leading-none text-bg" aria-hidden>
+            {(active.name || "?").trim()[0]?.toUpperCase() || "?"}
+          </span>
+          <span className="truncate">{active.name}</span>
+          <ChevronsUpDown className="size-3.5 shrink-0 opacity-60" aria-hidden />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-64">
+        <DropdownMenuLabel>You're in</DropdownMenuLabel>
+        <div className="flex items-center gap-2 px-2.5 py-1.5 text-sm"><Check className="size-4 text-brand" aria-hidden /> <span className="truncate font-medium text-strong">{active.name}</span></div>
+        {others.length > 0 && <DropdownMenuSeparator />}
+        {others.length > 0 && <DropdownMenuLabel>Open another project</DropdownMenuLabel>}
+        {others.slice(0, 8).map((p) => (
+          <DropdownMenuItem key={p.id} onSelect={() => openProject(p, window.location.pathname + window.location.search)}>
+            <span className="grid size-4 shrink-0 place-items-center rounded-sm bg-surface-2 text-[10px] font-bold text-strong ring-1 ring-line" aria-hidden>{(p.name || "?").trim()[0]?.toUpperCase()}</span>
+            <span className="flex-1 truncate">{p.name}</span>
+            {p.waiting > 0 && <span className="text-xs text-muted" aria-label={`${p.waiting} waiting for a reply`}>{p.waiting}</span>}
+          </DropdownMenuItem>
+        ))}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => navigate("/app/projects")}><SquareStack /> All projects</DropdownMenuItem>
+        <DropdownMenuItem onSelect={create}><Plus /> New project</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 /** "Dr. Rao's Dental / Leads": which business, then which page. The only title on the page (design.md v3 section 4). */
 function HeaderTitle({ title }) {
   const { list, active } = useProjectsContext();
@@ -368,10 +418,10 @@ function HeaderTitle({ title }) {
   const page = title || sectionTitle(pathname);
   const showProject = active && list.length >= 2 && pathname !== "/app/projects";
   return (
-    <h1 className="flex min-w-0 items-baseline gap-2 text-[20px] font-semibold leading-none text-strong">
-      {showProject && <><Link to="/app/projects" className="truncate text-muted hover:text-strong" title="All projects">{active.name}</Link><span className="text-line-strong" aria-hidden>/</span></>}
-      <span className="truncate">{page}</span>
-    </h1>
+    <div className="flex min-w-0 items-center gap-2">
+      {showProject && <><ProjectSwitcher /><span className="text-[20px] leading-none text-line-strong" aria-hidden>/</span></>}
+      <h1 className="min-w-0 truncate text-[20px] font-semibold leading-none text-strong">{page}</h1>
+    </div>
   );
 }
 
@@ -430,6 +480,7 @@ export default function AppLayout() {
         {/* Phones: slim top bar (logo, search, bell); navigation lives in the bottom tab bar. */}
         <header className="z-20 flex h-12 shrink-0 items-center gap-2 border-b border-line bg-bg px-4 md:hidden">
           {origin ? <BackTo origin={origin} className="-ml-1.5" /> : <img src="/logo.svg" alt="" className="size-7 shrink-0" />}
+          {location.pathname !== "/app/projects" && <ProjectSwitcher compact />}
           <span className="min-w-0 truncate text-base font-semibold text-strong">{pageTitle || sectionTitle(location.pathname)}</span>
           <button type="button" className="btn-subtle btn-sm ml-auto px-2" aria-label="Search" title="Search"
             onClick={() => window.dispatchEvent(new CustomEvent("aimva:palette"))}>

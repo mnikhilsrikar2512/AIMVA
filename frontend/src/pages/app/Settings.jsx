@@ -7,7 +7,7 @@ import { LoadError } from "../../components/LoadError";
 import { del, get, patch, post } from "../../lib/api";
 import { useAuth, useIsClient } from "../../lib/auth";
 import { useAction, useApi } from "../../lib/hooks";
-import { useOnboarding } from "../../components/AppLayout";
+import { useOnboarding, useProjectsContext } from "../../components/AppLayout";
 // Owner-only, and its own chunk: customers never download the AI providers screen.
 const ProvidersPanel = lazy(() => import("../../components/ProvidersPanel"));
 import { TeamPanel } from "../../components/Team";
@@ -52,7 +52,7 @@ function Profile() {
         <h2 className="mb-4 font-semibold text-strong">Profile</h2>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); run(async () => { const d = await patch("/api/auth/profile", canRename ? f : { name: f.name }); setUser({ ...user, ...d.user, workspace: d.workspace || null }); }, "Profile updated"); }}>
           <Field label="Name"><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
-          <Field label={ws ? "Business name (this client)" : "Company"}><input className="input" value={f.company} disabled={!canRename} onChange={(e) => setF({ ...f, company: e.target.value })} /></Field>
+          <Field label={ws ? "Business name (this project)" : "Business name"}><input className="input" value={f.company} disabled={!canRename} onChange={(e) => setF({ ...f, company: e.target.value })} /></Field>
           <Field label="Email" hint="Verified"><input className="input opacity-60" value={user.email} disabled /></Field>
           <Button type="submit" busy={busy}>Save</Button>
         </form>
@@ -243,6 +243,7 @@ export default function Settings() {
   const { user } = useAuth();
   const owner = !!user?.is_admin;  // AI providers are the platform owner's business, not the customer's
   const isClient = useIsClient();   // view-only clients don't manage connected accounts
+  const projects = useProjectsContext();
   const tab = (params.get("tab") === "providers" && !owner ? "profile" : params.get("tab")) || "profile";
   useEffect(() => {
     if (params.get("connected")) toast.success(`${params.get("connected")} connected`);
@@ -250,7 +251,10 @@ export default function Settings() {
   }, [params]);
   return (
     <div>
-      <PageHeader icon={SettingsIcon} tone="slate" title="Settings" subtitle="Your profile, team and connected accounts."
+      <PageHeader icon={SettingsIcon} tone="slate" title="Settings"
+        subtitle={projects.list.length >= 2 && projects.active
+          ? `Team, connected accounts and lead alerts here are for ${projects.active.name} only. Your plan covers all your projects.`
+          : "Your profile, team and connected accounts."}
         actions={<Link to="/app/brand" className="btn-ghost"><Palette className="size-4" /> Brand kit</Link>} />
       <div className="mb-6"><Tabs value={tab} onChange={(v) => setParams({ tab: v })} tabs={[{ value: "profile", label: "Profile" }, { value: "team", label: "Team" }, ...(isClient ? [] : [{ value: "integrations", label: "Accounts" }]), ...(owner ? [{ value: "providers", label: "AI providers" }] : [])]} /></div>
       {tab === "profile" && !isClient && <div className="mb-6"><PlanLine /></div>}

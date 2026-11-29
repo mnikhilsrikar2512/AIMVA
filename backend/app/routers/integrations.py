@@ -154,6 +154,18 @@ def verify_key(provider: str, values: dict) -> None:
         pass  # provider unreachable: save anyway rather than block the user
 
 
+def _one_project_per_number(db: Session, user: User, provider: str, values: dict) -> None:
+    """A WhatsApp number belongs to one project. Messages arrive by number, so a number connected to two projects
+    would put one business's chats and leads into the other one."""
+    pnid = str(values.get("phone_number_id") or "").strip()
+    if provider != "whatsapp" or not pnid:
+        return
+    for other in db.scalars(select(Integration).where(Integration.provider == "whatsapp", Integration.user_id != user.id)):
+        if str((other.meta or {}).get("phone_number_id") or "") == pnid:
+            raise HTTPException(409, "This WhatsApp number is already connected to another project. Each project needs "
+                                     "its own number, so its chats and leads stay in that project. Disconnect it there first.")
+
+
 @router.post("/{provider}/key")
 def save_key(provider: str, body: KeyIn, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
     spec = API_KEY.get(provider)
@@ -163,6 +175,7 @@ def save_key(provider: str, body: KeyIn, request: Request, user: User = Depends(
     if missing := [k for k, v in values.items() if not v]:
         raise HTTPException(400, f"Missing: {', '.join(missing)}")
     verify_key(provider, values)
+    _one_project_per_number(db, user, provider, values)
     integ = get_integration(db, user.id, provider) or Integration(user_id=user.id, provider=provider)
     integ.secret = encrypt_json({k: v for k, v in values.items() if k not in NON_SECRET})
     integ.meta = {k: v for k, v in values.items() if k in NON_SECRET}
@@ -286,6 +299,7 @@ def update_meta(provider: str, body: MetaIn, user: User = Depends(current_user),
     integ = get_integration(db, user.id, provider)
     if not integ:
         raise HTTPException(400, "Connect this account first.")
+    _one_project_per_number(db, user, provider, body.meta)
     integ.meta = {**(integ.meta or {}), **body.meta}
     db.commit()
     return {"ok": True, "meta": integ.meta}
