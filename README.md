@@ -1,5 +1,7 @@
 # AIMVA — AI Marketing & Voice Automation
 
+[![CI](https://github.com/mnikhilsrikar2512/AIMVA/actions/workflows/ci.yml/badge.svg)](https://github.com/mnikhilsrikar2512/AIMVA/actions/workflows/ci.yml) [![Security](https://github.com/mnikhilsrikar2512/AIMVA/actions/workflows/security.yml/badge.svg)](https://github.com/mnikhilsrikar2512/AIMVA/actions/workflows/security.yml)
+
 One portal for content creation, ad campaigns, landing pages and hosting, WhatsApp, an AI voice agent, lead sync and analytics, all sharing one lead database.
 
 ```
