@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRight, Briefcase, Copy, ImageUp, Loader2, Building2, CalendarCheck, Check, GraduationCap, Headphones, HeartPulse,
-  Megaphone, PartyPopper, Rocket, ShoppingBag, Sparkles, Store, Wrench, X,
+  Megaphone, PartyPopper, Rocket, Scissors, ShoppingBag, Sparkles, Store, Wrench, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button, Card, Field, IconButton, Modal, cx } from "./ui";
@@ -13,7 +13,7 @@ import { needsInstall, pushSupported, turnOnPhoneAlerts } from "../lib/push";
 
 const INDUSTRY_ICONS = {
   real_estate: Building2, healthcare: HeartPulse, education: GraduationCap, saas: Briefcase,
-  retail: ShoppingBag, services: Wrench, other: Store,
+  retail: ShoppingBag, beauty: Scissors, services: Wrench, other: Store,
 };
 const GOALS = [
   { value: "more_leads", label: "Get more leads", icon: Megaphone },

@@ -925,6 +925,7 @@ LAYOUT_PREFS = {  # which structures suit each industry best, in order
     "saas": ["bento", "centered", "editorial", "split", "immersive"],
     "retail": ["immersive", "showcase", "bento", "centered", "split"],
     "restaurant": ["showcase", "immersive", "editorial", "centered", "bento"],
+    "beauty": ["showcase", "split", "editorial", "immersive", "bento"],
     "services": ["split", "showcase", "centered", "immersive", "bento"],
     "other": ["showcase", "split", "centered", "bento", "editorial"],
 }

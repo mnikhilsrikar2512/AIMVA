@@ -24,7 +24,7 @@ from ..config import settings
 from ..models import AgentJob, Asset, BrandAsset, BrandKit, Campaign, Product, Site, User, VoiceAgent, utcnow
 from ..quality import PLAYBOOKS, match_playbook
 
-CTA = {"real_estate": "Book now", "healthcare": "Book now", "education": "Sign up", "restaurant": "Book now"}
+CTA = {"real_estate": "Book now", "healthcare": "Book now", "education": "Sign up", "restaurant": "Book now", "beauty": "Book now"}
 FACT_KEYS = ("business", "industry", "audience", "offer", "headline", "subheadline", "about", "features", "faqs", "phone",
              "whatsapp", "contact_email", "address", "location_line", "price_from", "approvals", "amenities", "stats",
              "configurations", "distances")
@@ -197,6 +197,8 @@ def run(db: Session, job_row: AgentJob) -> None:
         kit = effective_kit(db, user)
         brief = {**{k: v for k, v in facts.items() if k in sites.Brief.model_fields}, "use_ai": True, "layout": "auto",
                  "page_type": playbook if playbook in ("real_estate", "restaurant") else "lead_gen",
+                 # the trade's own button and form title ("Book now" for a salon), not the generic "Get a free quote"
+                 "cta": PLAYBOOKS[playbook]["cta"], "form_title": PLAYBOOKS[playbook]["form_title"],
                  "hero_image": _hero(db, user, body), "references": [body.reference_id] if body.reference_id else [],
                  "sections": ["features", *(["faq"] if facts.get("faqs") else []), *(["about"] if facts.get("about") else [])]}
         if not facts.get("headline") and name != facts["business"] and not name.endswith("…"):

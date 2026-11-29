@@ -7,13 +7,13 @@ from app.site_studio import preset_for
 
 CASES = [
     ("Glow Up Unisex Salon in Kondapur, Hyderabad. Haircuts, hair colour, facials and bridal makeup. "
-     "Mostly working women and college students nearby.", "services"),
-    ("Unisex salon in Kondapur, mostly working women and college students nearby", "services"),
+     "Mostly working women and college students nearby.", "beauty"),
+    ("Unisex salon in Kondapur, mostly working women and college students nearby", "beauty"),
     ("Dental clinic in Kukatpally for families and kids. Implants and braces.", "healthcare"),
     ("Gym in Madhapur, mostly college students and IT professionals", "services"),
     ("Physiotherapy clinic in Banjara Hills, patients are mostly seniors and sportspeople", "healthcare"),
     ("Restaurant in Gachibowli, popular with students and families", "services"),
-    ("Bridal makeup parlour in Dilsukhnagar, we get a lot of brides and their families", "services"),
+    ("Bridal makeup parlour in Dilsukhnagar, we get a lot of brides and their families", "beauty"),
     # the real education businesses stay education
     ("Coaching centre for JEE and NEET students in Ameerpet", "education"),
     ("Tuition classes for kids in Kukatpally", "education"),

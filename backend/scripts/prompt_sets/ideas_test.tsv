@@ -2,7 +2,7 @@
 # kind: local_service | product_seller | personal_brand | b2b | idea_only | unclear. city "-" = none given.
 local_service	healthcare	Hyderabad	Dental clinic in Kukatpally, Hyderabad doing implants and braces
 local_service	healthcare	Pune	Physiotherapy centre in Kothrud, Pune
-local_service	services	Bengaluru	Unisex salon in Indiranagar, Bangalore
+local_service	beauty	Bengaluru	Unisex salon in Indiranagar, Bangalore
 local_service	services	Chennai	We run a gym in Anna Nagar Chennai with personal trainers
 local_service	education	Kota	NEET coaching institute in Kota
 local_service	education	Delhi	Spoken English classes for working professionals in Laxmi Nagar, Delhi
@@ -46,13 +46,13 @@ unclear	other	-	hello
 unclear	other	-	business
 unclear	other	-	test
 local_service	healthcare	Hyderabad	మాది హైదరాబాద్‌లో డెంటల్ క్లినిక్
-local_service	services	-	మా బ్యూటీ పార్లర్ కి కస్టమర్లు కావాలి
+local_service	beauty	-	మా బ్యూటీ పార్లర్ కి కస్టమర్లు కావాలి
 product_seller	retail	-	మేము చీరలు ఆన్‌లైన్‌లో అమ్ముతాము
 local_service	healthcare	Delhi	मेरा दिल्ली में डेंटल क्लिनिक है
 local_service	education	Patna	पटना में कोचिंग सेंटर चलाते हैं
 product_seller	retail	-	हम हाथ से बने गहने ऑनलाइन बेचते हैं
 idea_only	other	-	मैं एक कैफे खोलना चाहता हूँ
-local_service	services	Indore	Indore mein mera salon hai
+local_service	beauty	Indore	Indore mein mera salon hai
 product_seller	retail	-	ghar ka bana achaar bechte hai online
 idea_only	other	Lucknow	Lucknow mein tiffin service shuru karna chahta hu
 local_service	real_estate	Chennai	சென்னையில் வீடு மனைகள் விற்கிறோம்

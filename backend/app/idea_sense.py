@@ -133,12 +133,16 @@ CUES = [
     (r"\b(?:real estate|realtor|builder|developer|property|properties|flats?|apartments?|villas?|plots?|bhk|"
      r"residential project|resale|land|office space|commercial space|for lease|on lease|for rent|on rent|gated community)\b"
      r"|फ्लैट|प्रॉपर्टी|प्लॉट|ఫ్లాట్|ప్లాట్|రియల్ ఎస్టేట్|வீடு|மனை|ಫ್ಲಾಟ್|ನಿವೇಶನ", "local_service", "real_estate"),
-    (r"\b(?:salon|parlou?r|spa|makeup|gym|fitness studio|crossfit|yoga|studio|repair|service centre|services?|"
+    # salons and beauty: own words (appointment, "Book now", service menu, stylist), not a quote-for-a-job trade
+    (r"\b(?:salon|parlou?r|spa|makeup|make-up|barber\w*|beauty|beautician|unisex|nail (?:studio|bar|art)|nails|"
+     r"hair ?(?:cut|cuts|colou?r|studio|spa)|haircuts?|facials?|threading|waxing|mehendi|mehndi|bridal)\b"
+     r"|सैलून|पार्लर|ब्यूटी|సెలూన్|పార్లర్|సలూన్|బ్యూటీ|ಸಲೂನ್|ಬ್ಯೂಟಿ|சலூன்|அழகு நிலைய", "local_service", "beauty"),
+    (r"\b(?:gym|fitness studio|crossfit|yoga|studio|repair|service centre|services?|"
      r"plumb\w*|electrician|pest control|cleaning|car wash|detailing|interior\w*|photograph\w*|restaurant|cafe|"
      r"caf[eé]|dhaba|catering|tiffin|cloud kitchen|kitchen|food truck|hotel|resort|travel|tours?|event\w*|wedding|"
-     r"laundry|tailor\w*|grooming|pet|co-?working|movers|packers|rentals?|beauty|mehendi|mehndi|tattoo|bridal|"
+     r"laundry|tailor\w*|grooming|pet|co-?working|movers|packers|rentals?|tattoo|"
      r"banquet|venue|hall|decorat\w*|nannies|maids)\b"
-     r"|सैलून|पार्लर|जिम|रेस्टोरेंट|कैफे|ब्यूटी|సెలూన్|పార్లర్|జిమ్|రెస్టారెంట్|సలూన్|బ్యూటీ|ಸಲೂನ್|ಬ್ಯೂಟಿ|சலூன்|அழகு நிலைய", "local_service", "services"),
+     r"|जिम|रेस्टोरेंट|कैफे|జిమ్|రెస్టారెంట్", "local_service", "services"),
 ]
 _CUES = [(re.compile(p, re.I), kind, ind) for p, kind, ind in CUES]
 # One person's trade. Without a place or a premises it's a personal brand; "artist in Secunderabad" is a local service.
@@ -253,7 +257,7 @@ def read_kind(text: str) -> tuple:
     words = re.findall(r"\w+", t)
     hits = _hits(t)
     if IDEA_ONLY.search(t):
-        ind = next((i for k, i in hits if i in ("healthcare", "education", "services") and k == "local_service"), None)
+        ind = next((i for k, i in hits if i in ("healthcare", "education", "beauty", "services") and k == "local_service"), None)
         if any(k == "product_seller" for k, _ in hits) and not ind:
             ind = "retail"
         if ind == "services" and re.search(r"\b(?:cafe|caf[eé]|restaurant|kitchen|food truck|tiffin|bakery|grooming|pet|co-?working)\b"
@@ -277,7 +281,7 @@ def read_kind(text: str) -> tuple:
     if "product_seller" in kinds:
         # "Cake shop with home delivery" sells products; "Restaurant ... home delivery" is still a local service.
         local = [i for k, i in hits if k == "local_service"]
-        if local and local[0] in ("healthcare", "education", "real_estate"):
+        if local and local[0] in ("healthcare", "education", "real_estate", "beauty"):  # "barber shop" is a service
             return "local_service", local[0]
         if local and re.search(r"\b(?:restaurant|cafe|caf[eé]|dhaba|hotel)\b", t, re.I) and not re.search(r"\b(?:cakes?|bakery)\b", t, re.I):
             return "local_service", "services"
@@ -321,7 +325,7 @@ def industry_for(kind: str, text: str, rules_kind: str, rules_industry: str) -> 
     if kind == "personal_brand":
         return "healthcare" if rules_industry == "healthcare" else "other"
     if kind == "local_service":
-        return rules_industry if rules_industry in ("healthcare", "education", "real_estate", "services") else "services"
+        return rules_industry if rules_industry in ("healthcare", "education", "real_estate", "beauty", "services") else "services"
     if kind == "idea_only":
         return rules_industry
     return "other"

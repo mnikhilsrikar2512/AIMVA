@@ -26,6 +26,7 @@ NEXT = {  # the welcome's suggested next step, by industry
     "healthcare": "Would you like us to book you an appointment? Reply with a day that suits you.",
     "education": "Would you like to book a free demo class? Reply with a day that suits you.",
     "restaurant": "Would you like to reserve a table? Reply with the day, time and number of guests.",
+    "beauty": "Would you like to book an appointment? Reply with the service you'd like and a day and time that suits you.",
 }
 SCHEDULE = (("day2", timedelta(days=2)), ("day7", timedelta(days=7)))
 
