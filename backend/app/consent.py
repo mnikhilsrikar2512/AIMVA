@@ -28,8 +28,8 @@ FORM_NOTICE = ("By sending this, you agree that we may contact you about this en
                "You can ask us to stop at any time.")
 FORM_CHECKBOX = "I agree to be contacted about this enquiry."
 CALL_CHECKBOX = "Call me now: our assistant will ring you within a minute"
-BOOKING_NOTICE = ("By booking, you agree that we may contact you about this booking by phone, WhatsApp or email. "
-                  "You can ask us to stop at any time.")
+BOOKING_NOTICE = ("By booking, you agree that {business} may contact you about this booking on this number. "
+                  "Reply STOP on WhatsApp any time.")  # frontend/src/pages/Book.jsx shows the same words
 META_NOTICE = "Submitted the business's lead form on Facebook or Instagram (the form links the business's privacy notice)."
 META_CALL = "Answered “Yes” to “Can we call you back about this?” on the lead form."
 WHATSAPP_NOTICE = "They messaged the business first on WhatsApp."
@@ -40,7 +40,7 @@ PURPOSES = {"contact": "Contact about this enquiry", "call": "Automated call bac
 SOURCES = {"website": "landing page form", "meta": "Meta lead form", "booking": "booking page",
            "whatsapp": "WhatsApp", "voice": "phone call", "manual": "added by hand", "google": "Google lead form",
            "linkedin": "LinkedIn lead form"}
-_DEFAULT_NOTICE = {"website": FORM_NOTICE, "meta": META_NOTICE, "booking": BOOKING_NOTICE, "whatsapp": WHATSAPP_NOTICE,
+_DEFAULT_NOTICE = {"website": FORM_NOTICE, "meta": META_NOTICE, "booking": BOOKING_NOTICE.format(business="the business"), "whatsapp": WHATSAPP_NOTICE,
                    "voice": VOICE_NOTICE, "manual": MANUAL_NOTICE}
 
 

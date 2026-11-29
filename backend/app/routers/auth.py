@@ -37,10 +37,12 @@ class SignupIn(BaseModel):
     email: EmailStr
     password: str
     company: str = ""
+    captcha: str = Field("", max_length=2048)  # Turnstile answer (app/captcha.py); ignored while it's off
 
 
 class EmailIn(BaseModel):
     email: EmailStr
+    captcha: str = Field("", max_length=2048)  # checked on password reset only (app/captcha.py)
 
 
 class VerifyIn(BaseModel):
@@ -125,6 +127,8 @@ def _find(db: Session, email: str) -> Optional[User]:
 @router.post("/signup")
 def signup(body: SignupIn, request: Request, bg: BackgroundTasks, db: Session = Depends(get_db)):
     rate_limit(f"signup:{client_ip(request)}", 10, 3600)
+    from .. import captcha
+    captcha.verify(body.captcha, client_ip(request))
     if problem := password_problem(body.password):
         raise HTTPException(400, problem)
     email = body.email.lower().strip()
@@ -226,6 +230,8 @@ def me(request: Request, user: User = Depends(current_user)):
 @router.post("/forgot-password")
 def forgot_password(body: EmailIn, request: Request, bg: BackgroundTasks, db: Session = Depends(get_db)):
     rate_limit(f"forgot:{client_ip(request)}", 5, 900)
+    from .. import captcha
+    captcha.verify(body.captcha, client_ip(request))
     user = _find(db, body.email)
     if not user:
         return {"ok": True, "email": body.email}
@@ -319,6 +325,13 @@ def _google_back(path: str, error: str = "") -> RedirectResponse:
     resp = RedirectResponse(url, status_code=303)
     resp.delete_cookie(GOOGLE_COOKIE, path="/api/auth/google")  # the one-time nonce is spent either way
     return resp
+
+
+@router.get("/captcha")
+def captcha_status():
+    """The bot check's public site key, or "" while it's switched off."""
+    from .. import captcha
+    return {"site_key": captcha.site_key() if captcha.enabled() else ""}
 
 
 @router.get("/google")
