@@ -10,8 +10,8 @@ import { useAuth } from "../lib/auth";
 // the payment window is Razorpay's own, and the plan changes when Razorpay's webhook confirms the payment.
 const CHECKOUT_JS = "https://checkout.razorpay.com/v1/checkout.js";
 const rupees = (n) => `₹${Number(n).toLocaleString("en-IN")}`;
-const LIMITS = [["images", "pictures"], ["videos", "videos"], ["voice_minutes", "call minutes"], ["projects", "businesses"],
-  ["seats", "people"], ["sites", "live pages"]];
+const LIMITS = [["images", "pictures", "picture"], ["videos", "videos", "video"], ["voice_minutes", "call minutes", "call minute"],
+  ["projects", "businesses", "business"], ["seats", "people", "person"], ["sites", "live pages", "live page"]];
 
 let checkoutScript;
 const loadCheckout = () => (checkoutScript ||= new Promise((resolve, reject) => {
@@ -25,7 +25,8 @@ const loadCheckout = () => (checkoutScript ||= new Promise((resolve, reject) => 
 }));
 
 function limitText(limits) {
-  return LIMITS.map(([k, w]) => (limits[k] === null ? `Unlimited ${w}` : limits[k] != null ? `${Number(limits[k]).toLocaleString("en-IN")} ${w}` : null))
+  return LIMITS.map(([k, w, one]) => (limits[k] === null ? `Unlimited ${w}`
+    : limits[k] != null ? `${Number(limits[k]).toLocaleString("en-IN")} ${limits[k] === 1 ? one : w}` : null))
     .filter(Boolean);
 }
 
