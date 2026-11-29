@@ -113,7 +113,11 @@ export function LiveProvider({ children }) {
         (d.job.status === "done" ? toast.success : toast.error)(d.job.title, { action: { label: "Open", onClick: () => navigate(d.job.result?.site_id ? `/app/pages?site=${d.job.result.site_id}` : "/app") } });
       }
     });
-    return () => es.close();
+    // Leaving or reloading the page: let go of the live connection at once. Safari keeps only a few connections per
+    // address; a stream still held by the old page made a reload wait over a minute for its scripts (2026-11-29).
+    const bye = () => es.close();
+    window.addEventListener("pagehide", bye);
+    return () => { window.removeEventListener("pagehide", bye); es.close(); };
   }, [navigate]);
 
   // Show the count in the browser tab too, so it's visible from other tabs.
