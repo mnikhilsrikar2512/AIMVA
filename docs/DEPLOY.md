@@ -31,17 +31,61 @@ answer `{"ok": true, "database": true}`. Then set up an uptime check (UptimeRobo
 | `db` | Postgres 16, data in the `pgdata` volume. |
 | `caddy` | HTTPS certificates (Let's Encrypt) for `DOMAIN`, `TEAM_DOMAIN` and customers' verified custom domains. |
 | `clamav` | ClamAV (`clamd`) scans every upload for malware before it is saved. Not reachable from outside. |
-| `backup` | Database dump + uploads tarball every day at `BACKUP_HOUR_UTC`, kept `BACKUP_KEEP_DAYS` days in `deploy/backups/`. |
+| `backup` | Database dump + uploads tarball every day at `BACKUP_HOUR_UTC`, kept `BACKUP_KEEP_DAYS` days in `deploy/backups/`, plus an encrypted off-server copy once `OFFSITE_REMOTE` is set (see Backups). |
 
 Several workers are safe: the agent scheduler runs on one at a time (database lease), rate limits live in the database,
 and live updates reach every worker through Postgres `LISTEN/NOTIFY`.
 
 ## Backups
 
-- Copy `deploy/backups/` off the server every day (rclone to S3/Backblaze, or your host's snapshots). A backup on the same disk is not a backup.
+Every night (`BACKUP_HOUR_UTC`, default 02:30 India) the `backup` service dumps the database and tars the uploads
+into `deploy/backups/` (kept `BACKUP_KEEP_DAYS`). A backup on the same disk dies with the disk, so switch on the
+**off-server copy** before real customers arrive: each night's files are encrypted on the server (AES-256, gpg) and
+sent to cloud storage, kept `OFFSITE_KEEP_DAYS` (default 30).
+
+### Switch on the off-server copy (Cloudflare R2, about 10 minutes, free up to 10 GB)
+
+1. Cloudflare dashboard > R2 > Create bucket, name it `aimva-backups`.
+2. R2 > Manage API tokens > Create token: "Object Read & Write", only that bucket. Copy the access key id, the
+   secret and the endpoint (`https://<account id>.r2.cloudflarestorage.com`).
+3. In `deploy/.env`:
+   ```
+   OFFSITE_REMOTE=offsite:aimva-backups
+   BACKUP_PASSPHRASE=<a long random passphrase: openssl rand -base64 32>
+   RCLONE_CONFIG_OFFSITE_PROVIDER=Cloudflare
+   RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID=<access key id>
+   RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY=<secret>
+   RCLONE_CONFIG_OFFSITE_ENDPOINT=<endpoint>
+   ```
+   **Save `BACKUP_PASSPHRASE` in your password manager, off the server.** Without it the off-server copies can't be
+   opened, and if the server is lost, `deploy/.env` is lost with it.
+4. `docker compose up -d --build backup`, then `docker compose exec backup sh /backup.sh once` and
+   `docker compose exec backup sh /backup.sh check`. `check` downloads the newest copy, decrypts it and lists its
+   tables: "OK: ... lists N tables" means a restore would work.
+5. Optional but worth it: make a free check at healthchecks.io (daily, 2 hours grace) and set `BACKUP_PING_URL` to
+   its ping URL. You get an email on any day the backup fails or doesn't run.
+
+Backblaze B2, AWS S3 or Wasabi work the same way: change `RCLONE_CONFIG_OFFSITE_PROVIDER` and the endpoint. If
+`OFFSITE_REMOTE` is set but `BACKUP_PASSPHRASE` is empty, nothing is sent (never unencrypted) and the backup is
+reported as failed.
+
+### Everyday commands
+
 - Backup now: `docker compose exec backup sh /backup.sh once`
-- Restore (replaces all data, asks you to type RESTORE): `./restore.sh backups/aimva-<stamp>.dump backups/uploads-<stamp>.tgz`
-- Test a restore once a month on a spare server.
+- Send the newest local backup off the server again: `docker compose exec backup sh /backup.sh offsite`
+- Restore on this server (replaces all data, asks you to type RESTORE): `./restore.sh backups/aimva-<stamp>.dump backups/uploads-<stamp>.tgz`
+
+### The server is gone: restore from the off-server copy
+
+1. New server, same steps as a first install, with the old `deploy/.env` values (from your password manager:
+   at least `POSTGRES_PASSWORD`, `SECRET_KEY`, `TOKEN_ENCRYPTION_KEYS`, `BACKUP_PASSPHRASE` and the R2 keys).
+   `TOKEN_ENCRYPTION_KEYS` matters: without the old keys every connected account must reconnect.
+2. `docker compose up -d --build`
+3. `docker compose exec backup sh /backup.sh fetch` (newest) or `... fetch <stamp>` (a given night). The files land
+   in `deploy/backups/`, decrypted.
+4. `./restore.sh backups/aimva-<stamp>.dump backups/uploads-<stamp>.tgz`
+
+Test step 3 and 4 on a spare server once a month: a backup nobody has restored is a hope, not a backup.
 
 ## Keys and rotating them
 
