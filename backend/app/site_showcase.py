@@ -13,6 +13,7 @@ import zlib
 from datetime import date
 
 from .config import settings
+from .consent import FORM_CHECKBOX
 
 E = H.escape
 
@@ -170,7 +171,8 @@ def showcase_html(b, slug: str, media: dict, real_estate: bool, form_script: str
     if "message" in b.form_fields:
         rows.append(field("message", "Anything we should know?", "textarea"))
     hp = '<input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">'
-    consent = '<label class="ck"><input type="checkbox" required> I agree to be contacted about this enquiry.</label>'
+    consent = ('<label class="ck"><input type="checkbox" name="consent" value="yes" required> '
+               f'{E(FORM_CHECKBOX)}</label>')
     cb = ('<label class="ck"><input type="checkbox" name="callback" value="yes"> Call me now: our assistant will ring you within a minute</label>'
           if callback else "")
     main_form = (f'<form data-aimva-lead class="form" id="enquiry-form"><input type="hidden" name="action" value="enquiry">{"".join(rows)}'

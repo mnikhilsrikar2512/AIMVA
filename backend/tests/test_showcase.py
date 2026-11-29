@@ -29,7 +29,7 @@ def test_real_estate_with_a_photo_gets_showcase_and_every_fact(auth_client):
                  "HMDA &amp; RERA approved", "Phase 2 launch", "When is possession?", "Book a site visit"):
         assert fact in html, fact
     assert 'name="interest"' in html and 'name="timeline"' in html and 'name="best_time"' in html
-    assert 'name="website"' in html and 'type="checkbox" required' in html  # honeypot + consent
+    assert 'name="website"' in html and 'name="consent" value="yes" required' in html  # honeypot + consent
     assert '"@type": "RealEstateListing"' in html and 'class="sticky"' in html
     assert "Price on request" in html  # the 5 BHK has no price: nothing is invented
 

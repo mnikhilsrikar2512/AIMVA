@@ -105,6 +105,8 @@ def list_integrations(request: Request, user: User = Depends(current_user), db: 
     for key, p in {**OAUTH, **API_KEY}.items():
         if key in PLATFORM and not owner:
             continue
+        if key == "linkedin" and not settings.feature_linkedin_ads:  # untested: hidden until switched on
+            continue
         i = rows.get(key)
         out.append({
             "provider": key, "label": p["label"], "type": "oauth" if key in OAUTH else "api_key", "platform": key in PLATFORM,
@@ -185,7 +187,7 @@ def ai_status(user: User = Depends(current_user), db: Session = Depends(get_db))
 @router.get("/{provider}/connect")
 def oauth_start(provider: str, user: User = Depends(current_user)):
     p = OAUTH.get(provider)
-    if not p:
+    if not p or (provider == "linkedin" and not settings.feature_linkedin_ads):
         raise HTTPException(404, "Unknown provider.")
     if not p["client_id"]():
         log.warning("OAuth app for %s has no client id/secret in backend/.env", provider)

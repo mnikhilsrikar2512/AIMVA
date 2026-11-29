@@ -135,6 +135,32 @@ class Lead(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
+class LeadConsent(Base):
+    """What a lead agreed to, when and where (app/consent.py). Append-only: a withdrawal is a new row, granted=False."""
+    __tablename__ = "lead_consents"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    lead_id: Mapped[int] = mapped_column(ForeignKey("leads.id", ondelete="CASCADE"), index=True)
+    purpose: Mapped[str] = mapped_column(String(20))  # contact | call | all
+    granted: Mapped[bool] = mapped_column(Boolean)
+    source: Mapped[str] = mapped_column(String(20))  # website | meta | booking | whatsapp | voice | manual
+    notice: Mapped[str] = mapped_column(Text, default="")  # the exact words they saw or what they did
+    ref: Mapped[str] = mapped_column(String(160), default="")  # page slug, form id, campaign...
+    ip_hash: Mapped[str] = mapped_column(String(32), default="")  # keyed one-way hash, never the address
+    user_agent: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class DndCheck(Base):
+    """Cached answer from the DND (NCPR) lookup service for one Indian mobile number (app/dnd.py)."""
+    __tablename__ = "dnd_checks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    number: Mapped[str] = mapped_column(String(16), unique=True)  # 10 digits
+    on_list: Mapped[bool] = mapped_column(Boolean)
+    provider: Mapped[str] = mapped_column(String(20), default="")
+    checked_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 class VoiceAgent(Base):
     __tablename__ = "voice_agents"
     id: Mapped[int] = mapped_column(primary_key=True)

@@ -5,6 +5,7 @@ import { useParams } from "react-router-dom";
 import { CalendarCheck2 } from "lucide-react";
 import { Button, Field, Spinner, cx } from "../components/ui";
 import { get, post } from "../lib/api";
+import { Captcha } from "../components/Captcha";
 
 export default function BookPage() {
   const { key } = useParams();
@@ -14,6 +15,8 @@ export default function BookPage() {
   const [at, setAt] = useState(null);
   const [form, setForm] = useState({ name: "", phone: "", note: "", website: "" });
   const [busy, setBusy] = useState(false);
+  const [captcha, setCaptcha] = useState("");
+  const [tries, setTries] = useState(0);
   const [done, setDone] = useState(null);
   const load = () => get(`/api/public/book/${encodeURIComponent(key)}`).then(setPage).catch((e) => setError(e.message));
   useEffect(() => { load(); }, [key]);  // eslint-disable-line react-hooks/exhaustive-deps
@@ -23,9 +26,11 @@ export default function BookPage() {
     e.preventDefault();
     setBusy(true);
     try {
-      setDone(await post(`/api/public/book/${encodeURIComponent(key)}`, { ...form, at }));
+      setDone(await post(`/api/public/book/${encodeURIComponent(key)}`, { ...form, at, captcha }));
     } catch (err) {
       setError(err.message);
+      setCaptcha("");
+      setTries((n) => n + 1);
       setAt(null);
       load();
     } finally {
@@ -75,8 +80,10 @@ export default function BookPage() {
                 <Field label="Anything we should know? (optional)"><input className="input" maxLength={500} value={form.note} onChange={set("note")} /></Field>
                 <input type="text" tabIndex={-1} autoComplete="off" aria-hidden className="hidden" value={form.website} onChange={set("website")} />
                 {error && <p className="text-sm text-danger">{error}</p>}
+                <Captcha onToken={setCaptcha} resetKey={tries} />
                 <Button type="submit" busy={busy} className="h-11 w-full">Book {chosen?.time}</Button>
-                <p className="text-center text-xs text-faint">{page.business} will use your number only about this booking. Reply STOP on WhatsApp any time.</p>
+                {/* The same words are saved as what they agreed to (backend app/consent.py BOOKING_NOTICE). */}
+                <p className="text-center text-xs text-faint">By booking, you agree that {page.business} may contact you about this booking on this number. Reply STOP on WhatsApp any time.</p>
               </form>
             )}
           </>}

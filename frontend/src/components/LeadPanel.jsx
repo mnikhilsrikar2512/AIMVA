@@ -4,7 +4,7 @@ import { rise, stagger } from "./Motion";
 import { Link } from "react-router-dom";
 import {
   AudioLines, CalendarClock, Check, ChevronDown, ChevronUp, Copy, FileText, Flag, IndianRupee, Languages, Mail, Megaphone,
-  CalendarDays, MessageCircle, Phone, PhoneCall, RefreshCw, Send, StickyNote, UserPlus, X,
+  CalendarDays, MessageCircle, Phone, PhoneCall, RefreshCw, Send, ShieldCheck, StickyNote, UserPlus, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button, Chip, Spinner, cx } from "./ui";
@@ -136,6 +136,28 @@ function TimelineItem({ item }) {
         )}
       </div>
     </motion.li>
+  );
+}
+
+// What the lead agreed to, when and where (kept for India's data protection law). Newest first.
+function Consents({ rows }) {
+  if (!rows?.length) return null;
+  const latest = [...rows].reverse();
+  return (
+    <details className="group mt-3 text-xs">
+      <summary className="cursor-pointer list-none text-faint hover:text-ink">
+        <ShieldCheck className="mr-1 inline size-3.5 align-[-2px]" aria-hidden />What they agreed to
+      </summary>
+      <ul className="mt-2 space-y-2 border-l border-line pl-3">
+        {latest.map((c) => (
+          <li key={c.id}>
+            <p className="text-ink"><b className={c.granted ? "text-strong" : "text-danger"}>{c.granted ? "Agreed" : "Withdrew"}</b>
+              {" "}{c.purpose_label.toLowerCase()} · {c.source_label} · {dayLabel(c.at)} {parseServerDate(c.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</p>
+            {c.notice && <p className="mt-0.5 text-faint">“{c.notice}”</p>}
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 
@@ -378,6 +400,7 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
               )}
               </>}
               <div className="mt-3"><FollowUps key={lead.id} leadId={lead.id} /></div>
+              <Consents rows={lead.consents} />
 
               {composer === "whatsapp" && draft?.needs_template && (
                 <div className="mt-3 space-y-2 rounded-xl bg-warm-soft px-3 py-2.5 text-sm text-ink">

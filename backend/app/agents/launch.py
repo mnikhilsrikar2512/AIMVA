@@ -240,6 +240,8 @@ def run(db: Session, job_row: AgentJob) -> None:
 
         copy = _ad_copy(db, user, facts, playbook, name)
         image = b.hero_image if b.hero_image.startswith("https://") else ""
+        platforms = [p for p in body.platforms if p in settings.ad_platforms()]  # untested platforms stay off
+        body.platforms = platforms
         for platform in body.platforms:
             c = Campaign(user_id=user.id, platform=platform, name=f"{name} · {platform.title() if platform != 'linkedin' else 'LinkedIn'}"[:200],
                          daily_budget=round(body.monthly_budget / 30 / len(body.platforms), 2) if body.monthly_budget else 0,
