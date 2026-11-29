@@ -231,3 +231,26 @@ def test_reference_with_typeset_words_sends_the_plain_picture(google_only, mock_
     sent = json.loads(gemini.calls[0].request.content)["contents"][0]["parts"][1]["inlineData"]["data"]
     plain = Image.open(io.BytesIO(base64.b64decode(sent))).convert("RGB")
     assert plain.getpixel((32, 58)) == (20, 40, 200)  # no white text band copied into the reference
+
+
+def test_reference_guides_the_look_but_its_words_are_not_copied(google_only, mock_http):
+    """A reference someone uploaded can have words baked into its pixels: the model is told not to copy them."""
+    from app import google_media
+    mock_http.post(IMAGEN_URL).respond(json=imagen_answer(color=(20, 40, 200)))
+    a = google_only.post("/api/content/image", json={"prompt": "a cup of chai", "size": "1:1", "smart_prompt": False}).json()[0]
+    gemini = mock_http.post(GEMINI_IMG_URL).respond(json=gemini_answer())
+    google_only.post("/api/content/image", json={"prompt": "same cup at the beach", "reference": f"asset:{a['id']}",
+                                                 "smart_prompt": False})
+    text = json.loads(gemini.calls[0].request.content)["contents"][0]["parts"][0]["text"]
+    assert google_media.REFERENCE_RULE in text and "same cup at the beach" in text
+
+
+def test_edits_are_not_told_to_drop_words(google_only, mock_http):
+    from app import google_media
+    a = _picture(google_only, mock_http)
+    gemini = mock_http.post(GEMINI_IMG_URL).respond(json=gemini_answer(size=(64, 64)))
+    r = google_only.post(f"/api/content/image/{a['id']}/edit", json={"instruction": "make it night time"})
+    text = json.loads(gemini.calls[0].request.content)["contents"][0]["parts"][0]["text"]
+    assert google_media.REFERENCE_RULE not in text
+    # The label says who did the work: never the free engine's "approximate" name (2026-11-27 live run).
+    assert r.json()["params"]["edit_engine"] == "AIMVA Studio edit" and "approximate" not in str(r.json()).lower()
