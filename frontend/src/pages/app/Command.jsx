@@ -4,10 +4,11 @@ import { useUrlState } from "../../lib/nav";
 import { CampaignFocus } from "../../components/CampaignFocus";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
-  ArrowDownRight, ArrowUpRight, BadgeIndianRupee, Check, ChevronDown, Clock, Copy, ExternalLink, Facebook, Globe,
-  Linkedin, Megaphone, MoreHorizontal, Package, Pause, Pencil, PhoneCall, Play, Plus, Search, Sparkles, Target, Trash2,
+  ArrowDownRight, ArrowUpRight, BadgeIndianRupee, Check, ChevronDown, Clock, Copy, ExternalLink, Globe,
+  Megaphone, MoreHorizontal, Package, Pause, Pencil, PhoneCall, Play, Plus, Search, Sparkles, Target, Trash2,
   TrendingUp, X,
 } from "lucide-react";
+import { Facebook, Linkedin } from "../../lib/brandIcons";
 import { toast } from "sonner";
 import { Button, Card, Chip, Empty, Field, Modal, PageHeader, Spinner, Tabs, cx, IconButton } from "../../components/ui";
 import { LoadError } from "../../components/LoadError";

@@ -1,7 +1,8 @@
 import {
-  AudioLines, BarChart3, CalendarDays, Compass, Globe, Image, LayoutDashboard, Linkedin, MessageCircle, Megaphone,
-  Palette, Search, Server, Settings, Users, Video, Facebook,
+  AudioLines, BarChart3, CalendarDays, Compass, Globe, Image, LayoutDashboard, MessageCircle, Megaphone,
+  Palette, Search, Server, Settings, Users, Video,
 } from "lucide-react";
+import { Facebook, Linkedin } from "./brandIcons";
 
 // Single source of truth for the app's modules. The rail keeps only the main jobs (2026-11-08 owner rule:
 // "main options only, no more no less"): Home, Leads, WhatsApp, Pages, Pictures, Videos, Campaigns, Results, Settings.
