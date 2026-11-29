@@ -193,7 +193,7 @@ def charge(db: Session, user: User, meter: str, quantity: int = 1, ref: str = ""
     a = allowance(db, user.id, meter)
     if enforce() and a["remaining"] is not None and a["remaining"] < quantity:
         raise HTTPException(402, f"You've used all {a['limit']} {a['label'].lower()} in your plan this month. "
-                                 "Upgrade or add credits in Settings → Plan.")
+                                 "Upgrade, or see what's left, in Settings → Profile.")
     if meter not in STANDING:
         db.add(UsageEvent(user_id=user.id, meter=meter, quantity=quantity, ref=ref[:120]))
         db.commit()
