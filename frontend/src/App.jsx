@@ -55,7 +55,7 @@ function RequireAuth({ children }) {
 // a page whose every call is refused.
 const CLIENT_PAGES = new Set(["leads", "pages", "results", "analytics", "settings", "projects", "calendar"]);
 // Addresses before the rename (2026-11-29): the name on screen is now the name in the address. Old links still work.
-const OLD_PATHS = { websites: "pages", images: "pictures", voice: "calls", ads: "campaigns", command: "results", hosting: "domains" };
+const OLD_PATHS = { websites: "pages", images: "pictures", voice: "calls", ads: "campaigns", command: "results", hosting: "web-address", domains: "web-address" };
 
 /** Campaigns opens on the ad platform you used last (Meta the first time). */
 function LastCampaigns() {
@@ -116,7 +116,7 @@ export default function App() {
       <Route path="/app" element={<RequireAuth>{page(<AppLayout />)}</RequireAuth>}>
         <Route index element={page(<Dashboard />)} />
         {[
-          ["brand", Brand], ["pictures", ImageGen], ["videos", VideoGen], ["pages", Websites], ["domains", Hosting],
+          ["brand", Brand], ["pictures", ImageGen], ["videos", VideoGen], ["pages", Websites], ["web-address", Hosting],
           ["campaigns/:platform", Ads], ["calls", VoiceAgent], ["whatsapp", WhatsApp], ["leads", Leads],
           ["analytics", Analytics], ["settings", Settings], ["results", Command], ["projects", Projects], ["calendar", Calendar],
         ].map(([path, C]) => <Route key={path} path={path} element={<Allowed path={path}>{page(<C />)}</Allowed>} />)}

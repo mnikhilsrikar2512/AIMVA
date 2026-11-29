@@ -69,11 +69,11 @@ export default function PublishDialog({ site, open, onClose, onPublished, before
             <p className="font-semibold text-strong">{done.name} is published</p>
             <p className="mt-1 text-sm text-muted">Share this link anywhere: WhatsApp, Instagram bio, Google profile.</p>
             <ShareLink url={liveUrl(done)} className="mt-3" />
-            {done.custom_domain && <p className="mt-2 text-xs text-muted">Point <b>{done.custom_domain}</b> at it from Hosting to use your own domain.</p>}
+            {done.custom_domain && <p className="mt-2 text-xs text-muted">Finish setting up <b>{done.custom_domain}</b> on the Web address page.</p>}
           </div>
           <div className="flex flex-wrap justify-center gap-2">
             <a className="btn-ghost" href={liveUrl(done)} target="_blank" rel="noreferrer"><ExternalLink className="size-4" /> Open live page</a>
-            <Button variant="ghost" onClick={() => navigate("/app/domains")}><Server className="size-4" /> Go to Hosting</Button>
+            <Button variant="ghost" onClick={() => navigate("/app/web-address")}><Server className="size-4" /> Use your own web address</Button>
             <Button variant="subtle" onClick={onClose}>Done</Button>
           </div>
         </div>

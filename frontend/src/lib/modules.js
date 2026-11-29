@@ -33,7 +33,7 @@ export const NAV = [
     { to: "/app/campaigns", match: "/app/campaigns", label: "Campaigns", icon: Megaphone, desc: "Meta, Google and LinkedIn ads", keywords: "ads facebook instagram" },
     { to: "/app/campaigns/google", label: "Google campaigns", icon: Search, rail: false, keywords: "ads google search" },
     { to: "/app/campaigns/linkedin", label: "LinkedIn campaigns", icon: Linkedin, rail: false, keywords: "ads linkedin b2b" },
-    { to: "/app/domains", label: "Domains and deploys", short: "Domains", icon: Server, desc: "Publish, domains, Netlify, Vercel", keywords: "hosting domain" },
+    { to: "/app/web-address", label: "Web address", icon: Server, desc: "Your page's own web address", keywords: "domain hosting deploy netlify vercel dns" },
   ]},
   { group: "Results", items: [
     { to: "/app/results", label: "Results", icon: Compass, client: true, desc: "Spend, leads and sales per campaign", keywords: "command center roi" },
