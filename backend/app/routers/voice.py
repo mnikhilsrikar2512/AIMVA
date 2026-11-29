@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import ai_registry, call_hours, speech
+from .. import ai_registry, call_hours, call_notes, speech
 from ..config import settings
 from ..provider_errors import refused
 from ..db import get_db
@@ -54,6 +54,7 @@ def call_out(c: Call) -> dict:
     return {"id": c.id, "agent_id": c.agent_id, "lead_id": c.lead_id, "channel": c.channel, "to_number": c.to_number,
             "transcript": c.transcript, "sentiment": c.sentiment, "answers": c.answers, "status": c.status,
             "created_at": c.created_at.isoformat(), "incoming": bool(c.transcript and c.transcript[0].get("incoming")),
+            "notes": call_notes.notes(c),  # what was said, in the owner's language; the transcript stays as it was said
             "scheduled_for": (lambda t: t.isoformat() if t else None)(scheduled_for(c))}
 
 
@@ -500,6 +501,8 @@ def _book_from_call(db: Session, user_id: int, call: Call) -> None:
 def _finish(db: Session, user_id: int, call: Call, bg: Optional[BackgroundTasks]) -> None:
     from .. import usage
     usage.record_call(db, call)  # once per call; Twilio's status callback may count it first, with the exact length
+    if bg is not None:
+        bg.add_task(call_notes.write_later, call.id)  # after the lead and booking below, so the lead gets the notes
     if call.channel == "browser":  # a practice call only shows how the assistant talks: never a lead or a booking
         return
     if call.answers and call.lead_id is None:
@@ -515,10 +518,12 @@ def _finish(db: Session, user_id: int, call: Call, bg: Optional[BackgroundTasks]
 def _make_lead(db: Session, user_id: int, call: Call, bg: Optional[BackgroundTasks]) -> None:
     c = _extract_contact(call.answers)
     if c["email"] or c["phone"]:
-        summary = " | ".join(f"{q} {a}" for q, a in call.answers.items())
         lead = create_lead(db, user_id, bg, name=c["name"], email=c["email"], phone=c["phone"] or call.to_number,
-                           message=f"Voice call (sentiment {call.sentiment:+.2f}): {summary}", source="voice",
-                           source_ref=str(call.id))
+                           message=call_notes.lead_message(call), source="voice", source_ref=str(call.id))
+        from .. import lead_reply
+        spoke = call.transcript[0].get("lang") if call.transcript else None
+        if spoke in lead_reply.LANGUAGES and spoke != "en" and lead.language in ("", "en"):
+            lead.language = spoke  # replies to them follow the language they spoke on the call
         call.lead_id = lead.id
         db.commit()
 
@@ -881,7 +886,8 @@ MAX_TRIES = 1 + len(RETRY_AFTER)
 
 
 @router.post("/api/public/voice/twilio/{cid}/status")
-def twilio_status(cid: int, CallStatus: str = Form(""), CallDuration: str = Form(""), tw: TwilioRequest = Depends(twilio_request),
+def twilio_status(cid: int, bg: BackgroundTasks, CallStatus: str = Form(""), CallDuration: str = Form(""),
+                  tw: TwilioRequest = Depends(twilio_request),
                   db: Session = Depends(get_db)):
     """Twilio's last word on a call. A call nobody really answered is followed up instead of left 'on the call'."""
     c = db.get(Call, cid)
@@ -899,6 +905,7 @@ def twilio_status(cid: int, CallStatus: str = Form(""), CallDuration: str = Form
     elif CallStatus == "completed" and c.status == "active":
         c.status = "ended"  # they hung up part-way: what they said is kept, the team can follow up
         db.commit()
+        bg.add_task(call_notes.write_later, c.id)
     return Response(status_code=204)
 
 

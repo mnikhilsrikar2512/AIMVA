@@ -14,6 +14,7 @@ import { parseServerDate, timeAgo } from "../lib/hooks";
 import { useLeadEvents } from "../lib/live";
 import { useIsClient } from "../lib/auth";
 import { FollowUps } from "./Agents";
+import { CallNotes } from "./CallNotes";
 
 const STAGES = ["new", "contacted", "qualified", "won", "lost"];
 const STAGE_STYLE = {
@@ -114,13 +115,15 @@ function TimelineItem({ item }) {
             <Chip>{item.meta.turns} turns</Chip>
           </div>
         )}
-        {item.body && (
+        {item.kind === "call" && item.meta?.notes ? (
+          <div className="mt-1.5 rounded-xl bg-ink/[0.03] px-3 py-2"><CallNotes notes={item.meta.notes} transcript={transcript} compact /></div>
+        ) : item.body && (
           <p className={cx(
             "mt-1.5 whitespace-pre-wrap rounded-xl px-3 py-2 text-sm",
             item.kind === "whatsapp" ? (inbound ? "bg-surface-2 text-ink" : "bg-lavender text-brand") : "bg-ink/[0.03] text-muted"
           )}>{item.body}</p>
         )}
-        {transcript.length > 0 && (
+        {transcript.length > 0 && !item.meta?.notes && (
           <>
             <button className="mt-1.5 text-xs font-medium text-brand-2 hover:underline" onClick={() => setOpen((o) => !o)}>
               {open ? "Hide transcript" : "Show transcript"}

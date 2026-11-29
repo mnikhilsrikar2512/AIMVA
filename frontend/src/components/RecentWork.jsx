@@ -8,6 +8,7 @@ import { timeAgo, useApi } from "../lib/hooks";
 import { useLeadEvents } from "../lib/live";
 import { useIsClient } from "../lib/auth";
 import { ListSkeleton } from "./ui";
+import { callHeadline } from "./CallNotes";
 
 const LABEL = { picture: "Picture", video: "Video", call: "Call", lead: "Lead", campaign: "Campaign", page: "Page" };
 const ICON = { call: Phone, lead: UserRound, campaign: Megaphone, page: Globe };
@@ -34,7 +35,7 @@ export function RecentWork({ limit: initialLimit = 8 }) {
           meta: a.status === "done" ? "Video" : a.status === "failed" ? "Didn't finish" : "Making it", go: a.status === "done" ? "Open" : null }
       : { kind: "picture", id: `i${a.id}`, at: a.created_at, to: `/app/pictures?asset=${a.id}`, thumb: a.url, title: firstLine(a.prompt) || "Picture", meta: "Picture", go: "Edit" }));
     (calls.data || []).forEach((c) => out.push({ kind: "call", id: `c${c.id}`, at: c.created_at, to: "/app/calls", title: `${c.channel === "phone" ? "Call to" : "Call with"} ${c.to_number || "a visitor"}`,
-      meta: c.status === "completed" ? firstLine(c.transcript?.[c.transcript.length - 1]?.text || "Finished", 70) : c.status, go: "Transcript" }));
+      meta: firstLine(callHeadline(c) || c.status, 70), go: "Open" }));
     (leads.data || []).slice(0, 30).forEach((l) => out.push({ kind: "lead", id: `l${l.id}`, at: l.created_at, to: `/app/leads?lead=${l.id}`, title: l.name || l.email || l.phone,
       meta: `${l.score >= 70 ? "Hot · " : ""}${l.source}${l.message ? ` · ${firstLine(l.message, 60)}` : ""}`, go: l.stage === "new" ? "Call" : "Open", hot: l.score >= 70 }));
     (camps.data || []).forEach((c) => out.push({ kind: "campaign", id: `k${c.id}`, at: c.created_at, to: `/app/campaigns/${c.platform}?view=work&id=${c.id}`, thumb: c.creative?.image_url, title: c.name,

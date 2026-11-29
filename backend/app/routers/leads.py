@@ -384,6 +384,7 @@ def _own(db: Session, user: User, lead_id: int) -> Lead:
 
 
 def timeline(db: Session, lead: Lead) -> list:
+    from .. import call_notes
     from ..models import Call, WaMessage
     items = [{"id": f"e{e.id}", "kind": e.kind, "at": e.created_at.isoformat(), "title": e.title, "body": e.body,
               "meta": e.meta or {}} for e in db.scalars(select(LeadEvent).where(LeadEvent.lead_id == lead.id))]
@@ -397,11 +398,12 @@ def timeline(db: Session, lead: Lead) -> list:
                           "meta": {"direction": m.direction, "status": m.status}})
     conds = [Call.lead_id == lead.id] + ([Call.to_number.contains(phone[-10:])] if len(phone) >= 10 else [])
     for c in db.scalars(select(Call).where(Call.user_id == lead.user_id, or_(*conds))):
-        answers = "\n".join(f"{q} {a}" for q, a in (c.answers or {}).items())
+        notes = call_notes.notes(c)  # what was said, in the owner's language; the transcript stays as it was said
         items.append({"id": f"c{c.id}", "kind": "call", "at": c.created_at.isoformat(),
                       "title": f"{'Phone' if c.channel == 'phone' else 'Voice agent'} call · "
                                + (f"set for {call_hours.label(c.to_number, call_hours.next_open(c.to_number, c.created_at))}" if c.status == "scheduled" else c.status),
-                      "body": answers, "meta": {"call_id": c.id, "status": c.status, "sentiment": c.sentiment,
+                      "body": call_notes.as_text(notes), "meta": {"call_id": c.id, "status": c.status, "sentiment": c.sentiment,
+                                                "notes": notes,
                                                 "turns": len(c.transcript or []), "transcript": c.transcript or []}})
     return sorted(items, key=lambda i: i["at"], reverse=True)
 
