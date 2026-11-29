@@ -347,21 +347,23 @@ def test_a_question_back_on_a_call_is_not_taken_as_the_answer(auth_client, db):
     assert r["call"]["answers"] == {} and r["status"] == "active"
 
 
-def test_a_call_never_books_a_time_the_caller_did_not_say(auth_client, db):
-    """4 pm is taken: the call must not quietly move them to 5 pm; the team is asked to offer another time."""
+def test_a_taken_time_on_a_call_books_the_nearest_free_one(auth_client, db):
+    """4 pm is taken: the nearest free time is booked and the lead is told which time it is."""
     turn_on(auth_client)
     booking.book(db, owner(db), ist(30, 16), name="Someone else")
     a = auth_client.post("/api/voice/agents", json={"name": "Desk", "language": "en-IN", "greeting": "Hi.",
                                                    "questions": ["May I have your name?", "What's your phone number?",
                                                                  "When would you like to visit?"]}).json()
     cid = auth_client.post(f"/api/voice/agents/{a['id']}/calls").json()["call"]["id"]
-    from app.models import Call, LeadEvent
+    from app.models import Call
     db.get(Call, cid).channel = "phone"
     db.commit()
     for text in ["Ravi Kumar", "+919876543210", "today at 4 pm"]:
         auth_client.post(f"/api/voice/calls/{cid}/turn", json={"text": text})
-    assert db.scalar(select(Booking).where(Booking.source == "call")) is None
-    assert db.scalar(select(LeadEvent).where(LeadEvent.title == "Asked for a time that isn't free"))
+    b = db.scalar(select(Booking).where(Booking.source == "call"))
+    assert b and b.starts_at in (ist(30, 15, 30), ist(30, 16, 30))  # the slot next to 4 pm, not hours away
+    ev = db.scalar(select(LeadEvent).where(LeadEvent.title == "Booked the nearest free time"))
+    assert ev and "which was taken" in ev.body
 
 
 def test_a_leaked_calendar_link_can_be_reset(auth_client, client, db):

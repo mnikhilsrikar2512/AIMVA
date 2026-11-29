@@ -279,7 +279,8 @@ def _process_turn(db: Session, agent: VoiceAgent, call: Call, text: str, written
 
 # "When would you like to visit?", not "Is this a good time to talk?"
 TIME_QUESTION = re.compile(r"\b(when|what time|which time|date|which day|what day|visit|demo|call ?back|appointment|slot|schedule)\b", re.I)
-AGREED_SLACK = timedelta(minutes=15)  # "4:10 pm" may take the 4:00 slot; never a time an hour away
+AGREED_SLACK = timedelta(minutes=15)  # "4:10 pm" taking the 4:00 slot counts as the time they said
+NEAREST_WITHIN_H = 2                   # look this far before the asked time (and up to the next day after it)
 
 
 def _book_from_call(db: Session, user_id: int, call: Call) -> None:
@@ -310,27 +311,28 @@ def _book_from_call(db: Session, user_id: int, call: Call) -> None:
         return
     want = B.to_utc(datetime.combine(day, datetime.min.time()) + timedelta(minutes=minutes))
     phone = (lead.phone if lead else "") or call.to_number or ""
-    # Only the time they said (to the nearest slot boundary): the call has ended, so a different time would be one
-    # they never agreed to. Anything else goes to the team to confirm.
-    slots = [x for x in B.free_slots(db, user_id, kind, start=want - timedelta(hours=1), days=1, phone=phone)
-             if abs(x - want) <= AGREED_SLACK]
+    # The time they said when it is free, else the nearest free time (owner, 2026-11-29: "give them the nearest
+    # available slot"). The call has ended, so the lead is told the booked time in writing straight after (_tell).
+    slots = B.free_slots(db, user_id, kind, start=want - timedelta(hours=NEAREST_WITHIN_H), days=2, phone=phone)
     if not slots:
         if lead:
-            add_event(db, lead, "call", "Asked for a time that isn't free",
-                      f"They said: {text[:200]} ({B.label(want)}). Offer them another time.")
+            add_event(db, lead, "call", "Asked for a time, none free",
+                      f"They said: {text[:200]} ({B.label(want)}). Nothing is free around then: offer them another time.")
             db.commit()
         return
     at = B.nearest(slots, want, 1)[0]
+    moved = abs(at - want) > AGREED_SLACK
     try:
         b = B.book(db, user, at, kind=kind, lead=lead, source="call", name=(lead.name if lead else ""), phone=phone,
                    note=f"Agreed on a call: {text[:200]}")
     except B.SlotTaken:
         return
     if lead:
-        add_event(db, lead, "call", "Booked on the call", B.booking_out(db, b).get("label", ""))
+        add_event(db, lead, "call", "Booked the nearest free time" if moved else "Booked on the call",
+                  (f"They asked for {B.label(want)}, which was taken. " if moved else "") + B.booking_out(db, b).get("label", ""))
         db.commit()
         from .bookings import _tell
-        _tell(db, user, b, "booked")  # they hear back in writing, with the exact time
+        _tell(db, user, b, "booked")  # they hear back in writing with the booked time, and can reply CHANGE
 
 
 def _finish(db: Session, user_id: int, call: Call, bg: Optional[BackgroundTasks]) -> None:
