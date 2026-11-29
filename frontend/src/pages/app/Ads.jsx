@@ -296,7 +296,9 @@ export default function Ads() {
         )}
       </Modal>
       <Modal open={removing} onClose={() => setRemoving(false)} title="Delete this campaign?">
-        <p className="text-sm text-ink">It is paused on {PLATFORMS[platform]} first, then removed from AIMVA.</p>
+        <p className="text-sm text-ink">{sel?.external_id
+          ? `It's running on ${PLATFORMS[platform]}, so AIMVA stops it there first and it stops spending. It stays in your ${PLATFORMS[platform]} account as a paused ad, and disappears from AIMVA.`
+          : `It was never launched on ${PLATFORMS[platform]}, so nothing changes there. It's only removed from AIMVA.`}</p>
         <div className="mt-5 flex justify-end gap-2">
           <Button variant="subtle" onClick={() => setRemoving(false)}>Keep it</Button>
           <Button variant="danger" busy={acting} onClick={() => act(async () => { await del(`/api/campaigns/${sel.id}`); setRemoving(false); setSelId(null); await reload(); setView(null); }, "Deleted.")}>Delete</Button>

@@ -20,6 +20,10 @@ export function Spinner({ className }) {
  * spinner and says "Still working…" after 8 seconds, so a slow server never looks like a dead button and repeated
  * clicks can't fire the action twice.
  */
+// Written out in full: Tailwind only builds classes it can read in the source, so `btn-${variant}` left
+// "btn-danger" unbuilt and every red button (Delete, End call) showed as bare text (found 2026-11-29).
+const VARIANTS = { primary: "btn-primary", accent: "btn-accent", ghost: "btn-ghost", subtle: "btn-subtle", danger: "btn-danger" };
+
 export const Button = forwardRef(function Button({ variant = "primary", size, busy, children, className, onClick, ...props }, ref) {
   const [self, setSelf] = useState(false);
   const [slow, setSlow] = useState(false);
@@ -42,7 +46,7 @@ export const Button = forwardRef(function Button({ variant = "primary", size, bu
   return (
     <button
       ref={ref}
-      className={cx(`btn-${variant}`, size === "sm" && "btn-sm", className)}
+      className={cx(VARIANTS[variant] || VARIANTS.primary, size === "sm" && "btn-sm", className)}
       {...props}
       onClick={handle}
       disabled={working || props.disabled}
