@@ -7,7 +7,7 @@ import { useEffect } from "react";
 const ease = [0.22, 1, 0.36, 1];
 
 /** First page live: the page lifts into a browser frame and its address writes itself in. */
-function PageLive({ domain = "your-business.aimva.in" }) {
+function PageLive({ domain = "" }) {
   const chars = useMotionValue(0);
   const shown = useTransform(chars, (n) => domain.slice(0, Math.round(n)));
   useEffect(() => { const c = animate(chars, domain.length, { duration: 0.9, delay: 0.6, ease: "linear" }); return c.stop; }, [chars, domain]);
@@ -96,7 +96,7 @@ function LeadStars({ count }) {
 
 export function MomentScene({ id, facts = {} }) {
   let scene = null;
-  if (id === "first_page_live") scene = <PageLive domain={facts.domain} />;
+  if (id === "first_page_live") scene = facts.domain ? <PageLive domain={facts.domain} /> : null;
   else if (id === "first_lead") scene = <FirstLead name={facts.firstLeadName} message={facts.firstLeadMessage} />;
   else if (id === "first_call") scene = <FirstCall />;
   else if (id === "first_won") scene = <FirstSale value={facts.wonValue} />;

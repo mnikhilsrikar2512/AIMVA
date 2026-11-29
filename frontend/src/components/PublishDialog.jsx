@@ -4,6 +4,7 @@ import { AlertTriangle, CheckCircle2, ExternalLink, PartyPopper, Rocket, Server,
 import { Button, Field, Modal, Spinner, cx } from "./ui";
 import { get, post } from "../lib/api";
 import { useApi } from "../lib/hooks";
+import { ShareLink, liveUrl } from "./ShareLink";
 
 const toSlug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50);
 const TARGETS = [["aimva", "AIMVA hosting", "Free, instant"], ["netlify", "Netlify", "Your Netlify account"], ["vercel", "Vercel", "Your Vercel account"]];
@@ -66,13 +67,12 @@ export default function PublishDialog({ site, open, onClose, onPublished, before
           <div className="mx-auto grid size-14 place-items-center rounded-2xl bg-lavender text-brand"><PartyPopper className="size-7" /></div>
           <div>
             <p className="font-semibold text-strong">{done.name} is published</p>
-            <a href={done.deploy_url || done.url} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 break-all text-sm text-brand hover:underline">
-              {(done.deploy_url || done.url).replace(/^https?:\/\//, "")} <ExternalLink className="size-3.5" />
-            </a>
+            <p className="mt-1 text-sm text-muted">Share this link anywhere: WhatsApp, Instagram bio, Google profile.</p>
+            <ShareLink url={liveUrl(done)} className="mt-3" />
             {done.custom_domain && <p className="mt-2 text-xs text-muted">Point <b>{done.custom_domain}</b> at it from Hosting to use your own domain.</p>}
           </div>
           <div className="flex flex-wrap justify-center gap-2">
-            <a className="btn-primary" href={done.deploy_url || done.url} target="_blank" rel="noreferrer"><ExternalLink className="size-4" /> Open live page</a>
+            <a className="btn-ghost" href={liveUrl(done)} target="_blank" rel="noreferrer"><ExternalLink className="size-4" /> Open live page</a>
             <Button variant="ghost" onClick={() => navigate("/app/domains")}><Server className="size-4" /> Go to Hosting</Button>
             <Button variant="subtle" onClick={onClose}>Done</Button>
           </div>
