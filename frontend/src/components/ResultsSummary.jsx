@@ -32,50 +32,44 @@ export function rangeLabel(f) {
 }
 
 export function Headline({ f, project }) {
-  const bits = [plural(f.leads, "lead")];
-  if (f.leads) bits.push(`${num(f.booked)} booked or bought`);
-  if (f.spend) bits.push(`${inr(f.spend)} spent`);
-  if (f.spend && f.per_booking) bits.push(`${inr(f.per_booking)} per customer`);
-  else if (f.spend && f.per_lead) bits.push(`${inr(f.per_lead)} per lead`);
+  // One short verdict. The amounts (spend, cost per customer) live once, in the numbers right below (owner 2026-11-29: "too much").
   return (
     <div>
-      <p className="text-xs font-semibold uppercase tracking-wider text-faint">{project && <span>{project} · </span>}{rangeLabel(f)} · {day(f.since)} to {day(f.until)}</p>
-      <h2 className="mt-1.5 font-display text-2xl font-bold leading-snug text-strong sm:text-3xl">
-        {f.leads ? <>{bits.join(", ")}.</> : <>No leads in these {f.days} days{f.spend ? `, ${inr(f.spend)} spent` : ""}.</>}
+      <p className="text-xs font-semibold uppercase tracking-wider text-faint">{project && <span>{project} · </span>}{rangeLabel(f)}<span className="hidden sm:inline"> · {day(f.since)} to {day(f.until)}</span></p>
+      <h2 className="mt-1.5 font-display text-xl font-bold leading-snug text-strong sm:text-3xl">
+        {f.leads ? <>{num(f.booked)} of {plural(f.leads, "lead")} booked or bought.</> : <>No leads in these {f.days} days.</>}
       </h2>
-      {f.revenue > 0 && <p className="mt-1 text-sm text-muted">Sales marked as won from these leads: <b className="font-semibold text-strong">{inr(f.revenue)}</b></p>}
     </div>
   );
 }
 
 function Delta({ now, before, invert, days }) {
   const v = change(now, before);
-  if (v === null) return <span className="text-xs text-faint">{now ? `none in the ${days} days before` : `none before either`}</span>;
-  if (v === 0) return <span className="text-xs text-faint">same as the {days} days before</span>;
+  if (v === null) return <span className="text-xs text-faint">none before</span>;
+  if (v === 0) return <span className="text-xs text-faint">same as before</span>;
   const up = v > 0;
   const good = invert ? !up : up;
   const I = up ? ArrowUpRight : ArrowDownRight;
   return (
     <span className={cx("inline-flex items-center gap-0.5 text-xs font-semibold tabular-nums", good ? "text-brand" : "text-danger")}>
-      <I className="size-3.5" aria-hidden />{Math.abs(v)}%<span className="ml-1 font-normal text-faint">vs {days} days before</span>
+      <I className="size-3.5" aria-hidden />{Math.abs(v)}%<span className="ml-1 hidden font-normal text-faint sm:inline">vs the {days} days before</span>
     </span>
   );
 }
 
 export function KeyNumbers({ f }) {
   const p = f.prev;
-  const items = [
-    { label: "Leads", value: num(f.leads), d: <Delta now={f.leads} before={p.leads} days={f.days} />, tip: "People who sent their details in these days." },
-    { label: "Booked or bought", value: num(f.booked), d: <Delta now={f.booked} before={p.booked} days={f.days} />, tip: "Of those leads, how many booked a visit or were marked as a sale." },
-  ];
+  // Only the money. Leads and bookings are already in the headline and in the journey below (owner: "too much").
+  const items = [];
   if (f.has_ads) {
-    items.push({ label: "Spent on ads", value: f.spend_tracked ? inr(f.spend) : "Not tracked", d: f.spend_tracked ? <Delta now={f.spend} before={p.spend} invert days={f.days} /> : <span className="text-xs text-faint">connect your ad account</span>, tip: "Ad money spent in these days." });
+    items.push({ label: "Spent on ads", value: f.spend_tracked ? inr(f.spend) : "Not tracked", d: f.spend_tracked ? <Delta now={f.spend} before={p.spend} invert days={f.days} /> : <span className="text-xs text-faint">connect ads</span>, tip: "Ad money spent in these days." });
     items.push(f.per_booking
-      ? { label: "Cost per customer", value: inr(f.per_booking), d: p.per_booking ? <Delta now={f.per_booking} before={p.per_booking} invert days={f.days} /> : <span className="text-xs text-faint">first customers in this range</span>, tip: "Ad spend divided by leads who booked or bought." }
-      : { label: "Cost per lead", value: inr(f.per_lead), d: <span className="text-xs text-faint">{f.leads ? "no bookings yet to divide by" : "no leads yet"}</span>, tip: "Ad spend divided by leads. Shows cost per customer once someone books or buys." });
+      ? { label: "Cost per customer", value: inr(f.per_booking), d: p.per_booking ? <Delta now={f.per_booking} before={p.per_booking} invert days={f.days} /> : <span className="text-xs text-faint">none before</span>, tip: "Ad spend divided by leads who booked or bought." }
+      : { label: "Cost per lead", value: inr(f.per_lead), d: <span className="text-xs text-faint">{f.leads ? "no bookings yet" : "no leads yet"}</span>, tip: "Ad spend divided by leads. Shows cost per customer once someone books or buys." });
   }
+  if (!items.length) return null;
   return (
-    <dl className={cx("grid grid-cols-2 gap-y-4 border-y border-line py-4", items.length === 4 ? "lg:grid-cols-4 lg:divide-x lg:divide-line" : "sm:grid-cols-2 sm:divide-x sm:divide-line")}>
+    <dl className="grid grid-cols-2 gap-y-4 border-y border-line py-4 sm:max-w-xl sm:divide-x sm:divide-line">
       {items.map((it) => (
         <div key={it.label} className="min-w-0 px-1 sm:px-5 first:sm:pl-0">
           <Tooltip content={it.tip}><dt tabIndex={0} className="inline-block cursor-help text-xs font-semibold text-muted">{it.label}</dt></Tooltip>
@@ -108,14 +102,15 @@ export function Journey({ f }) {
         </p>
       )}
       <ol className="mt-3 space-y-2.5">
-        <Step label="Leads" n={f.leads} of={f.leads} tip="Everyone who sent their details in these days." first />
+        <Step label="Leads" n={f.leads} of={f.leads} tip="Everyone who sent their details in these days." first
+          extra={<Delta now={f.leads} before={f.prev.leads} days={f.days} />} />
         {steps.map((s) => <Step key={s.label} {...s} of={f.leads} />)}
       </ol>
     </section>
   );
 }
 
-function Step({ label, n, of, tip, first }) {
+function Step({ label, n, of, tip, first, extra }) {
   const w = of ? Math.max(n ? 3 : 0, Math.round((n / of) * 100)) : 0;
   return (
     <li className="grid grid-cols-[7.5rem_minmax(0,1fr)_4.5rem] items-center gap-3 text-sm sm:grid-cols-[9rem_minmax(0,1fr)_6rem]">
@@ -125,6 +120,7 @@ function Step({ label, n, of, tip, first }) {
           transition={{ type: "spring", stiffness: 140, damping: 24 }} />
       </span>
       <span className="text-right tabular-nums"><b className="font-semibold text-strong">{num(n)}</b>{!first && of ? <span className="text-faint"> of {num(of)}</span> : null}</span>
+      {extra && <span className="col-span-3 -mt-2">{extra}</span>}
     </li>
   );
 }
