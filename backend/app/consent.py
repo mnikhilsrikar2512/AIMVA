@@ -26,7 +26,7 @@ from .models import Lead, LeadConsent
 # The exact words a visitor saw. Kept here (and rendered from here) so the record always matches the page.
 FORM_NOTICE = ("By sending this, you agree that we may contact you about this enquiry by phone, WhatsApp or email. "
                "You can ask us to stop at any time.")
-FORM_CHECKBOX = "I agree to be contacted about this enquiry."
+FORM_CHECKBOX = "I agree to be contacted about this enquiry by phone, WhatsApp or email."
 CALL_CHECKBOX = "Call me now: our assistant will ring you within a minute"
 BOOKING_NOTICE = ("By booking, you agree that {business} may contact you about this booking on this number. "
                   "Reply STOP on WhatsApp any time.")  # frontend/src/pages/Book.jsx shows the same words
