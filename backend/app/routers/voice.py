@@ -498,6 +498,8 @@ def _book_from_call(db: Session, user_id: int, call: Call) -> None:
 
 
 def _finish(db: Session, user_id: int, call: Call, bg: Optional[BackgroundTasks]) -> None:
+    from .. import usage
+    usage.record_call(db, call)  # once per call; Twilio's status callback may count it first, with the exact length
     if call.channel == "browser":  # a practice call only shows how the assistant talks: never a lead or a booking
         return
     if call.answers and call.lead_id is None:
@@ -545,6 +547,8 @@ class StartIn(BaseModel):
 @router.post("/api/voice/agents/{aid}/calls")
 def start_call(aid: int, body: Optional[StartIn] = None, user: User = Depends(current_user), db: Session = Depends(get_db)):
     a = _agent(db, user, aid)
+    from .. import usage
+    usage.check_call(db, user)  # practice calls use the same voice and AI as real ones
     first = a.questions[0] if a.questions else "How can I help you today?"
     incoming = bool(body and body.incoming)
     greeting = incoming_greeting(db, a) if incoming else outbound_opening(db, a)
@@ -646,6 +650,8 @@ def _twilio(db: Session, user_id: int):
 
 
 def _dial(db: Session, c: Call) -> None:
+    from .. import usage
+    usage.check_call(db, c.user_id)  # fair-use cap on call minutes (app/usage.py), checked again for a deferred call
     sid, tok, frm = _twilio(db, c.user_id)
     c.status = "active"  # before dialling: Twilio's /start webhook only answers active calls
     db.commit()
@@ -665,6 +671,8 @@ def place_phone_call(db: Session, user: User, agent: VoiceAgent, to: str, lead_i
     from .. import opt_out
     opt_out.guard(db, user.id, to)  # they replied STOP: no calls either
     _twilio(db, user.id)  # say "connect Twilio" now, not hours later
+    from .. import usage
+    usage.check_call(db, user)
     if not call_hours.is_open(to):
         waiting = db.scalar(select(Call).where(Call.user_id == user.id, Call.status == "scheduled", Call.to_number == to))
         if waiting:  # pressing "AI call" twice at night still makes one call in the morning
@@ -867,12 +875,16 @@ MAX_TRIES = 1 + len(RETRY_AFTER)
 
 
 @router.post("/api/public/voice/twilio/{cid}/status")
-def twilio_status(cid: int, CallStatus: str = Form(""), tw: TwilioRequest = Depends(twilio_request), db: Session = Depends(get_db)):
+def twilio_status(cid: int, CallStatus: str = Form(""), CallDuration: str = Form(""), tw: TwilioRequest = Depends(twilio_request),
+                  db: Session = Depends(get_db)):
     """Twilio's last word on a call. A call nobody really answered is followed up instead of left 'on the call'."""
     c = db.get(Call, cid)
     if not c:
         raise HTTPException(404)
     tw.verify(_twilio_token(db, c.user_id))
+    if CallStatus == "completed" or CallStatus in MISSED:
+        from .. import usage
+        usage.record_call(db, c, int(CallDuration) if CallDuration.isdigit() else (None if CallStatus == "completed" else 0))
     if (c.transcript[0] if c.transcript else {}).get("followed_up"):
         return Response(status_code=204)  # Twilio retries a callback it thinks failed: follow up only once
     if CallStatus in MISSED or c.status in ("voicemail", "no_answer", "busy") or (CallStatus == "completed" and c.status == "active"

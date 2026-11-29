@@ -4,8 +4,9 @@ Built but not switched on (owner's call, 2026-11-06):
 - BILLING_ENFORCE=false (default): usage is counted and shown, nothing is blocked.
 - Razorpay: checkout and webhooks are implemented but stay off until RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET,
   RAZORPAY_WEBHOOK_SECRET and a plan id per paid plan (RAZORPAY_PLAN_STARTER...) are set.
-- Modules don't call charge() yet. To meter one, call `billing.charge(db, user, "images")` before the paid work;
-  it records the usage and, once enforcement is on, answers 402 with an upgrade message when the plan is used up.
+- Pictures (and AI picture edits), videos and call minutes are metered by app/usage.py: checked before the paid
+  work, counted after it succeeds. usage.py also holds always-on fair-use caps, so cost is capped even while
+  BILLING_ENFORCE is off (early access).
 
 Plan names, prices and limits below are a starting point: change them here (one place) before launch.
 
