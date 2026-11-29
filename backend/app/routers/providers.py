@@ -55,9 +55,6 @@ def studio_key(db: Session, user: User) -> str:
     return own or ai_registry.key_for("image", "fal") or ai_registry.key_for("video", "fal")
 
 
-from .. import google_media  # noqa: E402
-
-
 def builtin_options(db: Session, user: User, kind: str) -> list:
     """AIMVA's own engines, under neutral names and ids (see app/discreet.py); suppliers stay on the server."""
     D = discreet
@@ -66,9 +63,7 @@ def builtin_options(db: Session, user: User, kind: str) -> list:
     if kind == "image":
         return [
             {"ref": D.out_ref("builtin:pollinations"), "name": "AIMVA images (free)", "free": True, "available": True,
-             "model": D.out_model("flux"), "models": [D.out_model("flux"), D.out_model("turbo")], "choices": pick(["flux", "turbo"]),
-             # Google makes the pictures first when its key is set, and it makes several in one go: offer a choice of 4.
-             "max_count": 4 if google_media.primary_key() else 1},
+             "model": D.out_model("flux"), "models": [D.out_model("flux"), D.out_model("turbo")], "choices": pick(["flux", "turbo"]), "max_count": 1},
             {"ref": D.out_ref("builtin:fal"), "name": "AIMVA Studio images", "available": studio, "model": D.out_model("fal-ai/flux/schnell"),
              "models": [D.out_model(m) for m in P.PRESETS["fal_image"]["models"]], "choices": pick(P.PRESETS["fal_image"]["models"]), "max_count": 4},
         ]

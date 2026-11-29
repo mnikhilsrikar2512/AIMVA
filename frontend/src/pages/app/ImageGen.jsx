@@ -270,19 +270,24 @@ export default function ImageGen() {
           <div className="flex flex-col items-center">
             <div className="relative w-full">
               <button type="button" onClick={() => !changing && setEditing(true)} title="Click to change one spot" aria-label="Change one spot in this picture" className="mx-auto block cursor-crosshair">
-                <img key={sel.id} src={sel.url} alt={sel.prompt} className={cx("mx-auto max-h-[calc(100dvh-16rem)] w-auto max-w-full rounded-[10px] bg-surface-2 object-contain", changing && "opacity-60")} />
+                <img key={sel.id} src={sel.url} alt={sel.prompt} className={cx("mx-auto max-h-[calc(100dvh-24rem)] min-h-[16rem] w-auto max-w-full rounded-[10px] bg-surface-2 object-contain", changing && "opacity-60")} />
               </button>
               {!changing && <p className="mt-2 text-center text-xs text-muted">Click the picture to change one spot, or say any change in the box on the right.</p>}
               {changing && <div className="absolute inset-x-0 bottom-4 mx-auto w-[min(22rem,90%)] rounded-md bg-surface p-3 ring-1 ring-line"><JobProgress seconds={20} label="Making the change…" /></div>}
             </div>
             {allRoots.length > 1 && (
-              <div className="mx-auto mt-5 flex w-fit max-w-full gap-2 overflow-x-auto pb-1" role="list" aria-label="Your pictures">
+              // Every earlier picture stays in view after a new one is made (owner, 2026-11-29).
+              <div className="mt-6 w-full">
+              <div className="mb-2 flex items-center justify-between text-sm"><span className="font-medium text-strong">All your pictures ({allRoots.length})</span>
+                <button type="button" onClick={() => setView("all")} className="font-medium text-brand hover:underline">See them all</button></div>
+              <div className="flex w-full max-w-full gap-2 overflow-x-auto pb-1" role="list" aria-label="Your pictures">
                 {[...batch, ...allRoots.filter((a) => !batch.some((b) => rootId(b) === rootId(a)))].map((a, i) => (
                   <button key={a.id} type="button" role="listitem" onClick={() => setSelId(a.id)} aria-label={`Picture ${i + 1}`} aria-current={rootId(a) === rootId(sel) || undefined}
-                    className={cx("size-16 shrink-0 overflow-hidden rounded-md ring-1", rootId(a) === rootId(sel) ? "ring-2 ring-strong" : "ring-line hover:ring-line-strong")}>
+                    className={cx("size-24 shrink-0 overflow-hidden rounded-md ring-1", rootId(a) === rootId(sel) ? "ring-2 ring-strong" : "ring-line hover:ring-line-strong")}>
                     <img src={a.url} alt="" className="size-full object-cover" />
                   </button>
                 ))}
+              </div>
               </div>
             )}
           </div>
