@@ -110,20 +110,6 @@ function Facebook({ ad }) {
           </div>
           <span className="shrink-0 rounded-md bg-[#e2e5e9] px-3 py-2 text-[13px] font-semibold">{ad.cta}</span>
         </div>
-        <div className="flex items-center justify-between px-3 py-2 text-[12.5px] text-[#65676b]">
-          <span className="flex items-center gap-1.5">
-            <span className="flex -space-x-1">
-              <span className="grid size-[17px] place-items-center rounded-full bg-gradient-to-b from-[#18afff] to-[#0062df] ring-2 ring-white">
-                <svg width="9" height="9" viewBox="0 0 16 16" fill="#fff" aria-hidden><path d="M2 7h2v8H2zM5.5 15h6.6a1.5 1.5 0 0 0 1.5-1.3l.9-5A1.5 1.5 0 0 0 13 7H9.6l.5-2.8A1.6 1.6 0 0 0 8.6 2L5.5 7Z" /></svg>
-              </span>
-              <span className="grid size-[17px] place-items-center rounded-full bg-gradient-to-b from-[#ff6680] to-[#e61739] ring-2 ring-white">
-                <svg width="9" height="9" viewBox="0 0 16 16" fill="#fff" aria-hidden><path d="M8 14S1.5 10 1.5 5.6A3.2 3.2 0 0 1 8 4a3.2 3.2 0 0 1 6.5 1.6C14.5 10 8 14 8 14Z" /></svg>
-              </span>
-            </span>
-            {ad.stats.likes}
-          </span>
-          <span>{ad.stats.comments} comments · {ad.stats.shares} shares</span>
-        </div>
         <div className="mx-3 flex justify-around border-t border-[#ced0d4] pb-5 pt-1.5 text-[13px] font-semibold text-[#65676b]">
           {[["Like", "M7 10v11M2 10h5v11H2zM7 10l4-8a2.5 2.5 0 0 1 2.5 3l-.7 4H19a2 2 0 0 1 2 2.3l-1.2 7A2 2 0 0 1 17.8 21H7"],
             ["Comment", "M12 3c5 0 9 3.4 9 7.8s-4 7.7-9 7.7c-1.2 0-2.3-.2-3.4-.5L4 20l1-3.8C3.7 14.8 3 13 3 10.8 3 6.4 7 3 12 3Z"],
@@ -169,9 +155,7 @@ function Instagram({ ad }) {
         <I d="M22 3 9.2 10.1M22 3l-7 18-5.8-10.9L2 6.7Z" size={22} sw={1.9} />
         <span className="ml-auto"><I d="M19 21 12 16l-7 5V3h14Z" size={23} sw={1.9} /></span>
       </div>
-      <p className="px-3 pt-2 text-[13px] font-semibold">{ad.stats.likes} likes</p>
       <Clamp text={ad.text} limit={70} more="more" lead={<b className="font-semibold">{ad.handle} </b>} className="px-3 pt-0.5 text-[13px] leading-[1.35]" />
-      <p className="px-3 pt-1 text-[13px] text-[#737373]">View all {ad.stats.comments} comments</p>
       <div className="sticky bottom-0 z-10 mt-auto flex justify-around border-t border-[#dbdbdb] bg-white pb-4 pt-2.5">
         <I d="M3 10.5 12 3l9 7.5V21h-6v-6.5H9V21H3Z" size={24} fill="currentColor" />
         <I d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm10 17-5-5" size={24} />
@@ -287,7 +271,6 @@ function LinkedIn({ ad }) {
           <Avatar brand={ad.brand} logo={ad.logo} size={44} square />
           <div className="min-w-0 flex-1 leading-tight">
             <p className="truncate text-[14px] font-semibold">{ad.brand}</p>
-            <p className="mt-0.5 text-[12px] text-[rgba(0,0,0,.6)]">{ad.stats.followers} followers</p>
             <p className="text-[12px] text-[rgba(0,0,0,.6)]">Promoted</p>
           </div>
           <span className="flex items-center gap-1 text-[14px] font-semibold text-[#0a66c2]"><I d="M12 5v14M5 12h14" size={16} sw={2.6} />Follow</span>
@@ -300,17 +283,6 @@ function LinkedIn({ ad }) {
             <p className="mt-0.5 truncate text-[12px] text-[rgba(0,0,0,.6)]">{ad.domain}</p>
           </div>
           <span className="shrink-0 rounded-full border border-[#0a66c2] px-3.5 py-1 text-[14px] font-semibold text-[#0a66c2]">{ad.cta}</span>
-        </div>
-        <div className="flex items-center justify-between px-3 py-2 text-[12px] text-[rgba(0,0,0,.6)]">
-          <span className="flex items-center gap-1">
-            <span className="flex -space-x-1">
-              <span className="grid size-4 place-items-center rounded-full bg-[#378fe9] ring-2 ring-white"><svg width="8" height="8" viewBox="0 0 16 16" fill="#fff" aria-hidden><path d="M2 7h2v8H2zM5.5 15h6.6a1.5 1.5 0 0 0 1.5-1.3l.9-5A1.5 1.5 0 0 0 13 7H9.6l.5-2.8A1.6 1.6 0 0 0 8.6 2L5.5 7Z" /></svg></span>
-              <span className="grid size-4 place-items-center rounded-full bg-[#6dae4f] ring-2 ring-white"><svg width="8" height="8" viewBox="0 0 16 16" fill="#fff" aria-hidden><path d="M3 9l3 3 7-8" stroke="#fff" strokeWidth="2.4" fill="none" /></svg></span>
-              <span className="grid size-4 place-items-center rounded-full bg-[#df704d] ring-2 ring-white"><svg width="8" height="8" viewBox="0 0 16 16" fill="#fff" aria-hidden><path d="M8 14S1.5 10 1.5 5.6A3.2 3.2 0 0 1 8 4a3.2 3.2 0 0 1 6.5 1.6C14.5 10 8 14 8 14Z" /></svg></span>
-            </span>
-            {ad.stats.likes}
-          </span>
-          <span>{ad.stats.comments} comments · {ad.stats.shares} reposts</span>
         </div>
         <div className="mx-2 flex justify-around border-t border-[#e8e8e8] py-1.5 text-[12px] font-semibold text-[rgba(0,0,0,.6)]">
           {[["Like", "M7 10v11M2 10h5v11H2zM7 10l4-8a2.5 2.5 0 0 1 2.5 3l-.7 4H19a2 2 0 0 1 2 2.3l-1.2 7A2 2 0 0 1 17.8 21H7"],
@@ -334,14 +306,7 @@ function LinkedIn({ ad }) {
 
 const RENDER = { facebook: Facebook, instagram: Instagram, story: Story, google: GoogleSearch, linkedin: LinkedIn };
 
-/** Believable engagement numbers that stay the same for a brand (so the preview doesn't flicker). */
-function engagement(seed) {
-  let h = 0;
-  for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  const n = (min, max) => min + (h = (h * 1103515245 + 12345) >>> 0) % (max - min);
-  const k = (v) => (v >= 1000 ? `${(v / 1000).toFixed(1).replace(/\.0$/, "")}K` : String(v));
-  return { likes: k(n(180, 2400)), comments: n(12, 140), shares: n(4, 60), followers: k(n(1200, 48000)) };
-}
+// No likes, comments or follower counts in previews: an ad that never ran has none (layman walkthrough 2026-11-29).
 
 /**
  * @param creative {headline, text, image_url, cta}
@@ -393,7 +358,6 @@ export default function AdPlacements({ creative = {}, brand, domain, logo, conne
     image: creative.image_url,
     cta: creative.cta || "Learn more",
     query: `${(creative.headline || brand || "best offers").toLowerCase().slice(0, 40)} near me`,
-    stats: engagement(brand || "aimva"),
   };
   const Render = RENDER[current.key];
 
