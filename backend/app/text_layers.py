@@ -15,7 +15,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import List, Optional
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageStat, features
 
 log = logging.getLogger("aimva.text")
 
@@ -284,14 +284,6 @@ def _accent(img: Image.Image, brand: Optional[List[str]]) -> str:
     return "#%02X%02X%02X" % (int(r * 255), int(g * 255), int(b * 255))
 
 
-def _skin(img: Image.Image):
-    """A 128x128 map of skin-tone pixels (YCrCb box that holds light to dark Indian skin), to keep words off faces."""
-    import numpy as np
-    ycc = np.asarray(img.convert("YCbCr").resize((128, 128)), dtype=np.int16)
-    y, cb, cr = ycc[..., 0], ycc[..., 1], ycc[..., 2]
-    return ((y > 50) & (cr >= 138) & (cr <= 175) & (cb >= 82) & (cb <= 128)).astype(np.float32)
-
-
 def _readable(hex_colour: str) -> str:
     """The colour, lifted towards white until it reads on the dark scrim (a deep brand green becomes a light one)."""
     r, g, b = _hex(hex_colour, (245, 165, 36))
@@ -300,19 +292,26 @@ def _readable(hex_colour: str) -> str:
     return "#%02X%02X%02X" % (r, g, b)
 
 
+def _skin(img: Image.Image) -> Image.Image:
+    """A 128x128 mask (255 = skin tone, YCrCb box that holds light to dark Indian skin), to keep words off faces."""
+    y, cb, cr = img.convert("YCbCr").resize((128, 128)).split()
+    keep = [y.point(lambda v: 255 if v > 50 else 0), cr.point(lambda v: 255 if 138 <= v <= 175 else 0),
+            cb.point(lambda v: 255 if 82 <= v <= 128 else 0)]
+    return ImageChops.multiply(ImageChops.multiply(keep[0], keep[1]), keep[2])
+
+
 def calm_side(img: Image.Image) -> tuple:
     """("top" | "bottom", "left" | "right"): the corner where words cover the least. Detail (edges) counts, and skin
     counts much more, so a headline lands beside a face or a hand, not on it. Ties go to the top left, the classic ad
     layout (and where the picture was asked to leave room)."""
-    import numpy as np
-    edges = np.asarray(img.convert("L").resize((128, 128)).filter(ImageFilter.FIND_EDGES), dtype=np.float32) / 255
+    edges = img.convert("L").resize((128, 128)).filter(ImageFilter.FIND_EDGES)
     skin = _skin(img)
     band, col = int(128 * 0.4), int(128 * 0.62)
     best, cost = ("top", "left"), None
     for i, (v, h) in enumerate([("top", "left"), ("top", "right"), ("bottom", "left"), ("bottom", "right")]):
-        rows = slice(0, band) if v == "top" else slice(128 - band, 128)
-        cols = slice(0, col) if h == "left" else slice(128 - col, 128)
-        c = edges[rows, cols].mean() + 1.5 * skin[rows, cols].mean()
+        box = (0 if h == "left" else 128 - col, 0 if v == "top" else 128 - band,
+               col if h == "left" else 128, band if v == "top" else 128)
+        c = (ImageStat.Stat(edges.crop(box)).mean[0] + 1.5 * ImageStat.Stat(skin.crop(box)).mean[0]) / 255
         c *= 1 + 0.06 * i  # a small lean towards the usual reading order: top left, top right, then the bottom
         if cost is None or c < cost:
             best, cost = (v, h), c
