@@ -295,7 +295,10 @@ def public_book(key: str, body: PublicBookIn, request: Request, bg: BackgroundTa
     if not B.is_free(db, user.id, "visit", at):
         raise HTTPException(409, "Sorry, that time was just taken. Pick another one.")
     from .leads import add_event, create_lead
+    from .. import consent as C
     lead = create_lead(db, user.id, None, name=body.name.strip(), phone=phone,
+                       consent={"notice": C.BOOKING_NOTICE, "ref": f"booking page {key}"[:160], "ip": ip,
+                                "user_agent": request.headers.get("user-agent", "")},
                        message=(body.note.strip() or f"Booked a {B.label_for(user, s)} on the booking page"),
                        source="booking", source_ref=key)
     add_event(db, lead, "form", "Booked on the booking page", body.note.strip(), source="booking")
