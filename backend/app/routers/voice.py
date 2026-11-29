@@ -5,6 +5,7 @@
 - Phone calls: Twilio places the call and drives the same dialogue through TwiML <Gather> webhooks.
 """
 import re
+from datetime import timedelta
 from typing import List, Optional
 from xml.sax.saxutils import escape
 
@@ -17,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from .. import ai_registry, call_hours, speech
 from ..config import settings
+from ..provider_errors import refused
 from ..db import get_db
 from ..models import Call, User, VoiceAgent
 from ..security import current_user
@@ -106,7 +108,7 @@ SAMPLE = {"en": "Hi, thanks for calling. I can help you with that right away. Wh
 
 
 @router.get("/api/voice/voices")
-def voices(lang: str = "en-IN"):
+def voices(lang: str = "en-IN", user: User = Depends(current_user)):
     """The six voices to pick from, each with a short sample in the assistant's language (empty when the
     multilingual voice isn't switched on: calls then use the phone network's own voice)."""
     code = lang if lang in ai_registry.voice_languages() else "en-IN"
@@ -194,12 +196,83 @@ def business_facts(db: Session, user_id: int) -> str:
     return (out + (f". FAQs: {faqs}" if faqs else ""))[:1800]
 
 
-def _next_reply(agent: VoiceAgent, call: Call, user_text: str, write=None, facts: str = "") -> str:
+# ---- the basic rules every call follows (owner, 2026-11-29: "follow all the basic rules a call assistant must follow") --
+# 1. Say who is calling, from which business, that it is an AI assistant and why, then ask if now is a good time.
+# 2. Never claim to be a person. 3. "Don't call me" ends the call and the number is never called again.
+# 4. "Not interested" or "busy" ends the call politely. 5. Silence or voicemail: no talking to an empty line.
+# 6. Read back what was agreed before goodbye. 7. Calls only 9 am to 9 pm in their time (call_hours.py), never to
+# a number that opted out (opt_out.py), and a person on request (HANDOFF_WORDS).
+HONEST = ("You are an AI assistant for the business. If they ask whether you're a real person or a robot, say honestly "
+          "that you're the business's AI assistant and offer a person from the team; never claim to be human. Be polite, "
+          "never pushy: no pressure, no arguing, no repeated selling after a no.")
+DONT_CALL = re.compile(r"\b(don'?t|do not|never|stop) (call|calling|ring)|stop calling|remove (me|my number)|"
+                       r"\bcall mat\b|\bmat call\b|phone mat|call na karo|call band", re.I)
+NOT_NOW = re.compile(r"\b(busy|driving|in a meeting|not (a good|the right) time|bad time|call (me )?later|later please|"
+                     r"not now|baad mein|abhi nahi|abhi nahin|tarvata|apparam|aamele)\b", re.I)
+NOT_INTERESTED = re.compile(r"\b(not interested|no interest|no thanks|no thank you|don'?t want|do not want|nahi chahiye|"
+                            r"interest nahi|vaddu|venda|beda)\b", re.I)
+MAX_TURNS = 20      # a long call goes to the team instead of going round in circles
+MAX_SILENCE = 2     # unanswered prompts in a row before the call is closed
+
+
+def outbound_opening(db: Session, agent: VoiceAgent, lead=None) -> str:
+    """Who is calling, from where, that it's an AI assistant and why, then permission to carry on."""
+    from ..made import _business
+    user = db.get(User, agent.user_id)
+    business = (_business(user) if user else "") or "the business"
+    name = ((getattr(lead, "name", "") or "").split() or [""])[0]
+    hello = (agent.greeting or "").strip() or f"Hi{' ' + name if name else ''}, this is {agent.name or 'the assistant'} from {business}."
+    return (f"{hello} I'm {business}'s AI assistant, calling about your enquiry. "
+            "Is now a good time for a quick two-minute chat?")
+
+
+def _end(call: Call, status: str, reply: str) -> str:
+    call.status = status
+    return reply
+
+
+def _rule_reply(db: Session, agent: VoiceAgent, call: Call, text: str) -> Optional[str]:
+    """A reply the rules require instead of the script, or None. Sets the call's end status when it ends the call."""
+    from .. import opt_out
+    user_turns = [t for t in call.transcript if t["role"] == "user"]
+    if DONT_CALL.search(text) or opt_out.wants_out(text):
+        number = call.to_number or ""
+        if call.channel == "phone" and number:
+            opt_out.opt_out(db, agent.user_id, number, source="call", note=text[:200])
+        return _end(call, "opted_out", "I'm sorry for the trouble. I've taken your number off our list, and we won't call "
+                                       "you again. Have a good day. Goodbye.")
+    t0 = call.transcript[0] if call.transcript else {}
+    if t0.get("permission") == "asked" and len(user_turns) == 1:  # their answer to "is now a good time?"
+        _remember(call, permission="given")
+        if NOT_INTERESTED.search(text):
+            return _end(call, "declined", "No problem at all, thanks for your time. Have a good day. Goodbye.")
+        if NOT_NOW.search(text) or _said_no(text):
+            return _end(call, "busy", "No problem, I'll let you go. The team will get back to you at a better time. Goodbye.")
+        return None  # yes, or they just started talking: carry on with the first question
+    if NOT_INTERESTED.search(text) and not call.answers:
+        return _end(call, "declined", "No problem at all, thanks for your time. Have a good day. Goodbye.")
+    if len(user_turns) > MAX_TURNS:
+        return _end(call, "handoff", "Thanks for your patience. Someone from our team will call you back to sort out the "
+                                     "rest. Goodbye.")
+    return None
+
+
+def _record(agent: VoiceAgent, call: Call, user_text: str) -> Optional[str]:
+    """Save their words as the answer to the current question; the question, or None (a question back isn't one)."""
     asked = [t for t in call.transcript if t["role"] == "agent"]
     q_idx = len(call.answers)
-    if q_idx < len(agent.questions) and asked and not _asks(user_text):  # a question back is not their answer
-        call.answers = {**call.answers, agent.questions[q_idx]: user_text}
-        q_idx += 1
+    if q_idx < len(agent.questions) and asked and not _asks(user_text):
+        q = agent.questions[q_idx]
+        call.answers = {**call.answers, q: user_text}
+        return q
+    return None
+
+
+def _next_reply(agent: VoiceAgent, call: Call, user_text: str, write=None, facts: str = "", record: bool = True) -> str:
+    if record:
+        _record(agent, call, user_text)
+    asked = [t for t in call.transcript if t["role"] == "agent"]
+    q_idx = len(call.answers)
     remaining = agent.questions[q_idx:]
     history = "\n".join(f"{t['role']}: {t['text']}" for t in call.transcript[-12:])
     lang = ai_registry.voice_languages().get(call_lang(agent, call), LANGS.get(agent.language, "English"))
@@ -209,8 +282,14 @@ def _next_reply(agent: VoiceAgent, call: Call, user_text: str, write=None, facts
     elif _wrapping(call):
         task = "You already wrapped up. Answer them in one short sentence if needed, then say goodbye. Do not ask anything."
     else:
-        task = ("All questions are answered. Thank them, confirm the next step in one sentence and say goodbye. "
-                "Do not ask any question: the call ends after this.")
+        agreed = (call.transcript[0].get("agreed") or {}) if call.transcript else {}
+        when = ""
+        if agreed.get("at"):
+            from datetime import datetime
+            from .. import booking as B
+            when = f" Read back the time they agreed, exactly: {B.label(datetime.fromisoformat(agreed['at']))}."
+        task = ("All questions are answered. Thank them, briefly read back what was agreed (their name and the next step)"
+                f" in one sentence, and say goodbye.{when} Do not ask any question: the call ends after this.")
     said = [t["text"] for t in call.transcript if t["role"] == "agent"][-1:]
     name = next((a.split()[0] for q, a in (call.answers or {}).items() if re.search(r"\bname\b", q, re.I) and a.strip()), "")
     if name and said and re.search(rf"\b{re.escape(name)}\b", said[0], re.I):
@@ -218,7 +297,7 @@ def _next_reply(agent: VoiceAgent, call: Call, user_text: str, write=None, facts
     ai = write and write(f"Conversation so far:\n{history}\nuser: {user_text}\n\n"
              + (f"Facts about the business (the only things you may state): {facts}\n" if facts else "")
              + f"{task}\n{OFF_SCRIPT}\nReply in {lang} as the agent. {SAME_TONE.format(lang=lang, spoken=SPOKEN)}",
-             system=agent.instructions, max_tokens=220)
+             system=f"{agent.instructions}\n{HONEST}".strip(), max_tokens=220)
     if ai:
         return spoken(ai)
     if remaining:
@@ -257,32 +336,136 @@ def _process_turn(db: Session, agent: VoiceAgent, call: Call, text: str, written
     call.transcript = call.transcript + [{"role": "user", "text": text, "sentiment": s}]
     user_turns = [t["sentiment"] for t in call.transcript if t["role"] == "user"]
     call.sentiment = round(sum(user_turns) / len(user_turns), 3)
-    wrap = False
-    if HANDOFF_WORDS.search(text) or s <= -0.6:
+    wrap, offer = False, None
+    permission_turn = bool(call.transcript and call.transcript[0].get("permission") == "asked")
+    ruled = _rule_reply(db, agent, call, text)
+    if ruled:
+        reply = ruled
+    elif HANDOFF_WORDS.search(text) or s <= -0.6:
         reply = ("I understand. Let me connect you with a member of our team right away."
                  if agent.handoff_number else "I understand. A member of our team will call you back shortly.")
         call.status = "handoff"
     else:
         wrapping = _wrapping(call)
-        reply = _next_reply(agent, call, text, writer(db, agent.user_id, agent="call_assistant"), business_facts(db, agent.user_id))
+        offered = _pending_offer(call)
+        if offered and _said_yes(text):  # "yes" to the nearest free time: that is their answer
+            call.answers = {**call.answers, offered["q"]: offered["label"]}
+            _remember(call, agreed={"at": offered["at"], "kind": offered["kind"]})
+            q = None
+        elif offered and _said_no(text):
+            q = None  # the time question stays open: the assistant asks for another time
+        elif permission_turn:
+            q = None  # "yes, go ahead" is not the answer to the first question
+        elif offered and _when(db, agent.user_id, text) is None:
+            q, offer = None, offered  # neither yes, no nor another time: ask once more
+        else:
+            q = _record(agent, call, text)
+        if q and TIME_QUESTION.search(q):
+            offer = _check_time(db, agent, call, q, text)
+        if offer:
+            reply = offer["say"]
+        else:
+            reply = _next_reply(agent, call, text, writer(db, agent.user_id, agent="call_assistant"), business_facts(db, agent.user_id),
+                                record=False)
         if len(call.answers) >= len(agent.questions):
             if _asks(reply) and not wrapping:
                 wrap = True  # it asked them something: hear the answer before hanging up
             else:
                 call.status = "completed"
-    call.transcript = call.transcript + [{"role": "agent", "text": reply, **({"wrap": True} if wrap else {})}]
+    extra = {**({"wrap": True} if wrap else {}), **({"offer": offer} if offer and not wrap else {})}
+    call.transcript = call.transcript + [{"role": "agent", "text": reply, **extra}]
     db.commit()
     return {"reply": reply, "sentiment": s, "status": call.status, "call": call_out(call)}
 
 
-TIME_QUESTION = re.compile(r"\b(when|time|date|day|visit|demo|call ?back|appointment|slot|schedule)\b", re.I)
+# "When would you like to visit?", not "Is this a good time to talk?"
+TIME_QUESTION = re.compile(r"\b(when|what time|which time|date|which day|what day|visit|demo|call ?back|appointment|slot|schedule)\b", re.I)
+AGREED_SLACK = timedelta(minutes=15)  # "4:10 pm" taking the 4:00 slot counts as the time they said
+NEAREST_WITHIN_H = 2                   # look this far before the asked time (and up to the next day after it)
+
+
+YES = re.compile(r"\b(yes|yeah|yep|ok|okay|sure|fine|perfect|works|great|haan?|han|ji|theek|thik|achha|acha|avunu|sare|seri|"
+                 r"sari|howdu|houdu)\b|हाँ|हां|ठीक|అవును|సరే|ஆமா|சரி|ಹೌದು|ಸರಿ|হ্যাঁ|ঠিক", re.I)
+NO = re.compile(r"\b(no|nope|nah|not|nahi|nahin|nai|vaddu|kaadu|venda|illa|beda|another|other|different|later)\b"
+                r"|नहीं|నహీ|వద్దు|కాదు|வேண்டாம்|இல்லை|ಬೇಡ|না", re.I)
+
+
+def _said_yes(text: str) -> bool:
+    return bool(YES.search(text or "")) and not NO.search(text or "")
+
+
+def _said_no(text: str) -> bool:
+    return bool(NO.search(text or "")) and not YES.search(text or "")
+
+
+def _pending_offer(call: Call) -> Optional[dict]:
+    """The free time the assistant just offered and is waiting on a yes for, if any."""
+    agent_turns = [t for t in call.transcript if t["role"] == "agent"]
+    return (agent_turns[-1].get("offer") if agent_turns else None) or None
+
+
+def _remember(call: Call, **kv) -> None:
+    call.transcript = [{**call.transcript[0], **kv}] + call.transcript[1:]
+
+
+def _kind(question: str) -> str:
+    return "callback" if re.search(r"\bcall", question, re.I) and not re.search(r"visit|demo|appointment", question, re.I) else "visit"
+
+
+def _when(db: Session, user_id: int, text: str):
+    """The moment (naive UTC) they named, or None. Read in English first if they said it in another language."""
+    from datetime import datetime
+    from .. import booking as B
+    day, minutes = B.parse_when(text)
+    if day is None or minutes is None:
+        write = writer(db, user_id, agent="call_assistant")
+        english = write and write(f"Rewrite this day and time in plain English words, like 'tomorrow at 5 pm' or 'Saturday at "
+                                  f"11 am'. Reply with only that, or 'none'.\n{text}", max_tokens=30)
+        if english and "none" not in english.lower():
+            day, minutes = B.parse_when(english)
+    if day is None or minutes is None:
+        return None
+    return B.to_utc(datetime.combine(day, datetime.min.time()) + timedelta(minutes=minutes))
+
+
+def _check_time(db: Session, agent: VoiceAgent, call: Call, question: str, text: str) -> Optional[dict]:
+    """They just named a time. Free: it is agreed. Taken: their answer is put back and the assistant offers the nearest
+    free time, booking it only once they say yes (owner, 2026-11-29). None means carry on as usual."""
+    from .. import booking as B
+    from ..models import Lead
+    uid = agent.user_id
+    if not B.is_on(db, uid):
+        return None
+    want = _when(db, uid, text)
+    if want is None:
+        return None  # the team confirms it after the call
+    kind = _kind(question)
+    lead = db.get(Lead, call.lead_id) if call.lead_id else None
+    phone = (lead.phone if lead else "") or call.to_number or ""
+    slots = B.free_slots(db, uid, kind, start=want - timedelta(hours=NEAREST_WITHIN_H), days=2, phone=phone)
+    if not slots:
+        return None
+    at = B.nearest(slots, want, 1)[0]
+    if abs(at - want) <= AGREED_SLACK:
+        _remember(call, agreed={"at": at.isoformat(), "kind": kind})
+        return None
+    call.answers = {k: v for k, v in call.answers.items() if k != question}
+    asked_for, free = B.label(want), B.label(at)
+    english = f"Sorry, {asked_for} is already booked. The nearest free time is {free}. Does that work for you?"
+    lang = ai_registry.voice_languages().get(call_lang(agent, call), "English")
+    say = english
+    if not lang.lower().startswith("english"):
+        write = writer(db, uid, agent="call_assistant")
+        said = write and write(f"Say this in {lang}, as one or two short spoken sentences on a phone call, keeping the day and "
+                               f"time exact. Reply with only what to say.\n{english}", max_tokens=120)
+        say = spoken(said) if said else english
+    return {"say": say, "q": question, "at": at.isoformat(), "label": free, "kind": kind}
 
 
 def _book_from_call(db: Session, user_id: int, call: Call) -> None:
-    """The time a caller agreed on the call goes on the calendar (owner, 2026-11-29: call -> calendar), when the
-    owner has set their hours. The nearest free slot that day within two hours is taken; otherwise the lead says
-    which time they asked for, so the team can confirm it."""
-    from datetime import datetime, timedelta
+    """The time agreed on the call goes on the calendar (owner, 2026-11-29: call -> calendar). Only a time the caller
+    said yes to is booked: either the time they named, which was free, or the nearest free one they accepted."""
+    from datetime import datetime
     from .. import booking as B
     from ..models import Lead
     from .leads import add_event
@@ -290,37 +473,28 @@ def _book_from_call(db: Session, user_id: int, call: Call) -> None:
     if not asked or not B.is_on(db, user_id):
         return
     question, text = asked[-1]
-    kind = "callback" if re.search(r"\bcall", question, re.I) and not re.search(r"visit|demo|appointment", question, re.I) else "visit"
-    day, minutes = B.parse_when(text)
-    if day is None or minutes is None:  # spoken in Telugu, Tamil...: read it in English first
-        write = writer(db, user_id, agent="call_assistant")
-        english = write and write(f"Rewrite this day and time in plain English words, like 'tomorrow at 5 pm' or 'Saturday at "
-                                  f"11 am'. Reply with only that, or 'none'.\n{text}", max_tokens=30)
-        if english and "none" not in english.lower():
-            day, minutes = B.parse_when(english)
     user, lead = db.get(User, user_id), (db.get(Lead, call.lead_id) if call.lead_id else None)
-    if not user or day is None or minutes is None:
+    agreed = (call.transcript[0].get("agreed") if call.transcript else None) or {}
+    if not user or not agreed.get("at"):
         if lead:
             add_event(db, lead, "call", "Asked for a time on the call", f"They said: {text[:200]}. Confirm a time with them.")
             db.commit()
         return
-    want = B.to_utc(datetime.combine(day, datetime.min.time()) + timedelta(minutes=minutes))
+    at, kind = datetime.fromisoformat(agreed["at"]), agreed.get("kind") or _kind(question)
     phone = (lead.phone if lead else "") or call.to_number or ""
-    slots = [x for x in B.free_slots(db, user_id, kind, start=want - timedelta(hours=2), days=1, phone=phone) if abs(x - want) <= timedelta(hours=2)]
-    if not slots:
-        if lead:
-            add_event(db, lead, "call", "Asked for a time that isn't free", f"They said: {text[:200]}. Offer them another time.")
-            db.commit()
-        return
-    at = B.nearest(slots, want, 1)[0]
     try:
         b = B.book(db, user, at, kind=kind, lead=lead, source="call", name=(lead.name if lead else ""), phone=phone,
                    note=f"Agreed on a call: {text[:200]}")
-    except B.SlotTaken:
+    except B.SlotTaken:  # someone took it in the minutes since
+        if lead:
+            add_event(db, lead, "call", "Agreed time was taken meanwhile", f"They agreed to {B.label(at)}. Offer them another time.")
+            db.commit()
         return
     if lead:
         add_event(db, lead, "call", "Booked on the call", B.booking_out(db, b).get("label", ""))
         db.commit()
+        from .bookings import _tell
+        _tell(db, user, b, "booked")  # they also get it in writing, and can reply CHANGE
 
 
 def _finish(db: Session, user_id: int, call: Call, bg: Optional[BackgroundTasks]) -> None:
@@ -360,7 +534,8 @@ def incoming_greeting(db: Session, agent: VoiceAgent) -> str:
     from ..made import _business
     user = db.get(User, agent.user_id)
     first = agent.questions[0] if agent.questions else "How can I help you today?"
-    return f"Hello, thank you for calling {_business(user) if user else 'us'}. I can help you right away. {first}".strip()
+    business = _business(user) if user else "us"
+    return f"Hello, thank you for calling {business}. I'm {business}'s AI assistant, and I can help you right away. {first}".strip()
 
 
 class StartIn(BaseModel):
@@ -372,8 +547,9 @@ def start_call(aid: int, body: Optional[StartIn] = None, user: User = Depends(cu
     a = _agent(db, user, aid)
     first = a.questions[0] if a.questions else "How can I help you today?"
     incoming = bool(body and body.incoming)
-    greeting = incoming_greeting(db, a) if incoming else f"{a.greeting} {first}".strip()
-    c = Call(user_id=user.id, agent_id=a.id, channel="browser", transcript=[{"role": "agent", "text": greeting, **({"incoming": True} if incoming else {})}])
+    greeting = incoming_greeting(db, a) if incoming else outbound_opening(db, a)
+    c = Call(user_id=user.id, agent_id=a.id, channel="browser",
+             transcript=[{"role": "agent", "text": greeting, **({"incoming": True} if incoming else {"permission": "asked"})}])
     db.add(c)
     db.commit()
     return {"reply": greeting, "audio_url": _browser_audio(a, c, greeting), "listens": speech.listens(), "call": call_out(c)}
@@ -474,11 +650,13 @@ def _dial(db: Session, c: Call) -> None:
     c.status = "active"  # before dialling: Twilio's /start webhook only answers active calls
     db.commit()
     r = httpx.post(f"https://api.twilio.com/2010-04-01/Accounts/{sid}/Calls.json", auth=(sid, tok), timeout=30,
-                   data={"To": c.to_number, "From": frm, "Url": f"{settings.public_url}/api/public/voice/twilio/{c.id}/start"})
+                   data={"To": c.to_number, "From": frm, "Url": f"{settings.public_url}/api/public/voice/twilio/{c.id}/start",
+                         "MachineDetection": "Enable",  # an answering machine is not talked to (twilio_start)
+                         "StatusCallback": f"{settings.public_url}/api/public/voice/twilio/{c.id}/status"})  # unanswered: missed()
     if r.status_code >= 400:
         c.status = "failed"
         db.commit()
-        raise HTTPException(502, f"Twilio error: {r.text[:300]}")
+        raise refused("Your phone line (Twilio)", r, "the call")
 
 
 def place_phone_call(db: Session, user: User, agent: VoiceAgent, to: str, lead_id: Optional[int] = None) -> Call:
@@ -497,7 +675,7 @@ def place_phone_call(db: Session, user: User, agent: VoiceAgent, to: str, lead_i
     lang = speech.call_language(agent.language, (lead.message if lead and lead.user_id == user.id else "") or "", written=True)
     c = Call(user_id=user.id, agent_id=agent.id, channel="phone", to_number=to, lead_id=lead_id,
              status="active" if call_hours.is_open(to) else "scheduled", created_at=call_hours.now(),
-             transcript=[{"role": "agent", "text": f"{agent.greeting} {first}".strip(), "lang": lang}])
+             transcript=[{"role": "agent", "text": outbound_opening(db, agent, lead), "lang": lang, "permission": "asked"}])
     db.add(c)
     db.commit()
     if c.status == "active":
@@ -616,7 +794,7 @@ def incoming_connect(user: User = Depends(current_user), db: Session = Depends(g
     u = httpx.post(f"https://api.twilio.com/2010-04-01/Accounts/{sid}/IncomingPhoneNumbers/{nums[0]['sid']}.json", auth=(sid, tok),
                    data={"VoiceUrl": _incoming_url(user.id), "VoiceMethod": "POST"}, timeout=20)
     if u.status_code >= 400:
-        raise HTTPException(502, f"Twilio error: {u.text[:300]}")
+        raise refused("Your phone line (Twilio)", u, "the change")
     integ = get_integration(db, user.id, "twilio")
     if integ:
         integ.meta = {**(integ.meta or {}), "answers_incoming": True}
@@ -662,12 +840,142 @@ def voice_audio(token: str):
 
 
 @router.post("/api/public/voice/twilio/{cid}/start")
-def twilio_start(cid: int, tw: TwilioRequest = Depends(twilio_request), db: Session = Depends(get_db)):
+def twilio_start(cid: int, AnsweredBy: str = Form(""), tw: TwilioRequest = Depends(twilio_request), db: Session = Depends(get_db)):
     c = db.get(Call, cid)
     if not c:
         raise HTTPException(404)
     tw.verify(_twilio_token(db, c.user_id))
+    if AnsweredBy.startswith("machine") or AnsweredBy == "fax":  # voicemail: hang up, no robot message left
+        c.status = "voicemail"
+        if c.lead_id:
+            from ..models import Lead
+            from .leads import add_event
+            lead = db.get(Lead, c.lead_id)
+            if lead:
+                add_event(db, lead, "call", "Went to voicemail", "No message was left. Try again later or send a WhatsApp.")
+        db.commit()
+        return Response('<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>', media_type="application/xml")
     return _twiml(db.get(VoiceAgent, c.agent_id), c, c.transcript[0]["text"], True)
+
+
+# ---- a lead who couldn't pick up (owner, 2026-11-29: "what if the customer is interested but couldn't lift the call?")
+# Right away a WhatsApp ("sorry we missed you: reply with a good time, or book here"), then up to two more tries:
+# about 2 hours later and the next day, inside calling hours. Any reply, booking, opt-out or answered call stops them.
+MISSED = {"no-answer", "busy", "failed", "canceled"}
+RETRY_AFTER = (2 * 3600, 22 * 3600)  # seconds after the 1st and 2nd missed try
+MAX_TRIES = 1 + len(RETRY_AFTER)
+
+
+@router.post("/api/public/voice/twilio/{cid}/status")
+def twilio_status(cid: int, CallStatus: str = Form(""), tw: TwilioRequest = Depends(twilio_request), db: Session = Depends(get_db)):
+    """Twilio's last word on a call. A call nobody really answered is followed up instead of left 'on the call'."""
+    c = db.get(Call, cid)
+    if not c:
+        raise HTTPException(404)
+    tw.verify(_twilio_token(db, c.user_id))
+    if (c.transcript[0] if c.transcript else {}).get("followed_up"):
+        return Response(status_code=204)  # Twilio retries a callback it thinks failed: follow up only once
+    if CallStatus in MISSED or c.status in ("voicemail", "no_answer", "busy") or (CallStatus == "completed" and c.status == "active"
+                                                          and not [t for t in c.transcript if t["role"] == "user"]):
+        missed(db, c)
+    elif CallStatus == "completed" and c.status == "active":
+        c.status = "ended"  # they hung up part-way: what they said is kept, the team can follow up
+        db.commit()
+    return Response(status_code=204)
+
+
+def missed(db: Session, c: Call) -> None:
+    from .. import jobs, lead_reply, opt_out
+    from ..models import Lead
+    from .leads import add_event
+    said_busy = c.status == "busy"  # they picked up and said "not now": try later, no "missed you" message
+    if c.status not in ("voicemail", "no_answer", "busy"):
+        c.status = "missed"
+    tries = int((c.transcript[0] if c.transcript else {}).get("try", 1))
+    if c.transcript:
+        _remember(c, followed_up=True)
+    lead = db.get(Lead, c.lead_id) if c.lead_id else None
+    db.commit()
+    if not lead or opt_out.is_out(db, c.user_id, c.to_number or lead.phone or ""):
+        return
+    more = tries < MAX_TRIES
+    add_event(db, lead, "call", f"Busy, asked us to call later (try {tries} of {MAX_TRIES})" if said_busy else
+              f"Didn't pick up (try {tries} of {MAX_TRIES})",
+              "We'll try again later." if more else "No more automatic tries. Call them yourself if they're worth it.")
+    db.commit()
+    if tries == 1 and not said_busy:
+        _missed_message(db, c.user_id, lead)
+    if more:
+        jobs.enqueue(db, "call_retry", {"lead_id": lead.id, "agent_id": c.agent_id, "number": c.to_number, "tries": tries,
+                                        "since": c.created_at.isoformat()},
+                     user_id=c.user_id, key=f"call_retry:{lead.id}:{c.created_at:%Y%m%d}:{tries}",
+                     delay_s=RETRY_AFTER[tries - 1], max_attempts=2)
+
+
+def _missed_message(db: Session, user_id: int, lead) -> None:
+    """One WhatsApp straight after the first missed try: sent when the chat is open, otherwise drafted on the lead."""
+    from .. import booking as B, lead_reply
+    from ..made import _business
+    from ..services import get_integration
+    from .leads import add_event
+    from .whatsapp import send_whatsapp
+    user = db.get(User, user_id)
+    if not user or not lead.phone:
+        return
+    first = (lead.name or "").split()[0] if (lead.name or "").strip() else ""
+    link = B.page_url(B.get_settings(db, user_id)) if B.is_on(db, user_id) else ""
+    text = (f"Hi{' ' + first if first else ''}, this is {_business(user)}. We just tried calling you about your enquiry "
+            "and missed you. Reply here with a good time to talk"
+            + (f", or pick a time that suits you: {link}" if link else ".") )
+    lang = lead_reply.language_of(db, lead)
+    if lang and lang != "en":
+        text = lead_reply.translate(db, user, text, lang) or text
+    if get_integration(db, user_id, "whatsapp") and lead_reply.window_open(db, user_id, lead.phone):
+        try:
+            send_whatsapp(db, user_id, lead.phone, text, lead.name, sent_by="agent")
+            add_event(db, lead, "call", "Sent a 'sorry we missed you' message", text[:300])
+            db.commit()
+            return
+        except HTTPException:
+            pass
+    add_event(db, lead, "call", "Message ready to send", text, draft=True)
+    db.commit()
+
+
+def retry_call(lead_id: int, agent_id: Optional[int], number: str, tries: int, since: str) -> None:
+    """Job entry point (kind call_retry): ring a lead who missed the last call, unless they've since got in touch."""
+    from datetime import datetime
+    from .. import opt_out
+    from ..db import SessionLocal
+    from ..models import Booking, Lead, WaMessage
+    from .leads import add_event
+    db = SessionLocal()
+    try:
+        lead = db.get(Lead, lead_id)
+        if not lead or opt_out.is_out(db, lead.user_id, number) or lead.stage in ("won", "lost"):
+            return
+        after, digits = datetime.fromisoformat(since), re.sub(r"\D", "", number)[-10:]
+        replied = db.scalar(select(WaMessage.id).where(WaMessage.user_id == lead.user_id, WaMessage.direction == "in",
+                                                       WaMessage.contact.like(f"%{digits}"),
+                                                       WaMessage.created_at > after))
+        booked = db.scalar(select(Booking.id).where(Booking.lead_id == lead.id, Booking.created_at > after))
+        talked = db.scalar(select(Call.id).where(Call.lead_id == lead.id, Call.created_at > after,
+                                                 Call.status.in_(("active", "completed", "handoff", "ended", "scheduled"))))
+        if replied or booked or talked:
+            return  # they got in touch another way: no more calls
+        user = db.get(User, lead.user_id)
+        agent = (db.get(VoiceAgent, agent_id) if agent_id else None)
+        if not user or not agent or agent.user_id != user.id or agent.enabled is False:
+            return
+        try:
+            c = place_phone_call(db, user, agent, number, lead_id=lead.id)
+            c.transcript = [{**c.transcript[0], "try": tries + 1}] + c.transcript[1:]
+            db.commit()
+        except HTTPException as e:
+            add_event(db, lead, "call", "Couldn't try the call again", str(e.detail))
+            db.commit()
+    finally:
+        db.close()
 
 
 @router.post("/api/public/voice/twilio/{cid}/turn")
@@ -679,7 +987,16 @@ def twilio_turn(cid: int, bg: BackgroundTasks, SpeechResult: str = Form(""), tw:
     tw.verify(_twilio_token(db, c.user_id))
     agent = db.get(VoiceAgent, c.agent_id)
     if not SpeechResult:
-        return _twiml(agent, c, "Sorry, I didn't catch that. Could you repeat?", True)
+        quiet = int(c.transcript[0].get("silence", 0)) + 1 if c.transcript else 1
+        _remember(c, silence=quiet)
+        if quiet > MAX_SILENCE:  # nobody there: don't keep talking to an empty line
+            c.status = "no_answer"
+            db.commit()
+            return _twiml(agent, c, "I can't hear you, so I'll let you go. We'll send you a message instead. Goodbye.", False)
+        db.commit()
+        return _twiml(agent, c, "Sorry, I didn't catch that. Could you say that again?", True)
+    if c.transcript and c.transcript[0].get("silence"):
+        _remember(c, silence=0)
     out = _process_turn(db, agent, c, SpeechResult)  # switches to the caller's language when they do
     if c.status != "active":
         _finish(db, c.user_id, c, bg)

@@ -370,6 +370,9 @@ def _form(c: Campaign, acct: Account, link: str) -> str:
                               if link.startswith("https://") else {"button_type": "NONE"})},
         "block_display_for_non_targeted_viewer": True,
     }
+    if lf.get("call_back"):  # the person's own yes before the assistant rings them (meta_leads.said_call_me)
+        body["questions"].append({"type": "CUSTOM", "key": "call_me", "label": "Can we call you back about this?",
+                                  "options": [{"key": "yes", "value": "Yes, call me"}, {"key": "no", "value": "No, WhatsApp is fine"}]})
     if lf.get("higher_intent"):  # an extra "review your answers" screen: fewer, more serious leads
         body["is_optimized_for_quality"] = True
     out = _call("POST", f"{acct.page_id}/leadgen_forms", acct.page_token or acct.token, "lead form", data=body)

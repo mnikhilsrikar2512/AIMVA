@@ -392,11 +392,9 @@ function EngineSelect({ engines, engine, setEngine, chosen }) {
           {engines.map((e) => <option key={e.ref} value={e.ref}>{e.name}</option>)}
         </select>
       </Field>
+      {/* No talk of models or what isn't switched on (owner, 2026-11-29): one plain tip, only when it helps. */}
       {chosen && !chosen.precise && (
-        <p className="rounded-xl bg-warm-soft p-3 text-xs text-warm">
-          The free model can't repaint one spot, so it redraws the picture and AIMVA keeps only the parts you marked.
-          Quick edits can look patched. Precise edits and object selection aren't switched on for your account yet.
-        </p>
+        <p className="text-xs text-muted">Tip: mark a little more than the spot itself for the smoothest result.</p>
       )}
     </>
   );
@@ -422,7 +420,6 @@ function MorePanel({ busy, chosen, info, source, onExtend, onBackground, onUpsca
             );
           })}
         </div>
-        {chosen && !chosen.precise && <p className="mt-2 text-xs text-warm">Free model: the edges are redrawn separately and may not match perfectly.</p>}
       </section>
       {/* Only tools that work are shown (owner, 2026-11-29): a new background can still be asked for in words. */}
       {info?.replace_background && (
@@ -437,7 +434,7 @@ function MorePanel({ busy, chosen, info, source, onExtend, onBackground, onUpsca
       )}
       <section>
         <p className="flex items-center gap-1.5 text-sm font-semibold text-strong"><Wand2 className="size-4" /> Upscale</p>
-        <p className="mb-2 mt-0.5 text-xs text-muted">{info?.ai_upscale ? "AI upscaling adds real detail." : "Basic high-quality resize. AI upscaling isn't switched on for your account yet."}</p>
+        <p className="mb-2 mt-0.5 text-xs text-muted">{info?.ai_upscale ? "A larger copy with real detail added." : "A larger, high-quality copy."}</p>
         <div className="flex gap-2">
           <Button variant="ghost" size="sm" disabled={busy} onClick={() => onUpscale(2)}>2× larger</Button>
           <Button variant="ghost" size="sm" disabled={busy} onClick={() => onUpscale(4)}>4× larger</Button>

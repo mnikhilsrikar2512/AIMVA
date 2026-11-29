@@ -47,14 +47,19 @@ function Avatar({ brand, logo, size = 32, square, ring }) {
   );
 }
 
-function AdImage({ src, className }) {
+function AdImage({ src, className, ad }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [src]);
   return src && !failed ? (
     <img src={src} alt="" className={cx("block w-full object-cover", className)} onError={() => setFailed(true)} />
   ) : (
-    <div className={cx("grid w-full place-items-center bg-gradient-to-br from-indigo-200 via-sky-100 to-cyan-100 text-[11px] font-medium text-slate-500", className)}>
-      Your ad image
+    // No picture yet: the brand on a calm panel, never an empty box labelled "Your ad image" (owner, 2026-11-29).
+    <div className={cx("grid w-full place-items-center bg-gradient-to-br from-slate-800 to-slate-600 p-4 text-center text-white", className)}>
+      <span>
+        {ad?.logo ? <img src={ad.logo} alt="" className="mx-auto mb-2 size-10 rounded-md bg-white object-contain p-1" /> : null}
+        <span className="block text-base font-semibold leading-tight">{ad?.headline || ad?.brand}</span>
+        {ad?.brand && ad?.headline && <span className="mt-1 block text-[11px] text-white/70">{ad.brand}</span>}
+      </span>
     </div>
   );
 }
@@ -97,7 +102,7 @@ function Facebook({ ad }) {
           <I d="M6 6l12 12M18 6 6 18" size={20} className="text-[#65676b]" />
         </div>
         <Clamp text={ad.text} limit={120} more="See more" className="px-3 pb-2.5 pt-2 text-[14px] leading-[1.34]" />
-        <AdImage src={ad.image} className="aspect-square" />
+        <AdImage ad={ad} src={ad.image} className="aspect-square" />
         <div className="flex items-center gap-3 bg-[#f0f2f5] px-3 py-2.5">
           <div className="min-w-0 flex-1 leading-tight">
             <p className="truncate text-[11.5px] uppercase text-[#65676b]">{ad.domain}</p>
@@ -152,7 +157,7 @@ function Instagram({ ad }) {
         </div>
         <Dots />
       </div>
-      <AdImage src={ad.image} className="aspect-[4/5] max-h-[300px]" />
+      <AdImage ad={ad} src={ad.image} className="aspect-[4/5] max-h-[300px]" />
       <div className="flex items-center justify-between border-b border-[#efefef] bg-[#0095f6] px-3.5 py-2.5 text-[13.5px] font-semibold text-white">
         {ad.cta}<I d="m9 6 6 6-6 6" size={18} sw={2.2} />
       </div>
@@ -184,7 +189,7 @@ function Instagram({ ad }) {
 function Story({ ad }) {
   return (
     <div className="relative h-[540px] w-full overflow-hidden rounded-t-[10px] bg-black text-white">
-      <AdImage src={ad.image} className="absolute inset-0 h-full" />
+      <AdImage ad={ad} src={ad.image} className="absolute inset-0 h-full" />
       <div className="absolute inset-0 bg-gradient-to-b from-black/45 via-transparent via-40% to-black/75" />
       <div className="absolute inset-x-2 top-2 flex gap-[3px]">
         <div className="h-[2px] flex-1 overflow-hidden rounded bg-white/35"><div className="h-full w-full origin-left animate-[storybar_4.2s_linear] bg-white" /></div>
@@ -288,7 +293,7 @@ function LinkedIn({ ad }) {
           <span className="flex items-center gap-1 text-[14px] font-semibold text-[#0a66c2]"><I d="M12 5v14M5 12h14" size={16} sw={2.6} />Follow</span>
         </div>
         <Clamp text={ad.text} limit={110} more="more" className="px-3 pb-2.5 pt-2 text-[14px] leading-[1.42]" />
-        <AdImage src={ad.image} className="aspect-[1.91/1]" />
+        <AdImage ad={ad} src={ad.image} className="aspect-[1.91/1]" />
         <div className="flex items-center gap-3 bg-[#eef3f8] px-3 py-2.5">
           <div className="min-w-0 flex-1 leading-tight">
             <p className="line-clamp-2 text-[14px] font-semibold">{ad.headline}</p>
@@ -383,8 +388,8 @@ export default function AdPlacements({ creative = {}, brand, domain, logo, conne
     logo,
     handle: handle || "yourbrand",
     domain: domain || `${handle || "yourbrand"}.com`,
-    headline: creative.headline || "Your headline goes here",
-    text: creative.text || "Your primary text appears here. Use the AI copy button to write it in seconds.",
+    headline: creative.headline || brand || "Your offer",
+    text: creative.text || (creative.headline ? `${creative.headline}. Tap to find out more.` : `${brand || "We"} can help. Tap to find out more.`),
     image: creative.image_url,
     cta: creative.cta || "Learn more",
     query: `${(creative.headline || brand || "best offers").toLowerCase().slice(0, 40)} near me`,

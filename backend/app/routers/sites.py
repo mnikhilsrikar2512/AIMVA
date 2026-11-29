@@ -26,6 +26,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, object_session
 
 from ..site_motion import add_motion
+from ..provider_errors import refused
 from ..config import settings
 from ..db import get_db
 from ..brand import UPLOADS, asset_bytes, primary_logo
@@ -1843,7 +1844,7 @@ def _deploy(site_id: int, body: DeployIn, user: User, db: Session):
         if not site_ref:
             r = httpx.post("https://api.netlify.com/api/v1/sites", headers=hdr, json={"name": s.slug}, timeout=30)
             if r.status_code >= 400:
-                raise HTTPException(502, f"Netlify error: {r.text[:200]}")
+                raise refused("Netlify", r, "the page")
             site_ref = r.json()["id"]
             s.brief = {**s.brief, "_netlify_id": site_ref}
         buf = io.BytesIO()
@@ -1854,7 +1855,7 @@ def _deploy(site_id: int, body: DeployIn, user: User, db: Session):
         r = httpx.post(f"https://api.netlify.com/api/v1/sites/{site_ref}/deploys",
                        headers={**hdr, "Content-Type": "application/zip"}, content=buf.getvalue(), timeout=60)
         if r.status_code >= 400:
-            raise HTTPException(502, f"Netlify error: {r.text[:200]}")
+            raise refused("Netlify", r, "the page")
         d = r.json()
         s.deploy_target, s.deploy_url = "netlify", d.get("ssl_url") or d.get("url") or ""
     elif body.target == "vercel":
@@ -1867,7 +1868,7 @@ def _deploy(site_id: int, body: DeployIn, user: User, db: Session):
                              + [{"file": f"{p['slug']}/index.html", "data": with_nav(p["html"], s, p["slug"], "/")} for p in s.pages or []]},
                        timeout=60)
         if r.status_code >= 400:
-            raise HTTPException(502, f"Vercel error: {r.text[:200]}")
+            raise refused("Vercel", r, "the page")
         s.deploy_target, s.deploy_url = "vercel", "https://" + r.json().get("url", "")
     else:
         raise HTTPException(400, "Supported targets: aimva, netlify, vercel.")

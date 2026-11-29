@@ -76,12 +76,13 @@ def test_voice_call_appears_on_lead(auth_client, db):
     cid = auth_client.post(f"/api/voice/agents/{agent['id']}/calls").json()["call"]["id"]
     db.get(Call, cid).channel = "phone"  # a real call: practice calls never make a lead
     db.commit()
+    auth_client.post(f"/api/voice/calls/{cid}/turn", json={"text": "Yes, go on"})
     auth_client.post(f"/api/voice/calls/{cid}/turn", json={"text": "I'm Meera"})
     out = auth_client.post(f"/api/voice/calls/{cid}/turn", json={"text": "meera@x.com, thanks so much"}).json()
     v = lead_view(auth_client, out["call"]["lead_id"])
     call = next(i for i in v["timeline"] if i["kind"] == "call")
     assert call["meta"]["status"] == "completed" and call["meta"]["sentiment"] > 0
-    assert "meera@x.com" in call["body"] and call["meta"]["turns"] == 5
+    assert "meera@x.com" in call["body"] and call["meta"]["turns"] == 7
 
 
 def test_unchanged_stage_records_nothing(auth_client):

@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from .. import call_hours, lead_quality, lead_reply, live, opt_out
 from ..db import SessionLocal, get_db
+from ..provider_errors import refused
 from ..models import Lead, LeadEvent, User, WaMessage, utcnow
 from ..security import current_user
 from ..services import get_integration, score_lead
@@ -143,7 +144,7 @@ def _sync_google(db: Session, user_id: int, leads: list) -> str:
                    params={"valueInputOption": "RAW", "insertDataOption": "INSERT_ROWS"},
                    headers={"Authorization": f"Bearer {token}"}, json={"values": [_row(l) for l in leads]}, timeout=30)
     if r.status_code >= 400:
-        raise HTTPException(502, f"Google Sheets error: {r.text[:200]}")
+        raise refused("Google Sheets", r)
     return "google_sheets"
 
 
@@ -160,7 +161,7 @@ def _sync_onedrive(db: Session, user_id: int) -> str:
                   headers={"Authorization": f"Bearer {token}", "Content-Type": "text/csv"},
                   content=buf.getvalue().encode(), timeout=30)
     if r.status_code >= 400:
-        raise HTTPException(502, f"OneDrive error: {r.text[:200]}")
+        raise refused("OneDrive", r)
     return "onedrive"
 
 

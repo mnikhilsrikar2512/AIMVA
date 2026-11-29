@@ -14,6 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..config import settings
+from ..provider_errors import refused
 from ..db import get_db
 from ..models import Campaign, User
 from ..security import current_user
@@ -168,7 +169,7 @@ def meta_ad_accounts(user: User = Depends(current_user), db: Session = Depends(g
         raise HTTPException(400, "Connect your Meta account first.")
     r = httpx.get(f"{GRAPH}/me/adaccounts", params={"fields": "id,name,currency,account_status", "access_token": token}, timeout=30)
     if r.status_code >= 400:
-        raise HTTPException(502, f"Meta error: {r.text[:200]}")
+        raise refused("Meta", r)
     return r.json().get("data", [])
 
 

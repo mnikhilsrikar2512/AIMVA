@@ -152,13 +152,13 @@ function Integrations() {
                   </div>
                   <p className="mt-0.5 text-xs text-muted">
                     {i.connected ? `Connected${i.meta?.phone_number_id ? ` · number ${i.meta.phone_number_id}` : ""}` :
-                      i.app_configured ? (i.type === "oauth" ? "Sign in with OAuth" : "Paste an API key") :
+                      i.app_configured ? (i.type === "oauth" ? "Sign in to your account" : "Paste your access key") :
                         <span className="text-warm">Not available yet</span>}
                   </p>
                   <a href={i.docs} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs text-brand-2 hover:underline">Setup guide <ExternalLink className="size-3" /></a>
                 </div>
                 {i.connected ? (
-                  <Button variant="ghost" size="sm" onClick={() => confirm(`Disconnect ${i.label}?`) && run(async () => { await del(`/api/integrations/${i.provider}`); reload(); }, "Disconnected")}>
+                  <Button variant="ghost" size="sm" onClick={() => confirm(`Disconnect ${i.label}? AIMVA stops using that account. Nothing is deleted there, and you can connect it again any time.`) && run(async () => { await del(`/api/integrations/${i.provider}`); reload(); }, "Disconnected")}>
                     <Unplug className="size-3.5" /> Disconnect
                   </Button>
                 ) : (

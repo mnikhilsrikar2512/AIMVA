@@ -313,7 +313,6 @@ def public_book(key: str, body: PublicBookIn, request: Request, bg: BackgroundTa
 # ---- calendar feed: AIMVA bookings in Google, Apple or Outlook calendars ---------------------------------------
 # A secret, read-only link (iCalendar). The owner subscribes to it once in their own calendar app; bookings show
 # up there and stay in step as they change. Nothing is written back.
-FEED_PURPOSE = "calendar-feed"
 
 
 def _ics_text(s: str) -> str:
@@ -328,27 +327,35 @@ def _ics_time(t: datetime) -> str:
     return t.strftime("%Y%m%dT%H%M%SZ")  # stored in UTC
 
 
-@router.get("/api/bookings/feed")
-def feed_link(user: User = Depends(current_user)):
-    import jwt
+def _feed_url(db: Session, user: User, reset: bool = False) -> dict:
+    import secrets
     from ..config import settings
-    token = jwt.encode({"u": user.id, "p": FEED_PURPOSE}, settings.secret_key, "HS256")
-    url = f"{settings.public_url}/api/public/calendar/{token}.ics"
+    s = B.get_settings(db, user.id)
+    if reset or not s.feed_key:
+        s.feed_key = secrets.token_urlsafe(24)
+        db.commit()
+    url = f"{settings.public_url}/api/public/calendar/{s.feed_key}.ics"
     return {"url": url, "webcal": re.sub(r"^https?://", "webcal://", url)}
+
+
+@router.get("/api/bookings/feed")
+def feed_link(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return _feed_url(db, user)
+
+
+@router.post("/api/bookings/feed/reset")
+def feed_reset(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """A new secret link; the old one stops working at once (a link that was shared or leaked)."""
+    return _feed_url(db, user, reset=True)
 
 
 @router.get("/api/public/calendar/{token}.ics")
 def calendar_feed(token: str, db: Session = Depends(get_db)):
-    import jwt
     from fastapi.responses import Response
-    from ..config import settings
-    try:
-        d = jwt.decode(token, settings.secret_key, algorithms=["HS256"])
-    except jwt.PyJWTError:
+    s = db.scalar(select(B.BookingSettings).where(B.BookingSettings.feed_key == token)) if len(token) >= 24 else None
+    if not s:
         raise HTTPException(404)
-    if d.get("p") != FEED_PURPOSE or not db.get(User, d.get("u")):
-        raise HTTPException(404)
-    uid = d["u"]
+    uid = s.user_id
     now = B.now()
     rows = db.scalars(select(Booking).where(Booking.user_id == uid, Booking.status.in_(("booked", "done")),
                                             Booking.starts_at >= now - timedelta(days=30), Booking.starts_at < now + timedelta(days=180))
