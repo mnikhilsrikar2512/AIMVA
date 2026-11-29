@@ -35,6 +35,29 @@ LANG_NAMES = {"hi": "Hindi", "te": "Telugu", "ta": "Tamil", "kn": "Kannada", "ml
               "bn": "Bengali", "gu": "Gujarati", "pa": "Punjabi", "ur": "Urdu", "en": "English", "hinglish": "Hinglish"}
 
 
+def lang_name(code) -> str:
+    """"te-IN" -> Telugu, "hi-Latn" -> Hinglish, "te-Latn" -> Telugu (English letters). Owners never see codes
+    (layman walkthrough 2026-11-29: the brand book said "te-IN, hi-Latn, English")."""
+    c = str(code).strip()
+    low = c.lower().replace("_", "-")
+    base = low.split("-")[0]
+    base = {"od": "or"}.get(base, base)
+    names = {**LANG_NAMES, "or": "Odia"}
+    if low in names:
+        return names[low]
+    if base not in names:
+        return c
+    if low.endswith("-latn"):
+        return "Hinglish" if base == "hi" else f"{names[base]} (English letters)"
+    return names[base]
+
+
+def _real_offer(offer: str, idea: str) -> str:
+    """Setup copies the first words of the idea into "offer". That isn't an offer: show it only when it's different."""
+    o = (offer or "").strip()
+    return "" if o and (idea or "").strip().startswith(o[:150]) else o
+
+
 def _edits(ws: User) -> dict:
     return dict((ws.onboarding_answers or {}).get("brand_book") or {})
 
@@ -84,10 +107,10 @@ def build(db: Session, ws: User) -> dict:
         "name": (kit.name if kit and kit.name else "") or ws.company or profile.get("name") or "",
         "tagline": (kit.tagline if kit else "") or brief.get("subheadline", ""),
         "what": answers.get("idea") or brief.get("about") or "",
-        "offer": profile.get("offer") or brief.get("offer") or "",
+        "offer": _real_offer(profile.get("offer") or brief.get("offer") or "", answers.get("idea") or ""),
         "audience": (kit.audience if kit else "") or profile.get("audience") or brief.get("audience") or "",
         "area": profile.get("area") or profile.get("city") or brief.get("location_line") or "",
-        "languages": [LANG_NAMES.get(str(l).lower(), str(l)) for l in langs],
+        "languages": list(dict.fromkeys(lang_name(l) for l in langs if l)),
         "voice": (kit.voice if kit else "") or "friendly",
         "voice_notes": (kit.voice_notes if kit else "") or "",
         "colors": colors,

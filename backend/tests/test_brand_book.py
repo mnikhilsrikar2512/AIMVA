@@ -69,3 +69,25 @@ def test_no_kit_no_page_gets_colours_for_the_kind_of_business(auth_client, db):
     book = auth_client.get("/api/brand/book").json()
     assert book["colors"][0].lower() == m["primary"].lower() and book["font_heading"] == m["font_heading"]
     assert brand_book.effective_kit(db, u).colors  # pictures pick them up too
+
+
+# ---- layman walkthrough 2026-11-29: an empty kit after setup, codes for languages, the idea shown as the "offer" ----
+def test_kit_and_book_start_from_setup(auth_client, db):
+    from app.models import User
+    u = db.query(User).filter_by(email="owner@example.com").one()
+    idea = "Glow Up Unisex Salon in Kondapur, Hyderabad. Haircuts, hair colour, facials and bridal makeup."
+    u.company = "Glow Up Salon"
+    u.onboarding_answers = {"idea": idea, "profile": {"name": "Glow Up Salon", "offer": idea[:200], "area": "Kondapur",
+                                                       "customer_languages": ["te-IN", "hi-Latn", "en"]}}
+    db.commit()
+    kit = auth_client.get("/api/brand").json()
+    assert kit["name"] == "Glow Up Salon" and kit["colors"]  # a start, not an empty form
+    assert kit["is_set_up"] is False  # nothing was saved, so generators don't treat it as the owner's choice
+    b = auth_client.get("/api/brand/book").json()
+    assert b["languages"] == ["Telugu", "Hinglish", "English"]
+    assert b["offer"] == "" and b["what"] == idea
+
+
+def test_language_codes_read_as_names():
+    assert [brand_book.lang_name(c) for c in ("te-IN", "hi-Latn", "ta-Latn", "od-IN", "English")] == [
+        "Telugu", "Hinglish", "Tamil (English letters)", "Odia", "English"]
