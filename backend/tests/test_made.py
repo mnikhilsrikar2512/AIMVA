@@ -258,3 +258,32 @@ def test_ad_draft_uses_the_offer_in_the_owners_sentence(auth_client):
         assert offer_in(bare) == ""
     c = auth_client.post("/api/campaigns/draft", json={"prompt": "Run an ad for our Sankranti offer: 20% off membership", "platform": "meta"}).json()
     assert "Sankranti" in c["creative"]["headline"] + c["creative"]["text"]
+
+
+def test_a_campaign_change_says_what_it_could_not_do(auth_client, db):
+    """Layman walkthrough 2026-11-29: six asks, three quietly skipped. Now the picture and the button are applied, and
+    "women" comes back with a reason instead of being dropped."""
+    from app.models import Asset
+    _profile(db)
+    me = _me(db)
+    db.add_all([Asset(user_id=me.id, kind="image", prompt="Wedding season offer poster for our salon: 20% off bridal makeup",
+                      model="m", url="/api/files/wedding.png", status="done", params={}),
+                Asset(user_id=me.id, kind="image", prompt="A bright modern salon interior", model="m",
+                      url="/api/files/salon.png", status="done", params={})])
+    db.commit()
+    c = auth_client.post("/api/campaigns/draft", json={"prompt": "Ads in Kondapur"}).json()
+    out = auth_client.post(f"/api/campaigns/{c['id']}/change", json={
+        "request": "₹300 a day, within 5 km of Kondapur, women 18 to 45, use my wedding offer poster, button should say Book now"}).json()
+    assert out["daily_budget"] == 300 and out["targeting"]["radius_km"] == 5 and out["targeting"]["age_min"] == 18
+    assert out["creative"]["image_url"] == "/api/files/wedding.png"
+    assert out["creative"]["cta"] == "Book now"
+    assert [n["ask"] for n in out["not_done"]] == ["women"] and "everyone" in out["not_done"][0]["why"]
+
+
+def test_a_change_nothing_could_read_is_said_back(auth_client, db):
+    _profile(db)
+    c = auth_client.post("/api/campaigns/draft", json={"prompt": "Ads in Kondapur"}).json()
+    out = auth_client.post(f"/api/campaigns/{c['id']}/change", json={"request": "₹400 a day and add a festive mood"}).json()
+    assert out["daily_budget"] == 400 and [n["ask"] for n in out["not_done"]] == ["add a festive mood"]
+    r = auth_client.post(f"/api/campaigns/{c['id']}/change", json={"request": "only women"})
+    assert r.status_code == 422 and "everyone" in r.json()["detail"]
