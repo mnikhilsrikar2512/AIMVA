@@ -124,7 +124,8 @@ function PlanLine() {
   const { data } = useApi("/api/billing", null);
   if (!data) return null;
   const used = Object.fromEntries((data.usage || []).map((u) => [u.meter, u]));
-  const parts = [["images", "pictures"], ["videos", "videos"], ["voice_minutes", "call minutes"]]
+  // Counts only while plans are on: during early access not everything is metered, so the numbers would be wrong.
+  const parts = !data.enforced ? [] : [["images", "pictures"], ["videos", "videos"], ["voice_minutes", "call minutes"]]
     .filter(([m]) => used[m]).map(([m, w]) => (data.enforced && used[m].limit != null ? `${used[m].used} of ${used[m].limit} ${w}` : `${used[m].used} ${w}`));
   const plan = !data.enforced ? "Free during early access. Nothing is charged, and we'll tell you at least 30 days before paid plans start."
     : data.trial_days_left != null ? `${data.plan_name}: ${data.trial_days_left} day${data.trial_days_left === 1 ? "" : "s"} left.`
