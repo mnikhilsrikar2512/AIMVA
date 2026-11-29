@@ -5,6 +5,7 @@
 - Phone calls: Twilio places the call and drives the same dialogue through TwiML <Gather> webhooks.
 """
 import re
+from datetime import timedelta
 from typing import List, Optional
 from xml.sax.saxutils import escape
 
@@ -107,7 +108,7 @@ SAMPLE = {"en": "Hi, thanks for calling. I can help you with that right away. Wh
 
 
 @router.get("/api/voice/voices")
-def voices(lang: str = "en-IN"):
+def voices(lang: str = "en-IN", user: User = Depends(current_user)):
     """The six voices to pick from, each with a short sample in the assistant's language (empty when the
     multilingual voice isn't switched on: calls then use the phone network's own voice)."""
     code = lang if lang in ai_registry.voice_languages() else "en-IN"
@@ -276,7 +277,9 @@ def _process_turn(db: Session, agent: VoiceAgent, call: Call, text: str, written
     return {"reply": reply, "sentiment": s, "status": call.status, "call": call_out(call)}
 
 
-TIME_QUESTION = re.compile(r"\b(when|time|date|day|visit|demo|call ?back|appointment|slot|schedule)\b", re.I)
+# "When would you like to visit?", not "Is this a good time to talk?"
+TIME_QUESTION = re.compile(r"\b(when|what time|which time|date|which day|what day|visit|demo|call ?back|appointment|slot|schedule)\b", re.I)
+AGREED_SLACK = timedelta(minutes=15)  # "4:10 pm" may take the 4:00 slot; never a time an hour away
 
 
 def _book_from_call(db: Session, user_id: int, call: Call) -> None:
@@ -307,10 +310,14 @@ def _book_from_call(db: Session, user_id: int, call: Call) -> None:
         return
     want = B.to_utc(datetime.combine(day, datetime.min.time()) + timedelta(minutes=minutes))
     phone = (lead.phone if lead else "") or call.to_number or ""
-    slots = [x for x in B.free_slots(db, user_id, kind, start=want - timedelta(hours=2), days=1, phone=phone) if abs(x - want) <= timedelta(hours=2)]
+    # Only the time they said (to the nearest slot boundary): the call has ended, so a different time would be one
+    # they never agreed to. Anything else goes to the team to confirm.
+    slots = [x for x in B.free_slots(db, user_id, kind, start=want - timedelta(hours=1), days=1, phone=phone)
+             if abs(x - want) <= AGREED_SLACK]
     if not slots:
         if lead:
-            add_event(db, lead, "call", "Asked for a time that isn't free", f"They said: {text[:200]}. Offer them another time.")
+            add_event(db, lead, "call", "Asked for a time that isn't free",
+                      f"They said: {text[:200]} ({B.label(want)}). Offer them another time.")
             db.commit()
         return
     at = B.nearest(slots, want, 1)[0]
@@ -322,6 +329,8 @@ def _book_from_call(db: Session, user_id: int, call: Call) -> None:
     if lead:
         add_event(db, lead, "call", "Booked on the call", B.booking_out(db, b).get("label", ""))
         db.commit()
+        from .bookings import _tell
+        _tell(db, user, b, "booked")  # they hear back in writing, with the exact time
 
 
 def _finish(db: Session, user_id: int, call: Call, bg: Optional[BackgroundTasks]) -> None:

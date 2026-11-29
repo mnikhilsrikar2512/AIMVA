@@ -345,3 +345,30 @@ def test_a_question_back_on_a_call_is_not_taken_as_the_answer(auth_client, db):
     cid = auth_client.post(f"/api/voice/agents/{a['id']}/calls").json()["call"]["id"]
     r = auth_client.post(f"/api/voice/calls/{cid}/turn", json={"text": "Where are you located?"}).json()
     assert r["call"]["answers"] == {} and r["status"] == "active"
+
+
+def test_a_call_never_books_a_time_the_caller_did_not_say(auth_client, db):
+    """4 pm is taken: the call must not quietly move them to 5 pm; the team is asked to offer another time."""
+    turn_on(auth_client)
+    booking.book(db, owner(db), ist(30, 16), name="Someone else")
+    a = auth_client.post("/api/voice/agents", json={"name": "Desk", "language": "en-IN", "greeting": "Hi.",
+                                                   "questions": ["May I have your name?", "What's your phone number?",
+                                                                 "When would you like to visit?"]}).json()
+    cid = auth_client.post(f"/api/voice/agents/{a['id']}/calls").json()["call"]["id"]
+    from app.models import Call, LeadEvent
+    db.get(Call, cid).channel = "phone"
+    db.commit()
+    for text in ["Ravi Kumar", "+919876543210", "today at 4 pm"]:
+        auth_client.post(f"/api/voice/calls/{cid}/turn", json={"text": text})
+    assert db.scalar(select(Booking).where(Booking.source == "call")) is None
+    assert db.scalar(select(LeadEvent).where(LeadEvent.title == "Asked for a time that isn't free"))
+
+
+def test_a_leaked_calendar_link_can_be_reset(auth_client, client, db):
+    turn_on(auth_client)
+    old = auth_client.get("/api/bookings/feed").json()["url"]
+    assert auth_client.get("/api/bookings/feed").json()["url"] == old  # the same link until reset
+    new = auth_client.post("/api/bookings/feed/reset").json()["url"]
+    assert new != old
+    assert client.get(old[old.index("/api/"):]).status_code == 404
+    assert client.get(new[new.index("/api/"):]).status_code == 200

@@ -111,6 +111,9 @@ function FeedDialog({ open, onClose }) {
   const [feed, setFeed] = useState(null);
   useEffect(() => { if (open && !feed) get("/api/bookings/feed").then(setFeed).catch((e) => toast.error(e.message)); }, [open, feed]);
   const copy = async () => { try { await navigator.clipboard.writeText(feed.url); toast.success("Calendar link copied"); } catch { toast(feed.url); } };
+  const reset = async () => {
+    try { setFeed(await post("/api/bookings/feed/reset")); toast.success("New link made. The old one no longer works."); } catch (e) { toast.error(e.message); }
+  };
   return (
     <Modal open={open} onClose={onClose} title="Show bookings in your own calendar">
       <p className="text-sm text-ink">Subscribe once and every AIMVA booking appears in your calendar app, and stays up to date as bookings change. It's read-only: changes are made here.</p>
@@ -121,7 +124,8 @@ function FeedDialog({ open, onClose }) {
             <li><b>Google Calendar:</b> copy the link, then open <a className="text-brand underline" href="https://calendar.google.com/calendar/r/settings/addbyurl" target="_blank" rel="noreferrer">Add calendar from URL</a> and paste it.</li>
             <li><b>Apple Calendar or Outlook:</b> <a className="text-brand underline" href={feed.webcal}>open this link</a> and confirm the subscription.</li>
           </ol>
-          <p className="mt-3 text-xs text-muted">Keep this link private: anyone with it can see your bookings. Google refreshes subscribed calendars every few hours.</p>
+          <p className="mt-3 text-xs text-muted">Keep this link private: anyone with it can see your bookings. Google refreshes subscribed calendars every few hours.{" "}
+            Shared it by mistake? <button type="button" onClick={reset} className="font-medium text-brand hover:underline">Make a new link</button> (you'll need to subscribe again).</p>
         </>
       ) : <ListSkeleton />}
     </Modal>

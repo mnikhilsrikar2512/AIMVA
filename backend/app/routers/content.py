@@ -1215,20 +1215,28 @@ def _edit_error(e) -> HTTPException:
 
 # Whatever the owner types in the one change box works (owner, 2026-11-29: "once I know what to do I'm restricted"):
 # sizes and sharpness go to the tools made for them instead of asking the picture model to redraw.
-_SIZE_WORDS = [(r"\b(square|1\s*[:x]\s*1|feed post|instagram post)\b", "1:1"), (r"\b(4\s*[:x]\s*5|portrait feed)\b", "4:5"),
-               (r"\b(9\s*[:x]\s*16|stor(y|ies)|reels?|tall|status)\b", "9:16"),
-               (r"\b(16\s*[:x]\s*9|youtube|landscape|wide|banner)\b", "16:9"), (r"\b(1\.91|link ad|google ad)\b", "1.91:1")]
-_SIZE_VERB = r"\b(make|turn|resize|fit|extend|change|convert|version|size|for)\b"
+# A size word only counts when it is about the picture's format: "make it tall for Stories", "a version for YouTube",
+# "9:16", "resize to square". "Make the building look tall" or "a wide beach behind" are edits of what is in it.
+_SIZE_WORDS = [(r"(square|feed post|instagram post)", "1:1"), (r"(portrait feed)", "4:5"),
+               (r"(stor(y|ies)(?!\s*(book|line|telling|board))|reels?|tall|status)", "9:16"),
+               (r"(youtube|landscape|wide|banner)", "16:9"), (r"(link ad|google ad)", "1.91:1")]
+_RATIOS = [(r"\b1\s*[:x]\s*1\b", "1:1"), (r"\b4\s*[:x]\s*5\b", "4:5"), (r"\b9\s*[:x]\s*16\b", "9:16"),
+           (r"\b16\s*[:x]\s*9\b", "16:9"), (r"\b1\.91\b", "1.91:1")]
+_ABOUT_FORMAT = (r"(?:\b(?:make|turn|change|convert|fit|resize|extend|crop|reformat)\s+(?:it|this|the (?:picture|image|photo|ad))\s+"
+                 r"(?:(?:into|to|as|for)\s+)?(?:an?\s+|the\s+)?"
+                 r"|\b(?:resize|extend|crop|reformat)\s+(?:it\s+|this\s+)?(?:(?:to|into|for|as)\s+)?(?:an?\s+|the\s+)?"
+                 r"|\b(?:for|as)\s+(?:an?\s+|the\s+|my\s+)?(?:instagram\s+|insta\s+|whatsapp\s+|facebook\s+|fb\s+)?)")
 _SHARP = r"\b(upscale|sharper|sharpen|higher (resolution|quality)|hd|4k|crisper|less blurry|2x|4x|bigger file)\b"
 
 
 def _routed(asset_id: int, typed: str, user: User, db: Session):
     """A tool's result for a typed request it fits, or None to edit the picture as usual."""
     t = typed.lower()
-    if re.search(_SIZE_VERB, t):
-        for pat, size in _SIZE_WORDS:
-            if re.search(pat, t):
-                return extend_image(asset_id, ExtendIn(size=size), user, db)
+    if len(t) <= 70:
+        size = next((sz for pat, sz in _RATIOS if re.search(pat, t)), None) or next(
+            (sz for pat, sz in _SIZE_WORDS if re.search(rf"{_ABOUT_FORMAT}{pat}\b", t)), None)
+        if size:
+            return extend_image(asset_id, ExtendIn(size=size), user, db)
     if re.search(_SHARP, t) and len(t) < 80:
         return upscale_image(asset_id, UpscaleIn(factor=4 if re.search(r"\b(4x|4k)\b", t) else 2), user, db)
     return None

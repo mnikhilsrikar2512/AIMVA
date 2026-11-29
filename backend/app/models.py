@@ -698,6 +698,7 @@ class BookingSettings(Base):
     callback_by: Mapped[str] = mapped_column(String(10), default="team")  # team (a person calls) | ai (the voice agent calls)
     assignees: Mapped[list] = mapped_column(JSON, default=list)  # user ids who take bookings; [] = everyone on the team
     public_key: Mapped[str] = mapped_column(String(24), unique=True, index=True)  # the public booking page /book/<key>
+    feed_key: Mapped[str] = mapped_column(String(40), default="", server_default="")  # secret calendar feed link; reset makes a new one
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 

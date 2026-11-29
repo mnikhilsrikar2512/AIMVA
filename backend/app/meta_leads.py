@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 from .config import settings
 from .db import SessionLocal
 from .models import Campaign, Integration, Lead, utcnow
+from .lead_quality import fake_number
 from .webhooks import check_meta_signature
 
 log = logging.getLogger("aimva.meta_leads")
@@ -59,8 +60,26 @@ def import_lead(db: Session, user_id: int, item: dict, campaign: Optional[Campai
                        campaign_id=campaign.id if campaign else None, product_id=campaign.product_id if campaign else None)
     if lang:
         lead.language = lang
-    _call_back(db, user_id, lead, bg)
+    if call_back_on(campaign):
+        if not said_call_me(f):
+            from .routers.leads import add_event
+            add_event(db, lead, "call", "Not called", "They didn't ask for a call on the form. WhatsApp only.")
+        elif not fake_number(lead.phone or ""):
+            _call_back(db, user_id, lead, bg)
     return lead
+
+
+# A robot call needs the person's yes (TRAI): ad leads are only called when the owner turned call backs on for the
+# campaign (lead_form.call_back) AND the person picked "Yes, call me" on the form's extra question (meta_ads._form).
+CALL_ME = "call_me"
+
+
+def call_back_on(campaign: Optional[Campaign]) -> bool:
+    return bool(campaign and (campaign.lead_form or {}).get("call_back"))
+
+
+def said_call_me(fields: dict) -> bool:
+    return str(fields.get(CALL_ME) or "").strip().lower().startswith("yes")
 
 
 def _call_back(db: Session, user_id: int, lead: Lead, bg=None) -> None:

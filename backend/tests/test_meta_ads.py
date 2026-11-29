@@ -608,3 +608,41 @@ def test_no_payment_method_says_where_to_add_one():
                                                                "center to add a valid payment method."}})
     e = meta_ads._fail(r, "ad")
     assert "billing" in str(e).lower() and "Nothing has been spent" in str(e) and e.status == 400
+
+
+# ---- ad leads are only rung with the person's own yes (TRAI) ----------------------------------------------------------
+@pytest.mark.parametrize("call_back,answer,phone,rings", [
+    (False, "Yes, call me", "+919845012345", False),  # owner hasn't turned call backs on
+    (True, "", "+919845012345", False),               # the person didn't ask for a call
+    (True, "No, WhatsApp is fine", "+919845012345", False),
+    (True, "Yes, call me", "+919999999999", False),   # a number that can't be real
+    (True, "Yes, call me", "+919845012345", True),
+])
+def test_ad_leads_are_called_only_when_they_said_yes(auth_client, db, monkeypatch, call_back, answer, phone, rings):
+    from app import meta_leads
+    called = []
+    monkeypatch.setattr(meta_leads, "_call_back", lambda db, uid, lead, bg=None: called.append(lead.id))
+    u = _owner(db)
+    c = _published(db, u, call_back=call_back)
+    fields = [{"name": "full_name", "values": ["Ravi"]}, {"name": "phone_number", "values": [phone]}]
+    if answer:
+        fields.append({"name": "call_me", "values": [answer]})
+    meta_leads.import_lead(db, u.id, {"id": f"C{call_back}{answer}{phone}", "field_data": fields}, c)
+    assert bool(called) is rings
+
+
+def test_form_asks_for_the_call_only_when_call_backs_are_on():
+    from types import SimpleNamespace
+    from app import meta_ads
+    sent = []
+    acct = SimpleNamespace(page_id="P1", page_token="T", token="T", privacy_url="https://x.test/privacy")
+    orig = meta_ads._call
+    meta_ads._call = lambda method, path, token, what, data=None, **k: sent.append(data) or {"id": "F1"}
+    try:
+        for on in (False, True):
+            c = SimpleNamespace(id=1, name="Diwali", lead_form={"call_back": on})
+            meta_ads._form(c, acct, "https://x.test/s/clinic")
+    finally:
+        meta_ads._call = orig
+    keys = [[q.get("key") for q in body["questions"]] for body in sent]
+    assert "call_me" not in keys[0] and "call_me" in keys[1]

@@ -263,6 +263,20 @@ export default function Ads() {
                 <dt className="text-muted">Form asks for</dt>
                 <dd className="px-2 text-strong">{(sel.lead_form?.fields || []).map((f) => FIELD_LABEL[f] || f).join(", ") || "Name, Phone"}</dd>
               </div>
+              {platform === "meta" && (
+                <div className="grid grid-cols-[9rem_1fr] gap-3 border-b border-line py-2.5 text-sm">
+                  <dt className="text-muted">Call backs</dt>
+                  <dd className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2">
+                    <span className="text-strong">{sel.lead_form?.call_back
+                      ? "The form asks “Can we call you back?” and your assistant calls those who say yes"
+                      : "Off: leads get a WhatsApp message, no call"}</span>
+                    <button type="button" className="text-xs font-medium text-brand hover:underline"
+                      onClick={() => save({ lead_form: { ...(sel.lead_form || {}), call_back: !sel.lead_form?.call_back } })}>
+                      {sel.lead_form?.call_back ? "Turn off" : "Turn on"}
+                    </button>
+                  </dd>
+                </div>
+              )}
               {cr.video_url && (
                 <div className="grid grid-cols-[9rem_1fr] gap-3 border-b border-line py-2.5 text-sm">
                   <dt className="text-muted">Video</dt>
