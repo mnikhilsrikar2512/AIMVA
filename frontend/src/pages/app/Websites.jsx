@@ -89,7 +89,7 @@ function AiStatus({ ai, writer, writers }) {
       <span className="text-brand">Written by the AIMVA writer.</span> When it's busy, the built-in template is used.
     </span>
   );
-  return <span>The built-in template is used for now; the AI writer isn't switched on for your account yet.</span>;
+  return <span>Built from your details with AIMVA's ready-made layout.</span>;
 }
 
 const asLines = (v) => (Array.isArray(v) ? v.join("\n") : v || "");

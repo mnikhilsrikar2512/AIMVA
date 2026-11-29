@@ -16,6 +16,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from ..config import settings
+from ..provider_errors import refused
 from ..db import SessionLocal, get_db
 from .. import lead_quality, opt_out
 from ..lead_reply import wa_number, window_open
@@ -82,7 +83,7 @@ def send_whatsapp(db: Session, user_id: int, to: str, text: str, name: str = "",
             m.status = "failed"
             db.add(m)
             db.commit()
-            raise HTTPException(502, f"WhatsApp error: {r.text[:300]}")
+            raise refused("WhatsApp", r, "the message")
         m.wa_id = (r.json().get("messages") or [{}])[0].get("id", "")
     else:
         m.status = "simulated"

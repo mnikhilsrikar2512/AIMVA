@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from .. import ai_registry, call_hours, speech
 from ..config import settings
+from ..provider_errors import refused
 from ..db import get_db
 from ..models import Call, User, VoiceAgent
 from ..security import current_user
@@ -478,7 +479,7 @@ def _dial(db: Session, c: Call) -> None:
     if r.status_code >= 400:
         c.status = "failed"
         db.commit()
-        raise HTTPException(502, f"Twilio error: {r.text[:300]}")
+        raise refused("Your phone line (Twilio)", r, "the call")
 
 
 def place_phone_call(db: Session, user: User, agent: VoiceAgent, to: str, lead_id: Optional[int] = None) -> Call:
@@ -616,7 +617,7 @@ def incoming_connect(user: User = Depends(current_user), db: Session = Depends(g
     u = httpx.post(f"https://api.twilio.com/2010-04-01/Accounts/{sid}/IncomingPhoneNumbers/{nums[0]['sid']}.json", auth=(sid, tok),
                    data={"VoiceUrl": _incoming_url(user.id), "VoiceMethod": "POST"}, timeout=20)
     if u.status_code >= 400:
-        raise HTTPException(502, f"Twilio error: {u.text[:300]}")
+        raise refused("Your phone line (Twilio)", u, "the change")
     integ = get_integration(db, user.id, "twilio")
     if integ:
         integ.meta = {**(integ.meta or {}), "answers_incoming": True}
