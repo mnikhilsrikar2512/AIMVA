@@ -21,6 +21,9 @@ const TEXT_COLOURS = ["#ffffff", "#141414", "#ffcc00", "#6655f2", "#e5484d"];
 const TEXT_LOOKS = [["none", "Plain"], ["band", "Band"], ["pill", "Button"]];
 const onColour = (hex) => { const n = parseInt(hex.slice(1), 16); return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 150 ? "#141414" : "#ffffff"; };
 const newLayer = (x = 0.5, y = 0.5) => ({ id: Date.now() + Math.random(), text: "", x, y, size: 0.06, color: "#ffffff", weight: "bold", bg: "none" });
+// A designed button in the brand's colour (or marigold), placed bottom left like the ones new pictures get.
+const newButton = (colour) => ({ ...newLayer(0.2, 0.86), text: "Book now", size: 0.045, color: colour || "#F5A524", bg: "pill", align: "left" });
+const isBold = (l) => l.weight === "bold" || l.weight === "black";
 
 /** Image editor, chat style: click the image and type what to change there, or type in the box below for the whole
  *  image (with /styles). Enter applies. Every result is a new version you can undo; the original is never changed. */
@@ -115,6 +118,11 @@ export default function ImageEditor({ asset, open, onClose, onEdited }) {
           <div className="grid flex-1 place-items-center overflow-auto p-4 lg:min-h-0">
           <div ref={box} className={cx("relative w-fit select-none", !busy && "cursor-crosshair")} onClick={place}>
             <img src={shownUrl} alt={shown.prompt || "Image"} className="block max-h-[60dvh] w-auto max-w-full rounded-lg shadow-[0_8px_30px_-12px_rgb(40_20_10/0.35)] lg:max-h-[calc(100dvh-17rem)]" draggable={false} />
+            {writing && layers.filter((l) => l.scrim > 0 && l.text.trim()).map((l) => (
+              <div key={`scrim-${l.id}`} aria-hidden className="pointer-events-none absolute inset-x-0 rounded-lg"
+                style={{ [l.y < 0.5 ? "top" : "bottom"]: 0, height: `${l.scrim * 100}%`,
+                  background: `linear-gradient(${l.y < 0.5 ? "to bottom" : "to top"}, rgba(0,0,0,.6), rgba(0,0,0,.2) 55%, transparent)` }} />
+            ))}
             {writing && layers.map((l) => (
               <TextMark key={l.id} layer={l} box={box} update={(patch) => setLayers((all) => all.map((x) => (x.id === l.id ? { ...x, ...patch } : x)))} />
             ))}
@@ -461,11 +469,14 @@ function TextMark({ layer: l, box, update }) {
   const pill = l.bg === "pill";
   return (
     <div onPointerDown={drag} onClick={(e) => e.stopPropagation()} role="button" aria-label={`Text: ${l.text || "empty"}. Drag to move`}
-      className={cx("absolute max-w-[88%] cursor-move touch-none whitespace-pre-wrap text-center leading-tight outline-dashed outline-1 outline-white/70",
+      className={cx("absolute max-w-[88%] cursor-move touch-none whitespace-pre-wrap leading-tight outline-dashed outline-1 outline-white/70",
+        l.align === "left" ? "text-left" : l.align === "right" ? "text-right" : "text-center",
         l.bg === "band" && "bg-black/55 px-3 py-1", pill && "rounded-full px-4 py-1")}
       style={{ left: `${l.x * 100}%`, top: `${l.y * 100}%`, transform: "translate(-50%, -50%)", fontSize: `calc(var(--w, 600px) * ${l.size})`,
-        fontWeight: l.weight === "bold" ? 700 : 400, color: pill ? undefined : l.color, background: pill ? l.color : undefined,
-        textShadow: l.bg === "none" ? "0 1px 3px rgba(0,0,0,.45)" : undefined, fontFamily: "Inter, 'Noto Sans', system-ui, sans-serif" }}>
+        fontWeight: l.weight === "black" ? 900 : l.weight === "bold" ? 700 : 400, color: pill ? undefined : l.color, background: pill ? l.color : undefined,
+        lineHeight: l.weight === "black" ? 1.12 : undefined, letterSpacing: l.weight === "black" ? "-0.02em" : undefined,
+        boxShadow: pill ? "0 4px 14px -4px rgba(0,0,0,.45)" : undefined,
+        textShadow: l.bg === "none" ? "0 2px 10px rgba(0,0,0,.55)" : undefined, fontFamily: "Inter, 'Noto Sans', system-ui, sans-serif" }}>
       <span style={pill ? { color: onColour(l.color) } : undefined}>{l.text || "Your text"}</span>
     </div>
   );
@@ -485,7 +496,7 @@ function TextPanel({ layers, setLayers, busy, onApply }) {
           </div>
           <div className="flex flex-wrap items-center gap-1">
             {TEXT_SIZES.map(([k, v]) => <Chip key={k} small on={l.size === v} onClick={() => patch(l.id, { size: v })}>{k}</Chip>)}
-            <Chip small on={l.weight === "bold"} onClick={() => patch(l.id, { weight: l.weight === "bold" ? "regular" : "bold" })}><b>B</b></Chip>
+            <Chip small on={isBold(l)} onClick={() => patch(l.id, { weight: isBold(l) ? "regular" : "bold" })}><b>B</b></Chip>
           </div>
           <div className="flex flex-wrap items-center gap-1">
             {TEXT_LOOKS.map(([k, v]) => <Chip key={k} small on={l.bg === k} onClick={() => patch(l.id, { bg: k })}>{v}</Chip>)}
@@ -500,7 +511,11 @@ function TextPanel({ layers, setLayers, busy, onApply }) {
       ))}
       <div className="flex gap-2">
         <Button variant="ghost" size="sm" disabled={busy || layers.length >= 8} onClick={() => setLayers((l) => [...l, newLayer(0.5, 0.15 + 0.12 * (l.length % 6))])}>
-          <Plus className="size-4" /> Add text
+          <Plus className="size-4" /> Text
+        </Button>
+        <Button variant="ghost" size="sm" disabled={busy || layers.length >= 8 || layers.some((l) => l.bg === "pill")} title="Add a button like “Book now”"
+          onClick={() => setLayers((l) => [...l, newButton(l.find((x) => x.bg === "none" && x.color !== "#FFFFFF" && x.color !== "#ffffff")?.color)])}>
+          <Plus className="size-4" /> Button
         </Button>
         <Button size="sm" className="flex-1" busy={busy} onClick={onApply}><Type className="size-4" /> Apply text</Button>
       </div>

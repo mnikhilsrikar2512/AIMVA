@@ -2,7 +2,7 @@
 import io
 import json
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from app import image_brief as B
 from app import image_edit as IE
@@ -216,5 +216,40 @@ def test_editing_keeps_the_typeset_words(auth_client, mock_http):
         plain = db.get(Asset, e["id"]).params["text_plain_url"]
     flat = Image.open(io.BytesIO(auth_client.get(plain).content)).convert("RGB")
     shown = Image.open(io.BytesIO(auth_client.get(e["url"]).content)).convert("RGB")
-    assert flat.getpixel((128, 20)) == shown.getpixel((128, 20))  # same picture away from the words
+    assert flat.getpixel((128, 245)) == shown.getpixel((128, 245))  # same picture away from the words (they sit on the calm top)
     assert flat.tobytes() != shown.tobytes()  # and the words are drawn on the shown one
+
+
+def test_words_are_set_like_an_ad_not_a_caption_strip():
+    # Owner, 2026-11-29: "adding a text is like a row detail not something which came with the image... images dont
+    # have buttons". New pictures get a headline on their calm side, a small kicker and a call-to-action button.
+    assert TL.split_words("Weekend special: 2 coffees for ₹199. Order now") == \
+        {"kicker": "Weekend special", "headline": "2 coffees for ₹199", "cta": "Order now"}
+    assert TL.split_words("Diwali Sale 50% Off") == {"kicker": None, "headline": "Diwali Sale 50% Off", "cta": None}
+    assert TL.default_cta("filter coffee cafe") == "Order now" and TL.default_cta("dental clinic") == "Book now"
+    busy_top = Image.new("RGB", (512, 512), (200, 150, 90))
+    d = ImageDraw.Draw(busy_top)
+    for i in range(0, 512, 6):
+        d.line((i, 0, i, 180), fill=(0, 0, 0))  # detail across the top: the words should go to the bottom
+    layers = TL.design(busy_top, "Weekend special: 2 coffees for ₹199", context="cafe", brand_colors=["#1F6F5C"])
+    head, *rest = layers
+    assert head["weight"] == "black" and head["scrim"] > 0 and head["y"] > 0.5
+    assert [l["bg"] for l in rest] == ["none", "pill"]
+    button = rest[-1]
+    assert button["text"] == "Order now" and button["color"] == "#1F6F5C" and button["y"] > head["y"]
+    out = TL.render(busy_top, layers)
+    assert out.size == busy_top.size and out.getpixel((256, 20)) == busy_top.getpixel((256, 20))  # top untouched
+    # An Indian-script headline keeps its own words: no English button is added unasked.
+    assert [l["bg"] for l in TL.design(Image.new("RGB", (512, 512), (40, 40, 40)), "దీపావళి ఆఫర్")] == ["none"]
+    # A button on its own sits at the foot of the picture.
+    only = TL.design(Image.new("RGB", (512, 512), (40, 40, 40)), "", cta="WhatsApp us")
+    assert len(only) == 1 and only[0]["bg"] == "pill" and only[0]["y"] > 0.8
+
+
+def test_a_button_asked_for_in_the_prompt_is_drawn_not_painted():
+    from app.prompt_sense import read_prompt
+    r = read_prompt('salon poster with the text "Bridal makeup", button: WhatsApp us')
+    assert r["words"] == "Bridal makeup" and r["button"] == "WhatsApp us" and "WhatsApp" not in r["scene"]
+    r = read_prompt('cafe ad with text "2 coffees for ₹199" and a "Order now" button')
+    assert r["button"] == "Order now" and "Order now" not in r["scene"] and "room for a headline" in r["scene"]
+    assert read_prompt("photo of a gym, square")["button"] is None

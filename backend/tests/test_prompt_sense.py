@@ -37,7 +37,7 @@ def test_words_stay_off_the_image_model_and_are_typeset_on_quietly(auth_client, 
     # The words are already on the picture, editable later, with the plain picture kept underneath.
     from app.models import Asset
     stored = db.get(Asset, a["id"]).params
-    assert a["params"]["text_layers"][0]["text"] == "Diwali Sale 50% Off" and a["url"] != stored["text_plain_url"]
+    assert " ".join(a["params"]["text_layers"][0]["text"].split()) == "Diwali Sale 50% Off" and a["url"] != stored["text_plain_url"]
     assert "text_plain_url" not in a["params"]  # file paths stay on the server
     again = auth_client.post(f"/api/content/image/{a['id']}/text", json={"layers": [{"text": "Diwali Sale 60% Off"}]})
     assert again.status_code == 200 and again.json()["params"]["text_base"] == a["id"]

@@ -8,13 +8,14 @@ Fonts: Inter for Latin text (app/fonts/Inter.ttf) and Noto Sans for Indian scrip
 The font is picked per word, so "₹499 ऑफ़र" mixes Inter and Noto Sans Devanagari on one line. Indian scripts need
 Pillow's complex text layout (libraqm), which the standard Pillow wheels include.
 """
+import colorsys
 import logging
 import re
 from functools import lru_cache
 from pathlib import Path
 from typing import List, Optional
 
-from PIL import Image, ImageDraw, ImageFont, features
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
 
 log = logging.getLogger("aimva.text")
 
@@ -49,17 +50,26 @@ def needs_complex_layout(text: str) -> bool:
     return any(script_of(w) for w in text.split())
 
 
+WEIGHTS = {"regular": 400, "bold": 700, "black": 900}
+
+
 @lru_cache(maxsize=128)
 def font(script: Optional[str], size: int, weight: str) -> ImageFont.FreeTypeFont:
+    """weight is "regular", "bold" or "black" (older callers pass "Regular"/"Bold")."""
+    weight = weight.lower()
     path = FONTS / "noto" / f"NotoSans{script}.ttf" if script else LATIN
     try:
         f = ImageFont.truetype(str(path), size)
     except OSError:
         log.warning("Font missing: %s", path)
         return ImageFont.load_default(size=size)
+    wght = WEIGHTS.get(weight, 700)
     try:
-        f.set_variation_by_name(weight)
-    except (OSError, ValueError):
+        if script:
+            f.set_variation_by_name({400: "Regular", 700: "Bold", 900: "Black"}[wght])
+        else:  # Inter's display cut (optical size 32) is tighter and crisper at headline sizes
+            f.set_variation_by_axes([32 if size >= 36 else 14, wght])
+    except (OSError, ValueError, KeyError):
         pass
     return f
 
@@ -101,46 +111,247 @@ def _lines(draw, text: str, size: int, weight: str, max_w: float) -> list:
     return [line for line in out if line] or [[]]
 
 
+def _weight(layer: dict) -> str:
+    w = layer.get("weight")
+    return w if w in WEIGHTS else "bold"
+
+
+def _leading(weight: str) -> float:
+    return 1.12 if weight == "black" else 1.25
+
+
+def measure(W: int, text: str, size: float, weight: str = "bold", max_w: float = 0.88) -> tuple:
+    """(block width, block height, lines as text) in pixels for this text at this size on an image W wide."""
+    px = max(10, int(W * size))
+    draw = ImageDraw.Draw(Image.new("RGBA", (8, 8)))
+    space = draw.textlength(" ", font=font(None, px, weight))
+    lines = _lines(draw, text, px, weight, W * max_w)
+    return (max(_width(draw, l, space) for l in lines), int(px * _leading(weight)) * len(lines),
+            [" ".join(w for w, _ in l) for l in lines])
+
+
+def _scrim(base: Image.Image, cy: float, reach: float) -> Image.Image:
+    """A soft gradient from the nearest top/bottom edge, tinted with the picture's own darkest tone in that area, so
+    the words sit in the picture's light instead of on a pasted strip."""
+    W, H = base.size
+    from_top = cy < H / 2
+    span = max(1, int(H * min(0.75, reach)))
+    region = base.crop((0, 0, W, span) if from_top else (0, H - span, W, H)).convert("RGB").resize((32, 16))
+    r, g, b = [int(sum(c) / len(c)) for c in zip(*region.getdata())]
+    lum = max(1, 0.299 * r + 0.587 * g + 0.114 * b)
+    k = min(1.0, 26 / lum)  # pull the area's average colour down to a deep shade of itself
+    tint = (int(r * k), int(g * k), int(b * k))
+    alpha = Image.new("L", (1, span))
+    for i in range(span):
+        t = i / span  # 0 at the edge, 1 where the scrim ends
+        alpha.putpixel((0, i), int(205 * (1 - t) ** 1.6))
+    alpha = alpha.resize((W, span))
+    if not from_top:
+        alpha = alpha.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+    over = Image.new("RGBA", (W, span), tint + (0,))
+    over.putalpha(alpha)
+    layer = Image.new("RGBA", base.size, (0, 0, 0, 0))
+    layer.paste(over, (0, 0 if from_top else H - span))
+    return Image.alpha_composite(base, layer)
+
+
 def render(img: Image.Image, layers: List[dict]) -> Image.Image:
     """Draw each layer on a copy of the image. Positions are fractions of the image (x, y = centre of the block);
-    size is the letter height as a fraction of the image width."""
+    size is the letter height as a fraction of the image width. align lines the words up inside the block; scrim
+    (0-0.75) lays a soft gradient from the nearest edge over that share of the height first."""
     if any(needs_complex_layout(l.get("text", "")) for l in layers) and not features.check("raqm"):
         log.warning("Pillow has no raqm: Indian-script text will render without proper shaping.")
     base = img.convert("RGBA")
     W, H = base.size
     for layer in layers[:MAX_LAYERS]:
+        if float(layer.get("scrim") or 0) > 0:
+            base = _scrim(base, float(layer.get("y", 0.5)) * H, float(layer["scrim"]))
+    for layer in layers[:MAX_LAYERS]:
         text = (layer.get("text") or "").strip()
         if not text:
             continue
         size = max(10, int(W * min(0.2, max(0.02, float(layer.get("size", 0.06))))))
-        weight = "Bold" if layer.get("weight") == "bold" else "Regular"
+        weight = _weight(layer)
+        align = layer.get("align") if layer.get("align") in ("left", "right") else "center"
         colour = _hex(layer.get("color", "#ffffff"))
         bg = layer.get("bg", "none")
         over = Image.new("RGBA", base.size, (0, 0, 0, 0))
         draw = ImageDraw.Draw(over)
         space = draw.textlength(" ", font=font(None, size, weight))
         lines = _lines(draw, text, size, weight, W * 0.88)
-        line_h = int(size * 1.25)
+        line_h = int(size * _leading(weight))
         widths = [_width(draw, line, space) for line in lines]
         block_w, block_h = max(widths or [0]), line_h * len(lines)
         cx, cy = float(layer.get("x", 0.5)) * W, float(layer.get("y", 0.5)) * H
         top = max(0, min(H - block_h, cy - block_h / 2))
+        left = max(0, min(W - block_w, cx - block_w / 2))
         pad = int(size * 0.45)
         if bg == "band":  # full-width soft band behind the text
             draw.rectangle((0, top - pad, W, top + block_h + pad), fill=(0, 0, 0, 140))
-        elif bg == "pill":  # a button: filled with the colour, text in black or white
-            left = max(0, cx - block_w / 2)
-            draw.rounded_rectangle((left - pad * 1.4, top - pad * 0.7, left + block_w + pad * 1.4, top + block_h + pad * 0.5),
-                                   radius=int((block_h + pad) / 2), fill=colour + (255,))
+        elif bg == "pill":  # a button: filled with the colour, text in black or white, with a soft drop shadow
+            px, py = size * 0.95, size * 0.5
+            box = (left - px, top - py * 0.85, left + block_w + px, top + block_h + py * 0.55)
+            radius = int((box[3] - box[1]) / 2)
+            shade = Image.new("RGBA", base.size, (0, 0, 0, 0))
+            ImageDraw.Draw(shade).rounded_rectangle((box[0], box[1] + size * 0.18, box[2], box[3] + size * 0.18), radius=radius,
+                                                    fill=(0, 0, 0, 90))
+            over = Image.alpha_composite(over, shade.filter(ImageFilter.GaussianBlur(max(2, size * 0.3))))
+            draw = ImageDraw.Draw(over)
+            draw.rounded_rectangle(box, radius=radius, fill=colour + (255,))
             colour = _contrast(colour)
-        shadow = bg == "none"
+        if bg == "none":  # a soft blurred shadow lifts the letters off busy areas without a visible box
+            shade = Image.new("RGBA", base.size, (0, 0, 0, 0))
+            sd = ImageDraw.Draw(shade)
+            off = max(1, size // 24)
+            for i, (line, lw) in enumerate(zip(lines, widths)):
+                x = left + {"left": 0, "right": block_w - lw}.get(align, (block_w - lw) / 2)
+                for word, f in line:
+                    sd.text((x, top + i * line_h + off), word, font=f, fill=(0, 0, 0, 150))
+                    x += sd.textlength(word, font=f) + space
+            over = Image.alpha_composite(shade.filter(ImageFilter.GaussianBlur(max(1.5, size * 0.09))), over)
+            draw = ImageDraw.Draw(over)
         for i, (line, lw) in enumerate(zip(lines, widths)):
-            x = max(0, min(W - lw, cx - lw / 2))
+            x = left + {"left": 0, "right": block_w - lw}.get(align, (block_w - lw) / 2)
             y = top + i * line_h
             for word, f in line:
-                if shadow:
-                    draw.text((x + max(1, size // 28), y + max(1, size // 28)), word, font=f, fill=(0, 0, 0, 110))
                 draw.text((x, y), word, font=f, fill=colour + (255,))
                 x += draw.textlength(word, font=f) + space
         base = Image.alpha_composite(base, over)
     return base.convert("RGB")
+
+
+# ---- designed layouts: the words a new picture was asked to carry, set like an ad, not stuck on as a caption ----
+_CTA = re.compile(r"^(?:book|call|order|shop|buy|visit|whats\s?app|message|dm|enquire|enroll|enrol|join|register|sign up|"
+                  r"get|claim|reserve|try|apply|grab|walk in|learn|know|start|chat|download)\b.{0,22}$", re.I)
+_SPLIT_CTA = re.compile(r"^(.*\S)\s*(?:[.!|–—]|\s-)\s*([^.!|–—]+?)[.!]?$")
+_KICKER = re.compile(r"^([^:|–—]{2,32}?)\s*(?::|\||–|—|\s-\s)\s*(.{3,})$")
+DEFAULT_ACCENT = "#F5A524"  # AIMVA marigold, when neither the brand nor the picture offers a strong colour
+
+
+def split_words(words: str) -> dict:
+    """{"kicker", "headline", "cta"} from one line of ad words: "Weekend special: 2 coffees for ₹199. Order now"
+    -> kicker "Weekend special", headline "2 coffees for ₹199", cta "Order now"."""
+    text = re.sub(r"\s+", " ", (words or "").strip())
+    cta = None
+    m = _SPLIT_CTA.match(text)
+    if m and _CTA.match(m.group(2).strip()):
+        text, cta = m.group(1).strip(" .!|-–—"), m.group(2).strip()
+    kicker = None
+    k = _KICKER.match(text)
+    if k and len(k.group(1).split()) <= 4:
+        kicker, text = k.group(1).strip(), k.group(2).strip()
+    return {"kicker": kicker, "headline": text, "cta": cta}
+
+
+def default_cta(context: str) -> str:
+    """A button that fits the business, read from the prompt and brand name."""
+    c = (context or "").lower()
+    if re.search(r"caf[eé]|coffee|tea|chai|restaurant|food|biryani|pizza|bakery|cake|sweet|kitchen|dine|meal|thali|juice", c):
+        return "Order now"
+    if re.search(r"shop|store|boutique|fashion|saree|wear|jewel|sale\b|collection|retail|mart", c):
+        return "Shop now"
+    if re.search(r"course|class|coaching|tuition|academy|school|batch|learn|training|institute", c):
+        return "Enrol now"
+    if re.search(r"flat|apartment|villa|plot|property|real estate|homes?\b|realty", c):
+        return "Enquire now"
+    return "Book now"
+
+
+def _accent(img: Image.Image, brand: Optional[List[str]]) -> str:
+    """The brand's first colour when it is strong enough for a button, else the picture's most vivid colour."""
+    for c in brand or []:
+        rgb = _hex(c, None) if isinstance(c, str) else None
+        if rgb and max(rgb) - min(rgb) > 40:
+            return c.upper()
+    small = img.convert("RGB").resize((64, 64)).quantize(12).convert("RGB")
+    best, score = None, 0.0
+    for count, (r, g, b) in small.getcolors(64 * 64) or []:
+        hi, lo = max(r, g, b), min(r, g, b)
+        sat = (hi - lo) / hi if hi else 0
+        if hi < 150 or sat < 0.6:  # muddy browns and greys make a dull button; marigold reads better
+            continue
+        s = sat * (hi / 255) * min(1.0, count / 60)
+        if s > score:
+            best, score = (r, g, b), s
+    if not best:
+        return DEFAULT_ACCENT
+    h, s_, v = colorsys.rgb_to_hsv(*(c / 255 for c in best))
+    r, g, b = colorsys.hsv_to_rgb(h, max(s_, 0.75), max(v, 0.88))  # the picture's hue, at button strength
+    return "#%02X%02X%02X" % (int(r * 255), int(g * 255), int(b * 255))
+
+
+def calm_side(img: Image.Image) -> tuple:
+    """("top" | "bottom", "left" | "right"): the corner with less detail, where words read cleanly without covering
+    the subject. Ties go to the top left, the classic ad layout (and where the picture was asked to leave room)."""
+    g = img.convert("L").resize((128, 128)).filter(ImageFilter.FIND_EDGES)
+
+    def busy(box):
+        crop = g.crop(box)
+        return sum(crop.getdata()) / (crop.width * crop.height)
+
+    band, col = int(128 * 0.36), int(128 * 0.6)
+    v = "top" if busy((0, 0, 128, band)) <= busy((0, 128 - band, 128, 128)) * 1.08 else "bottom"
+    y0, y1 = (0, band) if v == "top" else (128 - band, 128)
+    h = "left" if busy((0, y0, col, y1)) <= busy((128 - col, y0, 128, y1)) * 1.15 else "right"
+    return v, h
+
+
+def design(img: Image.Image, words: str, cta: Optional[str] = None, brand_colors: Optional[List[str]] = None,
+           context: str = "") -> List[dict]:
+    """Layers that set a headline (with an optional small kicker above it) and a call-to-action button into the
+    calm side of the picture, over a soft scrim in the picture's own tones. Plain layers, so the editor reopens
+    and changes them like any others."""
+    parts = split_words(words)
+    button = (cta or parts["cta"] or "").strip()
+    if not parts["headline"] and not button:
+        return []
+    W, H = img.size
+    if parts["headline"] and not button and not needs_complex_layout(parts["headline"]):
+        button = default_cta(context + " " + words)  # an Indian-script headline keeps its own words, no English button
+    accent = _accent(img, brand_colors)
+    side, edge = calm_side(img)
+    if not parts["headline"]:
+        side = "bottom"  # a button on its own sits where the eye ends, at the foot of the picture
+    margin_x, margin_y = 0.07, 0.07 * max(1.0, W / H)
+    ratio = H / W
+    # The headline as large as fits in three short lines on one side, so it frames the subject instead of crossing it.
+    tall, wide = H > W * 1.3, W > H * 1.2
+    max_w, size, most = (0.86, 0.12, 4) if tall else (0.5, 0.068, 3) if wide else (0.62, 0.11, 3)
+    while size > 0.035:
+        bw, bh, rows = measure(W, parts["headline"], size, "black", max_w)
+        if len(rows) <= most and bw <= W * (1 - 2 * margin_x) and bh <= H * (0.4 if wide else 0.32):
+            break
+        size -= 0.003
+    else:  # too long for a narrow column even at the smallest size: let it run wider
+        max_w = 0.86
+    bw, bh, rows = measure(W, parts["headline"], size, "black", max_w)
+    k_size = max(0.026, size * 0.34)
+    b_size = max(0.045 if tall else 0.03, min(0.065 if tall else 0.048, size * 0.42))
+    blocks = []  # (layer, height px, gap after px)
+    if parts["kicker"]:
+        kw, kh, _ = measure(W, parts["kicker"].upper(), k_size, "bold")
+        light = sum(a * b for a, b in zip(_hex(accent), (0.299, 0.587, 0.114))) > 150
+        blocks.append(({"text": parts["kicker"].upper(), "size": round(k_size, 4), "color": accent if light else "#FFFFFF", "weight": "bold", "bg": "none"},
+                       kh, kw, H * 0.012))
+    if parts["headline"]:
+        blocks.append(({"text": "\n".join(rows), "size": round(size, 4), "color": "#FFFFFF", "weight": "black", "bg": "none"},
+                       bh, bw, H * 0.035))
+    if button:
+        tw, th, _ = measure(W, button, b_size, "bold")
+        pad_x = W * b_size * 0.95
+        blocks.append(({"text": button, "size": round(b_size, 4), "color": accent, "weight": "bold", "bg": "pill"},
+                       th + W * b_size * 0.7, tw + 2 * pad_x, 0))
+    total = sum(h + gap for _, h, _, gap in blocks)
+    y = H * margin_y if side == "top" else H * (1 - margin_y) - total
+    layers = []
+    for layer, h, w, gap in blocks:
+        extra = W * layer["size"] * 0.15 if layer["bg"] == "pill" else 0  # the pill's padding sits mostly above its text
+        x = W * margin_x + w / 2 if edge == "left" else W * (1 - margin_x) - w / 2
+        layers.append({**layer, "align": edge, "x": round(x / W, 4), "y": round((y + h / 2 + extra) / H, 4)})
+        y += h + gap
+    reach = (total + H * margin_y) / H + 0.22
+    headline = next((l for l in layers if l["weight"] == "black"), layers[0])
+    if headline["bg"] != "pill":
+        headline["scrim"] = round(min(0.75, reach), 3)
+    # The headline first: version labels and older readers take the first layer as "the words".
+    return [headline] + [l for l in layers if l is not headline]
