@@ -277,7 +277,7 @@ function Dashboard() {
           <Today t={data} error={error} onRetry={reload} isClient={isClient} />
           <div className="mt-10 max-w-3xl">
             <RecentWork limit={8} />
-            <p className="mt-4 text-xs text-muted">Your 30-day numbers and charts are on <Link to="/app/analytics" className="font-medium text-brand hover:underline">Results</Link>.</p>
+            <p className="mt-4 text-xs text-muted">Your 30-day numbers and charts are on <Link to="/app/results#charts" className="font-medium text-brand hover:underline">Results</Link>.</p>
           </div>
         </>
       )}

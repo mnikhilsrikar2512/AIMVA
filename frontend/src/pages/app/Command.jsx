@@ -8,6 +8,7 @@ import {
   Megaphone, MoreHorizontal, Package, Pause, Pencil, PhoneCall, Play, Plus, Search, Sparkles, Target, Trash2,
   TrendingUp, X,
 } from "lucide-react";
+import { AnalyticsCharts } from "./Analytics";
 import { Facebook, Linkedin } from "../../lib/brandIcons";
 import { toast } from "sonner";
 import { Button, Card, Chip, Empty, Field, Modal, PageHeader, Spinner, Tabs, cx, IconButton } from "../../components/ui";
@@ -639,6 +640,8 @@ export default function Command() {
           <Pages pages={pages} products={products} onChanged={reload} />
         </div>
       )}
+
+      {!loading && <div className="mt-10"><AnalyticsCharts days={days} /></div>}
 
       <ProductModal open={productModal.open} product={productModal.product} onClose={() => setProductModal({ open: false, product: null })} onSaved={reload} />
       <ResultsModal campaign={results} onClose={() => setResults(null)} onSaved={reload} />

@@ -1,7 +1,6 @@
-import { useState } from "react";
-import { BarChart3, Eye, Lightbulb, MousePointerClick, TrendingUp, Users, Wallet } from "lucide-react";
+import { Eye, Lightbulb, MousePointerClick, TrendingUp, Users, Wallet } from "lucide-react";
 import { Area, AreaChart, Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Card, PageHeader, Spinner, Stat, StatStrip, Tabs } from "../../components/ui";
+import { Card, Spinner, Stat, StatStrip } from "../../components/ui";
 import { useApi } from "../../lib/hooks";
 import { DownloadMenu } from "../../components/DownloadMenu";
 import { useLeadEvents } from "../../lib/live";
@@ -13,28 +12,29 @@ import { LoadError } from "../../components/LoadError";
 const COLORS = { website: "#0f282f", meta: "#00696b", google: "#008b8d", linkedin: "#3e9c9e", whatsapp: "#00a3a4", voice: "#52656a", manual: "#7e9296" };  // design.md v3 chart steps
 const axis = { tick: { fill: "#52656a", fontSize: 12 }, axisLine: false, tickLine: false };
 
-export default function Analytics() {
+// Results and Analytics are one page (owner, 2026-11-29): spend, leads and bookings per campaign stay on top of
+// Results, and these charts sit below them as a section. /app/analytics sends you to /app/results.
+export function AnalyticsCharts({ days }) {
   const { user } = useAuth();
   const business = user?.workspace?.name || user?.company || user?.name || "";
-  const [days, setDays] = useState("30");
   const { data, loading, reload, error } = useApi(`/api/analytics/overview?days=${days}`);
   const { data: insights, reload: reloadInsights } = useApi("/api/analytics/insights");
   useLeadEvents(() => { reload(); reloadInsights(); });
   const k = data?.kpis;
 
   return (
-    <div>
-      <PageHeader icon={BarChart3} tone="blue" title="Analytics" subtitle="How your pages, ads, WhatsApp and calls are doing, and what to do next."
-        actions={<div className="flex flex-wrap gap-2">
-          <DownloadMenu name="Analytics" disabled={!k || (!k.leads && !k.spend && !data.series.some((x) => x.leads > 0))}
+    <section id="charts" className="scroll-mt-6">
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+        <div><h2 className="text-lg font-bold sm:text-xl">Charts</h2>
+          <p className="text-sm text-muted">How your pages, ads, WhatsApp and calls are doing over the last {days} days.</p></div>
+        <DownloadMenu name="Charts" disabled={!k || (!k.leads && !k.spend && !data.series.some((x) => x.leads > 0))}
             excel={() => [
               { name: "Leads per day", columns: [{ key: "date", label: "Date" }, { key: "leads", label: "Leads" }], rows: data.series },
               { name: "Sources", columns: [{ key: "source", label: "Source" }, { key: "count", label: "Leads" }], rows: data.by_source },
               { name: "Pipeline", columns: [{ key: "stage", label: "Stage" }, { key: "count", label: "Leads" }], rows: data.funnel },
             ]}
             pdf={async (filename) => (await import("../../lib/reports/analytics")).analyticsReport({ data, days, business, filename })} />
-          <Tabs value={days} onChange={setDays} tabs={[{ value: "7", label: "7d" }, { value: "30", label: "30d" }, { value: "90", label: "90d" }]} />
-        </div>} />
+      </div>
       {!k && error ? <Card><LoadError error={error} what="your numbers" onRetry={reload} /></Card>
         : !k ? <div className="grid h-60 place-items-center"><Spinner className="size-6" /></div> : (
         <div className="space-y-6">
@@ -127,6 +127,6 @@ export default function Analytics() {
           </div>
         </div>
       )}
-    </div>
+    </section>
   );
 }

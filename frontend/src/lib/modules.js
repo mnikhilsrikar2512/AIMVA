@@ -37,7 +37,8 @@ export const NAV = [
   ]},
   { group: "Results", items: [
     { to: "/app/results", label: "Results", icon: Compass, client: true, desc: "Spend, leads and sales per campaign", keywords: "command center roi" },
-    { to: "/app/analytics", label: "Analytics", icon: BarChart3, client: true, desc: "Charts and insights", keywords: "kpi charts" },
+    // Analytics is a section of Results now (2026-11-29); the palette still finds the charts by their old words.
+    { to: "/app/results#charts", label: "Charts", icon: BarChart3, rail: false, client: true, desc: "Leads per day, sources and spend", keywords: "analytics charts kpi insights" },
   ]},
   { group: "Account", items: [
     { to: "/app/settings", label: "Settings", icon: Settings, desc: "Accounts, brand, team", keywords: "integrations connect" },
@@ -72,7 +73,7 @@ export const FEATURES = [
   { title: "Lead Syncing", icon: Users, tone: "amber", to: "/app/leads",
     text: "Every lead lands in one CRM, deduplicated and scored, then syncs to Google Sheets or OneDrive.",
     tags: ["Google Sheets", "OneDrive", "Dedupe"] },
-  { title: "AI Analytics", icon: BarChart3, tone: "blue", to: "/app/analytics",
+  { title: "AI Analytics", icon: BarChart3, tone: "blue", to: "/app/results",
     text: "Live dashboards, predictive lead scores and AI insights that tell you where to put your budget.",
     tags: ["Lead score", "ROI", "Insights"] },
 ];

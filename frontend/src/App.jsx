@@ -24,7 +24,6 @@ const Ads = lazy(() => import("./pages/app/Ads"));
 const VoiceAgent = lazy(() => import("./pages/app/VoiceAgent"));
 const WhatsApp = lazy(() => import("./pages/app/WhatsApp"));
 const Leads = lazy(() => import("./pages/app/Leads"));
-const Analytics = lazy(() => import("./pages/app/Analytics"));
 const Settings = lazy(() => import("./pages/app/Settings"));
 const Brand = lazy(() => import("./pages/app/Brand"));
 const Command = lazy(() => import("./pages/app/Command"));
@@ -51,11 +50,11 @@ function RequireAuth({ children }) {
 }
 
 // Agency client access is off (owner decision 2026-11-15), but a view-only membership made before that can still
-// exist. It sees Home, Leads, Pages, Results, Analytics and Settings; any other address goes Home instead of loading
+// exist. It sees Home, Leads, Pages, Results (with its charts) and Settings; any other address goes Home instead of loading
 // a page whose every call is refused.
-const CLIENT_PAGES = new Set(["leads", "pages", "results", "analytics", "settings", "projects", "calendar"]);
+const CLIENT_PAGES = new Set(["leads", "pages", "results", "settings", "projects", "calendar"]);
 // Addresses before the rename (2026-11-29): the name on screen is now the name in the address. Old links still work.
-const OLD_PATHS = { websites: "pages", images: "pictures", voice: "calls", ads: "campaigns", command: "results", hosting: "web-address", domains: "web-address" };
+const OLD_PATHS = { websites: "pages", images: "pictures", voice: "calls", ads: "campaigns", command: "results", analytics: "results", hosting: "web-address", domains: "web-address" };
 
 /** Campaigns opens on the ad platform you used last (Meta the first time). */
 function LastCampaigns() {
@@ -118,7 +117,7 @@ export default function App() {
         {[
           ["brand", Brand], ["pictures", ImageGen], ["videos", VideoGen], ["pages", Websites], ["web-address", Hosting],
           ["campaigns/:platform", Ads], ["calls", VoiceAgent], ["whatsapp", WhatsApp], ["leads", Leads],
-          ["analytics", Analytics], ["settings", Settings], ["results", Command], ["projects", Projects], ["calendar", Calendar],
+          ["settings", Settings], ["results", Command], ["projects", Projects], ["calendar", Calendar],
         ].map(([path, C]) => <Route key={path} path={path} element={<Allowed path={path}>{page(<C />)}</Allowed>} />)}
         <Route path="campaigns" element={<LastCampaigns />} />
         {Object.keys(OLD_PATHS).map((k) => <Route key={k} path={`${k}/*`} element={<Renamed />} />)}
