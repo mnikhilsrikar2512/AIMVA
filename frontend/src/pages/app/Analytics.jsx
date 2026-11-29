@@ -1,4 +1,4 @@
-import { Area, AreaChart, Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Card, Spinner } from "../../components/ui";
 import { useApi } from "../../lib/hooks";
 import { DownloadMenu } from "../../components/DownloadMenu";
@@ -21,7 +21,9 @@ export function AnalyticsCharts({ days, campaigns = [] }) {
   useLeadEvents(() => reload());
   const k = data?.kpis;
   // Spend in the same days as everything else on Results (the campaign rows' period spend), not since each campaign began.
-  const spend = campaigns.filter((c) => c.period_spend > 0).map((c) => ({ name: c.name, spend: Math.round(c.period_spend) }));
+  const spend = campaigns.filter((c) => c.period_spend > 0).map((c) => ({ id: c.id, name: c.name, spend: Math.round(c.period_spend), leads: c.leads }))
+    .sort((a, b) => b.spend - a.spend);
+  const top = spend[0]?.spend || 1;
 
   return (
     <section className="scroll-mt-6">
@@ -70,17 +72,25 @@ export function AnalyticsCharts({ days, campaigns = [] }) {
           </div>
           {spend.length > 0 && (
             <Card>
-              <h3 className="mb-4 font-semibold text-strong">Spend per campaign</h3>
-              <div className="h-56">
-                <ResponsiveContainer>
-                  <BarChart data={spend} margin={{ left: -12 }}>
-                    <XAxis dataKey="name" {...axis} tickFormatter={(v) => (v.length > 18 ? `${v.slice(0, 17)}…` : v)} />
-                    <YAxis {...axis} tickFormatter={(v) => (v >= 1000 ? `${+(v / 1000).toFixed(1)}k` : v)} />
-                    <Tooltip content={<ChartTooltip />} cursor={{ fill: "rgba(0,0,0,0.03)" }} />
-                    <Bar dataKey="spend" name="Spend (₹)" radius={[6, 6, 0, 0]} fill="#0f282f" />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
+              <h3 className="mb-1 font-semibold text-strong">Spend per campaign</h3>
+              <p className="mb-4 text-xs text-muted">Longest bar spent the most. Leads and cost per lead beside each.</p>
+              {/* Horizontal bars with the full name and the amount written out: easier to read than columns with cut-off names. */}
+              <ul className="space-y-4">
+                {spend.map((c) => (
+                  <li key={c.id}>
+                    <div className="flex items-baseline justify-between gap-3 text-sm">
+                      <span className="min-w-0 text-ink">{c.name}</span>
+                      <span className="shrink-0 font-semibold tabular-nums text-strong">₹{c.spend.toLocaleString("en-IN")}</span>
+                    </div>
+                    <span className="mt-1.5 block h-2.5 overflow-hidden rounded-full bg-ink/[0.06]" aria-hidden>
+                      <span className="block h-full rounded-full bg-brand" style={{ width: `${Math.max(2, Math.round((c.spend / top) * 100))}%` }} />
+                    </span>
+                    <p className="mt-1 text-xs text-muted">
+                      {c.leads ? `${c.leads} lead${c.leads === 1 ? "" : "s"} · ₹${Math.round(c.spend / c.leads).toLocaleString("en-IN")} per lead` : "No leads yet from this spend"}
+                    </p>
+                  </li>
+                ))}
+              </ul>
             </Card>
           )}
         </div>
