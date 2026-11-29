@@ -6,6 +6,7 @@ Videos: fal.ai queue API (needs a key). The key never reaches the browser.
 """
 import logging
 import random
+import re
 import uuid
 from types import SimpleNamespace
 from typing import List, Literal, Optional
@@ -1212,11 +1213,39 @@ def _edit_error(e) -> HTTPException:
     return HTTPException(e.status if 400 <= e.status < 600 else 502, e.message)
 
 
+# Whatever the owner types in the one change box works (owner, 2026-11-29: "once I know what to do I'm restricted"):
+# sizes and sharpness go to the tools made for them instead of asking the picture model to redraw.
+_SIZE_WORDS = [(r"\b(square|1\s*[:x]\s*1|feed post|instagram post)\b", "1:1"), (r"\b(4\s*[:x]\s*5|portrait feed)\b", "4:5"),
+               (r"\b(9\s*[:x]\s*16|stor(y|ies)|reels?|tall|status)\b", "9:16"),
+               (r"\b(16\s*[:x]\s*9|youtube|landscape|wide|banner)\b", "16:9"), (r"\b(1\.91|link ad|google ad)\b", "1.91:1")]
+_SIZE_VERB = r"\b(make|turn|resize|fit|extend|change|convert|version|size|for)\b"
+_SHARP = r"\b(upscale|sharper|sharpen|higher (resolution|quality)|hd|4k|crisper|less blurry|2x|4x|bigger file)\b"
+
+
+def _routed(asset_id: int, typed: str, user: User, db: Session):
+    """A tool's result for a typed request it fits, or None to edit the picture as usual."""
+    t = typed.lower()
+    if re.search(_SIZE_VERB, t):
+        for pat, size in _SIZE_WORDS:
+            if re.search(pat, t):
+                return extend_image(asset_id, ExtendIn(size=size), user, db)
+    if re.search(_SHARP, t) and len(t) < 80:
+        return upscale_image(asset_id, UpscaleIn(factor=4 if re.search(r"\b(4x|4k)\b", t) else 2), user, db)
+    return None
+
+
 @router.post("/image/{asset_id}/edit")
 def edit_image(asset_id: int, body: EditIn, user: User = Depends(current_user), db: Session = Depends(get_db), req: Request = None):
     """Apply pinned comments to an image. Saves a new version linked to the original; the original is never changed."""
     from .. import image_edit as IE
     rate_limit(f"imgedit:{user.id}", 20, 300)
+    if not body.pins and not body.style.strip() and body.instruction.strip():
+        try:
+            routed = _routed(asset_id, body.instruction.strip(), user, db)
+        except HTTPException as e:
+            routed = None  # a tool that can't (already that size, not switched on...): edit the picture as usual
+        if routed is not None:
+            return routed
     from .. import image_styles as S
     style = S.get(body.style) if body.style.strip() else None
     if body.style.strip() and not style:

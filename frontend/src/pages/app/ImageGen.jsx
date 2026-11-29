@@ -222,8 +222,6 @@ export default function ImageGen() {
       {sel && !making && (
         <span className="flex items-center gap-1">
           <span className="hidden sm:inline-flex"><Rate kind="image" id={sel.id} initial={ratings[sel.id]} /></span>
-          <IconButton label="Point and change (C)" onClick={() => setEditing(true)}><MessageSquarePlus className="size-4" /></IconButton>
-          <IconButton label="Every ad size" onClick={() => setAdSet(true)}><LayoutGrid className="size-4" /></IconButton>
           <IconButton label="Download" href={sel.url} download target="_blank" rel="noreferrer"><Download className="size-4" /></IconButton>
           <IconButton label="Send on WhatsApp" onClick={() => shareToWhatsApp(sel.url, "picture").then((r) => r === "downloaded" && toast("Saved. Attach it in the WhatsApp tab that just opened.")).catch((e) => toast.error(e.message))}><Send className="size-4" /></IconButton>
           <IconButton label="Delete" danger onClick={() => remove(sel)}><Trash2 className="size-4" /></IconButton>
@@ -241,7 +239,11 @@ export default function ImageGen() {
       {hiddenUpload}
       <ModuleFrame toolbar={toolbar} panel={
         <ChangesPanel kind="pictures" open={panelOpen} onToggle={togglePanel} versions={making ? [] : versions} onSend={sel && !making ? change : null} sending={changing}
-          placeholder="Change anything: “warmer light”, “remove the car”" restoreLabel="Use this"
+          placeholder="Say any change: “warmer light”, “make it square”, “remove the car”" restoreLabel="Use this"
+          tools={sel && !making && <>
+            <button type="button" onClick={() => setEditing(true)} className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-medium text-ink ring-1 ring-line hover:ring-line-strong"><MessageSquarePlus className="size-3.5" /> Point at one spot</button>
+            <button type="button" onClick={() => setAdSet(true)} className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-medium text-ink ring-1 ring-line hover:ring-line-strong"><LayoutGrid className="size-3.5" /> Every ad size</button>
+          </>}
           onRestore={(v) => setSelId(v.id)} onCompare={(v) => setComparing(pictures.find((a) => a.id === v.id))} />
       }>
         {making ? (
