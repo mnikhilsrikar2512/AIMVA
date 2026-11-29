@@ -20,6 +20,10 @@ os.environ.update({
     "CLAMAV_HOST": "",  # no malware scanning in tests (tests/test_malware.py uses a fake clamd)
     "TWILIO_ACCOUNT_SID": "", "TWILIO_AUTH_TOKEN": "", "TWILIO_FROM_NUMBER": "",
     "PUBLIC_URL": "http://testserver", "FRONTEND_URL": "http://frontend.test",
+    # Launch switches a developer's backend/.env may set: tests start from the shipped defaults.
+    "TURNSTILE_SITE_KEY": "", "TURNSTILE_SECRET_KEY": "", "DND_PROVIDER": "none", "BILLING_ENFORCE": "false",
+    "FEATURE_GOOGLE_ADS": "false", "FEATURE_LINKEDIN_ADS": "false", "FEATURE_PAYMENTS": "false",
+    **{f"USAGE_CAP_{m}_{p}": "" for m in ("IMAGES", "VIDEOS", "VOICE_MINUTES") for p in ("DAY", "MONTH")},
     # Platform AI keys (app/ai_registry.py): none by default; tests set what they need.
     **{k: "" for k in ("AI_PROVIDER", "AI_API_KEY", "SARVAM_API_KEY", "TTS_VOICE") + tuple(
         f"{p}_{x}" for p in ("TEXT", "IMAGE", "IMAGE_EDIT", "VIDEO", "TTS", "STT", "VOICE_CALL") for x in ("PROVIDER", "API_KEY", "MODEL"))},
