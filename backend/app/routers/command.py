@@ -241,6 +241,7 @@ def compute(db: Session, user: User, days: int) -> dict:
         x["target_cpl"] = target_for(x)
         x["target_own"] = bool(next((p.target_cpl for p in products if p.id == x["product_id"]), None))
         x["health"] = _health(x)
+        x["health_why"] = _health_why(x)
         x["product_name"] = names.get(x["product_id"])
 
     out_products = []
@@ -309,6 +310,32 @@ def _health(x: dict) -> str:
     if t and x["cpl"] <= 0.8 * t:
         return "great"
     return "ok"
+
+
+def _rs(v: float) -> str:
+    return f"₹{v:,.0f}"
+
+
+def _health_why(x: dict) -> str:
+    """Why a campaign is marked as it is, in one line with the numbers behind it (owner, 2026-11-29: "why does it
+    need my attention?")."""
+    h, t = x.get("health"), x.get("target_cpl")
+    if h == "attention" and not x["leads"]:
+        return (f"{x['period_clicks']} clicks and no leads yet" if x["period_clicks"] >= 30
+                else f"{_rs(x['period_spend'])} spent, twice the {_rs(t)} a lead you aim for, and no leads yet")
+    if h == "attention":
+        r = x["cpl"] / t
+        times = f"about {r:.0f}×" if r >= 2.5 else f"{r:.1f}×"
+        return f"Each lead costs {_rs(x['cpl'])}, {times} the {_rs(t)} you aim for. Check the ad and its page."
+    if h == "great":
+        return f"Each lead costs {_rs(x['cpl'])}, under your {_rs(t)} target"
+    if h == "ok" and t:
+        return f"Each lead costs {_rs(x['cpl'])}, near your {_rs(t)} target"
+    if h == "learning":
+        return "Still learning: too few clicks to judge yet"
+    if h == "untracked":
+        return "Results aren't tracked yet: enter them by hand or add its tracking link"
+    return ""
 
 
 def _month_spend(stats: dict, cs: list, now: datetime) -> float:
