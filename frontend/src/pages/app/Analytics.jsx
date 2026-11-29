@@ -24,7 +24,7 @@ export default function Analytics() {
 
   return (
     <div>
-      <PageHeader icon={BarChart3} tone="blue" title="Analytics" subtitle="Performance across every channel, with AI recommendations."
+      <PageHeader icon={BarChart3} tone="blue" title="Analytics" subtitle="How your pages, ads, WhatsApp and calls are doing, and what to do next."
         actions={<div className="flex flex-wrap gap-2">
           <DownloadMenu name="Analytics" disabled={!k || (!k.leads && !k.spend && !data.series.some((x) => x.leads > 0))}
             excel={() => [
@@ -41,8 +41,8 @@ export default function Analytics() {
           <StatStrip>
             <Stat label={`Leads (${days}d)`} value={k.leads} icon={Users} tone="amber" sub={`${k.hot_leads} hot · avg score ${k.avg_score}`} />
             <Stat label="Cost per lead" value={k.cpl ? `₹${k.cpl.toLocaleString("en-IN")}` : "—"} icon={Wallet} tone="green" sub={`₹${k.spend.toLocaleString("en-IN")} total spend`} />
-            <Stat label="ROI" value={k.roi != null ? `${k.roi}%` : "—"} icon={TrendingUp} tone="violet" sub={`₹${k.won_value.toLocaleString("en-IN")} won`} />
-            <Stat label="Site conversion" value={k.site_visits ? `${k.conversion}%` : "—"} icon={MousePointerClick} tone="pink" sub={<span className="inline-flex items-center gap-1"><Eye className="size-3" /> {k.site_visits} visits</span>} />
+            <Stat label="Money back" value={k.roi != null ? `${k.roi}%` : "—"} icon={TrendingUp} tone="violet" sub={`₹${k.won_value.toLocaleString("en-IN")} won`} />
+            <Stat label="Visitors who asked" value={k.site_visits ? `${k.conversion}%` : "—"} icon={MousePointerClick} tone="pink" sub={<span className="inline-flex items-center gap-1"><Eye className="size-3" /> {k.site_visits} visits</span>} />
           </StatStrip>
 
           <div className="grid gap-6 lg:grid-cols-3">
@@ -89,7 +89,7 @@ export default function Analytics() {
 
           <div className="grid gap-6 lg:grid-cols-3">
             <Card>
-              <h2 className="mb-4 font-semibold text-strong">Pipeline funnel</h2>
+              <h2 className="mb-4 font-semibold text-strong">Where your leads are</h2>
               <div className="h-56">
                 <ResponsiveContainer>
                   <BarChart data={data.funnel} layout="vertical" margin={{ left: 10 }}>
@@ -117,13 +117,12 @@ export default function Analytics() {
               )}
             </Card>
             <Card>
-              <div className="mb-4 flex items-center gap-2"><Lightbulb className="size-4 text-warm" /><h2 className="font-semibold text-strong">AI recommendations</h2></div>
+              <div className="mb-4 flex items-center gap-2"><Lightbulb className="size-4 text-warm" /><h2 className="font-semibold text-strong">What to do next</h2></div>
               <ol className="space-y-3">
                 {(insights?.items || []).map((t, i) => (
                   <li key={i} className="flex gap-3 text-sm text-ink"><span className="grid size-6 shrink-0 place-items-center rounded-full bg-warm-soft0/15 text-xs font-bold text-warm">{i + 1}</span>{t}</li>
                 ))}
               </ol>
-              <p className="mt-4 text-xs text-faint">Source: {insights?.source === "ai" ? "your AI writer" : "rule engine"}</p>
             </Card>
           </div>
         </div>
