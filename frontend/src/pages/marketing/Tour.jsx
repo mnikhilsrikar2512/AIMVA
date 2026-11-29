@@ -76,7 +76,7 @@ function MockPage({ st }) {
         <div className="rounded-lg bg-surface-2/70 px-3 py-2 text-sm text-muted">Name, phone…</div>
         <span className="btn-primary pointer-events-none h-9 text-sm">{st.cta}</span>
       </div>
-      <p className="mt-4 flex items-center gap-2 text-xs text-emerald-300"><span className="size-1.5 rounded-full bg-emerald-400" /> Live · Ad pictures and copy drafted for Meta and Google</p>
+      <p className="mt-4 flex items-center gap-2 text-xs text-emerald-300"><span className="size-1.5 rounded-full bg-emerald-400" /> Live · Ad pictures and copy drafted for Facebook and Instagram</p>
     </Frame>
   );
 }

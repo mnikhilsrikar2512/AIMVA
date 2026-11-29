@@ -11,6 +11,7 @@ import { useOnboarding } from "../../components/AppLayout";
 // Owner-only, and its own chunk: customers never download the AI providers screen.
 const ProvidersPanel = lazy(() => import("../../components/ProvidersPanel"));
 import { TeamPanel } from "../../components/Team";
+import { PlanPicker } from "../../components/PlanPicker";
 import { AgentSwitch } from "../../components/Agents";
 import { currentDevice, needsInstall, pushSupported, turnOffPhoneAlerts, turnOnPhoneAlerts } from "../../lib/push";
 
@@ -121,7 +122,8 @@ function YourData() {
 /** One plain line about the plan, and this month's pictures, videos and call minutes (layman walkthrough 2026-11-29:
  *  no way to see the plan or what was used, while pricing talked about both early access and a trial). */
 function PlanLine() {
-  const { data } = useApi("/api/billing", null);
+  const { data, reload } = useApi("/api/billing", null);
+  const [picking, setPicking] = useState(false);
   if (!data) return null;
   const used = Object.fromEntries((data.usage || []).map((u) => [u.meter, u]));
   // Counts only while plans are on: during early access not everything is metered, so the numbers would be wrong.
@@ -135,7 +137,13 @@ function PlanLine() {
       <h2 className="font-semibold text-strong">Your plan</h2>
       <p className="mt-1 text-sm text-ink">{plan}</p>
       {parts.length > 0 && <p className="mt-1 text-sm text-muted">This month: {parts.join(" · ")}.</p>}
-      <Link to="/pricing" className="mt-2 inline-block text-sm font-medium text-brand hover:underline">See the plans</Link>
+      {data.status === "past_due" && <p className="mt-1 text-sm text-danger">Your last payment didn't go through. Pay again to keep your plan.</p>}
+      {data.payments_enabled && data.enforced ? (
+        data.pays_here
+          ? <Button size="sm" className="mt-3" onClick={() => setPicking(true)}>{data.status === "active" ? "Change plan" : "Choose a plan"}</Button>
+          : <p className="mt-2 text-sm text-muted">The owner of this business looks after the plan.</p>
+      ) : <Link to="/pricing" className="mt-2 inline-block text-sm font-medium text-brand hover:underline">See the plans</Link>}
+      {data.payments_enabled && <PlanPicker open={picking} onClose={() => setPicking(false)} billing={data} onPaid={reload} />}
     </Card>
   );
 }

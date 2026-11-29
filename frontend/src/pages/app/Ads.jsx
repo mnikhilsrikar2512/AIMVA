@@ -16,6 +16,7 @@ import AdPlacements from "../../components/AdPlacements";
 import { del, get, patch, post } from "../../lib/api";
 import { useAction, useApi } from "../../lib/hooks";
 import { useAuth } from "../../lib/auth";
+import { adPlatformOn } from "../../lib/modules";
 
 const PLATFORMS = { meta: "Meta", google: "Google", linkedin: "LinkedIn" };
 const STATUS = { draft: "Draft", paused: "Paused", active: "Running" };
@@ -155,15 +156,16 @@ export default function Ads() {
     toast("Draft deleted.", { duration: 5000, action: { label: "Undo", onClick: () => { undone = true; clearTimeout(t); setData(keep); setSelId(gone.id); setView("work"); } } });
   };
 
-  const tabs = (
+  const onPlatforms = Object.entries(PLATFORMS).filter(([k]) => adPlatformOn(user, k));
+  const tabs = onPlatforms.length < 2 ? null : (  // only Meta switched on: no tab row with one tab
     <nav aria-label="Platform" className="flex gap-1">
-      {Object.entries(PLATFORMS).map(([k, l]) => (
+      {onPlatforms.map(([k, l]) => (
         <NavLink key={k} to={`/app/campaigns/${k}`} state={{ rail: true }} className={({ isActive }) => cx("rounded-md px-2.5 py-1 text-sm font-medium", isActive ? "bg-accent-soft text-strong" : "text-muted hover:bg-surface-2 hover:text-strong")}>{l}</NavLink>
       ))}
     </nav>
   );
 
-  if (!PLATFORMS[platform]) return <Navigate to="/app/campaigns/meta" replace />;  // no such ad platform: never a blank page
+  if (!PLATFORMS[platform] || !adPlatformOn(user, platform)) return <Navigate to="/app/campaigns/meta" replace />;  // no such ad platform: never a blank page
   // Switching platform: the tabs stay put while that platform's campaigns load (no back link, no full-page flash).
   if (view === null || (view === "work" && !sel)) return <><PageHeader title="Campaigns" /><div className="mb-6">{tabs}</div><ListSkeleton /></>;
   if (error && !campaigns.length && view !== "prompt") return <><PageHeader title="Campaigns" /><LoadError error={error} what="your campaigns" onRetry={reload} /></>;

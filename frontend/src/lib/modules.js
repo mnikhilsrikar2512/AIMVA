@@ -30,9 +30,9 @@ export const NAV = [
     { to: "/app/brand", label: "Brand kit", short: "Brand", icon: Palette, desc: "Logos, colours and voice", keywords: "logo colours" },
   ]},
   { group: "Grow", items: [
-    { to: "/app/campaigns", match: "/app/campaigns", label: "Campaigns", icon: Megaphone, desc: "Meta, Google and LinkedIn ads", keywords: "ads facebook instagram" },
-    { to: "/app/campaigns/google", label: "Google campaigns", icon: Search, rail: false, keywords: "ads google search" },
-    { to: "/app/campaigns/linkedin", label: "LinkedIn campaigns", icon: Linkedin, rail: false, keywords: "ads linkedin b2b" },
+    { to: "/app/campaigns", match: "/app/campaigns", label: "Campaigns", icon: Megaphone, desc: "Facebook and Instagram ads", keywords: "ads facebook instagram meta" },
+    { to: "/app/campaigns/google", label: "Google campaigns", icon: Search, rail: false, feature: "google_ads", keywords: "ads google search" },
+    { to: "/app/campaigns/linkedin", label: "LinkedIn campaigns", icon: Linkedin, rail: false, feature: "linkedin_ads", keywords: "ads linkedin b2b" },
     { to: "/app/web-address", label: "Web address", icon: Server, desc: "Your page's own web address", keywords: "domain hosting deploy netlify vercel dns" },
   ]},
   { group: "Results", items: [
@@ -49,11 +49,16 @@ export const NAV = [
 export const QUALITY_ROLES = ["owner", "manager", "developer"];
 export const canSeeQuality = (user) => QUALITY_ROLES.includes(user?.staff_role);
 
+// Ad platforms switched on for this install (backend settings.feature_*): Google Ads and LinkedIn stay off until tested live.
+const AD_FEATURE = { google: "google_ads", linkedin: "linkedin_ads" };
+export const adPlatformOn = (user, platform) => !AD_FEATURE[platform] || Boolean(user?.features?.[AD_FEATURE[platform]]);
+
 /** The items a person may see: team-only and client-view filters applied. */
 export function visibleNav(user) {
   const isClient = user?.workspace?.role === "client";
   // The AIMVA team's pages (console, quality and usage) live in the separate team app (src/team, TEAM_URL).
-  return NAV.map((g) => ({ ...g, items: g.items.filter((it) => (!it.owner || user?.is_admin) && (!isClient || it.client)) }))
+  return NAV.map((g) => ({ ...g, items: g.items.filter((it) => (!it.owner || user?.is_admin) && (!isClient || it.client)
+    && (!it.feature || user?.features?.[it.feature])) }))
     .filter((g) => g.items.length);
 }
 

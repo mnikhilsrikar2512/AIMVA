@@ -56,10 +56,11 @@ def add_event(db: Session, lead: Lead, kind: str, title: str, body: str = "", **
 
 
 def create_lead(db: Session, user_id: int, bg: Optional[BackgroundTasks] = None, event: Optional[dict] = None,
-                **fields) -> Lead:
+                consent: Optional[dict] = None, **fields) -> Lead:
     """Create (or merge into an existing duplicate by email/phone) and score a lead.
 
     `event` optionally overrides the timeline entry, e.g. {"title": "Lead form · Diwali campaign"}.
+    `consent` says what the person saw and agreed to (app/consent.py); every new lead gets a consent row.
     """
     email = (fields.get("email") or "").strip().lower()
     phone = (fields.get("phone") or "").strip()
@@ -81,6 +82,11 @@ def create_lead(db: Session, user_id: int, bg: Optional[BackgroundTasks] = None,
     lead.score = score_lead(lead)
     db.flush()
     source = fields.get("source", "manual")
+    from .. import consent as C
+    if is_new:
+        C.on_new_lead(db, lead, source, consent)
+    elif consent and consent.get("notice"):  # they filled a form again: this submission is a fresh agreement
+        C.on_new_lead(db, lead, source, consent)
     if is_new:
         add_event(db, lead, "created", f"Lead created from {SOURCE_LABEL.get(source, source)}", source=source)
     # Form fills and ad lead forms only live here; WhatsApp messages and calls come from their own tables.
@@ -405,8 +411,9 @@ def timeline(db: Session, lead: Lead) -> list:
 def lead_view(db: Session, lead: Lead) -> dict:
     from .. import booking
     nxt = booking.upcoming_for(db, lead.user_id, lead)
+    from .. import consent
     return {**with_activity(db, lead.user_id, [lead])[0], "timeline": timeline(db, lead),
-            "booking": booking.booking_out(db, nxt) if nxt else None}
+            "booking": booking.booking_out(db, nxt) if nxt else None, "consents": consent.history(db, lead)}
 
 
 @router.get("/{lead_id}")

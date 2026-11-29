@@ -131,7 +131,7 @@ def generate_images(k: str, prompt: str, width: int, height: int, count: int = 1
         if picture_model().startswith("imagen"):
             return imagen_images(k, prompt, width, height, count)
         return gemini_images(k, prompt, width, height, count, model=picture_model())
-    return gemini_images(k, prompt, width, height, count, reference)
+    return gemini_images(k, prompt, width, height, count, reference, as_guide=True)
 
 
 def imagen_images(k: str, prompt: str, width: int, height: int, count: int = 1) -> list:
@@ -159,9 +159,14 @@ def edit_image(k: str, image_png: bytes, instruction: str) -> bytes:
     return gemini_images(k, instruction.strip(), w, h, 1, uri)[0]
 
 
+REFERENCE_RULE = ("Use the attached picture only as a guide for the subject, style, colours and composition. "
+                  "Do not copy any words, letters, numbers, prices, logos or watermarks from it, and add no text of your own.")
+
+
 def gemini_images(k: str, prompt: str, width: int, height: int, count: int = 1,
-                  reference: Optional[str] = None, model: Optional[str] = None) -> list:
-    """The Gemini image model makes one picture per call, so `count` calls (capped)."""
+                  reference: Optional[str] = None, model: Optional[str] = None, as_guide: bool = False) -> list:
+    """The Gemini image model makes one picture per call, so `count` calls (capped). `as_guide`: the reference is
+    inspiration for a new picture (not the picture being edited), so its writing is not copied."""
     model = model or image_model()
     parts = [{"text": prompt}]
     if reference:
@@ -170,6 +175,10 @@ def gemini_images(k: str, prompt: str, width: int, height: int, count: int = 1,
         except Exception:  # noqa: BLE001 - a missing reference shouldn't stop the backup; draw from the words
             log.warning("backup image engine: couldn't load the reference image", exc_info=True)
         else:
+            # A reference guides the look; its writing must not come along (2026-11-27 live run: a poster's words
+            # were copied into the new picture, where nobody can edit them). AIMVA typesets any words afterwards.
+            if as_guide:
+                parts[0] = {"text": f"{prompt}\n\n{REFERENCE_RULE}"}
             parts.append({"inlineData": {"mimeType": mime, "data": data}})
     body = {"contents": [{"role": "user", "parts": parts}],
             "generationConfig": {"responseModalities": ["IMAGE"],
