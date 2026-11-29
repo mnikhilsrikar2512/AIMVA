@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useUrlView } from "../../lib/nav";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Download, Image as ImageIcon, Send, LayoutGrid, MessageSquarePlus, MoreHorizontal, Plus, SlidersHorizontal, Trash2, Upload } from "lucide-react";
+import { Download, Image as ImageIcon, Send, LayoutGrid, MessageSquarePlus, MoreHorizontal, Pencil, Plus, SlidersHorizontal, Trash2, Upload } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../components/shadcn/dropdown-menu";
 import { Tooltip } from "../../components/shadcn/tooltip";
 import { Button, Empty, Field, IconButton, JobProgress, ListSkeleton, Modal, PageHeader, cx } from "../../components/ui";
@@ -228,6 +228,10 @@ export default function ImageGen() {
       {sel && !making && (
         <span className="flex items-center gap-1">
           <span className="hidden sm:inline-flex"><Rate kind="image" id={sel.id} initial={ratings[sel.id]} /></span>
+          {/* Always a visible way to edit (owner, 2026-11-29: "I can't edit a picture once it is done"). */}
+          <Button variant="ghost" size="sm" onClick={() => { if (!panelOpen) togglePanel(); setTimeout(() => document.querySelector('[aria-label="What should change?"]')?.focus(), 60); }}>
+            <Pencil className="size-3.5" /> Edit
+          </Button>
           <IconButton label="Download" href={sel.url} download target="_blank" rel="noreferrer"><Download className="size-4" /></IconButton>
           <IconButton label="Send on WhatsApp" onClick={() => shareToWhatsApp(sel.url, "picture").then((r) => r === "downloaded" && toast("Saved. Attach it in the WhatsApp tab that just opened.")).catch((e) => toast.error(e.message))}><Send className="size-4" /></IconButton>
           <IconButton label="Delete" danger onClick={() => remove(sel)}><Trash2 className="size-4" /></IconButton>
@@ -265,7 +269,10 @@ export default function ImageGen() {
         ) : (
           <div className="flex flex-col items-center">
             <div className="relative w-full">
-              <img key={sel.id} src={sel.url} alt={sel.prompt} className={cx("mx-auto max-h-[calc(100dvh-16rem)] w-auto max-w-full rounded-[10px] bg-surface-2 object-contain", changing && "opacity-60")} />
+              <button type="button" onClick={() => !changing && setEditing(true)} title="Click to change one spot" aria-label="Change one spot in this picture" className="mx-auto block cursor-crosshair">
+                <img key={sel.id} src={sel.url} alt={sel.prompt} className={cx("mx-auto max-h-[calc(100dvh-16rem)] w-auto max-w-full rounded-[10px] bg-surface-2 object-contain", changing && "opacity-60")} />
+              </button>
+              {!changing && <p className="mt-2 text-center text-xs text-muted">Click the picture to change one spot, or say any change in the box on the right.</p>}
               {changing && <div className="absolute inset-x-0 bottom-4 mx-auto w-[min(22rem,90%)] rounded-md bg-surface p-3 ring-1 ring-line"><JobProgress seconds={20} label="Making the change…" /></div>}
             </div>
             {allRoots.length > 1 && (
