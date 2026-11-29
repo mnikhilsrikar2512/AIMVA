@@ -401,7 +401,7 @@ def _remind_lead(db: Session, user: User, b: Booking, step: str) -> None:
     integ = get_integration(db, user.id, "whatsapp")
     title = "Reminder ready to send" if step == "soon" else "Day-before reminder ready to send"
     if not integ:
-        _event(db, lead, title, text + "\n\nConnect WhatsApp in Settings and AIMVA will send reminders for you.", draft=True)
+        _event(db, lead, title, text + "\n\nNot sent: your WhatsApp number isn't connected yet. Press WhatsApp on this lead to send it from your own phone.", draft=True)
         db.commit()
         return
     try:

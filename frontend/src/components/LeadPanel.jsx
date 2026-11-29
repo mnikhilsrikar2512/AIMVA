@@ -351,6 +351,13 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
                   <StickyNote className="size-4" /> Note
                 </Button>
               </div>
+              {!isClient && lead.phone && !lead.opted_out && !lead.last_out_at && ["drafted", "failed"].includes(lead.welcome?.status) && composer !== "whatsapp" && (
+                <div className="mt-3 rounded-xl bg-warm-soft px-3 py-2.5 text-xs text-ink">
+                  <p><span className="font-semibold">{(lead.name || "This lead").split(" ")[0]} hasn't heard from you yet.</span> Welcome messages
+                    don't go out by themselves until your WhatsApp number is connected. For now, send it from your own WhatsApp.</p>
+                  <Button size="sm" className="mt-2" onClick={openWhatsApp}><MessageCircle className="size-3.5" /> Send from my WhatsApp</Button>
+                </div>
+              )}
               <div className="mt-2 flex items-center gap-2 text-sm">
                 <CalendarDays className="size-4 text-faint" aria-hidden />
                 {lead.booking ? <>

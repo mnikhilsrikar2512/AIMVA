@@ -641,7 +641,7 @@ def _twilio(db: Session, user_id: int):
     tok = tw.get("auth_token") or settings.twilio_auth_token
     frm = (integ.meta or {}).get("from_number") if integ else settings.twilio_from_number
     if not (sid and tok and frm):
-        raise HTTPException(400, "Connect Twilio in Settings → Integrations to place real phone calls.")
+        raise HTTPException(400, "Calls can't go out yet: your phone line isn't connected. Until it is, call them yourself or send a WhatsApp.")
     return sid, tok, frm
 
 

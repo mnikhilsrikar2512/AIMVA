@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { BellRing, CheckCircle2, Download, ExternalLink, KeyRound, Link2, Palette, Settings as SettingsIcon, Trash2, Unplug } from "lucide-react";
 import { toast } from "sonner";
-import { Button, Card, Chip, Field, Modal, PageHeader, Spinner, Tabs, ListSkeleton } from "../../components/ui";
+import { Button, Card, Chip, Field, Modal, PageHeader, Spinner, Tabs, ListSkeleton, cx } from "../../components/ui";
 import { LoadError } from "../../components/LoadError";
 import { del, get, patch, post } from "../../lib/api";
 import { useAuth, useIsClient } from "../../lib/auth";
@@ -122,6 +122,7 @@ function Integrations() {
   const { data, loading, reload, error } = useApi("/api/integrations", []);
   const [keyFor, setKeyFor] = useState(null);
   const [values, setValues] = useState({});
+  const [advanced, setAdvanced] = useState(false);
   const [busy, run] = useAction();
 
   const connect = (i) => {
@@ -131,14 +132,36 @@ function Integrations() {
 
   if (loading) return <ListSkeleton />;
   if (error && !data.length) return <LoadError error={error} what="your connections" onRetry={reload} />;
+  // Access keys (WhatsApp Cloud API, Twilio, hosting) are for whoever sets the business up, not for the owner: they sit
+  // under Advanced, and the owner sees plain cards saying what works today (layman walkthrough 2026-11-29).
+  const keyed = ["whatsapp", "twilio", "netlify", "vercel", "cloudflare", "github"];
   const groups = [
     ["Advertising & data", ["meta", "google", "linkedin", "microsoft"]],
-    ["Messaging & voice", ["whatsapp", "twilio"]],
     ["AIMVA engines (owner only)", data.filter((i) => i.platform).map((i) => i.provider)],
-    ["Hosting", ["netlify", "vercel", "cloudflare", "github"]],
+    ...(advanced ? [
+      ["Messaging & voice: access keys", ["whatsapp", "twilio"]],
+      ["Hosting: access keys", ["netlify", "vercel", "cloudflare", "github"]],
+    ] : [["Connected", keyed.filter((k) => data.some((i) => i.provider === k && i.connected))]]),
   ];
+  const on = (k) => data.some((i) => i.provider === k && i.connected);
   return (
     <div className="space-y-8">
+      <section>
+        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-faint">WhatsApp and calls</h2>
+        <div className="card divide-y divide-line px-5 sm:px-6">
+          {[
+            ["whatsapp", "Your WhatsApp number", "Welcome messages and follow-ups go out by themselves.",
+              "Not connected yet. Until it is, you send replies from your own WhatsApp: open a lead and press WhatsApp."],
+            ["twilio", "Phone calls to your leads", "Your call assistant rings new leads back.",
+              "Not connected yet, so nobody is called. You can practise the call on the Calls page."],
+          ].map(([k, label, yes, no]) => (
+            <div key={k} className="py-4">
+              <div className="flex items-center gap-2"><p className="font-semibold text-strong">{label}</p>{on(k) && <CheckCircle2 className="size-4 text-brand" />}</div>
+              <p className={cx("mt-0.5 text-xs", on(k) ? "text-muted" : "text-warm")}>{on(k) ? `Connected. ${yes}` : no}</p>
+            </div>
+          ))}
+        </div>
+      </section>
       {groups.filter(([, keys]) => data.some((i) => keys.includes(i.provider))).map(([title, keys]) => (
         <section key={title}>
           <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-faint">{title}</h2>
@@ -171,6 +194,9 @@ function Integrations() {
           </div>
         </section>
       ))}
+      <button type="button" className="text-sm font-medium text-muted hover:text-strong hover:underline" onClick={() => setAdvanced(!advanced)}>
+        {advanced ? "Hide advanced" : "Advanced: connect with access keys"}
+      </button>
       <Modal open={!!keyFor} onClose={() => setKeyFor(null)} title={`Connect ${keyFor?.label}`}>
         <form className="space-y-4" onSubmit={(e) => {
           e.preventDefault();

@@ -97,7 +97,7 @@ def _deliver(db: Session, user: User, lead: Lead, step: str) -> tuple:
             db.commit()
             return "failed", str(e.detail)
         return "sent", ""  # the message itself shows on the lead's timeline from the WhatsApp inbox
-    add_event(db, lead, "note", f"{label} ready to send", text + "\n\nConnect WhatsApp in Settings and AIMVA will send these for you.",
+    add_event(db, lead, "note", f"{label} ready to send", text + "\n\nNot sent: your WhatsApp number isn't connected yet. Press WhatsApp on this lead to send it from your own phone.",
               agent="concierge", draft=True)
     db.commit()
     return "drafted", "WhatsApp isn't connected"
