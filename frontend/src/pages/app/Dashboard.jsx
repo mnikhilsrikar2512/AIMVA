@@ -7,6 +7,7 @@ import { FirstLeadPath } from "../../components/Onboarding";
 import { post } from "../../lib/api";
 import { useLeadEvents } from "../../lib/live";
 import { useAuth } from "../../lib/auth";
+import { projectKey } from "../../lib/projects";
 import { timeAgo, useApi, useVideoOn } from "../../lib/hooks";
 import { LaunchCard } from "../../components/Agents";
 import { RecentWork } from "../../components/RecentWork";
@@ -35,9 +36,9 @@ const SOURCE_WORD = { website: "your page", meta: "Meta ads", google: "Google ad
 const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 
 /** When the owner last opened Home, kept in this browser. Read once per visit, then moved to now. */
-function useLastVisit(userId) {
+function useLastVisit(user) {
   const [since] = useState(() => {
-    const key = `aimva.home.seen.${userId}`;
+    const key = projectKey(user, "aimva.home.seen");  // per project: Home's "since you were here" is about this business
     let prev = null;
     try { prev = localStorage.getItem(key); localStorage.setItem(key, new Date().toISOString()); } catch { /* private window */ }
     // A visit a minute ago says nothing: look back at least an hour.
@@ -218,7 +219,7 @@ function Dashboard() {
   const { active, loading: projectsLoading } = useProjectsContext();
   const starting = !!ob && !projectsLoading && !ob.dismissed && !steps.lead && !active?.set_up;
   const isClient = user?.workspace?.role === "client";
-  const since = useLastVisit(user.id);
+  const since = useLastVisit(user);
   const { data, reload, error } = useApi(starting || !ob || projectsLoading ? null : `/api/today?since=${encodeURIComponent(since)}`);
   const sites = useApi("/api/sites", []);
   useLeadEvents(() => { reload(); });

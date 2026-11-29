@@ -70,7 +70,7 @@ export default function Ads() {
   const live = sites.find((s) => s.published);
   const logo = kit?.logos?.find((l) => l.is_primary) || kit?.logos?.[0];
   const preview = useMemo(() => ({
-    brand: kit?.name || user.company || user.name, logo: logo?.url,
+    brand: kit?.name || user.workspace?.name || user.company || user.name, logo: logo?.url,
     domain: live ? (live.custom_domain || (() => { try { return new URL(live.deploy_url || live.url).host; } catch { return undefined; } })()) : undefined,
     connected: new Set(integrations.filter((i) => i.connected).map((i) => i.provider)),
   }), [kit, user, logo, live, integrations]);

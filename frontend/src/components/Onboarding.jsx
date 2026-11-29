@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Button, Card, Field, IconButton, Modal, cx } from "./ui";
 import { api, get, post, put } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { projectKey } from "../lib/projects";
 import { signupHint } from "../lib/signupHint";
 import { needsInstall, pushSupported, turnOnPhoneAlerts } from "../lib/push";
 
@@ -59,7 +60,7 @@ function ProgressRing({ pct }) {
 
 /* ---- The path to the first lead (design.md 4.2): inline on Home, one step open at a time, no pop-ups. ---------- */
 const SKIP_KEY = "aimva_path_skipped";
-const readSkipped = () => { try { return JSON.parse(localStorage.getItem(SKIP_KEY) || "[]"); } catch { return []; } };
+const readSkipped = (key) => { try { return JSON.parse(localStorage.getItem(key) || "[]"); } catch { return []; } };
 
 function PathStep({ n, title, done, open, summary, children, onOpen }) {
   return (
@@ -170,7 +171,9 @@ function AlertsStep({ onDone, onSkip }) {
 }
 
 export function FirstLeadPath({ status, sites, onStatus, launch, website }) {
-  const [skipped, setSkipped] = useState(readSkipped);
+  const { user } = useAuth();
+  const skipKey = projectKey(user, SKIP_KEY);  // a step skipped in one project is still open in another
+  const [skipped, setSkipped] = useState(() => readSkipped(skipKey));
   const [chosen, setChosen] = useState(null);
   const [showLaunch, setShowLaunch] = useState(false);
   const d = Object.fromEntries(status.steps.map((s) => [s.key, s.done]));
@@ -184,7 +187,7 @@ export function FirstLeadPath({ status, sites, onStatus, launch, website }) {
   const current = steps.find((s) => !s.done)?.key;
   const openKey = chosen && !steps.find((s) => s.key === chosen)?.done ? chosen : current;
   const doneCount = steps.filter((s) => s.done).length;
-  const skip = (k) => { const v = [...new Set([...skipped, k])]; setSkipped(v); try { localStorage.setItem(SKIP_KEY, JSON.stringify(v)); } catch { /* storage blocked */ } setChosen(null); };
+  const skip = (k) => { const v = [...new Set([...skipped, k])]; setSkipped(v); try { localStorage.setItem(skipKey, JSON.stringify(v)); } catch { /* storage blocked */ } setChosen(null); };
 
   return (
     <section aria-labelledby="path-h" className="max-w-3xl">

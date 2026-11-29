@@ -223,7 +223,8 @@ def me(request: Request, user: User = Depends(current_user)):
     person = request.state.person
     out = {"user": user_out(person)}
     if user.id != person.id:
-        out["workspace"] = {"id": user.id, "name": user.company or user.name, "role": request.state.role}
+        from ..projects import project_name  # the same name the Projects window and the switcher show
+        out["workspace"] = {"id": user.id, "name": project_name(user), "role": request.state.role}
     return out
 
 
