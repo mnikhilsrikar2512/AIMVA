@@ -331,7 +331,7 @@ def test_a_time_agreed_on_a_call_goes_on_the_calendar(auth_client, db):
     from app.models import Call
     db.get(Call, cid).channel = "phone"  # a real call (a practice call never books)
     db.commit()
-    for text in ["Ravi Kumar", "+919876543210", "today at 4 pm"]:
+    for text in ["Yes", "Ravi Kumar", "+919876543210", "today at 4 pm"]:
         r = auth_client.post(f"/api/voice/calls/{cid}/turn", json={"text": text})
         assert r.status_code == 200, r.text
     assert r.json()["status"] == "completed"
@@ -347,23 +347,48 @@ def test_a_question_back_on_a_call_is_not_taken_as_the_answer(auth_client, db):
     assert r["call"]["answers"] == {} and r["status"] == "active"
 
 
-def test_a_taken_time_on_a_call_books_the_nearest_free_one(auth_client, db):
-    """4 pm is taken: the nearest free time is booked and the lead is told which time it is."""
-    turn_on(auth_client)
-    booking.book(db, owner(db), ist(30, 16), name="Someone else")
+def _time_call(auth_client, db):
     a = auth_client.post("/api/voice/agents", json={"name": "Desk", "language": "en-IN", "greeting": "Hi.",
-                                                   "questions": ["May I have your name?", "What's your phone number?",
-                                                                 "When would you like to visit?"]}).json()
+                                                   "questions": ["May I have your name?", "When would you like to visit?",
+                                                                 "What's your phone number?"]}).json()
     cid = auth_client.post(f"/api/voice/agents/{a['id']}/calls").json()["call"]["id"]
     from app.models import Call
     db.get(Call, cid).channel = "phone"
     db.commit()
-    for text in ["Ravi Kumar", "+919876543210", "today at 4 pm"]:
-        auth_client.post(f"/api/voice/calls/{cid}/turn", json={"text": text})
+    say = lambda text: auth_client.post(f"/api/voice/calls/{cid}/turn", json={"text": text}).json()
+    say("Yes, go ahead")
+    return say
+
+
+def test_a_taken_time_on_a_call_offers_the_nearest_and_books_it_on_yes(auth_client, db):
+    """4 pm is taken: the assistant offers the nearest free time on the call and books it only after a yes."""
+    turn_on(auth_client)
+    booking.book(db, owner(db), ist(30, 16), name="Someone else")
+    say = _time_call(auth_client, db)
+    say("Ravi Kumar")
+    r = say("today at 4 pm")
+    assert "already booked" in r["reply"] and "Does that work" in r["reply"] and r["status"] == "active"
+    assert db.scalar(select(Booking).where(Booking.source == "call")) is None  # nothing booked before they agree
+    say("Yes, that's fine")
+    r = say("+919876543210")
+    assert r["status"] == "completed"
     b = db.scalar(select(Booking).where(Booking.source == "call"))
-    assert b and b.starts_at in (ist(30, 15, 30), ist(30, 16, 30))  # the slot next to 4 pm, not hours away
-    ev = db.scalar(select(LeadEvent).where(LeadEvent.title == "Booked the nearest free time"))
-    assert ev and "which was taken" in ev.body
+    assert b and b.starts_at in (ist(30, 15, 30), ist(30, 16, 30))
+
+
+def test_saying_no_to_the_offered_time_asks_for_another(auth_client, db):
+    turn_on(auth_client)
+    booking.book(db, owner(db), ist(30, 16), name="Someone else")
+    say = _time_call(auth_client, db)
+    say("Ravi Kumar")
+    say("today at 4 pm")
+    r = say("No, that doesn't suit me")
+    assert "When would you like to visit?" not in r["call"]["answers"] and r["status"] == "active"
+    say("tomorrow at 11 am")  # free: agreed straight away
+    r = say("+919876543210")
+    assert r["status"] == "completed"
+    b = db.scalar(select(Booking).where(Booking.source == "call"))
+    assert b and b.starts_at == ist(31, 11)
 
 
 def test_a_leaked_calendar_link_can_be_reset(auth_client, client, db):

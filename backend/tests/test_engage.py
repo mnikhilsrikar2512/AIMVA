@@ -1,4 +1,5 @@
 """Campaigns, WhatsApp, voice agent and analytics."""
+import pytest
 import hashlib
 import hmac
 import json
@@ -231,8 +232,9 @@ def test_agent_crud(auth_client):
 def test_practice_call_runs_the_whole_script_but_never_makes_a_lead(auth_client):
     a = new_agent(auth_client)
     start = auth_client.post(f"/api/voice/agents/{a['id']}/calls").json()
-    assert a["questions"][0] in start["reply"]
+    assert "AI assistant" in start["reply"] and "good time" in start["reply"]  # who, from where, and may we talk
     cid = start["call"]["id"]
+    assert a["questions"][0] in talk(auth_client, cid, "Yes, go ahead")["reply"]
     talk(auth_client, cid, "My name is Priya Sharma")
     talk(auth_client, cid, "priya@acme.io or +91 99000 11122")
     talk(auth_client, cid, "A 2BHK, budget 50 lakhs")
@@ -291,6 +293,7 @@ def test_twilio_webhooks_drive_the_dialogue(auth_client, client):
     assert r.headers["content-type"].startswith("application/xml") and "<Gather" in r.text
     r = tw_post(client, f"{base}/turn", {"SpeechResult": ""})
     assert "didn't catch" in r.text
+    tw_post(client, f"{base}/turn", {"SpeechResult": "Sure"})
     r = tw_post(client, f"{base}/turn", {"SpeechResult": "Kiran & <Co>"})
     assert "Your email?" in r.text and "<Co>" not in r.text  # user speech never breaks the XML
     r = tw_post(client, f"{base}/turn", {"SpeechResult": "I want a human"})
@@ -409,7 +412,7 @@ def test_a_real_phone_call_makes_the_lead(auth_client, db):
     cid = auth_client.post(f"/api/voice/agents/{a['id']}/calls").json()["call"]["id"]
     db.get(Call, cid).channel = "phone"
     db.commit()
-    for text in ["My name is Priya Sharma", "priya@acme.io or +91 99000 11122", "A 2BHK, budget 50 lakhs", "Saturday morning"]:
+    for text in ["Yes", "My name is Priya Sharma", "priya@acme.io or +91 99000 11122", "A 2BHK, budget 50 lakhs", "Saturday morning"]:
         last = talk(auth_client, cid, text)
     assert last["status"] == "completed" and last["call"]["lead_id"]
     lead = auth_client.get("/api/leads").json()[0]
@@ -425,3 +428,66 @@ def test_owner_picks_one_of_six_voices(auth_client):
     # editing the script by hand keeps the chosen voice
     body = {k: a[k] for k in ("name", "language", "greeting", "instructions", "questions", "handoff_number")}
     assert auth_client.put(f"/api/voice/agents/{a['id']}", json={**body, "greeting": "Hello there."}).json()["voice"] == "rohan"
+
+
+# ---- the basic rules every call follows ----------------------------------------------------------------------------
+def _phone_call(auth_client, db, number="+919845012345"):
+    from app.models import Call
+    a = new_agent(auth_client)
+    start = auth_client.post(f"/api/voice/agents/{a['id']}/calls").json()
+    c = db.get(Call, start["call"]["id"])
+    c.channel, c.to_number = "phone", number
+    db.commit()
+    return start, c.id
+
+
+@pytest.mark.parametrize("said,status", [("I'm driving right now, call me later", "busy"),
+                                         ("Not interested, thanks", "declined")])
+def test_busy_or_not_interested_ends_the_call_politely(auth_client, db, said, status):
+    start, cid = _phone_call(auth_client, db)
+    r = talk(auth_client, cid, said)
+    assert r["status"] == status and "Goodbye" in r["reply"] and r["call"]["answers"] == {}
+
+
+def test_dont_call_me_takes_the_number_off_the_list(auth_client, db):
+    from app import opt_out
+    from app.models import User
+    start, cid = _phone_call(auth_client, db)
+    talk(auth_client, cid, "Yes")
+    r = talk(auth_client, cid, "Please don't call me again")
+    owner = db.query(User).filter(User.email == "owner@example.com").one()
+    assert r["status"] == "opted_out" and "won't call" in r["reply"]
+    assert opt_out.is_out(db, owner.id, "+919845012345")
+
+
+def test_the_assistant_is_told_never_to_claim_to_be_human(auth_client, db, monkeypatch):
+    from app.routers import voice
+    seen = {}
+    monkeypatch.setattr(voice, "writer", lambda *a, **k: (lambda p, system="", max_tokens=0: seen.update(system=system) or "Sure."))
+    start, cid = _phone_call(auth_client, db)
+    talk(auth_client, cid, "Yes")
+    talk(auth_client, cid, "Are you a real person?")
+    assert "never claim to be human" in seen["system"]
+
+
+def test_voicemail_is_not_talked_to(auth_client, client, db):
+    from app.models import Call
+    auth_client.post("/api/integrations/twilio/key", json={"values": {"account_sid": "AC1", "auth_token": "tok", "from_number": "+15550001"}})
+    start, cid = _phone_call(auth_client, db)
+    r = tw_post(client, f"/api/public/voice/twilio/{cid}/start", {"AnsweredBy": "machine_start"})
+    assert "<Hangup/>" in r.text and "<Say" not in r.text and "<Play" not in r.text
+    db.expire_all()
+    assert db.get(Call, cid).status == "voicemail"
+
+
+def test_silence_closes_the_call_instead_of_looping(auth_client, client, db):
+    from app.models import Call
+    auth_client.post("/api/integrations/twilio/key", json={"values": {"account_sid": "AC1", "auth_token": "tok", "from_number": "+15550001"}})
+    start, cid = _phone_call(auth_client, db)
+    base = f"/api/public/voice/twilio/{cid}"
+    for _ in range(2):
+        assert "<Gather" in tw_post(client, f"{base}/turn", {"SpeechResult": ""}).text
+    r = tw_post(client, f"{base}/turn", {"SpeechResult": ""})
+    assert "<Gather" not in r.text and "Goodbye" in r.text
+    db.expire_all()
+    assert db.get(Call, cid).status == "no_answer"
