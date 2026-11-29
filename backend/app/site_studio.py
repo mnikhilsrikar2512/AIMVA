@@ -66,6 +66,56 @@ STRUCTURE = {
                 "order": ["hero", "moment", "features", "gallery", "quotes", "prices", "steps", "faq", "band"]},
 }
 
+# Every new page gets its own shape (owner, 2026-11-29: "the same structure with just the colour and context
+# changed"). The trade's own shape is the first page; after that the hero, the services block and the order of the
+# middle sections vary, never repeating a recent page. The shape is saved in the brief, so edits and rebuilds keep it.
+HEROES = ["split", "arch", "fullbleed", "portrait", "poster", "sheet"]
+FEATURE_KINDS = ["rows", "cards", "menu", "service-menu", "tiles"]
+ORDER_MOVES = 4  # ways of ordering the middle sections
+
+
+def shape_of(preset: str) -> str:
+    s = STRUCTURE.get(preset, STRUCTURE["general"])
+    return f"{s['hero']}/{s['features']}/0"
+
+
+def pick_shape(preset: str, recent: list, rng=None) -> str:
+    """A shape for a new page: the trade's own first, then one unlike the recent pages (different hero and services)."""
+    import random
+    rng = rng or random.Random()
+    used = {r for r in recent if r}
+    first = shape_of(preset)
+    if first not in used:
+        return first
+    heroes_used = {r.split("/")[0] for r in used}
+    feats_used = {r.split("/")[1] for r in used if r.count("/") == 2}
+    heroes = [h for h in HEROES if h not in heroes_used] or HEROES
+    feats = [f for f in FEATURE_KINDS if f not in feats_used] or FEATURE_KINDS
+    for _ in range(20):
+        s = f"{rng.choice(heroes)}/{rng.choice(feats)}/{rng.randrange(ORDER_MOVES)}"
+        if s not in used:
+            return s
+    return f"{rng.choice(HEROES)}/{rng.choice(FEATURE_KINDS)}/{rng.randrange(ORDER_MOVES)}"
+
+
+def layout_for(preset: str, shape: str = "") -> dict:
+    base = STRUCTURE.get(preset, STRUCTURE["general"])
+    parts = (shape or "").split("/")
+    if len(parts) != 3 or parts[0] not in HEROES or parts[1] not in FEATURE_KINDS or not parts[2].isdigit():
+        return base
+    hero, feats, move = parts[0], parts[1], int(parts[2]) % ORDER_MOVES
+    order = [x for x in base["order"] if x not in ("book", "band")]
+    end = "band" if hero in ("sheet", "poster") else "book"  # the form is in the hero, or in its own section at the end
+    middle = order[1:]
+    if move == 1:    # pictures first, then what you offer
+        middle = sorted(middle, key=lambda x: {"gallery": 0, "features": 1}.get(x, 2))
+    elif move == 2:  # the promise, then how it works, before the details
+        middle = sorted(middle, key=lambda x: {"moment": 0, "steps": 1, "features": 2}.get(x, 3))
+    elif move == 3:  # prices and questions early for people ready to decide
+        middle = sorted(middle, key=lambda x: {"features": 0, "prices": 1, "faq": 2}.get(x, 3))
+    return {"hero": hero, "features": feats, "order": ["hero", *middle, end]}
+
+
 _PRESET_WORDS = [
     ("realestate", r"real estate|realty|apartment|villa|plots?\b|property|properties|builder|homes?\b|flats?\b|bhk"),
     ("education", r"coach|tuition|school|class|academy|institute|tutor|exam|jee|neet|learning|course|training centre"),
@@ -197,7 +247,7 @@ def _fields(b, labels: dict) -> str:
 
 
 def render(b, slug: str, copy: dict, media: dict, preset: str, form_script: str, tracking: str, labels: dict,
-           lang: str = "en") -> str:
+           lang: str = "en", shape: str = "") -> str:
     p = PRESETS.get(preset, PRESETS["general"])
     if getattr(b, "palette", "auto") == "brand":
         p = {**p, "ink": b.primary, "mark": b.accent, "ink2": f"color-mix(in srgb,{b.primary} 62%,#000)",
@@ -219,7 +269,7 @@ def render(b, slug: str, copy: dict, media: dict, preset: str, form_script: str,
              '<p class="small">We only use your details to reply to you.</p></div>')
     pic = (lambda cls, prio=False: f'<figure class="{cls}"><img src="{E(hero_img)}" alt="{E(b.business)}"'
            + (' fetchpriority="high"' if prio else ' loading="lazy"') + ' decoding="async"></figure>') if hero_img else (lambda cls, prio=False: "")
-    layout = STRUCTURE.get(preset, STRUCTURE["general"])
+    layout = layout_for(preset, shape)
     form_in_hero = layout["hero"] in ("sheet", "poster")
     if layout["hero"] == "arch":  # calm and centred; the photo sits under an arch with the next step floating on it
         hero = (f'<section class="hero hero-arch" data-aimva-section="hero"><div class="wrap center">{intro}</div>'

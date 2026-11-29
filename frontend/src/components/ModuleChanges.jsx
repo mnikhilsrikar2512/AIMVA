@@ -118,7 +118,7 @@ const said = (v) => (v.request || "").trim() || v.note || `Version ${v.number}`;
  * - extra: anything the module keeps above the list (a switch, a note)
  * - kind: "pictures" | "campaign" | "video" | "calls" turns on the mascot working alongside you above the box
  */
-export function ChangesPanel({ open, onToggle, versions = [], loading, onRestore, onCompare, onSend, sending, placeholder = "Change anything…", extra, restoreLabel = "Restore", kind }) {
+export function ChangesPanel({ open, onToggle, versions = [], loading, onRestore, onCompare, onSend, sending, placeholder = "Change anything…", extra, restoreLabel = "Restore", kind, tools }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(null);
   const [listOpen, setListOpen] = useState(false);  // phones: the list folds under one line, the prompt box stays
@@ -138,10 +138,11 @@ export function ChangesPanel({ open, onToggle, versions = [], loading, onRestore
       </aside>
     );
   }
+  const shownId = versions.find((v) => v.current)?.id;  // two versions with the same content: only the newest is "showing now"
   const list = loading && !versions.length ? <p className="px-4 py-3 text-sm text-muted">…</p>
     : !versions.length ? <p className="px-4 py-3 text-sm text-muted">Your changes will show here.</p> : (
       <ol className="divide-y divide-line">
-        {versions.map((v) => (
+        {versions.map((v0) => { const v = { ...v0, current: v0.current && v0.id === shownId }; return (
           <li key={v.id} className={cx("px-4 py-3", v.current && "bg-accent-soft/50")}>
             <p className="text-sm text-strong">
               {v.by && <span className="font-medium">{v.by}: </span>}{said(v)} <span className="text-muted">· v{v.number}</span>
@@ -162,7 +163,7 @@ export function ChangesPanel({ open, onToggle, versions = [], loading, onRestore
                 )}
             </p>
           </li>
-        ))}
+        ); })}
       </ol>
     );
   return (
@@ -179,6 +180,8 @@ export function ChangesPanel({ open, onToggle, versions = [], loading, onRestore
       {onSend && (
         <form onSubmit={send} className="sticky bottom-0 shrink-0 border-t border-line bg-surface p-3">
           {kind && <MascotReview kind={kind} versions={versions} sending={sending} onPick={(c) => { setText(c); ref.current?.focus(); }} />}
+          {/* One place to change things (owner, 2026-11-29): type anything below; the hands-on tools sit right here too. */}
+          {tools && <div className="mb-2 flex flex-wrap items-center gap-1.5 text-xs text-muted">Or: {tools}</div>}
           <div className="flex items-end gap-2 rounded-[10px] ring-1 ring-line-strong focus-within:ring-2 focus-within:ring-brand/50">
             <textarea ref={ref} rows={2} value={text} onChange={(e) => setText(e.target.value)} maxLength={300} disabled={sending}
               aria-label="What should change?" placeholder={placeholder}

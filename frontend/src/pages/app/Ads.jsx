@@ -152,13 +152,14 @@ export default function Ads() {
   const tabs = (
     <nav aria-label="Platform" className="flex gap-1">
       {Object.entries(PLATFORMS).map(([k, l]) => (
-        <NavLink key={k} to={`/app/campaigns/${k}`} className={({ isActive }) => cx("rounded-md px-2.5 py-1 text-sm font-medium", isActive ? "bg-accent-soft text-strong" : "text-muted hover:bg-surface-2 hover:text-strong")}>{l}</NavLink>
+        <NavLink key={k} to={`/app/campaigns/${k}`} state={{ rail: true }} className={({ isActive }) => cx("rounded-md px-2.5 py-1 text-sm font-medium", isActive ? "bg-accent-soft text-strong" : "text-muted hover:bg-surface-2 hover:text-strong")}>{l}</NavLink>
       ))}
     </nav>
   );
 
   if (!PLATFORMS[platform]) return <Navigate to="/app/campaigns/meta" replace />;  // no such ad platform: never a blank page
-  if (view === null || (view === "work" && !sel)) return <><PageHeader title="Campaigns" /><ListSkeleton /></>;
+  // Switching platform: the tabs stay put while that platform's campaigns load (no back link, no full-page flash).
+  if (view === null || (view === "work" && !sel)) return <><PageHeader title="Campaigns" /><div className="mb-6">{tabs}</div><ListSkeleton /></>;
   if (error && !campaigns.length && view !== "prompt") return <><PageHeader title="Campaigns" /><LoadError error={error} what="your campaigns" onRetry={reload} /></>;
 
   if (view === "prompt") {

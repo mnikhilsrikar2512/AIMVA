@@ -424,16 +424,17 @@ function MorePanel({ busy, chosen, info, source, onExtend, onBackground, onUpsca
         </div>
         {chosen && !chosen.precise && <p className="mt-2 text-xs text-warm">Free model: the edges are redrawn separately and may not match perfectly.</p>}
       </section>
+      {/* Only tools that work are shown (owner, 2026-11-29): a new background can still be asked for in words. */}
+      {info?.replace_background && (
       <section>
         <p className="flex items-center gap-1.5 text-sm font-semibold text-strong"><ImageUp className="size-4" /> New background</p>
         <p className="mb-2 mt-0.5 text-xs text-muted">Keeps your main subject exactly and paints a new scene behind it.</p>
-        {info?.replace_background ? (
-          <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); onBackground(bg); }}>
-            <input className="input text-sm" value={bg} onChange={(e) => setBg(e.target.value)} minLength={3} maxLength={500} required placeholder="e.g. a sunny beach terrace" />
-            <Button type="submit" busy={busy} size="sm">Go</Button>
-          </form>
-        ) : <p className="rounded-xl bg-ink/[0.03] p-3 text-xs text-muted">Not switched on for your account yet.</p>}
+        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); onBackground(bg); }}>
+          <input className="input text-sm" value={bg} onChange={(e) => setBg(e.target.value)} minLength={3} maxLength={500} required placeholder="e.g. a sunny beach terrace" />
+          <Button type="submit" busy={busy} size="sm">Go</Button>
+        </form>
       </section>
+      )}
       <section>
         <p className="flex items-center gap-1.5 text-sm font-semibold text-strong"><Wand2 className="size-4" /> Upscale</p>
         <p className="mb-2 mt-0.5 text-xs text-muted">{info?.ai_upscale ? "AI upscaling adds real detail." : "Basic high-quality resize. AI upscaling isn't switched on for your account yet."}</p>

@@ -142,6 +142,7 @@ class Brief(BaseModel):
     voice_agent_id: Optional[int] = None  # which agent calls leads back (default: the first one)
     country_code: str = Field("+91", pattern=r"^\+\d{1,4}$")  # for visitors who type local numbers
     layout: Layout = "auto"  # auto: a layout this user hasn't used much, so every page looks different
+    studio_shape: str = Field("", max_length=60)  # Studio design: hero/services/order picked for this page (app/site_studio.py)
     decor: Decor = "auto"
     look: Look = "modern"
     theme: Literal["light", "dark"] = "light"
@@ -843,7 +844,7 @@ def build_html(b: Brief, slug: str, write=None, media: Optional[dict] = None, re
         copy = ST.parse_copy(write(ST.copy_prompt(b, playbook_ai_rules(playbook), reference, preset), max_tokens=2000) or "", b) \
             if (b.use_ai and write) else {}
         html = ST.render(b, slug, copy, media, preset, _form_script(slug, b.thank_you), _tracking(b), FIELD_LABELS,
-                         LANG_CODES.get(b.language.lower(), "en"))
+                         LANG_CODES.get(b.language.lower(), "en"), b.studio_shape)
         return html, ("ai" if copy else "template")
     if b.layout == "showcase":
         copy = showcase_copy(b, write, reference, playbook) if (b.use_ai and write) else {}
@@ -961,6 +962,12 @@ def resolve_design(db: Session, user: User, b: Brief, playbook: str) -> None:
         b.layout = ranked_layouts(db, user, b, playbook)[0]
     if b.decor == "auto":
         b.decor = DECORS[zlib.crc32(f"{b.business}|{b.layout}".encode()) % len(DECORS)]
+    if b.layout == "studio" and not b.studio_shape:
+        from .. import site_studio as ST
+        briefs = [x or {} for x in db.scalars(select(Site.brief).where(Site.user_id == user.id).order_by(Site.id.desc()).limit(6))]
+        # pages made before shapes were saved had their trade's own shape
+        recent = [x.get("studio_shape") or ST.shape_of(ST.preset_for(x.get("industry", ""), x.get("business", ""))) for x in briefs]
+        b.studio_shape = ST.pick_shape(ST.preset_for(b.industry, b.business), recent)
 
 
 def _generate(db: Session, user: User, b: Brief, slug: str) -> tuple:

@@ -765,7 +765,9 @@ export default function Websites() {
   const givenPrompt = useRef(params.get("prompt") || "");
   // First visit: the one prompt. With pages already made, History comes first and "New page" opens the prompt.
   const [tab, setTab] = useState(isClient ? "history" : "create");
-  const [details, setDetails] = useState(false);  // the full brief form, behind "Fill in the details yourself"
+  // The full brief form, behind "Fill in the details yourself". In the address, so the browser's Back returns to the box.
+  const details = params.get("form") === "1";
+  const setDetails = (on) => setUrlForm({ form: on ? 1 : null }, on ? undefined : { replace: true });
   const [settled, setSettled] = useState(false);
   useEffect(() => {
     if (loading || settled) return;
@@ -775,6 +777,7 @@ export default function Websites() {
   const [current, setCurrent] = useState(null);  // the page being worked on in Create
   // The open page lives in the address (?site=), so Back closes the editor and returns to the list (plan S7).
   const [, setUrl] = useUrlState();
+  const setUrlForm = setUrl;
   const openedHere = useRef(false);
   const siteParam = params.get("site");
   useEffect(() => {
@@ -820,6 +823,10 @@ export default function Websites() {
       )}
       {tab === "create" && !isClient && details && (
         <Card className="mx-auto max-w-4xl">
+          {/* A way back to the one-line box (owner, 2026-11-29: "no back option inside the page"). */}
+          <button type="button" onClick={() => setDetails(false)} className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-muted hover:text-strong">
+            <ArrowLeft className="size-4" /> Back to describing it in one line
+          </button>
           <h2 className="mb-1 text-lg font-bold text-strong">New landing page</h2>
           <p className="mb-5 text-sm text-muted">Fill in what you know. Your earlier pages stay safe in History.</p>
           <BriefForm key={`${formKey}-${onboarding ? 1 : 0}-${brandKit ? 1 : 0}`} initial={starter} busy={busy} submitLabel="Generate page" onSubmit={(b) => run(async () => {

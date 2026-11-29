@@ -355,8 +355,10 @@ function Campaigns({ campaigns, products, pages, filter, setFilter, onChanged, o
                         <div className="flex items-center gap-2.5">
                           <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-2 text-ink" title={plabel}><P className="size-4" /></span>
                           <div className="min-w-0"><p className="truncate font-semibold text-strong" title={c.name}>{c.name}</p>
-                            <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted"><Chip tone={tone} className="shrink-0 !px-2 !py-0 text-xs">{hlabel}</Chip>
-                              <span className="truncate">{c.product_name || <span className="text-warm">No product</span>}</span></p></div>
+                            <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted"><Chip tone={tone} className="shrink-0 !px-2 !py-0 text-xs" title={c.health_why || undefined}>{hlabel}</Chip>
+                              <span className="truncate">{c.product_name || <span className="text-warm">No product</span>}</span></p>
+                            {/* The reason, in words, wherever a campaign is flagged (owner, 2026-11-29). */}
+                            {c.health_why && ["attention", "untracked"].includes(c.health) && <p className="mt-0.5 text-xs text-danger">{c.health_why}</p>}</div>
                         </div>
                       </td>
                       <td className="px-3 py-3 text-right"><BudgetCell c={c} onSave={(v) => saveBudget(c, v)} /></td>

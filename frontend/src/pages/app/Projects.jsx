@@ -46,7 +46,7 @@ function ProjectCard({ p, onRename, onArchive, onDelete }) {
   return (
     <li className="group relative flex flex-col">
       <button type="button" onClick={open} aria-busy={opening || undefined} className="flex flex-1 flex-col text-left">
-        <span className="block aspect-[4/3] w-full overflow-hidden rounded-[10px] bg-surface-2/60">
+        <span className="block aspect-[16/10] w-full overflow-hidden rounded-[10px] bg-surface-2/60">
           {p.thumbnail && !broken ? <img src={p.thumbnail} alt="" loading="lazy" className="size-full object-cover" onError={() => setBroken(true)} /> : <PageSketch />}
         </span>
         <span className="mt-2 block rounded-md px-3 py-2 pr-12 transition-colors group-hover:bg-surface-2 group-focus-within:bg-surface-2">
@@ -161,13 +161,13 @@ export default function Projects() {
 
       {error && !list.length ? <LoadError error={error} what="your projects" onRetry={reload} />
         : loading ? (
-          <ul className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3" aria-label="Loading">
-            {[0, 1, 2].map((i) => <li key={i} className="aspect-[4/3] rounded-[10px] bg-surface-2/60" />)}
+          <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5" aria-label="Loading">
+            {[0, 1, 2].map((i) => <li key={i} className="aspect-[16/10] rounded-[10px] bg-surface-2/60" />)}
           </ul>
         ) : !list.length ? (
           <p className="text-sm text-muted">{showArchived ? "Nothing archived." : "No projects yet."}</p>
         ) : (
-          <ul className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {list.map((p) => <ProjectCard key={p.id} p={p} onRename={setRenaming} onArchive={setArchived} onDelete={setDeleting} />)}
           </ul>
         )}

@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useUrlView } from "../../lib/nav";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Download, Image as ImageIcon, Send, LayoutGrid, MessageSquarePlus, MoreHorizontal, Plus, SlidersHorizontal, Trash2, Upload } from "lucide-react";
+import { Download, Image as ImageIcon, Send, LayoutGrid, MessageSquarePlus, MoreHorizontal, Pencil, Plus, SlidersHorizontal, Trash2, Upload } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../components/shadcn/dropdown-menu";
 import { Tooltip } from "../../components/shadcn/tooltip";
 import { Button, Empty, Field, IconButton, JobProgress, ListSkeleton, Modal, PageHeader, cx } from "../../components/ui";
@@ -80,7 +80,10 @@ export default function ImageGen() {
     if (loading || view) return;
     const want = Number(params.get("asset")) || null;
     const start = (want && assets.find((a) => a.id === want)) || assets.find((a) => !isAdSize(a));
-    if (start) { setSelId(start.id); setView("work"); } else setView("prompt");
+    // Several pictures: open on all of them, not one at a time (owner, 2026-11-29).
+    if (want && start) { setSelId(start.id); setView("work"); }
+    else if (assets.filter((a) => !isAdSize(a) && !a.params?.edited_from).length > 1) setView("all");
+    else if (start) { setSelId(start.id); setView("work"); } else setView("prompt");
     if (params.get("prompt") || params.get("asset")) setUrl({ prompt: null, asset: null }, { replace: true });
   }, [loading]);  // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -95,6 +98,9 @@ export default function ImageGen() {
     if (!root?.params?.batch) return [];
     return pictures.filter((a) => a.params?.batch === root.params.batch && !a.params?.edited_from).sort((a, b) => a.id - b.id).map((a) => latestOf(a.id));
   }, [pictures, chain]);  // eslint-disable-line react-hooks/exhaustive-deps
+  // Every picture at its latest version, newest first: the strip under the open picture and the "all" grid.
+  const allRoots = useMemo(() => pictures.filter((a) => !a.params?.edited_from).sort((a, b) => b.id - a.id).map((a) => latestOf(a.id)),
+    [pictures]);  // eslint-disable-line react-hooks/exhaustive-deps
   const versions = chain.map((a, i) => ({ id: a.id, number: i + 1, request: said(a, i === 0), by: a.by, created_at: a.created_at, current: a.id === selId })).reverse();
 
   const engine = () => {
@@ -222,8 +228,10 @@ export default function ImageGen() {
       {sel && !making && (
         <span className="flex items-center gap-1">
           <span className="hidden sm:inline-flex"><Rate kind="image" id={sel.id} initial={ratings[sel.id]} /></span>
-          <IconButton label="Point and change (C)" onClick={() => setEditing(true)}><MessageSquarePlus className="size-4" /></IconButton>
-          <IconButton label="Every ad size" onClick={() => setAdSet(true)}><LayoutGrid className="size-4" /></IconButton>
+          {/* Always a visible way to edit (owner, 2026-11-29: "I can't edit a picture once it is done"). */}
+          <Button variant="ghost" size="sm" onClick={() => { if (!panelOpen) togglePanel(); setTimeout(() => document.querySelector('[aria-label="What should change?"]')?.focus(), 60); }}>
+            <Pencil className="size-3.5" /> Edit
+          </Button>
           <IconButton label="Download" href={sel.url} download target="_blank" rel="noreferrer"><Download className="size-4" /></IconButton>
           <IconButton label="Send on WhatsApp" onClick={() => shareToWhatsApp(sel.url, "picture").then((r) => r === "downloaded" && toast("Saved. Attach it in the WhatsApp tab that just opened.")).catch((e) => toast.error(e.message))}><Send className="size-4" /></IconButton>
           <IconButton label="Delete" danger onClick={() => remove(sel)}><Trash2 className="size-4" /></IconButton>
@@ -241,7 +249,11 @@ export default function ImageGen() {
       {hiddenUpload}
       <ModuleFrame toolbar={toolbar} panel={
         <ChangesPanel kind="pictures" open={panelOpen} onToggle={togglePanel} versions={making ? [] : versions} onSend={sel && !making ? change : null} sending={changing}
-          placeholder="Change anything: “warmer light”, “remove the car”" restoreLabel="Use this"
+          placeholder="Say any change: “warmer light”, “make it square”, “remove the car”" restoreLabel="Use this"
+          tools={sel && !making && <>
+            <button type="button" onClick={() => setEditing(true)} className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-medium text-ink ring-1 ring-line hover:ring-line-strong"><MessageSquarePlus className="size-3.5" /> Point at one spot</button>
+            <button type="button" onClick={() => setAdSet(true)} className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-medium text-ink ring-1 ring-line hover:ring-line-strong"><LayoutGrid className="size-3.5" /> Every ad size</button>
+          </>}
           onRestore={(v) => setSelId(v.id)} onCompare={(v) => setComparing(pictures.find((a) => a.id === v.id))} />
       }>
         {making ? (
@@ -257,17 +269,25 @@ export default function ImageGen() {
         ) : (
           <div className="flex flex-col items-center">
             <div className="relative w-full">
-              <img key={sel.id} src={sel.url} alt={sel.prompt} className={cx("mx-auto max-h-[calc(100dvh-16rem)] w-auto max-w-full rounded-[10px] bg-surface-2 object-contain", changing && "opacity-60")} />
+              <button type="button" onClick={() => !changing && setEditing(true)} title="Click to change one spot" aria-label="Change one spot in this picture" className="mx-auto block cursor-crosshair">
+                <img key={sel.id} src={sel.url} alt={sel.prompt} className={cx("mx-auto max-h-[calc(100dvh-24rem)] min-h-[16rem] w-auto max-w-full rounded-[10px] bg-surface-2 object-contain", changing && "opacity-60")} />
+              </button>
+              {!changing && <p className="mt-2 text-center text-xs text-muted">Click the picture to change one spot, or say any change in the box on the right.</p>}
               {changing && <div className="absolute inset-x-0 bottom-4 mx-auto w-[min(22rem,90%)] rounded-md bg-surface p-3 ring-1 ring-line"><JobProgress seconds={20} label="Making the change…" /></div>}
             </div>
-            {batch.length > 1 && (
-              <div className="mt-5 flex flex-wrap justify-center gap-2" role="list" aria-label="From the same prompt">
-                {batch.map((a) => (
-                  <button key={a.id} type="button" role="listitem" onClick={() => setSelId(a.id)} aria-label={`Picture ${batch.indexOf(a) + 1}`} aria-current={rootId(a) === rootId(sel) || undefined}
-                    className={cx("size-16 overflow-hidden rounded-md ring-1", rootId(a) === rootId(sel) ? "ring-2 ring-strong" : "ring-line hover:ring-line-strong")}>
+            {allRoots.length > 1 && (
+              // Every earlier picture stays in view after a new one is made (owner, 2026-11-29).
+              <div className="mt-6 w-full">
+              <div className="mb-2 flex items-center justify-between text-sm"><span className="font-medium text-strong">All your pictures ({allRoots.length})</span>
+                <button type="button" onClick={() => setView("all")} className="font-medium text-brand hover:underline">See them all</button></div>
+              <div className="flex w-full max-w-full gap-2 overflow-x-auto pb-1" role="list" aria-label="Your pictures">
+                {[...batch, ...allRoots.filter((a) => !batch.some((b) => rootId(b) === rootId(a)))].map((a, i) => (
+                  <button key={a.id} type="button" role="listitem" onClick={() => setSelId(a.id)} aria-label={`Picture ${i + 1}`} aria-current={rootId(a) === rootId(sel) || undefined}
+                    className={cx("size-24 shrink-0 overflow-hidden rounded-md ring-1", rootId(a) === rootId(sel) ? "ring-2 ring-strong" : "ring-line hover:ring-line-strong")}>
                     <img src={a.url} alt="" className="size-full object-cover" />
                   </button>
                 ))}
+              </div>
               </div>
             )}
           </div>
