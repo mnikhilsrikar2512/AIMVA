@@ -316,17 +316,87 @@ def free_redraw(fetch: Callable[[str], bytes], img: Image.Image, pins: List[Pin]
 
 
 def google_redraw(edit: Callable[[bytes, str], bytes], img: Image.Image, pins: List[Pin], base_prompt: str,
-                  masks: Optional[List[Image.Image]] = None) -> Image.Image:
+                  masks: Optional[List[Image.Image]] = None, check: Optional[Callable] = None) -> Image.Image:
     """Spot edits on Google's image model, which takes no mask: it edits the photo from the comments (each with where it
     is), then only the commented areas are kept, so the rest of the picture stays pixel for pixel."""
     changes = "; ".join(f"in the {where(p)}: {p.text.strip().rstrip('.')}"
                         + (" (take it out completely, show only the background there)" if p.does == "remove" else "") for p in pins)
-    instruction = (f"Edit this photo ({base_prompt.strip().rstrip('.')[:300]}). Change only these parts: {changes}. "
-                   "Keep everything else exactly the same: framing, people, products, colours and lighting. No text.")
-    out = open_rgb(edit(png_bytes(img), instruction))
-    if out.size != img.size:
-        out = out.resize(img.size, Image.LANCZOS)
-    return blend(img, out, masks or pins)
+    # "No text." used to end this sentence: a comment on a headline then wiped the words into a smudge (2026-11-30).
+    instruction = (f"Edit this picture ({base_prompt.strip().rstrip('.')[:300]}). Change only these parts: {changes}. "
+                   "When a comment names an object (a saree, a wall, a shirt), change ALL of that object, even the parts "
+                   "far from the spot. When a comment is vague ('make it nice', 'better'), improve what is already there "
+                   "(light, colour, clarity, tidiness) and never add new objects, patterns or decorations. Keep everything "
+                   "else exactly the same: framing, people, products, colours, lighting and any words already on it. "
+                   "Add no new words. Comments may be Hinglish, Telugu or Tamil typed in English letters; 'this', 'it', 'isko', "
+                   "'ise', 'idi', 'idhu' mean the thing at that spot.")
+    whole = [Image.new("L", img.size, 255)]
+    # The retry keeps real changes anywhere (a saree's skirt far below the comment, 2026-11-30); the check vets it.
+    return checked(lambda text, retry=False: changed_blend(img, _fit(open_rgb(edit(png_bytes(img), text)), img.size),
+                                                           whole if retry else (masks or pins)),
+                   img, instruction, "; ".join(p.text for p in pins), check)
+
+
+def _fit(out: Image.Image, size) -> Image.Image:
+    return out.resize(size, Image.LANCZOS) if out.size != size else out
+
+
+def checked(attempt: Callable[[str], Image.Image], img: Image.Image, instruction: str, ask: str,
+            check: Optional[Callable] = None) -> Image.Image:
+    """The product checks its own edit before the owner sees it (owner, 2026-11-30): a second attempt with the checker's
+    advice when the first missed, and a calm "try again" rather than a wrong picture when both miss."""
+    out = attempt(instruction)
+    if not check:
+        return out
+    verdict = check(png_bytes(img), png_bytes(out), ask)
+    if verdict.get("ok", True):
+        return out
+    fix = f"{instruction} Important: {verdict.get('fix') or 'do exactly what the comment asks, fully'}."
+    try:
+        out = attempt(fix, retry=True)
+    except TypeError:
+        out = attempt(fix)
+    if check(png_bytes(img), png_bytes(out), ask).get("ok", True):
+        return out
+    raise EditFailed("That change didn't come out right, so nothing was changed. Try saying it another way.", 422)
+
+
+def follow(seed: Image.Image, changed: Image.Image, max_share: float = 0.6) -> Optional[Image.Image]:
+    """Grow the kept area through changed pixels touching it (geodesic dilation at a small size, so it's fast). None
+    when that would take most of the picture: then the model redrew everything and only the area near the comment is kept."""
+    w, h = seed.size
+    f = 192.0 / max(w, h)
+    small = (max(1, int(w * f)), max(1, int(h * f)))
+    s, c = seed.resize(small, Image.NEAREST), changed.resize(small, Image.NEAREST)
+    for _ in range(400):
+        nxt = ImageChops.multiply(s.filter(ImageFilter.MaxFilter(3)), c)
+        if ImageChops.difference(nxt, s).getbbox() is None:
+            break
+        s = nxt
+    if sum(s.histogram()[128:]) / float(small[0] * small[1]) > max_share:
+        return None
+    return ImageChops.lighter(seed, ImageChops.multiply(s.resize((w, h), Image.NEAREST), changed))
+
+
+def changed_blend(original: Image.Image, edited: Image.Image, pins_or_masks) -> Image.Image:
+    """Keep what the model really changed near the comments, nothing else. A plain soft circle pasted the model's
+    slightly different redraw over untouched areas, which read as a blurred patch; and a change that ran past the
+    circle (a whole saree) got cut in half. EditFailed when nothing visibly changed, so no identical copy is saved."""
+    items = list(pins_or_masks)
+    size = original.size
+    near = union([m if isinstance(m, Image.Image) else circle_mask(size, m) for m in items])
+    near = grow(near, max(8, min(size) // 10))  # room for a change that spills a little past the circle
+    diff = ImageChops.difference(original.filter(ImageFilter.GaussianBlur(2)), edited.filter(ImageFilter.GaussianBlur(2)))
+    r, g, b = diff.split()
+    changed = ImageChops.lighter(ImageChops.lighter(r, g), b).point(lambda v: 255 if v > 22 else 0)
+    changed = grow(changed.filter(ImageFilter.MedianFilter(5)), max(2, min(size) // 200))
+    keep = ImageChops.multiply(changed, near)
+    share = sum(keep.histogram()[128:]) / float(max(1, sum(near.histogram()[128:])))
+    whole = follow(keep, changed)  # the rest of the same object: a saree's skirt far below the comment (2026-11-30)
+    if share >= 0.01 and whole is not None:
+        keep = whole
+    if share < 0.01:
+        raise EditFailed("That didn't change anything. Try saying it another way, like \"make it red\".", 422)
+    return Image.composite(edited.convert("RGB"), original, keep.filter(ImageFilter.GaussianBlur(max(1, min(size) // 300))))
 
 
 EXTEND_EDIT_PROMPT = ("This photo sits on a larger grey canvas. Paint over all the plain grey border areas so the scene continues "
