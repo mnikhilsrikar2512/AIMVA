@@ -1168,11 +1168,11 @@ GOOGLE_EDIT_ENGINE = {"ref": "builtin:google", "name": "AIMVA Studio edit", "pre
 
 
 def _checker(gk: str):
-    """The edit self-check (google_media.check_edit). Off until EDIT_SELF_CHECK=true: in its first live run
-    (2026-11-30) it turned down good edits too, so its question needs tuning before it can block anything."""
+    """The edit self-check (google_media.check_edit): the product looks at its own edit and redoes it once before the
+    owner sees it (owner, 2026-11-30). On by default; EDIT_SELF_CHECK=false switches it off."""
     import os
     from .. import google_media
-    if (os.getenv("EDIT_SELF_CHECK") or "").lower() != "true":
+    if (os.getenv("EDIT_SELF_CHECK") or "true").lower() == "false":
         return None
     return lambda a, b, ask: google_media.check_edit(gk, a, b, ask)
 

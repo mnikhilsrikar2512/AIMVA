@@ -328,7 +328,10 @@ def google_redraw(edit: Callable[[bytes, str], bytes], img: Image.Image, pins: L
                    "(light, colour, clarity, tidiness) and never add new objects, patterns or decorations. Keep everything "
                    "else exactly the same: framing, people, products, colours, lighting and any words already on it. "
                    "Add no new words.")
-    return checked(lambda text: changed_blend(img, _fit(open_rgb(edit(png_bytes(img), text)), img.size), masks or pins),
+    whole = [Image.new("L", img.size, 255)]
+    # The retry keeps real changes anywhere (a saree's skirt far below the comment, 2026-11-30); the check vets it.
+    return checked(lambda text, retry=False: changed_blend(img, _fit(open_rgb(edit(png_bytes(img), text)), img.size),
+                                                           whole if retry else (masks or pins)),
                    img, instruction, "; ".join(p.text for p in pins), check)
 
 
@@ -346,7 +349,11 @@ def checked(attempt: Callable[[str], Image.Image], img: Image.Image, instruction
     verdict = check(png_bytes(img), png_bytes(out), ask)
     if verdict.get("ok", True):
         return out
-    out = attempt(f"{instruction} Important: {verdict.get('fix') or 'do exactly what the comment asks, fully'}.")
+    fix = f"{instruction} Important: {verdict.get('fix') or 'do exactly what the comment asks, fully'}."
+    try:
+        out = attempt(fix, retry=True)
+    except TypeError:
+        out = attempt(fix)
     if check(png_bytes(img), png_bytes(out), ask).get("ok", True):
         return out
     raise EditFailed("That change didn't come out right, so nothing was changed. Try saying it another way.", 422)
