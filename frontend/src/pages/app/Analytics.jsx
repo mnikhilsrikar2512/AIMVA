@@ -1,6 +1,5 @@
-import { Eye, Lightbulb, MousePointerClick, TrendingUp, Users, Wallet } from "lucide-react";
-import { Area, AreaChart, Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Card, Spinner, Stat, StatStrip } from "../../components/ui";
+import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Card, Spinner } from "../../components/ui";
 import { useApi } from "../../lib/hooks";
 import { DownloadMenu } from "../../components/DownloadMenu";
 import { useLeadEvents } from "../../lib/live";
@@ -10,121 +9,90 @@ import { LoadError } from "../../components/LoadError";
 
 // Storm Green to deep cyan steps (flat, no gradients). Each source also has its name in the legend, so colour is never the only signal.
 const COLORS = { website: "#0f282f", meta: "#00696b", google: "#008b8d", linkedin: "#3e9c9e", whatsapp: "#00a3a4", voice: "#52656a", manual: "#7e9296" };  // design.md v3 chart steps
+const SOURCE = { website: "Your page", meta: "Facebook and Instagram ads", google: "Google ads", linkedin: "LinkedIn ads", whatsapp: "WhatsApp", voice: "Calls", manual: "Added by hand" };
 const axis = { tick: { fill: "#52656a", fontSize: 12 }, axisLine: false, tickLine: false };
 
 // Results and Analytics are one page (owner, 2026-11-29): spend, leads and bookings per campaign stay on top of
 // Results, and these charts sit below them as a section. /app/analytics sends you to /app/results.
-export function AnalyticsCharts({ days }) {
+export function AnalyticsCharts({ days, campaigns = [] }) {
   const { user } = useAuth();
   const business = user?.workspace?.name || user?.company || user?.name || "";
-  const { data, loading, reload, error } = useApi(`/api/analytics/overview?days=${days}`);
-  const { data: insights, reload: reloadInsights } = useApi("/api/analytics/insights");
-  useLeadEvents(() => { reload(); reloadInsights(); });
+  const { data, reload, error } = useApi(`/api/analytics/overview?days=${days}`);
+  useLeadEvents(() => reload());
   const k = data?.kpis;
+  // Spend in the same days as everything else on Results (the campaign rows' period spend), not since each campaign began.
+  const spend = campaigns.filter((c) => c.period_spend > 0).map((c) => ({ id: c.id, name: c.name, spend: Math.round(c.period_spend), leads: c.leads }))
+    .sort((a, b) => b.spend - a.spend);
+  const top = spend[0]?.spend || 1;
 
   return (
-    <section id="charts" className="scroll-mt-6">
-      <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-        <div><h2 className="text-lg font-bold sm:text-xl">Charts</h2>
-          <p className="text-sm text-muted">How your pages, ads, WhatsApp and calls are doing over the last {days} days.</p></div>
-        <DownloadMenu name="Charts" disabled={!k || (!k.leads && !k.spend && !data.series.some((x) => x.leads > 0))}
+    <section className="scroll-mt-6">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted">All charts cover the last {days} days.</p>
+        <DownloadMenu name="Charts" disabled={!k || (!k.leads && !data.series.some((x) => x.leads > 0))}
             excel={() => [
               { name: "Leads per day", columns: [{ key: "date", label: "Date" }, { key: "leads", label: "Leads" }], rows: data.series },
               { name: "Sources", columns: [{ key: "source", label: "Source" }, { key: "count", label: "Leads" }], rows: data.by_source },
-              { name: "Pipeline", columns: [{ key: "stage", label: "Stage" }, { key: "count", label: "Leads" }], rows: data.funnel },
             ]}
             pdf={async (filename) => (await import("../../lib/reports/analytics")).analyticsReport({ data, days, business, filename })} />
       </div>
-      {!k && error ? <Card><LoadError error={error} what="your numbers" onRetry={reload} /></Card>
+      {!k && error ? <Card><LoadError error={error} what="your charts" onRetry={reload} /></Card>
         : !k ? <div className="grid h-60 place-items-center"><Spinner className="size-6" /></div> : (
         <div className="space-y-6">
-          <StatStrip>
-            <Stat label={`Leads (${days}d)`} value={k.leads} icon={Users} tone="amber" sub={`${k.hot_leads} hot · avg score ${k.avg_score}`} />
-            <Stat label="Cost per lead" value={k.cpl ? `₹${k.cpl.toLocaleString("en-IN")}` : "—"} icon={Wallet} tone="green" sub={`₹${k.spend.toLocaleString("en-IN")} total spend`} />
-            <Stat label="Money back" value={k.roi != null ? `${k.roi}%` : "—"} icon={TrendingUp} tone="violet" sub={`₹${k.won_value.toLocaleString("en-IN")} won`} />
-            <Stat label="Visitors who asked" value={k.site_visits ? `${k.conversion}%` : "—"} icon={MousePointerClick} tone="pink" sub={<span className="inline-flex items-center gap-1"><Eye className="size-3" /> {k.site_visits} visits</span>} />
-          </StatStrip>
-
           <div className="grid gap-6 lg:grid-cols-3">
             <Card className="lg:col-span-2">
-              <h2 className="mb-4 font-semibold text-strong">Leads per day</h2>
-              <div className="h-64">
+              <h3 className="mb-4 font-semibold text-strong">Leads per day</h3>
+              {k.leads === 0 ? <p className="text-sm text-muted">No leads in these days.</p> : (
+              <div className="h-56">
                 <ResponsiveContainer>
                   <AreaChart data={data.series} margin={{ left: -20, right: 8, top: 4 }}>
-                                        <XAxis dataKey="date" tickFormatter={(d) => d.slice(5)} minTickGap={24} {...axis} />
+                    <XAxis dataKey="date" tickFormatter={(d) => d.slice(5)} minTickGap={24} {...axis} />
                     <YAxis allowDecimals={false} {...axis} />
                     <Tooltip content={<ChartTooltip />} />
                     <Area type="monotone" dataKey="leads" name="leads" stroke="#00696b" strokeWidth={2} fill="#dafafa" fillOpacity={0.6} />
                   </AreaChart>
                 </ResponsiveContainer>
-              </div>
+              </div>)}
             </Card>
             <Card>
-              <h2 className="mb-4 font-semibold text-strong">Lead sources</h2>
-              {data.by_source.length === 0 ? <p className="text-sm text-muted">No leads yet.</p> : (
-                <>
-                  {/* The list below carries the same numbers as text, so the drawing is hidden from screen readers. */}
-                  <div className="h-44" aria-hidden="true">
-                    <ResponsiveContainer>
-                      <PieChart accessibilityLayer={false}>
-                        <Pie rootTabIndex={-1} data={data.by_source} dataKey="count" nameKey="source" innerRadius={50} outerRadius={75} paddingAngle={3} stroke="none">
-                          {data.by_source.map((s) => <Cell key={s.source} fill={COLORS[s.source] || "#7e9296"} />)}
-                        </Pie>
-                        <Tooltip content={<ChartTooltip />} />
-                      </PieChart>
-                    </ResponsiveContainer>
-                  </div>
-                  <ul className="mt-3 space-y-1.5 text-sm">
-                    {data.by_source.map((s) => (
-                      <li key={s.source} className="flex items-center justify-between">
-                        <span className="flex items-center gap-2 text-muted"><span className="size-2.5 rounded-full" style={{ background: COLORS[s.source] }} />{s.source}</span>
-                        <span className="font-semibold text-strong">{s.count}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </>
+              <h3 className="mb-4 font-semibold text-strong">Where leads came from</h3>
+              {data.by_source.length === 0 ? <p className="text-sm text-muted">No leads in these days.</p> : (
+                <ul className="space-y-2.5 text-sm">
+                  {data.by_source.map((s) => (
+                    <li key={s.source}>
+                      <div className="flex items-center justify-between"><span className="text-ink">{SOURCE[s.source] || s.source}</span><span className="font-semibold tabular-nums text-strong">{s.count}</span></div>
+                      <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-ink/[0.06]" aria-hidden>
+                        <span className="block h-full rounded-full" style={{ width: `${Math.round((s.count / k.leads) * 100)}%`, background: COLORS[s.source] || "#7e9296" }} />
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               )}
             </Card>
           </div>
-
-          <div className="grid gap-6 lg:grid-cols-3">
+          {spend.length > 0 && (
             <Card>
-              <h2 className="mb-4 font-semibold text-strong">Where your leads are</h2>
-              <div className="h-56">
-                <ResponsiveContainer>
-                  <BarChart data={data.funnel} layout="vertical" margin={{ left: 10 }}>
-                    <XAxis type="number" hide allowDecimals={false} />
-                    <YAxis type="category" dataKey="stage" width={72} {...axis} />
-                    <Tooltip content={<ChartTooltip />} cursor={{ fill: "rgba(255,255,255,0.03)" }} />
-                    <Bar dataKey="count" name="leads" radius={[0, 6, 6, 0]} fill="#00696b" />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </Card>
-            <Card>
-              <h2 className="mb-4 font-semibold text-strong">Campaign spend</h2>
-              {data.campaigns.length === 0 ? <p className="text-sm text-muted">No campaigns yet.</p> : (
-                <div className="h-56">
-                  <ResponsiveContainer>
-                    <BarChart data={data.campaigns} margin={{ left: -12 }}>
-                      <XAxis dataKey="name" {...axis} />
-                      <YAxis {...axis} tickFormatter={(v) => (v >= 1000 ? `${+(v / 1000).toFixed(1)}k` : v)} />
-                      <Tooltip content={<ChartTooltip />} cursor={{ fill: "rgba(255,255,255,0.03)" }} />
-                      <Bar dataKey="spend" name="Spend (₹)" radius={[6, 6, 0, 0]} fill="#0f282f" />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              )}
-            </Card>
-            <Card>
-              <div className="mb-4 flex items-center gap-2"><Lightbulb className="size-4 text-warm" /><h2 className="font-semibold text-strong">What to do next</h2></div>
-              <ol className="space-y-3">
-                {(insights?.items || []).map((t, i) => (
-                  <li key={i} className="flex gap-3 text-sm text-ink"><span className="grid size-6 shrink-0 place-items-center rounded-full bg-warm-soft0/15 text-xs font-bold text-warm">{i + 1}</span>{t}</li>
+              <h3 className="mb-1 font-semibold text-strong">Spend per campaign</h3>
+              <p className="mb-4 text-xs text-muted">Longest bar spent the most. Leads and cost per lead beside each.</p>
+              {/* Horizontal bars with the full name and the amount written out: easier to read than columns with cut-off names. */}
+              <ul className="space-y-4">
+                {spend.map((c) => (
+                  <li key={c.id}>
+                    <div className="flex items-baseline justify-between gap-3 text-sm">
+                      <span className="min-w-0 text-ink">{c.name}</span>
+                      <span className="shrink-0 font-semibold tabular-nums text-strong">₹{c.spend.toLocaleString("en-IN")}</span>
+                    </div>
+                    <span className="mt-1.5 block h-2.5 overflow-hidden rounded-full bg-ink/[0.06]" aria-hidden>
+                      <span className="block h-full rounded-full bg-brand" style={{ width: `${Math.max(2, Math.round((c.spend / top) * 100))}%` }} />
+                    </span>
+                    <p className="mt-1 text-xs text-muted">
+                      {c.leads ? `${c.leads} lead${c.leads === 1 ? "" : "s"} · ₹${Math.round(c.spend / c.leads).toLocaleString("en-IN")} per lead` : "No leads yet from this spend"}
+                    </p>
+                  </li>
                 ))}
-              </ol>
+              </ul>
             </Card>
-          </div>
+          )}
         </div>
       )}
     </section>

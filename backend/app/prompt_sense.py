@@ -84,6 +84,7 @@ def read_prompt(prompt: str) -> dict:
     fmt = next((f for f, pat in FORMATS if re.search(pat, p, re.I)), None)
     if fmt == "16:9" and re.search(r"\bcover\b", p, re.I) and re.search(r"\breels?\b", p, re.I):
         fmt = "9:16"  # a reel cover is vertical
+    button, p = _button(p)
     words, scene = None, p
     if not re.search(r"\b(?:no|without) (?:text|words|lettering)\b", p, re.I):
         m = re.search(_QUOTES, p)
@@ -100,8 +101,25 @@ def read_prompt(prompt: str) -> dict:
         scene = re.sub(rf"\b{_LEAD_IN}$|\b{_LEAD_IN}(?=[,.;])|\b(?:written|likha ho)\s+on it\b", " ", scene, flags=re.I)
         scene = re.sub(r"\s+(?:at the (?:top|bottom)|on (?:it|the image))\b", " ", scene, flags=re.I)
         scene = re.sub(r"\s*,\s*,", ",", re.sub(r"\s{2,}", " ", scene)).strip(" ,.;:-")
-        scene = f"{scene}. No text or lettering in the image" if scene else "No text or lettering in the image"
-    return {"format": fmt, "words": words, "scene": scene}
+        room = "Keep the upper part of the frame calm and simple, with soft background and no important details, as room for a headline"
+        scene = f"{scene}. No text or lettering in the image. {room}" if scene else f"No text or lettering in the image. {room}"
+    elif button:
+        scene = f"{scene}. No text or lettering in the image"
+    return {"format": fmt, "words": words, "scene": scene, "button": button}
+
+
+_BUTTON = re.compile(r"\s*,?\s*(?:and |with )?(?:a |an )?(?:(?:cta|call[- ]to[- ]action) )?(?:button|cta)\s*(?:saying|that says|which says|"
+                     r"reading|with|:|-)?\s*(?:text\s*)?[\"“'‘]?([^\"”'’,.;\n]{2,24}?)[\"”'’]?(?=\s*(?:[,.;]|$|\band\b|\bat\b|\bon\b))"
+                     r"|\s*,?\s*(?:and |with )?(?:a |an )?[\"“'‘]([^\"”'’]{2,24})[\"”'’] (?:button|cta)\b", re.I)
+
+
+def _button(p: str):
+    """("Book now", prompt without it) for "... with a button saying 'Book now'" / "... and a 'Call us' button"."""
+    m = _BUTTON.search(p)
+    if not m:
+        return None, p
+    text = next(g for g in m.groups() if g).strip()
+    return text, (p[:m.start()] + p[m.end():]).strip()
 
 
 def format_hint(prompt: str, chosen: Optional[str]) -> Optional[str]:

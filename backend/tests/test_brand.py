@@ -147,3 +147,13 @@ def test_files_cannot_step_into_another_account_with_dotdot(auth_client, other_c
     for path in (f"{me}/../{owner_id}/{name}", f"{me}/%2e%2e/{owner_id}/{name}", f"{me}/..%2f{owner_id}/{name}"):
         assert other_client.get(f"/api/files/{path}").status_code == 404, path
     assert auth_client.get(a["url"]).status_code == 200  # the owner still gets it
+
+
+def test_files_of_every_own_project_load_from_any_open_project(auth_client, other_client):
+    """Regression (recording 2026-11-29): the Projects grid showed only the open project's cover, because a
+    file from another project the person belongs to answered 404."""
+    a = upload(auth_client, png()).json()["asset"]
+    b = auth_client.post("/api/projects", json={"name": "Bakery"}).json()  # opens the new project
+    assert any(p["active"] and p["id"] == b["id"] for p in auth_client.get("/api/projects").json())
+    assert auth_client.get(a["url"]).headers["content-type"] == "image/png"
+    assert other_client.get(a["url"]).status_code == 404
