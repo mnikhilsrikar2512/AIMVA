@@ -1,9 +1,9 @@
 """Online presence: read an existing business's own website once, keep it per project, feed the brand book."""
 from app import presence
 
-SITE = """<html><head><title>Sri Sai Dental | Kukatpally</title><meta name="theme-color" content="#0F766E">
+SITE = """<html><head><title>Sri Sai Dental | Kukatpally</title><meta property="og:site_name" content="Sri Sai Dental – Best Dentist Near Me"><meta name="theme-color" content="#0F766E">
 <meta name="description" content="Gentle family dentistry in Kukatpally since 2009."></head>
-<body><h1>Smiles for the whole family</h1><p>Call 98765 43210 for an appointment.</p>
+<body><h1>Smiles for the whole family</h1><p>Call 98765 43210 for an appointment.</p><p>Our dentists treat children and parents with care and patience. Our dentists treat children and parents with care and patience. Our dentists treat children and parents with care and patience. Our dentists treat children and parents with care and patience. Our dentists treat children and parents with care and patience. Our dentists treat children and parents with care and patience. Our dentists treat children and parents with care and patience. Our dentists treat children and parents with care and patience. </p>
 <a href="https://www.instagram.com/srisaidental/">Insta</a>
 <a href="https://www.facebook.com/sharer/sharer.php?u=x">Share</a>
 <a href="https://maps.app.goo.gl/AbC123">Find us</a></body></html>"""
@@ -46,10 +46,16 @@ def test_bad_link_is_plain_400(auth_client, mock_http):
 
 
 def test_gaps_rules():
+    filler = "<p>" + "We care for every smile with gentle hands. " * 12 + "</p>"
     html = '<html><head><meta name="viewport" content="x"></head><body><a href="tel:1">Book now</a> from ₹499 ' \
-           '<a href="https://wa.me/919999999999">WA</a> Google reviews</body></html>'
+           '<a href="https://wa.me/919999999999">WA</a> Google reviews' + filler + '</body></html>'
     from app.quality import visible_text
     links = presence.links_of(html + '<a href="https://instagram.com/abc">i</a>')
     gaps = presence.gaps_of(html, visible_text(html), "https://x.example/", {}, links)
     assert gaps == []
     assert [g["key"] for g in presence.gaps_of(html, visible_text(html), "http://x.example/", {}, links)] == ["secure"]
+
+
+def test_script_built_page_gets_no_guessed_gaps():
+    html = '<html><body><div id="root"></div><script>render()</script></body></html>'
+    assert presence.gaps_of(html, "", "http://x.example/", {}, {}) == []

@@ -59,6 +59,8 @@ def gaps_of(html: str, text: str, url: str, facts: dict, links: dict) -> list:
     """What a customer looking at this page would miss, most costly first. Plain words, never more than five."""
     low = html.lower()
     gaps = []
+    if len(text) < 400:
+        return []  # a page built by scripts shows us almost nothing: saying "no prices" would be a guess, so say nothing
     if not facts.get("whatsapp") and "wa.me/" not in low and "whatsapp" not in low:
         gaps.append({"key": "whatsapp", "text": "No WhatsApp button, so people who don't want to call have no quick way to ask."})
     if "tel:" not in low:
@@ -85,6 +87,8 @@ def learn(db: Session, ws: User, url: str) -> dict:
     from .routers.sites import read_site
     found, page, final, _ = read_site(db, ws.id, url)
     facts = {k: str(found[k]).strip()[:n] for k, n in FACT_KEYS.items() if found.get(k) and str(found[k]).strip()}
+    if facts.get("business"):  # "Sabka Dentist – Top Dental Clinic Chain In India | Best ..." -> "Sabka Dentist"
+        facts["business"] = re.split(r"\s[|\-–—:]\s", facts["business"])[0].strip()[:80]
     if facts.get("primary") and not re.fullmatch(r"#[0-9a-f]{6}", facts["primary"]):
         facts.pop("primary")
     links = links_of(page)
