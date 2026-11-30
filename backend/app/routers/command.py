@@ -19,7 +19,8 @@ from sqlalchemy.orm import Session
 from ..config import settings
 from ..db import get_db
 from ..judge import judge
-from ..models import Campaign, CampaignStat, Decision, Lead, Product, Site, User, VoiceAgent, utcnow
+from ..lead_reply import _contacts
+from ..models import Booking, Call, Campaign, CampaignStat, Decision, Lead, Product, Site, User, VoiceAgent, WaMessage, utcnow
 from ..security import current_user, rate_limit
 from .campaigns import CampaignPatch, campaign_out, record_stat, update_campaign
 from .providers import writer
@@ -203,10 +204,17 @@ def compute(db: Session, user: User, days: int) -> dict:
     in_period = [l for l in leads if l.created_at >= since]
     in_prev = [l for l in leads if prev_since <= l.created_at < since]
 
+    # Junk leads (a number that can't be real, or one WhatsApp can't reach) don't count towards cost per lead:
+    # otherwise the ad bringing the most fake form fills looks like the cheapest (app/lead_quality.py).
+    from ..lead_quality import grades
+    junk_ids = {i for i, g in grades(db, user.id, in_period, now).items() if g["grade"] == "junk"} if in_period else set()
+
     def lead_stats(rows, product_id=None):
+        junk = sum(l.id in junk_ids for l in rows)
+        rows = [l for l in rows if l.id not in junk_ids]
         won = [l for l in rows if l.stage == "won"]
         revenue = sum(l.value or price.get(l.product_id or product_id, 0) for l in won)
-        return {"leads": len(rows), "qualified": sum(l.stage in ("qualified", "won") for l in rows), "won": len(won),
+        return {"leads": len(rows), "junk": junk, "qualified": sum(l.stage in ("qualified", "won") for l in rows), "won": len(won),
                 "revenue": round(revenue, 2), "hot": sum(l.score >= HOT and l.stage == "new" for l in rows)}
 
     rows_by_campaign = defaultdict(list)
@@ -272,7 +280,7 @@ def compute(db: Session, user: User, days: int) -> dict:
 
 def _page(s: Site) -> dict:
     return {"id": s.id, "name": s.name, "published": s.published, "visits": s.visits, "url": f"{settings.public_url}/s/{s.slug}",
-            "product_id": s.product_id}
+            "slug": s.slug, "product_id": s.product_id}
 
 
 def _trend(stats: list, c: Campaign, leads: list, days: int, now: datetime) -> list:
@@ -527,6 +535,88 @@ def plan(ctx: dict) -> dict:
             "cpl_next_7": round(spend_week / leads_week, 2) if leads_week else None}
 
 
+def _journey(db: Session, user: User, rows: list) -> dict:
+    """How far each of these leads got: a reply, a call, a booked visit, a sale. Counted per lead, so every step is
+    "x of the leads you got", never more than the step before it in spirit (a lead can be booked without a call)."""
+    if not rows:
+        return {"replied": 0, "called": 0, "booked": 0, "won": 0}
+    ids = [l.id for l in rows]
+    by_contact = {}
+    for l in rows:
+        for c in _contacts(l.phone):
+            by_contact.setdefault(c, set()).add(l.id)
+    messaged = set()
+    if by_contact:
+        for contact in db.scalars(select(WaMessage.contact).where(WaMessage.user_id == user.id, WaMessage.direction == "out",
+                                                                  WaMessage.contact.in_(list(by_contact))).distinct()):
+            messaged |= by_contact.get(contact, set())
+    called = set(db.scalars(select(Call.lead_id).where(Call.user_id == user.id, Call.lead_id.in_(ids), Call.status != "failed")))
+    booked = set(db.scalars(select(Booking.lead_id).where(Booking.user_id == user.id, Booking.lead_id.in_(ids),
+                                                          Booking.kind == "visit", Booking.status != "cancelled")))
+    # Someone answered the lead: a WhatsApp message went out, a call happened, or the owner moved it on by hand.
+    won = {l.id for l in rows if l.stage == "won"}
+    replied = {l.id for l in rows if l.id in messaged or l.id in called or l.stage in ("contacted", "qualified", "won")}
+    # The last step is the business's goal: a booked visit for a clinic or salon, a sale for a shop. Either counts.
+    return {"replied": len(replied), "called": len(called), "booked": len((booked - {None}) | won), "won": len(won)}
+
+
+def funnel(db: Session, user: User, ctx: dict) -> dict:
+    """The period's result in one fixed order: ad seen, clicked, lead, got a reply, called, booked, won.
+
+    Every number covers the same days (leads made in the period and what has happened to them since). Ad steps are
+    None when no campaign reports them, so the page can say "not tracked" instead of showing a fake zero."""
+    now, d = ctx["now"], ctx["days"]
+    since, prev_since = now - timedelta(days=d), now - timedelta(days=d * 2)
+    rows = [l for l in ctx["leads"] if l.created_at >= since]
+    prev = [l for l in ctx["leads"] if prev_since <= l.created_at < since]
+    camps = list(ctx["campaigns"].values())
+    tracked = [c for c in camps if c["tracked"]]
+    seen = sum(c["period_impressions"] for c in tracked) if any(c["impressions"] for c in tracked) else None
+    clicked = sum(c["period_clicks"] for c in tracked) if any(c["clicks"] for c in tracked) else None
+    now_j, prev_j = _journey(db, user, rows), _journey(db, user, prev)
+    k = ctx["kpis"]
+    spend = k["spend"]
+    prev_spend = round(sum(c["prev_spend"] for c in camps), 2)
+    return {
+        "days": d, "since": since.date().isoformat(), "until": now.date().isoformat(),
+        "has_ads": bool(camps), "spend_tracked": bool(tracked), "any_leads": bool(ctx["leads"]),
+        "seen": seen, "clicked": clicked, "leads": len(rows), **now_j,
+        "revenue": k["revenue"], "spend": spend,
+        # No spend means "not known", not ₹0 a lead.
+        "per_lead": _rate(spend, len(rows)) if spend else None, "per_booking": _rate(spend, now_j["booked"]) if spend else None,
+        "prev": {"leads": len(prev), "booked": prev_j["booked"], "won": prev_j["won"], "spend": prev_spend,
+                 "per_booking": _rate(prev_spend, prev_j["booked"]) if prev_spend else None},
+        "reading": reading(ctx, seen, clicked, len(rows), now_j),
+    }
+
+
+def reading(ctx: dict, seen, clicked, leads: int, j: dict) -> list:
+    """Up to three plain sentences on what the numbers mean and what to do, biggest leak first. Rules only, so each
+    sentence can be checked against the numbers right above it."""
+    d, spend = ctx["days"], ctx["kpis"]["spend"]
+    out = []
+    if not leads:
+        if spend:
+            out.append(f"You spent {money(spend)} in these {d} days but got no leads. Check that the ad's form or page still works.")
+        elif ctx["raw_campaigns"]:
+            out.append(f"No leads in these {d} days. Your campaigns may be paused or not tracked yet.")
+        else:
+            out.append(f"No leads in these {d} days. Launch an ad or share your page to start getting enquiries.")
+        return out
+    unreplied = leads - j["replied"]
+    if unreplied:
+        out.append(f"{unreplied} of {leads} lead{'s' if leads != 1 else ''} never got a reply. Reply to them today, newest first.")
+    if j["replied"] and not j["booked"] and not j["won"]:
+        out.append(f"{j['replied']} {'person' if j['replied'] == 1 else 'people'} got a reply but nobody booked yet. Offer a time in your reply, or call them.")
+    if clicked and clicked >= 20 and leads / clicked < 0.05:
+        out.append(f"{clicked:,} people clicked your ads but only {leads} left their details. Try a shorter form or a clearer offer.")
+    elif seen and seen >= 1000 and clicked is not None and clicked / seen < 0.005:
+        out.append(f"{seen:,} people saw your ads but few clicked. Try a new picture or headline.")
+    if not out:
+        out.append("Nothing is leaking right now: leads are getting replies and booking. Keep the same pace.")
+    return out[:3]
+
+
 def summary(ctx: dict, recs: list) -> str:
     k, d = ctx["kpis"], ctx["days"]
     if not ctx["raw_campaigns"] and not k["leads"]:
@@ -558,7 +648,8 @@ def overview(days: int = Query(30, ge=7, le=90), user: User = Depends(current_us
     recs = recommendations(db, user, ctx)
     log = [{"id": d.id, "title": d.title, "decision": d.decision, "result": d.result, "note": d.note, "at": d.created_at.isoformat()}
            for d in db.scalars(select(Decision).where(Decision.user_id == user.id).order_by(Decision.created_at.desc()).limit(20))]
-    return {**_public(ctx), "recommendations": recs, "plan": plan(ctx), "summary": summary(ctx, recs), "decisions": log}
+    return {**_public(ctx), "recommendations": recs, "plan": plan(ctx), "summary": summary(ctx, recs), "decisions": log,
+            "funnel": funnel(db, user, ctx)}
 
 
 @router.get("/api/command/brief")
@@ -665,7 +756,8 @@ def decide(key: str, body: DecideIn, days: int = Query(30, ge=7, le=90), user: U
         if not r.get("alt"):
             raise HTTPException(400, "That suggestion has no alternative action.")
         r = {**r, "action": r["alt"]}
-    result = execute(db, user, r) if body.decision == "accepted" else ""
+    from ..agents import actions
+    result = actions.run_logged(db, user, r, via="app") if body.decision == "accepted" else ""
     hide = {"accepted": 7, "snoozed": 7, "dismissed": 30}[body.decision]
     d = Decision(user_id=user.id, key=key, title=r["title"], decision=body.decision, result=result, note=body.note.strip(),
                  until=utcnow() + timedelta(days=hide))

@@ -264,6 +264,19 @@ def meta_pages(user: User = Depends(current_user), db: Session = Depends(get_db)
         raise HTTPException(e.status, str(e))
 
 
+def pull_insights(db: Session, c: Campaign, token: str) -> bool:
+    """Running totals (spend, impressions, clicks) from Meta, saved as today's snapshot. False if Meta didn't answer.
+    Used by the Sync button and every few hours by the Autopilot's watch (agents/watch.py)."""
+    r = httpx.get(f"{GRAPH}/{c.external_id}/insights",
+                  params={"fields": "spend,impressions,clicks", "date_preset": "maximum", "access_token": token}, timeout=30)
+    rows = r.json().get("data", []) if r.status_code < 400 else []
+    if not rows:
+        return r.status_code < 400  # no rows yet = the ad hasn't delivered; that's an answer too
+    c.spend, c.impressions, c.clicks = float(rows[0].get("spend", 0)), int(rows[0].get("impressions", 0)), int(rows[0].get("clicks", 0))
+    record_stat(db, c, "meta")
+    return True
+
+
 @router.post("/{cid}/sync")
 def sync_insights(cid: int, bg: BackgroundTasks, user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Pull spend/impressions/clicks and (if a lead form id is set) new leads from Meta."""
@@ -279,12 +292,10 @@ def sync_insights(cid: int, bg: BackgroundTasks, user: User = Depends(current_us
     if c.platform != "meta" or not c.external_id:
         raise HTTPException(400, "Publish this campaign first; campaigns run outside AIMVA take their results by hand.")
     token = oauth_access_token(db, user.id, "meta")
-    r = httpx.get(f"{GRAPH}/{c.external_id}/insights",
-                  params={"fields": "spend,impressions,clicks", "date_preset": "maximum", "access_token": token}, timeout=30)
-    rows = r.json().get("data", []) if r.status_code < 400 else []
-    if rows:
-        c.spend, c.impressions, c.clicks = float(rows[0].get("spend", 0)), int(rows[0].get("impressions", 0)), int(rows[0].get("clicks", 0))
-        record_stat(db, c, "meta")
+    if pull_insights(db, c, token):
+        from ..agents.watch import _mark_pulled
+        from ..models import utcnow
+        _mark_pulled(c, utcnow())
     from .. import meta_ads, meta_health
     try:  # rejected, out of funds, paused in Ads Manager: shown on the campaign instead of a quiet "active"
         meta_health.sync_status(db, c, token)

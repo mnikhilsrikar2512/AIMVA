@@ -86,6 +86,11 @@ def tick(now=None) -> dict:
             out["meta_reconnect"] = meta_health.remind_tokens(now)
         except Exception:
             log.exception("Meta status check failed")
+        from . import watch
+        try:  # fresh spend and clicks for every live Meta ad (every 3 hours), then the spend guard (log-only)
+            out["insights"] = watch.pull_all(now)
+        except Exception:
+            log.exception("Insights pull failed")
         out["follow_ups"] = concierge.run_due(db, now)
         from ..routers.whatsapp import send_due
         try:

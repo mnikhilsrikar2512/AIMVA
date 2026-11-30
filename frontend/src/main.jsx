@@ -31,7 +31,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(
       <AuthProvider>
         <TooltipProvider>
         <App />
-        <Toaster theme="light" position="top-right" richColors closeButton />
+        <Toaster theme="light" position="top-right" offset={{ top: 72, right: 16 }} mobileOffset={{ top: 64 }} richColors closeButton />
         </TooltipProvider>
       </AuthProvider>
     </BrowserRouter>

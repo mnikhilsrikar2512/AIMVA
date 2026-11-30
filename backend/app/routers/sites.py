@@ -292,10 +292,11 @@ def _embed(db: Session, user_id: int, ref: str, max_side: int = 1600) -> str:
     elif kind == "asset":
         a = db.get(Asset, int(raw))
         if a and a.user_id == user_id and a.kind == "image" and a.url:
-            if a.url.startswith("/api/files/"):
-                data = (UPLOADS / a.url[len("/api/files/"):]).read_bytes()
+            url = (a.params or {}).get("text_plain_url") or a.url  # a page shows the photo, not the ad words on it
+            if url.startswith("/api/files/"):
+                data = (UPLOADS / url[len("/api/files/"):]).read_bytes()
             else:
-                return a.url if a.url.startswith("https://") else ""
+                return url if url.startswith("https://") else ""
     if not data:
         raise HTTPException(404, "One of the chosen images wasn't found in your library.")
     img = Image.open(io.BytesIO(data))
@@ -324,7 +325,7 @@ def _own_photos(db: Session, user_id: int, b: "Brief", limit: int = 4) -> list:
     out = []
     for a in rows:
         p = a.params or {}
-        if str(p.get("batch", "")).startswith("demo") or p.get("logo") or p.get("text_layers") or _NOT_PAGE_PHOTO.search(a.prompt or ""):
+        if str(p.get("batch", "")).startswith("demo") or p.get("logo") or (p.get("text_layers") and not p.get("text_plain_url")) or _NOT_PAGE_PHOTO.search(a.prompt or ""):
             continue
         if p.get("style") not in (None, "", "photographic", "cinematic"):
             continue
