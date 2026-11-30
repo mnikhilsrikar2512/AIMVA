@@ -1255,6 +1255,9 @@ def _routed(asset_id: int, typed: str, user: User, db: Session):
     return None
 
 
+_TEXT_WORDS = re.compile(r"\b(?:te?xt|test|words?|heading|headline|title|font|letters?|writing|spelling|line)\b", re.I)
+
+
 @router.post("/image/{asset_id}/edit")
 def edit_image(asset_id: int, body: EditIn, user: User = Depends(current_user), db: Session = Depends(get_db), req: Request = None):
     """Apply pinned comments to an image. Saves a new version linked to the original; the original is never changed."""
@@ -1272,6 +1275,10 @@ def edit_image(asset_id: int, body: EditIn, user: User = Depends(current_user), 
     if body.style.strip() and not style:
         raise HTTPException(400, "That style doesn't exist. Pick one from the style menu.")
     typed = body.instruction.strip()
+    from ..prompt_sense import EDIT_NUDGE, edit_ask
+    asks = [edit_ask(t) for t in [p.text for p in body.pins] + ([typed] if typed and not style else [])]
+    if asks and "change" not in asks:  # mashed keys or "you removed the text..?": change nothing, charge nothing
+        raise HTTPException(400, EDIT_NUDGE["complaint" if "complaint" in asks else "nonsense"])
     if not body.pins and not style and len(typed) < 3:
         raise HTTPException(400, "Add a comment on the image, pick a style, or describe a change to the whole image.")
     instruction = S.instruction(style["id"], typed) if style else typed
@@ -1287,7 +1294,12 @@ def edit_image(asset_id: int, body: EditIn, user: User = Depends(current_user), 
     # Words typeset by AIMVA ride on top of the picture: edit the picture without them, then put them back, so a
     # change like "add mint leaves" never loses the price or headline (found in the 2026-11-21 sample run).
     layers = (src.params or {}).get("text_layers") or []
-    plain_url = (src.params or {}).get("text_plain_url") if layers else None
+    # A Text-tool version keeps its words-free picture under text_base_url (2026-11-30: without this fallback a comment
+    # on "Add Test" redrew the words into a smudge and the text layer was lost).
+    plain_url = ((src.params or {}).get("text_plain_url") or (src.params or {}).get("text_base_url")) if layers else None
+    for p in body.pins:  # a comment on typed-on words ("make the test better") belongs in Text, where they stay sharp
+        if _TEXT_WORDS.search(p.text) and any(abs(p.x - l.get("x", .5)) < .2 and abs(p.y - l.get("y", .5)) < .1 for l in layers):
+            raise HTTPException(400, "Those words can be changed in Text, where they stay sharp. Nothing was changed.")
     try:
         img = IE.open_rgb(_asset_bytes(SimpleNamespace(url=plain_url) if plain_url else src))
         resolved = IE.resolve_masks(img, pins, IE.fal_segmenter(fal_key) if fal_key else None) if pins else []
@@ -1385,7 +1397,8 @@ def set_text(asset_id: int, body: TextIn, user: User = Depends(current_user), db
     except IE.EditFailed as e:
         raise _edit_error(e)
     label = f"Text · {layers[0]['text'][:24]}" if layers else "Text removed"
-    a = _save_version(db, user, src, out, {"text_layers": layers, "text_base": base.id, "text_base_url": base.url, "edit_kind": "text",
+    a = _save_version(db, user, src, out, {"text_layers": layers, "text_base": base.id, "text_base_url": base.url,
+                                           "text_plain_url": plain or base.url, "edit_kind": "text",
                                            "edit_engine": "AIMVA text", "edit_precise": True}, label)
     return asset_out(a)
 

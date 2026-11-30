@@ -1,0 +1,65 @@
+"""Edits typed the way owners really type (2026-11-30 run): mashed keys and complaints change nothing, comments on
+typed-on words go to Text, words survive picture edits, and the edit keeps only what really changed."""
+import pytest
+from PIL import Image, ImageDraw
+
+from app import image_edit as IE
+from app.prompt_sense import edit_ask
+from app.routers import sites as S
+
+from .test_image_edit import PIN, make_image, pixel, png
+from .test_site_ai_edit import fake_writer
+from .test_sites_leads import make_site
+
+
+@pytest.mark.parametrize("text,ask", [
+    ("asdfgh", "nonsense"), ("kjhkjh", "nonsense"), ("???", "nonsense"), ("hmm", "nonsense"), ("ok", "nonsense"),
+    ("you removed the text..?", "complaint"), ("you changed my heading??", "complaint"), ("not what i asked", "complaint"),
+    ("undo", "complaint"), ("make the test better", "change"), ("saree make greeen pls", "change"),
+    ("make it more nice", "change"), ("too dark make brite", "change"), ("logo hatao", "change"),
+    ("भाई इसे लाल करो", "change"), ("why is it so dark, make brighter", "change"), ("remove bg", "change")])
+def test_reading_sloppy_edits(text, ask):
+    assert edit_ask(text) == ask
+
+
+def test_mashed_keys_and_complaints_change_nothing(auth_client, mock_http):
+    a = make_image(auth_client, mock_http)
+    for text, says in (("asdfgh", "Tell us what to change"), ("you removed the text..?", "earlier look back")):
+        r = auth_client.post(f"/api/content/image/{a['id']}/edit", json={"pins": [{**PIN, "text": text}]})
+        assert r.status_code == 400 and says in r.json()["detail"]
+    r = auth_client.post(f"/api/content/image/{a['id']}/edit", json={"pins": [], "instruction": "kjhkjh"})
+    assert r.status_code == 400
+
+
+def test_comment_on_typed_words_goes_to_text_and_words_survive_edits(auth_client, mock_http):
+    a = make_image(auth_client, mock_http)
+    t = auth_client.post(f"/api/content/image/{a['id']}/text",
+                         json={"layers": [{"text": "Add Test", "x": 0.5, "y": 0.15, "size": 0.08}]}).json()
+    r = auth_client.post(f"/api/content/image/{t['id']}/edit",
+                         json={"pins": [{"x": 0.5, "y": 0.14, "r": 0.12, "text": "make the test better"}]})
+    assert r.status_code == 400 and "in Text" in r.json()["detail"]
+    # A comment elsewhere edits the picture underneath and keeps the words as editable text on top.
+    mock_http.get(url__startswith="https://image.pollinations.ai/prompt/").respond(
+        200, content=png((250, 10, 10)), headers={"content-type": "image/png"})
+    r = auth_client.post(f"/api/content/image/{t['id']}/edit", json={"pins": [{**PIN, "x": 0.5, "y": 0.75}]})
+    assert r.status_code == 200, r.text
+    assert r.json()["params"]["text_layers"][0]["text"] == "Add Test"
+
+
+def test_changed_blend_keeps_only_real_changes_and_follows_them_a_little_past_the_circle():
+    orig = Image.new("RGB", (200, 200), (20, 20, 120))
+    edited = orig.copy()
+    ImageDraw.Draw(edited).rectangle([60, 60, 150, 150], fill=(10, 160, 60))  # the change runs past the circle
+    edited.putpixel((5, 5), (21, 21, 121))  # the model's tiny drift elsewhere is not kept
+    out = IE.changed_blend(orig, edited, [IE.Pin(0.45, 0.45, 0.15, "make it green")])
+    assert out.getpixel((128, 90)) == (10, 160, 60) and out.getpixel((150, 150)) == (20, 20, 120) and out.getpixel((5, 5)) == (20, 20, 120)
+    with pytest.raises(IE.EditFailed):  # nothing changed: no identical copy saved
+        IE.changed_blend(orig, orig.copy(), [IE.Pin(0.5, 0.5, 0.1, "x")])
+
+
+def test_page_edit_ignores_mashed_keys_and_complaints(auth_client, monkeypatch):
+    s = make_site(auth_client)
+    monkeypatch.setattr(S, "writer", fake_writer("<section><h1>Changed</h1></section>"))
+    for ins in ("kjhkjh", "you changed my heading??"):
+        r = auth_client.post(f"/api/sites/{s['id']}/ai-edit", json={"instruction": ins, "section": "<section><h1>Hi</h1></section>"})
+        assert r.status_code == 400 and "Nothing was changed" in r.json()["detail"]

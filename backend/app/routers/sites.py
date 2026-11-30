@@ -1290,6 +1290,14 @@ def _picture_notes(blobs: list) -> str:
     return (" What the pictures show: " + "; ".join(notes) + ".") if notes else ""
 
 
+def _page_guard(instruction: str) -> None:
+    """Mashed keys or "you changed my heading??" change nothing (2026-11-30 run: the complaint rewrote the heading)."""
+    from ..prompt_sense import EDIT_NUDGE, edit_ask
+    ask = edit_ask(instruction)
+    if ask != "change":
+        raise HTTPException(400, EDIT_NUDGE[ask].replace("remove the cup", "add our timings"))
+
+
 @router.post("/api/sites/{site_id}/ai-edit")
 def ai_edit(site_id: int, body: AiEditIn, req: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Change part of the page in plain words ("make this darker", "add three FAQs"). With a section, the rewritten
@@ -1300,6 +1308,7 @@ def ai_edit(site_id: int, body: AiEditIn, req: Request, user: User = Depends(cur
     if not write:
         raise HTTPException(400, "Changing the page by typing isn't available right now. Click on the page to edit it directly.")
     instruction = body.instruction.strip()
+    _page_guard(instruction)
     if body.section is not None:
         src = body.section.strip()
         if not re.match(r"^<[a-zA-Z]", src):

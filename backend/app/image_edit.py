@@ -321,12 +321,33 @@ def google_redraw(edit: Callable[[bytes, str], bytes], img: Image.Image, pins: L
     is), then only the commented areas are kept, so the rest of the picture stays pixel for pixel."""
     changes = "; ".join(f"in the {where(p)}: {p.text.strip().rstrip('.')}"
                         + (" (take it out completely, show only the background there)" if p.does == "remove" else "") for p in pins)
-    instruction = (f"Edit this photo ({base_prompt.strip().rstrip('.')[:300]}). Change only these parts: {changes}. "
-                   "Keep everything else exactly the same: framing, people, products, colours and lighting. No text.")
+    # "No text." used to end this sentence: a comment on a headline then wiped the words into a smudge (2026-11-30).
+    instruction = (f"Edit this picture ({base_prompt.strip().rstrip('.')[:300]}). Change only these parts: {changes}. "
+                   "If a comment is vague, make the smallest clear improvement that fits it. Keep everything else exactly "
+                   "the same: framing, people, products, colours, lighting and any words already on it. Add no new words.")
     out = open_rgb(edit(png_bytes(img), instruction))
     if out.size != img.size:
         out = out.resize(img.size, Image.LANCZOS)
-    return blend(img, out, masks or pins)
+    return changed_blend(img, out, masks or pins)
+
+
+def changed_blend(original: Image.Image, edited: Image.Image, pins_or_masks) -> Image.Image:
+    """Keep what the model really changed near the comments, nothing else. A plain soft circle pasted the model's
+    slightly different redraw over untouched areas, which read as a blurred patch; and a change that ran past the
+    circle (a whole saree) got cut in half. EditFailed when nothing visibly changed, so no identical copy is saved."""
+    items = list(pins_or_masks)
+    size = original.size
+    near = union([m if isinstance(m, Image.Image) else circle_mask(size, m) for m in items])
+    near = grow(near, max(8, min(size) // 10))  # room for a change that spills a little past the circle
+    diff = ImageChops.difference(original.filter(ImageFilter.GaussianBlur(2)), edited.filter(ImageFilter.GaussianBlur(2)))
+    r, g, b = diff.split()
+    changed = ImageChops.lighter(ImageChops.lighter(r, g), b).point(lambda v: 255 if v > 22 else 0)
+    changed = grow(changed.filter(ImageFilter.MedianFilter(5)), max(2, min(size) // 200))
+    keep = ImageChops.multiply(changed, near)
+    share = sum(keep.histogram()[128:]) / float(max(1, sum(near.histogram()[128:])))
+    if share < 0.01:
+        raise EditFailed("That didn't change anything. Try saying it another way, like \"make it red\".", 422)
+    return Image.composite(edited.convert("RGB"), original, keep.filter(ImageFilter.GaussianBlur(max(1, min(size) // 300))))
 
 
 EXTEND_EDIT_PROMPT = ("This photo sits on a larger grey canvas. Paint over all the plain grey border areas so the scene continues "
