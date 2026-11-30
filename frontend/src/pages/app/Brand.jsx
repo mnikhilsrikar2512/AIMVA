@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button, Card, Field, PageHeader, Spinner, cx } from "../../components/ui";
 import { LoadError } from "../../components/LoadError";
 import { BrandBook } from "../../components/BrandBook";
+import { OnlinePresence } from "../../components/OnlinePresence";
 import { api, del, post, put } from "../../lib/api";
 import { useApi } from "../../lib/hooks";
 
@@ -269,6 +270,7 @@ export default function Brand() {
         <div className="lg:sticky lg:top-8 lg:self-start"><Preview kit={kit} /></div>
       </div>
 
+      <OnlinePresence onLearned={() => setBookKey((k) => k + 1)} />
       <BrandBook refreshKey={bookKey} />
 
       {dirty && (
