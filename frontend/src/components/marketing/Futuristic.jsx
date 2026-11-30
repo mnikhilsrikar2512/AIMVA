@@ -164,7 +164,7 @@ function sampleShape(draw, count, size = 512) {
 }
 
 const STREAM_VS = `
-uniform float t; uniform float m; uniform float px; uniform float calm;
+uniform float t; uniform float m; uniform float px; uniform float calm; uniform vec3 hand; uniform float pop; uniform float aspect;
 attribute vec3 a0; attribute vec3 a1; attribute vec3 a2; attribute vec3 a3; attribute float seed;
 varying float vSeed; varying float vM;
 vec3 pick(float k){ if(k<1.) return mix(a0,a1,smoothstep(0.,1.,k)); if(k<2.) return mix(a1,a2,smoothstep(0.,1.,k-1.)); return mix(a2,a3,smoothstep(0.,1.,k-2.)); }
@@ -176,7 +176,12 @@ void main(){
   vSeed=seed; vM=k;
   vec4 mv=modelViewMatrix*vec4(p*2.2,1.);
   gl_Position=projectionMatrix*mv;
-  gl_PointSize=px*(1.4+seed*1.8)*(1.+turb*.8)/-mv.z*6.;
+  // Play (owner 2026-11-30): dots near the cursor or finger are pushed away; a click or tap sends a bigger ripple.
+  vec2 ndc=gl_Position.xy/gl_Position.w; vec2 dv=(ndc-hand.xy)*vec2(aspect,1.); float dd=length(dv);
+  float r=.22+pop*.35; float push=hand.z*calm*exp(-dd*dd/(r*r))*(.10+pop*.32)*(.6+seed*.8);
+  ndc+=dd>1e-4?(dv/dd)*vec2(1./aspect,1.)*push:vec2(0.);
+  gl_Position.xy=ndc*gl_Position.w;
+  gl_PointSize=px*(1.4+seed*1.8)*(1.+turb*.8+push*3.)/-mv.z*6.;
 }`;
 const STREAM_FS = `
 precision mediump float; varying float vSeed; varying float vM;
@@ -213,14 +218,36 @@ function StreamCanvas({ kRef }) {
     [bubble, orb, phone, rupee].forEach((a, i) => geo.setAttribute(`a${i}`, new THREE.BufferAttribute(a, 3)));
     geo.setAttribute("seed", new THREE.BufferAttribute(new Float32Array(N).map(() => Math.random()), 1));
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    const u = { t: { value: 0 }, m: { value: 0 }, px: { value: renderer.getPixelRatio() }, calm: { value: reduce ? 0 : 1 } };
+    const u = { t: { value: 0 }, m: { value: 0 }, px: { value: renderer.getPixelRatio() }, calm: { value: reduce ? 0 : 1 },
+      hand: { value: new THREE.Vector3(0, 0, 0) }, pop: { value: 0 }, aspect: { value: 1 } };
+    // The cursor or finger, in screen space over this canvas. The section's text sits on top, so listen on the window
+    // and only count positions inside the canvas. Touch never blocks scrolling (passive listeners).
+    const canvasEl = renderer.domElement, aim = { x: 0, y: 0, on: 0 };
+    const at = (x, y) => {
+      const r = canvasEl.getBoundingClientRect();
+      const inside = x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+      aim.on = inside ? 1 : 0;
+      if (inside) { aim.x = ((x - r.left) / r.width) * 2 - 1; aim.y = -(((y - r.top) / r.height) * 2 - 1); }
+      return inside;
+    };
+    const onMove = (e) => at(e.clientX, e.clientY);
+    const onTouch = (e) => { const p = e.touches[0]; if (p) at(p.clientX, p.clientY); };
+    const onDown = (e) => { const p = e.touches ? e.touches[0] : e; if (p && at(p.clientX, p.clientY)) u.pop.value = 1; };
+    const onLeave = () => { aim.on = 0; };
+    if (!reduce) {
+      window.addEventListener("pointermove", onMove, { passive: true });
+      window.addEventListener("pointerdown", onDown, { passive: true });
+      window.addEventListener("touchmove", onTouch, { passive: true });
+      window.addEventListener("touchend", onLeave, { passive: true });
+      document.documentElement.addEventListener("pointerleave", onLeave);
+    }
     const mat = new THREE.ShaderMaterial({ uniforms: u, vertexShader: STREAM_VS, fragmentShader: STREAM_FS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
     const pts = new THREE.Points(geo, mat);
     pts.frustumCulled = false;
     scene.add(pts);
     return {
       resize: (w, h) => {
-        cam.aspect = w / h; cam.updateProjectionMatrix();
+        cam.aspect = w / h; cam.updateProjectionMatrix(); u.aspect.value = w / h;
         const wide = w >= 900;
         pts.position.set(wide ? 1.9 : 0, wide ? 0 : 1.0, 0);
         pts.scale.setScalar(wide ? 1 : Math.min(0.7, (w / h) * 1.1));
@@ -228,12 +255,20 @@ function StreamCanvas({ kRef }) {
       frame: (t) => {
         u.t.value = t;
         u.m.value += (kRef.current - u.m.value) * 0.09;
+        const hv = u.hand.value;
+        hv.x += (aim.x - hv.x) * 0.25; hv.y += (aim.y - hv.y) * 0.25; hv.z += (aim.on - hv.z) * 0.08;
+        u.pop.value *= 0.94;
         const orbSpin = Math.max(0, 0.5 - Math.abs(u.m.value - 1));
         pts.rotation.y = Math.sin(t * 0.3) * 0.25 + t * 0.6 * orbSpin;
         pts.rotation.x = Math.sin(t * 0.21) * 0.08;
         renderer.render(scene, cam);
       },
-      dispose: () => { geo.dispose(); mat.dispose(); },
+      dispose: () => {
+        geo.dispose(); mat.dispose();
+        window.removeEventListener("pointermove", onMove); window.removeEventListener("pointerdown", onDown);
+        window.removeEventListener("touchmove", onTouch); window.removeEventListener("touchend", onLeave);
+        document.documentElement.removeEventListener("pointerleave", onLeave);
+      },
     };
   }, { maxDpr: 1.5 });
   if (!ok) return null;
@@ -290,6 +325,7 @@ export function SignalStory({ user }) {
             </ol>
           </div>
         </div>
+        <p aria-hidden className="pointer-events-none absolute right-6 top-24 z-10 hidden font-mono text-[11px] uppercase tracking-[0.2em] text-white/35 min-[900px]:block motion-reduce:hidden">Move through the dots. Click to scatter.</p>
         <div className="absolute bottom-2 right-4 z-10 hidden sm:block min-[900px]:right-[24%]"><MascotSpot mood={BEATS[beat].mood} size={200} /></div>
       </div>
     </section>

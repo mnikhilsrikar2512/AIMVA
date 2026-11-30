@@ -167,7 +167,8 @@ def _css(look: str) -> str:
                 "radial-gradient(60% 50% at 40% 100%,color-mix(in srgb,var(--am-p,#22d3ee) 16%,transparent),transparent 70%),var(--am-bg,#fff) fixed!important}"
                 f"{sel(c)},{f}{{border-radius:20px!important;border:1px solid color-mix(in srgb,var(--am-p,#6366f1) 18%,transparent)!important;"
                 "box-shadow:0 20px 40px -24px color-mix(in srgb,var(--am-p,#6366f1) 55%,transparent)!important}"
-                f"{sel(b)}{{border-radius:999px!important;background-image:linear-gradient(120deg,var(--am-p,#6366f1),color-mix(in srgb,var(--am-p,#6366f1) 55%,var(--am-a,#ec4899)))!important;border:0!important}}")
+                # no gradient on buttons: an outline button would get a coloured fill under its coloured words
+                f"{sel(b)}{{border-radius:999px!important;box-shadow:0 10px 24px -12px color-mix(in srgb,var(--am-p,#6366f1) 70%,transparent)!important}}")
     if look == "flat":
         return (f"{sel(c)},{f}{{box-shadow:none!important;border:0!important;border-radius:8px!important;background-color:color-mix(in srgb,var(--am-p,#6366f1) 7%,var(--am-bg,#fff))!important}}"
                 f"{sel(b)}{{box-shadow:none!important;background-image:none!important;border:0!important;border-radius:6px!important}}"
@@ -215,7 +216,8 @@ def layer(look: Optional[str]) -> str:
     look = clean(look)
     if not look:
         return ""
-    out = f'<style data-aimva-look="{look}">{_css(look)}</style>'
+    # Every finish gives the form a frame, so its fields never touch that frame's edge.
+    out = f'<style data-aimva-look="{look}">{_css(look)}{_FORM}{{padding:clamp(14px,3vw,22px)!important}}</style>'
     if look in ("glass", "aurora"):
         out += _BG_JS
     return out + _GUARD_JS.replace("__CARDS__", _CARDS)

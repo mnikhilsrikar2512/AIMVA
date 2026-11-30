@@ -11,7 +11,8 @@ import json
 
 from app import site_studio as ST
 from app.routers.sites import FIELD_LABELS, Brief, _form_script, build_html
-from app.site_motion import add_motion
+from app.site_motion import add_style
+from app.site_looks import add_look
 from scripts.sample_images import PICTURES, path_for
 
 OUT = (Path(__file__).resolve().parents[2] / "frontend" / "public" / "samples")
@@ -51,6 +52,12 @@ briefs = {
 }
 
 
+# Finish and motion per sample (owner 2026-11-30: show the new generation options on the landing page). Spread so the
+# rail shows different ones; each fits its business (app/site_looks.py FIT).
+STYLE = {"homes": ("editorial", "smooth"), "dental": ("soft", "smooth"), "coaching": ("aurora", "smooth"),
+         "cafe": ("retro", "carousel"), "salon": ("glass", "carousel"), "fitness": ("bold", "flip")}
+
+
 def media(key: str) -> dict:
     """The sample's pictures, linked relative to the page (both sit in public/samples). Missing ones are left out."""
     rel = lambda name: f"img/{path_for(key, name).name}" if path_for(key, name).exists() else ""
@@ -80,7 +87,8 @@ def main():
             how = "studio"
         else:
             html, how = build_html(brief, key, media=media(key))
-        html = add_motion(html)  # what visitors get when a page is served
+        finish, motion = STYLE.get(key, (None, "calm"))
+        html = add_look(add_style(html, motion), finish)  # what visitors get when a page is served
         html = html.replace("<head>", "<head>" + GUARD + '<meta name="robots" content="noindex">', 1)
         html = re.sub(r"</body>", lambda _: BAR + "</body>", html, count=1)
         (OUT / f"{key}.html").write_text(html)
