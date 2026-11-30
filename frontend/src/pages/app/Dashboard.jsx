@@ -121,7 +121,7 @@ function HomeSide({ waiting = 0 }) {
   const rows = [
     ...camps.map((c) => ({ key: `c${c.id}`, to: `/app/results?campaign=${c.id}`, title: c.name,
       meta: `Ad · ${c.leads ? plural(c.leads, "lead") : "no leads yet"} · ${inr(c.period_spend || 0)} this week` })),
-    ...pages.map((p) => ({ key: `p${p.id}`, to: `/app/pages?site=${p.id}`, title: p.name, meta: `Page · ${plural(p.visits || 0, "visit")}` })),
+    ...pages.map((p) => ({ key: `p${p.id}`, to: `/app/pages?site=${p.id}`, title: p.name, meta: `Page${pages.filter((o) => o.name === p.name).length > 1 && p.slug ? ` /${p.slug}` : ""} · ${plural(p.visits || 0, "visit")}` })),
   ].slice(0, 4);
   const k = data?.kpis || {};
   const line = homeLine({ waiting, live: rows.length, leads: k.leads || 0, taps });

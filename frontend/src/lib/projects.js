@@ -45,7 +45,7 @@ export function useProjectGuards() {
   useEffect(() => {
     let name = null;
     try { name = sessionStorage.getItem("aimva_switched_to"); sessionStorage.removeItem("aimva_switched_to"); } catch { /* storage blocked */ }
-    if (name) toast(`Now in ${name}`, { id: "project-open" });
+    if (name) toast(`Now in ${name}`, { id: "project-open", duration: 2500 });
     const lost = async () => {
       try {
         const list = await get("/api/projects");
