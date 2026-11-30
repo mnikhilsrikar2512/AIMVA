@@ -373,6 +373,29 @@ class Decision(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
+class AutopilotAction(Base):
+    """One move the Campaign Autopilot proposed or made, with the values before and after, so it can be undone.
+    status: proposed | done | failed | undone | would_pause (spend guard, log-only until safety pauses are switched on)."""
+    __tablename__ = "autopilot_actions"
+    __table_args__ = (UniqueConstraint("user_id", "key"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)  # the project
+    key: Mapped[str] = mapped_column(String(160))  # one row per proposal per day
+    rule: Mapped[str] = mapped_column(String(40))
+    title: Mapped[str] = mapped_column(String(300))
+    why: Mapped[str] = mapped_column(String(500), default="")
+    status: Mapped[str] = mapped_column(String(20), index=True)
+    via: Mapped[str] = mapped_column(String(20), default="auto")  # auto | app | push | email | whatsapp
+    numbers: Mapped[dict] = mapped_column(JSON, default=dict)
+    before: Mapped[dict] = mapped_column(JSON, default=dict)  # {campaign_id: {daily_budget, status}}
+    after: Mapped[dict] = mapped_column(JSON, default=dict)
+    result: Mapped[str] = mapped_column(String(500), default="")
+    decided_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    done_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    undone_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+
+
 class Template(Base):
     """A saved or suggested template. Built-in templates live in app/templates_catalog.py, not here.
 

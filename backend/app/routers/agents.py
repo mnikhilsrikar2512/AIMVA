@@ -41,7 +41,7 @@ class SettingIn(BaseModel):
 
 ALLOWED_CONFIG = {  # what each agent's config may contain, with limits
     "concierge": {"messages", "brief"},  # brief: the owner's instructions for WhatsApp replies (the module prompt)
-    "autopilot": {"max_actions", "allow_scale", "max_scale_pct"},
+    "autopilot": {"max_actions", "allow_scale", "max_scale_pct", "daily_ceiling"},
     "weekly_report": {"email"},
     "lead_alerts": {"email"},
 }
@@ -58,6 +58,8 @@ def _clean_config(kind: str, cfg: dict) -> dict:
         out["max_actions"] = max(0, min(10, int(out["max_actions"])))
     if "max_scale_pct" in out:
         out["max_scale_pct"] = max(0, min(50, int(out["max_scale_pct"])))
+    if "daily_ceiling" in out:  # rupees a day for the whole project; 0 = 1.5x its live daily budgets
+        out["daily_ceiling"] = max(0, min(10_000_000, round(float(out["daily_ceiling"] or 0))))
     for k in ("allow_scale", "email"):
         if k in out:
             out[k] = bool(out[k])
@@ -178,3 +180,24 @@ def lead_follow_ups(lead_id: int, user: User = Depends(current_user), db: Sessio
         raise HTTPException(404, "Lead not found.")
     return pending_for(db, lead_id)
 
+
+
+class UndoIn(BaseModel):
+    force: bool = False
+
+
+@router.get("/autopilot/actions")
+def autopilot_actions(limit: int = Query(30, ge=1, le=100), user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The project's Autopilot log, newest first: what it proposed, changed, would have paused, and what was undone."""
+    from ..agents import actions
+    from ..models import AutopilotAction
+    rows = db.scalars(select(AutopilotAction).where(AutopilotAction.user_id == user.id)
+                      .order_by(AutopilotAction.id.desc()).limit(limit))
+    return [actions.out(a) for a in rows]
+
+
+@router.post("/autopilot/actions/{action_id}/undo")
+def undo_autopilot_action(action_id: int, body: UndoIn = UndoIn(), user: User = Depends(current_user), db: Session = Depends(get_db)):
+    from ..agents import actions
+    rate_limit(f"undo:{user.id}", 30, 300)
+    return actions.undo(db, user, action_id, force=body.force)
