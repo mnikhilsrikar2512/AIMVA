@@ -15,7 +15,7 @@ from urllib.parse import quote
 import httpx
 from PIL import Image
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -126,18 +126,8 @@ def models(user: User = Depends(current_user), db: Session = Depends(get_db)):
 
 
 LogoPosition = Literal["bottom-right", "bottom-left", "top-right", "top-left"]
-STYLE_PRESETS = {
-    "photographic": "professional photography, natural lighting, sharp focus, high detail",
-    "cinematic": "cinematic still, dramatic lighting, shallow depth of field, film grain",
-    "illustration": "clean digital illustration, vibrant colours",
-    "3d_render": "3D render, soft studio lighting, octane render",
-    "flat": "flat vector design, simple shapes, solid colours",
-    "minimal_product": "minimal product photography, seamless background, soft shadows",
-    "watercolor": "watercolour painting, soft textured paper",
-    "anime": "anime style, crisp line art, vivid colours",
-    "neon": "neon glow, dark background, futuristic",
-}
-Style = Literal["photographic", "cinematic", "illustration", "3d_render", "flat", "minimal_product", "watercolor", "anime", "neon"]
+from ..gen_styles import PRESETS as STYLE_PRESETS  # one list for the "/" menu, the style button and Advanced
+Style = str  # an id from app/gen_styles.py, checked by _style_ok
 
 
 class ImageIn(BaseModel):
@@ -150,7 +140,7 @@ class ImageIn(BaseModel):
     count: int = Field(1, ge=1, le=4)
     negative_prompt: str = Field("", max_length=1000)
     seed: Optional[int] = Field(None, ge=0, le=2**31 - 1)
-    style: Optional[Style] = None
+    style: Optional[Style] = Field(None, max_length=40)
     reference: str = Field("", max_length=40)  # "brand:<id>", "asset:<id>" or "ref:<id>": image to guide the result
     size_auto: bool = False  # the person never picked a shape: take it from the prompt ("story" -> 9:16) when it says one
     use_brand: bool = False  # fold the saved Brand Kit (style, colours, audience, avoid) into the prompt
@@ -161,6 +151,23 @@ class ImageIn(BaseModel):
 
     _inbound = field_validator("provider", mode="before")(lambda v: discreet.in_ref(v) if isinstance(v, str) else v)
     _inbound_model = field_validator("model", mode="before")(lambda v: discreet.in_model(v) if isinstance(v, str) else v)
+    _style_ok = field_validator("style", mode="before")(lambda v: _gen_style(v))
+    _typed = model_validator(mode="after")(lambda m: _slash(m, "image"))
+
+
+def _slash(m, kind: str):
+    """A typed "/cinematic ..." at the start of the prompt picks that look (when none was picked) and is taken out."""
+    from .. import gen_styles
+    rest, sid = gen_styles.split_slash(m.prompt, kind)
+    if sid:
+        m.prompt = rest if len(rest) >= 3 else m.prompt
+        m.style = m.style or sid
+    return m
+
+
+def _gen_style(v):
+    from .. import gen_styles
+    return gen_styles.clean(v)
 
 
 def _styled(prompt: str, style: Optional[str], negative: str = "", inline_negative: bool = False) -> str:
@@ -275,7 +282,8 @@ def _image_prompt(db: Session, user: User, body: "ImageIn", kit, product: bool =
     from ..quality import PLAYBOOKS, match_playbook
     hint = PLAYBOOKS[match_playbook(fallback=user.industry)]["image_hint"]
     brand = brand_prompt("", kit).strip(", ") if kit else ""
-    prompt, brief = image_brief.brief_prompt(writer(db, user.id, agent="prompt_artist"), body.prompt, hint, brand, product=product)
+    prompt, brief = image_brief.brief_prompt(writer(db, user.id, agent="prompt_artist"), body.prompt, hint, brand, product=product,
+                                             look=STYLE_PRESETS.get(body.style or "", ""))
     return (prompt if brief else brand_prompt(body.prompt, kit)), brief
 
 
@@ -513,7 +521,9 @@ class VideoIn(BaseModel):
 
     _inbound = field_validator("provider", mode="before")(lambda v: discreet.in_ref(v) if isinstance(v, str) else v)
     _inbound_model = field_validator("model", mode="before")(lambda v: discreet.in_model(v) if isinstance(v, str) else v)
-    style: Optional[Style] = None
+    style: Optional[Style] = Field(None, max_length=40)
+    _style_ok = field_validator("style", mode="before")(lambda v: _gen_style(v))
+    _typed = model_validator(mode="after")(lambda m: _slash(m, "video"))
     generate_audio: Optional[bool] = None  # for custom models that support it
     use_brand: bool = False
     start_image_id: Optional[int] = None  # a Brand Kit image to animate (image-to-video)
@@ -1147,6 +1157,13 @@ async def upload_image(file: UploadFile = File(...), description: str = Form("",
     db.add(a)
     db.commit()
     return asset_out(a)
+
+
+@router.get("/styles")
+def gen_styles_list(kind: Literal["image", "video"] = "image", user: User = Depends(current_user)):
+    """Looks for new pictures or videos: the "/" menu and the style button beside the prompt box."""
+    from .. import gen_styles
+    return gen_styles.public(kind)
 
 
 @router.get("/image/styles")

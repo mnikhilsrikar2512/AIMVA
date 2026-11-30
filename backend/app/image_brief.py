@@ -27,8 +27,10 @@ SYSTEM = ("You write the picture for a small business's ad that will run on Inst
           "image: those are added afterwards.")
 
 
-def _ask(idea: str, hint: str, brand: str, for_ad: bool, product: bool) -> str:
+def _ask(idea: str, hint: str, brand: str, for_ad: bool, product: bool, look: str = "") -> str:
     bits = [f"Idea: {idea.strip()}"]
+    if look:
+        bits.append(f"The owner picked this look; the whole picture must be in it, don't describe another one: {look}")
     if product:
         bits.append("A real product photo will be placed in the picture afterwards, unchanged. Describe only the "
                     "scene around it: what it stands on, the background, props and light. Refer to it as 'the "
@@ -86,11 +88,11 @@ def render(idea: str, brief: dict) -> str:
 
 
 def brief_prompt(write: Optional[Callable[..., Optional[str]]], idea: str, hint: str = "", brand: str = "",
-                 for_ad: bool = False, product: bool = False, limit: int = 2000) -> Tuple[str, Optional[dict]]:
+                 for_ad: bool = False, product: bool = False, limit: int = 2000, look: str = "") -> Tuple[str, Optional[dict]]:
     """(prompt to send, brief or None). Falls back to the idea itself whenever the writer can't help."""
     if not write:
         return idea, None
-    brief = parse(write(_ask(idea, hint, brand, for_ad, product), system=SYSTEM, max_tokens=500))
+    brief = parse(write(_ask(idea, hint, brand, for_ad, product, look), system=SYSTEM, max_tokens=500))
     if not brief:
         return idea, None
     return render(idea, brief)[:limit], brief
