@@ -12,6 +12,7 @@ within seconds, with the deal value) and Junk (a number that can't be real). Nee
 `dataset_id`, else the pixel on a page; without one nothing is sent. Setup: docs/META_ADS.md. Each evening the owner gets a short summary in their customers' language, spoken when an Indian-language voice is
 set up (agents/nightly.py).
 """
+import hashlib
 import logging
 import re
 from datetime import datetime, timedelta
@@ -162,7 +163,52 @@ def _mark(l: Lead, event: str) -> None:
     l.synced = synced
 
 
+# Leads from AIMVA's own pages (ads that send people to a landing page): the same outcomes go to Meta as website events,
+# matched to the person with hashed contact details and the page's Meta cookies, and to the browser pixel's own Lead
+# event by a shared event id so Meta counts it once. Dormant until the owner adds a dataset or page pixel id.
+WEB_LEAD = "Lead"
+WEB_WON = "Purchase"
+_sha = lambda v: hashlib.sha256(v.encode()).hexdigest()  # noqa: E731
+
+
+def remember_web(l: Lead, eid: str = "", fbp: str = "", fbc: str = "", ip: str = "", ua: str = "", url: str = "") -> None:
+    """Keep what Meta needs to match a page lead (never shown to anyone): the pixel's event id and cookies."""
+    clean = lambda v, n: re.sub(r"[^\w.:/?=&%-]", "", v or "")[:n]  # noqa: E731
+    web = {k: v for k, v in {"eid": clean(eid, 64), "fbp": clean(fbp, 200), "fbc": clean(fbc, 300), "ip": (ip or "")[:64],
+                              "ua": (ua or "")[:400], "url": (url or "")[:500]}.items() if v}
+    synced = dict(l.synced or {})
+    synced["meta_web"] = web
+    synced["meta_events"] = [e for e in synced.get("meta_events") or [] if e != WEB_LEAD]  # a new form fill is a new Lead
+    l.synced = synced
+
+
+def _web_event(l: Lead, event: str, at: int, currency: str) -> dict:
+    web = (l.synced or {}).get("meta_web") or {}
+    user = {"external_id": [_sha(f"aimva-lead-{l.id}")]}
+    if l.email:
+        user["em"] = [_sha(l.email.strip().lower())]
+    if l.phone and re.sub(r"\D", "", l.phone):
+        user["ph"] = [_sha(re.sub(r"\D", "", l.phone))]
+    for k, field in (("ip", "client_ip_address"), ("ua", "client_user_agent"), ("fbp", "fbp"), ("fbc", "fbc")):
+        if web.get(k):
+            user[field] = web[k]
+    name = WEB_WON if event == WON_EVENT else event
+    out = {"event_name": name, "event_time": at, "action_source": "website", "user_data": user,
+           "event_id": web.get("eid") if name == WEB_LEAD and web.get("eid") else f"aimva-{name.lower()}-{l.id}"}
+    if web.get("url"):
+        out["event_source_url"] = web["url"]
+    if name == WEB_WON:
+        out["custom_data"] = {"value": round(float(l.value or 0), 2), "currency": currency}
+    return out
+
+
+def _is_web(l: Lead) -> bool:
+    return l.source == "website" and bool((l.synced or {}).get("meta_web"))
+
+
 def _event(l: Lead, event: str, at: int, currency: str) -> dict:
+    if _is_web(l):
+        return _web_event(l, event, at, currency)
     out = {"event_name": event, "event_time": at, "action_source": "system_generated",
            "user_data": {"lead_id": int(l.source_ref)},
            "custom_data": {"event_source": "crm", "lead_event_source": "AIMVA"}}
@@ -228,7 +274,7 @@ def send_quality(db: Session, user: User, leads: Optional[list] = None, now: Opt
 
 def wants_signals(db: Session, lead: Lead) -> bool:
     """True when this lead's outcome can go back to Meta: it came from a Meta lead form and the owner set a dataset."""
-    return lead.source == "meta" and lead.source_ref.isdigit() and bool(dataset_id(db, lead.user_id))
+    return ((lead.source == "meta" and lead.source_ref.isdigit()) or _is_web(lead)) and bool(dataset_id(db, lead.user_id))
 
 
 def send_won(user_id: int, lead_id: int) -> None:
@@ -238,9 +284,22 @@ def send_won(user_id: int, lead_id: int) -> None:
     db = SessionLocal()
     try:
         l = db.get(Lead, lead_id)
-        if not l or l.user_id != user_id or l.stage != "won" or _sent(l, WON_EVENT) or not l.source_ref.isdigit():
+        if not l or l.user_id != user_id or l.stage != "won" or _sent(l, WON_EVENT) or not (l.source_ref.isdigit() or _is_web(l)):
             return
         _post(db, user_id, [(l, WON_EVENT)])
+    finally:
+        db.close()
+
+
+def send_web_lead(user_id: int, lead_id: int) -> None:
+    """Job (queued when someone fills an AIMVA page form and the owner has a dataset): the server copy of the Lead
+    event, so Meta still counts it when the browser pixel was blocked. Raises on a Meta error so the job is retried."""
+    from .db import SessionLocal
+    db = SessionLocal()
+    try:
+        l = db.get(Lead, lead_id)
+        if l and l.user_id == user_id and _is_web(l) and not _sent(l, WEB_LEAD):
+            _post(db, user_id, [(l, WEB_LEAD)])
     finally:
         db.close()
 

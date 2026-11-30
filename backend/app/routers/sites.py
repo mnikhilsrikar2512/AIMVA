@@ -254,6 +254,8 @@ def _form_script(slug: str, thank_you: str = "Thanks! We'll be in touch shortly.
 document.querySelectorAll('form[data-aimva-lead]').forEach(function(f){{
   f.addEventListener('submit',function(e){{e.preventDefault();
     var d=new URLSearchParams(new FormData(f));new URLSearchParams(location.search).forEach(function(v,k){{if(k==='aimva_c'||k.indexOf('utm_')===0)d.set(k,v.slice(0,100))}});
+    if(window.fbq){{var eid='l'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);try{{fbq('track','Lead',{{}},{{eventID:eid}})}}catch(x){{}}
+      d.set('aimva_eid',eid);['_fbp','_fbc'].forEach(function(c){{var m=document.cookie.match('(?:^|; )'+c+'=([^;]*)');if(m)d.set(c.slice(1),decodeURIComponent(m[1]))}})}}
     fetch('{_lead_url(slug)}',{{method:'POST',mode:'no-cors',body:d}})
     .finally(function(){{var a=document.getElementById(f.getAttribute('data-after')||'');
       if(a){{f.hidden=true;a.hidden=false;return}}f.innerHTML='<p style="font-size:18px;padding:24px 0">'+{msg}+'</p>';}});
@@ -2192,6 +2194,14 @@ async def public_lead(slug: str, request: Request, bg: BackgroundTasks, db: Sess
                        source="website", source_ref=s.slug, event={"title": f"{action or 'Submitted the form'} on {s.name}"},
                        product_id=s.product_id or (campaign.product_id if campaign else None),
                        campaign_id=campaign.id if campaign else None)
+    if get("aimva_eid", 64) or get("fbp", 200) or get("fbc", 300):  # the page's Meta pixel: send the server copy too
+        from .. import jobs, lead_quality
+        lead_quality.remember_web(lead, get("aimva_eid", 64), get("fbp", 200), get("fbc", 300), ip,
+                                  request.headers.get("user-agent", ""), request.headers.get("referer", ""))
+        db.commit()
+        if lead_quality.wants_signals(db, lead):
+            jobs.start(bg, db, "meta_web_lead", {"user_id": s.user_id, "lead_id": lead.id}, user_id=s.user_id,
+                       key=f"meta_web_lead:{lead.id}:{get('aimva_eid', 64)}", max_attempts=5)
     if wants_call and phone and (s.brief or {}).get("contact_mode", "own_phone") != "own_phone":
         request_callback(db, s, lead, phone, bg)
     return {"ok": True}
