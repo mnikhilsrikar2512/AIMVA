@@ -558,6 +558,34 @@ def add_task_update(tid: int, body: TaskUpdateIn, person: User = Depends(require
 
 
 # ---- overview ---------------------------------------------------------------------------------------------------
+JOURNEY_STEPS = ("signed_up", "made_page", "published", "first_lead", "followed_up", "won")
+
+
+def journey(db: Session, since) -> dict:
+    """How far the customers who signed up in the window got: made a page, published it, got a first lead, followed a
+    lead up (moved it past "new"), won one. All of an owner's projects count together. Plus the median time from
+    sign-up to the first lead, the number that says whether AIMVA is doing its job."""
+    from .billing import covered_ids
+    reached = dict.fromkeys(JOURNEY_STEPS, 0)
+    hours = []
+    for p in db.scalars(select(User).where(User.kind == "person", User.created_at >= since)):
+        ids = covered_ids(db, p)
+        reached["signed_up"] += 1
+        sites = db.execute(select(Site.published).where(Site.user_id.in_(ids))).scalars().all()
+        reached["made_page"] += bool(sites)
+        reached["published"] += any(sites)
+        first = db.scalar(select(func.min(Lead.created_at)).where(Lead.user_id.in_(ids)))
+        if first:
+            reached["first_lead"] += 1
+            hours.append(max(0.0, (first - p.created_at).total_seconds() / 3600))
+        stages = set(db.scalars(select(Lead.stage).where(Lead.user_id.in_(ids)).distinct()))
+        reached["followed_up"] += bool(stages - {"new"})
+        reached["won"] += "won" in stages
+    hours.sort()
+    median = round(hours[len(hours) // 2], 1) if hours else None
+    return {**reached, "median_hours_to_first_lead": median}
+
+
 @router.get("/api/console/overview")
 def overview(days: int = Query(7, ge=1, le=90), person: User = Depends(require_staff), db: Session = Depends(get_db)):
     """How the platform is doing and what each teammate has been doing, for the owner and managers."""
@@ -585,6 +613,8 @@ def overview(days: int = Query(7, ge=1, le=90), person: User = Depends(require_s
                    "pictures_videos": count(Asset, Asset.created_at >= since, Asset.status == "failed")},
         "locked_signins": count(User, User.locked_until > now),
     }
+
+    platform["journey"] = journey(db, since)
 
     people = [(e, "owner") for e in sorted(settings.admin_emails)] + \
              [(m.email, m.role) for m in db.scalars(select(StaffMember).order_by(StaffMember.created_at))]

@@ -339,6 +339,9 @@ def test_overview(owner, support, customer, db):
     owner.post("/api/console/tasks", json={"title": "Follow up", "assignees": ["help@example.com", "owner@example.com"], "due_on": "2026-01-01"})
     o = owner.get("/api/console/overview").json()
     assert o["platform"]["leads"] == 1 and o["platform"]["customers"] >= 3
+    j = o["platform"]["journey"]  # the customer with a lead got further than sign-up
+    assert j["signed_up"] >= 1 and j["first_lead"] == 1 and j["median_hours_to_first_lead"] is not None
+    assert j["signed_up"] >= j["made_page"] >= j["published"] and j["first_lead"] >= j["won"]
     helper = next(r for r in o["team"] if r["email"] == "help@example.com")
     assert helper["role"] == "support" and helper["actions"] == 1 and helper["customers_opened"] == 1
     assert helper["tasks"]["open"] == 1 and helper["tasks"]["overdue"] == 1
