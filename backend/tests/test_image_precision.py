@@ -2,7 +2,7 @@
 import io
 import json
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from app import image_brief as B
 from app import image_edit as IE
@@ -216,5 +216,95 @@ def test_editing_keeps_the_typeset_words(auth_client, mock_http):
         plain = db.get(Asset, e["id"]).params["text_plain_url"]
     flat = Image.open(io.BytesIO(auth_client.get(plain).content)).convert("RGB")
     shown = Image.open(io.BytesIO(auth_client.get(e["url"]).content)).convert("RGB")
-    assert flat.getpixel((128, 20)) == shown.getpixel((128, 20))  # same picture away from the words
+    assert flat.getpixel((128, 245)) == shown.getpixel((128, 245))  # same picture away from the words (they sit on the calm top)
     assert flat.tobytes() != shown.tobytes()  # and the words are drawn on the shown one
+
+
+def test_words_are_set_like_an_ad_not_a_caption_strip():
+    # Owner, 2026-11-29: "adding a text is like a row detail not something which came with the image... images dont
+    # have buttons". New pictures get a headline on their calm side, a small kicker and a call-to-action button.
+    assert TL.split_words("Weekend special: 2 coffees for ₹199. Order now") == \
+        {"kicker": "Weekend special", "headline": "2 coffees for ₹199", "cta": "Order now"}
+    assert TL.split_words("Diwali Sale 50% Off") == {"kicker": None, "headline": "Diwali Sale 50% Off", "cta": None}
+    assert TL.default_cta("filter coffee cafe") == "Order now" and TL.default_cta("dental clinic") == "Book now"
+    busy_top = Image.new("RGB", (512, 512), (60, 90, 140))
+    d = ImageDraw.Draw(busy_top)
+    for i in range(0, 512, 6):
+        d.line((i, 0, i, 180), fill=(0, 0, 0))  # detail across the top: the words should go to the bottom
+    layers = TL.design(busy_top, "Weekend special: 2 coffees for ₹199", context="cafe", brand_colors=["#1F6F5C"])
+    head, *rest = layers
+    assert head["weight"] == "black" and head["scrim"] > 0 and head["y"] > 0.5
+    assert [l["bg"] for l in rest] == ["none", "pill"]
+    button = rest[-1]
+    assert button["text"] == "Order now" and button["color"] == "#1F6F5C" and button["y"] > head["y"]
+    out = TL.render(busy_top, layers)
+    assert out.size == busy_top.size and out.getpixel((256, 20)) == busy_top.getpixel((256, 20))  # top untouched
+    # An Indian-script headline keeps its own words: no English button is added unasked.
+    assert [l["bg"] for l in TL.design(Image.new("RGB", (512, 512), (40, 40, 40)), "దీపావళి ఆఫర్")] == ["none"]
+    # A button on its own sits at the foot of the picture.
+    only = TL.design(Image.new("RGB", (512, 512), (40, 40, 40)), "", cta="WhatsApp us")
+    assert len(only) == 1 and only[0]["bg"] == "pill" and only[0]["y"] > 0.8
+
+
+def test_a_button_asked_for_in_the_prompt_is_drawn_not_painted():
+    from app.prompt_sense import read_prompt
+    r = read_prompt('salon poster with the text "Bridal makeup", button: WhatsApp us')
+    assert r["words"] == "Bridal makeup" and r["button"] == "WhatsApp us" and "WhatsApp" not in r["scene"]
+    r = read_prompt('cafe ad with text "2 coffees for ₹199" and a "Order now" button')
+    assert r["button"] == "Order now" and "Order now" not in r["scene"] and "room for a headline" in r["scene"]
+    assert read_prompt("photo of a gym, square")["button"] is None
+
+
+def test_words_keep_off_faces_and_prices_stand_out():
+    # A face-coloured patch in the top left: the headline moves to another corner instead of covering it.
+    img = Image.new("RGB", (512, 512), (60, 70, 90))
+    ImageDraw.Draw(img).ellipse((40, 30, 230, 200), fill=(198, 134, 102))
+    side = TL.calm_side(img)
+    assert side != ("top", "left")
+    head = TL.design(img, "Weekend special: 2 coffees for ₹199", context="cafe")[0]
+    assert head["accent"] and head["align"] == side[1]
+    assert [w for w in "2 coffees for ₹199 30% off FREE 3 months".split() if TL.PRICE.match(w)] == ["₹199", "30%", "FREE"]
+    assert "accent" not in TL.design(img, "Fresh coffee every morning")[0]  # nothing to pick out
+
+
+def test_a_picture_without_words_comes_out_as_a_finished_ad():
+    # Owner, 2026-11-30: "once generated they are ready to use... should not feel like we still need to make edits".
+    from types import SimpleNamespace
+    from app import ad_words as AW
+    kit = SimpleNamespace(name="Sri Sai Dental", tagline="Gentle care for the whole family")
+    said = lambda answer: (lambda p, system="", max_tokens=0: answer)  # noqa: E731
+    out = AW.write_words(said('{"kicker": "Kukatpally", "headline": "Smiles that stay bright", "button": "Book now"}'),
+                         "dentist checking a smiling patient", kit)
+    assert out == {"words": "Kukatpally: Smiles that stay bright", "button": "Book now"}
+    # A price or discount the owner never gave is never printed: the brand's own words stand in.
+    out = AW.write_words(said('{"headline": "Flat 50% off cleaning", "button": "Book now"}'), "dentist with a patient", kit)
+    assert out == {"words": "Sri Sai Dental: Gentle care for the whole family", "button": ""}
+    # ...but one the owner did give is fine.
+    assert AW.write_words(said('{"headline": "Cleaning at ₹499", "button": "Book"}'), "teeth cleaning offer ₹499", kit)["words"] \
+        == "Cleaning at ₹499"
+    # Page photos, backgrounds and "no text" stay word-free; no writer and no brand means nothing to say.
+    assert AW.write_words(said("{}"), "clean photo of our clinic for the website", kit) is None
+    assert AW.write_words(said("{}"), "clinic interior, no text", kit) is None
+    assert AW.write_words(None, "clinic interior", SimpleNamespace(name="", tagline="")) is None
+
+
+def test_new_pictures_get_written_words_a_button_and_the_logo(auth_client, mock_http, monkeypatch):
+    from app.routers import content
+    from app.models import Asset
+    from tests.conftest import SessionLocal
+    copy = '{"kicker": "This weekend", "headline": "Fresh filter coffee", "button": "Order now"}'
+    monkeypatch.setattr(content, "writer", lambda *a, agent="", **k: (lambda p, system="", max_tokens=0: copy)
+                        if agent == "copywriter" else None)
+    logo = io.BytesIO()
+    Image.new("RGBA", (80, 40), (200, 30, 30, 255)).save(logo, "PNG")
+    assert auth_client.post("/api/brand/assets", files={"file": ("logo.png", logo.getvalue(), "image/png")},
+                            data={"kind": "logo"}).status_code in (200, 201)
+    mock_http.get(url__startswith="https://image.pollinations.ai/prompt/").respond(
+        200, content=png(Image.new("RGB", (512, 512), (40, 60, 90))), headers={"content-type": "image/png"})
+    a = auth_client.post("/api/content/image", json={"prompt": "filter coffee on a brass tumbler", "smart_prompt": False}).json()[0]
+    layers = a["params"]["text_layers"]
+    assert [l["text"] for l in layers][1:] == ["THIS WEEKEND", "Order now"] and "Fresh filter" in layers[0]["text"]
+    assert a["params"]["logo"] is True
+    with SessionLocal() as db:
+        plain = db.get(Asset, a["id"]).params["text_plain_url"]
+    assert plain != a["url"]  # the page-photo copy is kept without the words
