@@ -435,11 +435,16 @@ function MorePanel({ busy, chosen, info, source, onExtend, onBackground, onUpsca
       {info?.replace_background && (
       <section>
         <p className="flex items-center gap-1.5 text-sm font-semibold text-strong"><ImageUp className="size-4" /> New background</p>
-        <p className="mb-2 mt-0.5 text-xs text-muted">Keeps your main subject exactly and paints a new scene behind it.</p>
+        <p className="mb-2 mt-0.5 text-xs text-muted">Keeps your product or person exactly and changes only what's behind.</p>
+        <Button variant="ghost" size="sm" className="mb-2 w-full" busy={busy} onClick={() => onBackground("clean backdrop in my brand colours")}>
+          Clean backdrop in my colours
+        </Button>
+        {info?.scene_background && (
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); onBackground(bg); }}>
-          <input className="input text-sm" value={bg} onChange={(e) => setBg(e.target.value)} minLength={3} maxLength={500} required placeholder="e.g. a sunny beach terrace" />
+          <input className="input text-sm" value={bg} onChange={(e) => setBg(e.target.value)} minLength={3} maxLength={500} required placeholder="or a new scene, e.g. a sunny beach terrace" />
           <Button type="submit" busy={busy} size="sm">Go</Button>
         </form>
+        )}
       </section>
       )}
       <section>

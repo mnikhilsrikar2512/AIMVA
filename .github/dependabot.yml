@@ -15,3 +15,6 @@ updates:
   - package-ecosystem: docker
     directory: /
     schedule: { interval: weekly }
+    ignore:  # Python stays on 3.13 (CI's version) until onnxruntime ships wheels for newer releases
+      - dependency-name: python
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]

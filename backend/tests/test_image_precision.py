@@ -308,3 +308,27 @@ def test_new_pictures_get_written_words_a_button_and_the_logo(auth_client, mock_
     with SessionLocal() as db:
         plain = db.get(Asset, a["id"]).params["text_plain_url"]
     assert plain != a["url"]  # the page-photo copy is kept without the words
+
+
+def test_clean_backdrop_keeps_the_subject_and_paints_brand_colours_behind():
+    from app import backdrop
+    img = Image.new("RGB", (200, 200), (30, 30, 30))
+    ImageDraw.Draw(img).rectangle((70, 60, 130, 160), fill=(200, 40, 40))
+    mask = Image.new("L", (200, 200), 0)
+    ImageDraw.Draw(mask).rectangle((70, 60, 130, 160), fill=255)
+    out = backdrop.clean_backdrop(img, ["#146E5A"], mask=mask)
+    assert out.getpixel((100, 100)) == (200, 40, 40)  # the product itself is untouched
+    r, g, b = out.getpixel((10, 10))
+    assert g > r and min(r, g, b) > 200  # a light tint of the brand green, not the old dark room
+    assert backdrop.CLEAN.search("clean backdrop in my brand colours") and not backdrop.CLEAN.search("a sunny beach")
+
+
+def test_clean_backdrop_needs_no_studio_key(auth_client, monkeypatch):
+    from app import backdrop
+    monkeypatch.setattr(backdrop, "available", lambda: True)
+    monkeypatch.setattr(backdrop, "subject_mask", lambda img: Image.new("L", img.size, 255))
+    up = auth_client.post("/api/content/image/upload", files={"file": ("p.png", png(Image.new("RGB", (64, 64), (9, 9, 9))), "image/png")}).json()
+    r = auth_client.post(f"/api/content/image/{up['id']}/background", json={"prompt": "clean backdrop in my brand colours"})
+    assert r.status_code == 200, r.text
+    assert r.json()["params"]["edit_kind"] == "background"
+    assert auth_client.get("/api/content/image/edit-engines").json()["replace_background"] is True
