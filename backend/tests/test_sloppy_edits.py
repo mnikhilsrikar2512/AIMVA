@@ -46,13 +46,13 @@ def test_comment_on_typed_words_goes_to_text_and_words_survive_edits(auth_client
     assert r.json()["params"]["text_layers"][0]["text"] == "Add Test"
 
 
-def test_changed_blend_keeps_only_real_changes_and_follows_them_a_little_past_the_circle():
+def test_changed_blend_keeps_only_real_changes_and_follows_the_whole_change():
     orig = Image.new("RGB", (200, 200), (20, 20, 120))
     edited = orig.copy()
     ImageDraw.Draw(edited).rectangle([60, 60, 150, 150], fill=(10, 160, 60))  # the change runs past the circle
     edited.putpixel((5, 5), (21, 21, 121))  # the model's tiny drift elsewhere is not kept
     out = IE.changed_blend(orig, edited, [IE.Pin(0.45, 0.45, 0.15, "make it green")])
-    assert out.getpixel((128, 90)) == (10, 160, 60) and out.getpixel((150, 150)) == (20, 20, 120) and out.getpixel((5, 5)) == (20, 20, 120)
+    assert out.getpixel((150, 150)) == (10, 160, 60) and out.getpixel((5, 5)) == (20, 20, 120)
     with pytest.raises(IE.EditFailed):  # nothing changed: no identical copy saved
         IE.changed_blend(orig, orig.copy(), [IE.Pin(0.5, 0.5, 0.1, "x")])
 
@@ -63,3 +63,15 @@ def test_page_edit_ignores_mashed_keys_and_complaints(auth_client, monkeypatch):
     for ins in ("kjhkjh", "you changed my heading??"):
         r = auth_client.post(f"/api/sites/{s['id']}/ai-edit", json={"instruction": ins, "section": "<section><h1>Hi</h1></section>"})
         assert r.status_code == 400 and "Nothing was changed" in r.json()["detail"]
+
+
+def test_the_product_checks_its_edit_and_redoes_it_before_showing():
+    img = Image.new("RGB", (100, 100), (200, 20, 20))
+    tries, checks = [], iter([{"ok": False, "fix": "make the whole saree green"}, {"ok": True}])
+    def attempt(text):
+        tries.append(text)
+        return Image.new("RGB", (100, 100), (20, 160, 60))
+    out = IE.checked(attempt, img, "Edit it.", "saree green", lambda a, b, ask: next(checks))
+    assert len(tries) == 2 and "make the whole saree green" in tries[1] and out.getpixel((1, 1)) == (20, 160, 60)
+    with pytest.raises(IE.EditFailed):  # missed twice: no wrong picture is shown
+        IE.checked(attempt, img, "Edit it.", "x", lambda a, b, ask: {"ok": False})

@@ -1167,6 +1167,16 @@ def _pick_engine(db: Session, user: User, choice: str) -> dict:
 GOOGLE_EDIT_ENGINE = {"ref": "builtin:google", "name": "AIMVA Studio edit", "precise": False}
 
 
+def _checker(gk: str):
+    """The edit self-check (google_media.check_edit). Off until EDIT_SELF_CHECK=true: in its first live run
+    (2026-11-30) it turned down good edits too, so its question needs tuning before it can block anything."""
+    import os
+    from .. import google_media
+    if (os.getenv("EDIT_SELF_CHECK") or "").lower() != "true":
+        return None
+    return lambda a, b, ask: google_media.check_edit(gk, a, b, ask)
+
+
 def _google_spot_edit(img, pins, base_prompt: str, masks):
     """Spot edits on Google when there's no studio key (owner decision 2026-11-27: the paid key edits before the free
     engine does). None when Google isn't set up or fails, so the free engine can still try."""
@@ -1176,7 +1186,10 @@ def _google_spot_edit(img, pins, base_prompt: str, masks):
     if not gk:
         return None
     try:
-        return IE.google_redraw(lambda png, text: google_media.edit_image(gk, png, text), img, pins, base_prompt, masks)
+        return IE.google_redraw(lambda png, text: google_media.edit_image(gk, png, text), img, pins, base_prompt, masks,
+                                check=_checker(gk))
+    except IE.EditFailed:
+        raise
     except P.ProviderError as e:
         log.warning("google spot edit failed (%s): %s; trying the free engine", e.status, e.message)
     except Exception:  # noqa: BLE001 - any failure hands the edit to the free engine
@@ -1325,9 +1338,12 @@ def edit_image(asset_id: int, body: EditIn, user: User = Depends(current_user), 
             gk = google_media.primary_key()
             if gk:
                 try:
-                    edited = IE.open_rgb(google_media.edit_image(gk, IE.png_bytes(out), instruction))
-                    out = edited.resize(out.size, Image.LANCZOS) if edited.size != out.size else edited
+                    base = out
+                    out = IE.checked(lambda text: IE._fit(IE.open_rgb(google_media.edit_image(gk, IE.png_bytes(base), text)), base.size),
+                                     base, instruction, instruction, _checker(gk))
                     google_done = google_used = True
+                except IE.EditFailed:
+                    raise
                 except P.ProviderError as e:
                     log.warning("google whole-image edit failed (%s): %s; trying the usual engine", e.status, e.message)
                 except Exception:  # noqa: BLE001 - any failure hands the edit to the usual engine
