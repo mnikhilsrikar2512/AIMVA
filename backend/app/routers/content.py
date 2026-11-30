@@ -425,16 +425,23 @@ def generate_image(body: ImageIn, user: User = Depends(current_user), db: Sessio
         raise HTTPException(502, str(e))
     except P.ProviderError as e:
         raise http_error(e)
-    words = {"words": (sense["words"] or "")[:160], "button": (sense.get("button") or "")[:40],
-             "colors": list(getattr(kit, "colors", None) or []), "context": f"{typed} {getattr(kit, 'name', '') or ''}"}
+    said = {"words": sense["words"], "button": sense.get("button")}
+    if not said["words"] and not said["button"]:  # no words asked for: write a headline so it's ready to post
+        from .. import ad_words
+        said = ad_words.write_words(writer(db, user.id, agent="copywriter"), typed, kit or effective_kit(db, user)) or said
+    words = {"words": (said["words"] or "")[:160], "button": (said.get("button") or "")[:40],
+             "colors": list(getattr(kit, "colors", None) or []), "context": f"{typed} {getattr(kit, 'name', '') or ''}",
+             # The brand's real logo goes in the corner the words leave free, so the ad is finished (not when the
+             # owner already placed it, or asked for a picture without one).
+             "logo": None if logo or re.search(r"\b(?:no|without) logo\b", typed, re.I) else primary_logo(db, user.id)}
     assets = []
     batch = uuid.uuid4().hex[:12]
     for u in urls:
         plain = u
-        u, layers = _with_text(user, u, words)
+        u, layers, plain, marked = _with_text(user, u, words)
         a = Asset(user_id=user.id, kind="image", prompt=typed, model=model_label, url=u,
                   params={"size": body.size if not body.width else f"{w}x{h}", "width": w, "height": h, "brand": bool(kit),
-                          "logo": bool(logo), "provider": ref, "style": body.style, "seed": seed,
+                          "logo": bool(logo) or marked, "provider": ref, "style": body.style, "seed": seed,
                           "negative_prompt": body.negative_prompt, "reference": bool(reference), "batch": batch,
                           "kept_product": body.keep_product, "brief": brief, "prompt_sent": sent, "words": sense["words"],
                           "by_id": _by(req),
@@ -449,21 +456,28 @@ def generate_image(body: ImageIn, user: User = Depends(current_user), db: Sessio
 
 
 def _with_text(user: User, url: str, words: dict) -> tuple:
-    """(image url, layers): the picture with its words set into it like an ad (headline on its calm side, a button in
-    the brand's or the picture's colour), or the plain picture and no layers when there are none or drawing fails."""
+    """(image url, layers, plain url, logo added): the picture with its words set into it like an ad (headline on its
+    calm side, a button in the brand's or the picture's colour, the logo in the corner left free), or the picture as
+    it came, with no layers, when there are no words or drawing them fails."""
     if not words.get("words") and not words.get("button"):
-        return url, []
+        return url, [], url, False
     from .. import image_edit as IE
     from .. import text_layers as TL
     try:
         img = IE.open_rgb(_asset_bytes(SimpleNamespace(url=url)))
+        plain, marked = url, False
+        if words.get("logo"):
+            v, h = TL.calm_side(img)
+            corner = ("top" if v == "bottom" else "bottom") + "-" + ("left" if h == "right" else "right")
+            img = IE.open_rgb(composite_logo(IE.png_bytes(img), words["logo"], corner))
+            plain, marked = "/api/files/" + save_media(user.id, IE.png_bytes(img), "image"), True
         layers = TL.design(img, words["words"], words.get("button"), words.get("colors"), words.get("context", ""))
         if not layers:
-            return url, []
-        return "/api/files/" + save_media(user.id, IE.png_bytes(TL.render(img, layers)), "image"), layers
+            return plain, [], plain, marked
+        return "/api/files/" + save_media(user.id, IE.png_bytes(TL.render(img, layers)), "image"), layers, plain, marked
     except Exception:  # noqa: BLE001 - the picture still counts; the words can be added in the editor
         log.warning("typesetting words on a new picture failed", exc_info=True)
-        return url, []
+        return url, [], url, False
 
 
 CAMERA_PRESETS = {

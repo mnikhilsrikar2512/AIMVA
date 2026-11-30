@@ -265,3 +265,46 @@ def test_words_keep_off_faces_and_prices_stand_out():
     assert head["accent"] and head["align"] == side[1]
     assert [w for w in "2 coffees for ₹199 30% off FREE 3 months".split() if TL.PRICE.match(w)] == ["₹199", "30%", "FREE"]
     assert "accent" not in TL.design(img, "Fresh coffee every morning")[0]  # nothing to pick out
+
+
+def test_a_picture_without_words_comes_out_as_a_finished_ad():
+    # Owner, 2026-11-30: "once generated they are ready to use... should not feel like we still need to make edits".
+    from types import SimpleNamespace
+    from app import ad_words as AW
+    kit = SimpleNamespace(name="Sri Sai Dental", tagline="Gentle care for the whole family")
+    said = lambda answer: (lambda p, system="", max_tokens=0: answer)  # noqa: E731
+    out = AW.write_words(said('{"kicker": "Kukatpally", "headline": "Smiles that stay bright", "button": "Book now"}'),
+                         "dentist checking a smiling patient", kit)
+    assert out == {"words": "Kukatpally: Smiles that stay bright", "button": "Book now"}
+    # A price or discount the owner never gave is never printed: the brand's own words stand in.
+    out = AW.write_words(said('{"headline": "Flat 50% off cleaning", "button": "Book now"}'), "dentist with a patient", kit)
+    assert out == {"words": "Sri Sai Dental: Gentle care for the whole family", "button": ""}
+    # ...but one the owner did give is fine.
+    assert AW.write_words(said('{"headline": "Cleaning at ₹499", "button": "Book"}'), "teeth cleaning offer ₹499", kit)["words"] \
+        == "Cleaning at ₹499"
+    # Page photos, backgrounds and "no text" stay word-free; no writer and no brand means nothing to say.
+    assert AW.write_words(said("{}"), "clean photo of our clinic for the website", kit) is None
+    assert AW.write_words(said("{}"), "clinic interior, no text", kit) is None
+    assert AW.write_words(None, "clinic interior", SimpleNamespace(name="", tagline="")) is None
+
+
+def test_new_pictures_get_written_words_a_button_and_the_logo(auth_client, mock_http, monkeypatch):
+    from app.routers import content
+    from app.models import Asset
+    from tests.conftest import SessionLocal
+    copy = '{"kicker": "This weekend", "headline": "Fresh filter coffee", "button": "Order now"}'
+    monkeypatch.setattr(content, "writer", lambda *a, agent="", **k: (lambda p, system="", max_tokens=0: copy)
+                        if agent == "copywriter" else None)
+    logo = io.BytesIO()
+    Image.new("RGBA", (80, 40), (200, 30, 30, 255)).save(logo, "PNG")
+    assert auth_client.post("/api/brand/assets", files={"file": ("logo.png", logo.getvalue(), "image/png")},
+                            data={"kind": "logo"}).status_code in (200, 201)
+    mock_http.get(url__startswith="https://image.pollinations.ai/prompt/").respond(
+        200, content=png(Image.new("RGB", (512, 512), (40, 60, 90))), headers={"content-type": "image/png"})
+    a = auth_client.post("/api/content/image", json={"prompt": "filter coffee on a brass tumbler", "smart_prompt": False}).json()[0]
+    layers = a["params"]["text_layers"]
+    assert [l["text"] for l in layers][1:] == ["THIS WEEKEND", "Order now"] and "Fresh filter" in layers[0]["text"]
+    assert a["params"]["logo"] is True
+    with SessionLocal() as db:
+        plain = db.get(Asset, a["id"]).params["text_plain_url"]
+    assert plain != a["url"]  # the page-photo copy is kept without the words
