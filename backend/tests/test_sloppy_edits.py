@@ -75,3 +75,22 @@ def test_the_product_checks_its_edit_and_redoes_it_before_showing():
     assert len(tries) == 2 and "make the whole saree green" in tries[1] and out.getpixel((1, 1)) == (20, 160, 60)
     with pytest.raises(IE.EditFailed):  # missed twice: no wrong picture is shown
         IE.checked(attempt, img, "Edit it.", "x", lambda a, b, ask: {"ok": False})
+
+
+def test_page_edit_checks_itself_redoes_once_and_fills_the_whatsapp_number(auth_client, monkeypatch):
+    s = make_site(auth_client)
+    calls = []
+    def reply(p):
+        calls.append(p)
+        if p.startswith("An owner asked"):  # the check: first attempt missed, second is fine
+            return '{"ok": false, "fix": "add the WhatsApp button"}' if len(calls) == 2 else '{"ok": true}'
+        return '<section><h1>Hi</h1><a href="https://wa.me/">Chat on WhatsApp</a></section>'
+    monkeypatch.setattr(S, "writer", fake_writer(reply))
+    from app.db import SessionLocal
+    from app.models import Site
+    with SessionLocal() as db:
+        site = db.get(Site, s["id"]); site.brief = {**(site.brief or {}), "whatsapp": "+91 98480 22338"}; db.commit()
+    r = auth_client.post(f"/api/sites/{s['id']}/ai-edit", json={"instruction": "add whatsapp button", "section": "<section><h1>Hi</h1></section>"})
+    assert r.status_code == 200, r.text
+    assert len(calls) == 4 and "add the WhatsApp button" in calls[2]
+    assert 'href="https://wa.me/919848022338"' in r.json()["section"]

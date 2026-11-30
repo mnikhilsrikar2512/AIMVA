@@ -1291,6 +1291,28 @@ def _picture_notes(blobs: list) -> str:
     return (" What the pictures show: " + "; ".join(notes) + ".") if notes else ""
 
 
+def _page_check(write, before: str, after: str, instruction: str) -> dict:
+    """{"ok", "fix"} from the writer looking at a section before and after. Any hiccup counts as ok."""
+    if before.strip() == after.strip():
+        return {"ok": False, "fix": "the HTML came back unchanged; make the change the owner asked for"}
+    try:
+        out = write("An owner asked to change part of their landing page: \"" + instruction[:300] + "\". Owners type loosely "
+                    "(typos, Hinglish, Telugu or Tamil in English letters); read what they most likely meant.\n\nBEFORE:\n"
+                    + before[:6000] + "\n\nAFTER:\n" + after[:6000] + "\n\nWas the ask fully done, with nothing unasked changed "
+                    "(wording, links, other elements) and nothing broken? Answer ONLY JSON: "
+                    "{\"ok\": true|false, \"fix\": \"one short instruction for a better attempt, or empty\"}", max_tokens=2000)
+        got = json.loads(re.search(r"\{[\s\S]*\}", out or "").group(0))
+        return {"ok": bool(got.get("ok", True)), "fix": str(got.get("fix") or "")[:300]}
+    except Exception:  # noqa: BLE001
+        return {"ok": True, "fix": ""}
+
+
+def _fill_wa(html: str, brief: Optional[dict]) -> str:
+    """A WhatsApp button the AI added gets the owner's number (2026-11-30: "add whatsapp button" linked to wa.me/)."""
+    num = re.sub(r"[^0-9]", "", str((brief or {}).get("whatsapp") or ""))
+    return re.sub(r'href="https://wa\.me/?"', f'href="https://wa.me/{num}"', html) if num else html
+
+
 def _page_guard(instruction: str) -> None:
     """Mashed keys or "you changed my heading??" change nothing (2026-11-30 run: the complaint rewrote the heading)."""
     from ..prompt_sense import EDIT_NUDGE, edit_ask
@@ -1315,20 +1337,31 @@ def ai_edit(site_id: int, body: AiEditIn, req: Request, user: User = Depends(cur
         if not re.match(r"^<[a-zA-Z]", src):
             raise HTTPException(400, "Click a section of the page first.")
         small, blobs = _shrink(src)
-        out = write("You are editing ONE part of a landing page (a section, or just a few selected words). Here is its HTML:\n\n" + small
-                    + f"\n\nChange it as the owner asks: \"{instruction}\". " + _edit_rules(s.brief)
-                    + (_picture_notes(blobs) if _ASKS_PICTURES.search(instruction) else "")
-                    + " Keep the outer element's tag and its data-aimva-section attribute if it has one."
-                    + " If the section contains the lead form (form data-aimva-lead), keep that form and all its fields working."
-                    + " Return ONLY the new HTML for this section, nothing else.", max_tokens=6000)
-        new = _strip_fence(out or "")
-        if src.startswith("<span") and new and not new.startswith("<") and len(new) < 2000:
-            new = f"<span>{H.escape(new)}</span>"  # selected words often come back as plain text
-        if not re.match(r"^<[a-zA-Z]", new):
-            raise HTTPException(502, "That didn't work. Try saying it another way.")
-        if "data-aimva-lead" in src and "data-aimva-lead" not in new:
-            raise HTTPException(502, "That change would have removed your lead form, so it wasn't made. Try again.")
-        new = drop_unasked_reviews(src, _unshrink(sanitize_html(new), blobs), instruction)
+
+        def attempt(extra: str = "") -> str:
+            out = write("You are editing ONE part of a landing page (a section, or just a few selected words). Here is its HTML:\n\n" + small
+                        + f"\n\nChange it as the owner asks: \"{instruction}\". " + extra + _edit_rules(s.brief)
+                        + (_picture_notes(blobs) if _ASKS_PICTURES.search(instruction) else "")
+                        + " Keep the outer element's tag and its data-aimva-section attribute if it has one."
+                        + " If the section contains the lead form (form data-aimva-lead), keep that form and all its fields working."
+                        + " Return ONLY the new HTML for this section, nothing else.", max_tokens=6000)
+            new = _strip_fence(out or "")
+            if src.startswith("<span") and new and not new.startswith("<") and len(new) < 2000:
+                new = f"<span>{H.escape(new)}</span>"  # selected words often come back as plain text
+            if not re.match(r"^<[a-zA-Z]", new):
+                raise HTTPException(502, "That didn't work. Try saying it another way.")
+            if "data-aimva-lead" in src and "data-aimva-lead" not in new:
+                raise HTTPException(502, "That change would have removed your lead form, so it wasn't made. Try again.")
+            return new
+
+        new = attempt()
+        # The product checks its own edit before the owner sees it (owner, 2026-11-30), as picture edits do.
+        verdict = _page_check(write, small, new, instruction)
+        if not verdict["ok"]:
+            new = attempt(f"Important: {verdict['fix'] or 'do exactly what the owner asked, fully, and change nothing else'}. ")
+            if not _page_check(write, small, new, instruction)["ok"]:
+                raise HTTPException(502, "That change didn't come out right, so nothing was changed. Try saying it another way.")
+        new = _fill_wa(drop_unasked_reviews(src, _unshrink(sanitize_html(new), blobs), instruction), s.brief)
         missing = [m for m in _MARKER.findall(src) if m not in new]
         return {"section": new + "".join(missing)}
     page = _page(s, body.page) if body.page else None
