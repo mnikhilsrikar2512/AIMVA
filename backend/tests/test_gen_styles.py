@@ -28,7 +28,8 @@ def test_unknown_style_refused_and_old_ids_still_work():
 def test_menu_lists_per_kind_without_prompt_words():
     img, vid = G.public("image"), G.public("video")
     assert {"animation", "cinematic"} <= {s["id"] for s in img} & {s["id"] for s in vid}
-    assert "timelapse" not in {s["id"] for s in img} and "flat" not in {s["id"] for s in vid}
+    assert "timelapse" not in {s["id"] for s in img} and "minimal_product" in {s["id"] for s in vid}
+    assert {"flat", "pixel_art", "wool_felt", "low_poly", "storybook", "toy_bricks"} <= {s["id"] for s in vid}  # owner 2026-11-30
     assert all(set(s) == {"id", "name", "hint"} for s in img + vid)
 
 

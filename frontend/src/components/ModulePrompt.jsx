@@ -148,7 +148,7 @@ export function ModulePrompt({ moduleKey, given, outcome, submitLabel, onSubmit,
           {styles && styleList.length > 0 && (
             <Button type="button" variant="ghost" size="sm" disabled={busy || loading} onMouseDown={(e) => e.preventDefault()}
               onClick={() => { menu.setSlash(null); menu.setButton(!menu.button); ref.current?.focus(); }}
-              title="Pick a style: cinematic, animation, anime and more" aria-label="Pick a style" aria-expanded={menu.open}>
+              title={styles === "page" ? "Pick how the page moves: smooth scroll, 3D product flip, 3D gallery" : "Pick a style: cinematic, animation, anime and more"} aria-label={styles === "page" ? "Pick how the page moves" : "Pick a style"} aria-expanded={menu.open}>
               <Sparkles className="size-4" />
             </Button>
           )}

@@ -40,6 +40,7 @@ class LaunchIn(BaseModel):
     platforms: List[Literal["meta", "google", "linkedin"]] = Field(default_factory=lambda: ["meta"], max_length=3)
     publish: bool = False  # put the page live straight away
     image: str = Field("", max_length=1000)  # optional hero photo (https:// or asset:/brand:/ref: id)
+    motion: str = Field("", max_length=20)  # motion style for the page (app/site_motion.py), from the "/" menu or a typed "/smooth"
 
 
 def _facts(db: Session, user: User, body: LaunchIn, job: Job) -> dict:
@@ -172,6 +173,9 @@ def run(db: Session, job_row: AgentJob) -> None:
     from .fixer import fix_html, remaining
     user = db.get(User, job_row.user_id)
     body = LaunchIn(**job_row.input)
+    from ..site_motion import clean as clean_motion, split_slash
+    body.description, typed = split_slash(body.description)
+    motion = clean_motion(body.motion or typed)
     job = Job(db, user.id, "launch", job_row.title, job=job_row)
     result = {"campaign_ids": [], "next": []}
     try:
@@ -195,7 +199,7 @@ def run(db: Session, job_row: AgentJob) -> None:
 
         from ..brand_book import effective_kit
         kit = effective_kit(db, user)
-        brief = {**{k: v for k, v in facts.items() if k in sites.Brief.model_fields}, "use_ai": True, "layout": "auto",
+        brief = {**{k: v for k, v in facts.items() if k in sites.Brief.model_fields}, "use_ai": True, "layout": "auto", "motion": motion,
                  "page_type": playbook if playbook in ("real_estate", "restaurant") else "lead_gen",
                  # the trade's own button and form title ("Book now" for a salon), not the generic "Get a free quote"
                  "cta": PLAYBOOKS[playbook]["cta"], "form_title": PLAYBOOKS[playbook]["form_title"],
@@ -212,8 +216,9 @@ def run(db: Session, job_row: AgentJob) -> None:
         try:
             b = sites.Brief(**brief)
         except ValidationError:  # a fact in an odd shape shouldn't stop the launch: keep the core ones
-            b = sites.Brief(**{k: brief[k] for k in ("business", "offer", "use_ai", "layout", "page_type") if k in brief})
+            b = sites.Brief(**{k: brief[k] for k in ("business", "offer", "use_ai", "layout", "page_type", "motion") if k in brief})
         slug = sites._slugify(b.business)
+        sites.pick_finish(db, user, b)
         html, source = sites._generate(db, user, b, slug)
         fixes = []
         if setting(db, user.id, "page_fixer").enabled:
@@ -230,6 +235,7 @@ def run(db: Session, job_row: AgentJob) -> None:
         db.commit()
         url = f"{settings.public_url}/s/{slug}"
         result.update(site_id=site.id, site_url=url)
+        job.row.result = {"site_id": site.id, "building": True}  # the Pages screen shows this page assembling while the rest runs
         job.step(f"Built the landing page ({sites.LAYOUT_LABELS.get(b.layout, b.layout)} design)", detail=("Written by AI from your facts." if source == "ai"
                  else "Built from your facts with the built-in writer.") + (" It's live." if body.publish else " It's a draft until you publish it."))
         if fixes:

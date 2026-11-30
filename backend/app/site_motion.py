@@ -91,7 +91,7 @@ var ctas=[].slice.call(d.querySelectorAll('a[href^="#"],button:not([type=button]
 var main=null,p=null;
 ctas.concat(form?[form.querySelector('[type=submit],button')]:[]).some(function(a){if(!a)return false;var c=rgb(getComputedStyle(a).backgroundColor);if(c&&lum(c)<0.92&&lum(c)>0.04){main=a;p=c;return true}return false});
 var bodyBg=rgb(getComputedStyle(d.body).backgroundColor)||rgb(getComputedStyle(root).backgroundColor)||[255,255,255];
-var dark=lum(bodyBg)<0.45;p=p||(dark?[255,255,255]:[17,24,39]);
+var dark=lum(bodyBg)<0.45;root.classList.toggle('am-dark',dark);p=p||(dark?[255,255,255]:[17,24,39]);
 var on=lum(p)>0.6?'#111827':'#ffffff';
 root.style.setProperty('--am-p','rgb('+p.join(',')+')');root.style.setProperty('--am-on',on);
 root.style.setProperty('--am-bg','rgb('+bodyBg.join(',')+')');root.style.setProperty('--am-fg',dark?'#f8fafc':'#0f172a');
@@ -170,3 +170,188 @@ def add_motion(html: str) -> str:
         else:
             html += JS
     return html
+
+
+# ---- Motion styles the owner picks (owner 2026-11-30: "like the / styles for pictures") ---------------------------
+# Every style sits ON TOP of the kit above and never replaces it. A generated page exists to turn ad clicks into
+# leads, so a style:
+# - starts only after the page has fully loaded and the browser is idle (it never delays the first screen),
+# - runs only on a phone or laptop that can take it: no "reduce motion" setting, no data saver, not on 2G/3G,
+#   4 GB of memory or more where the browser says, and a quick check that frames are coming smoothly;
+# - otherwise does nothing at all, and the page is the plain, fast "Calm" page.
+# Licences: Lenis is MIT (app/vendor/lenis.min.js, loaded only by "Smooth scroll" on laptops). GSAP is deliberately
+# NOT used: its 2025 licence forbids use in no-code tools that let people build animations and compete with Webflow,
+# which is what this picker is.
+STYLES = [
+    ("calm", "Calm", "Gentle fades as people scroll. The fastest page."),
+    ("smooth", "Smooth scroll", "Silky scrolling; headings and photos glide in."),
+    ("flip", "3D product flip", "Products turn in 3D as they appear. Good for shops."),
+    ("carousel", "3D gallery", "Your photos on a turning 3D ring. Good for galleries."),
+]
+STYLE_IDS = tuple(s[0] for s in STYLES)
+DEFAULT_STYLE = "calm"
+
+
+def public() -> list:
+    return [{"id": i, "name": n, "hint": h} for i, n, h in STYLES]
+
+
+def clean(v) -> str:
+    v = str(v or "").strip().lstrip("/").lower().replace(" ", "_").replace("-", "_")
+    alias = {"smooth_scroll": "smooth", "product_flip": "flip", "3d_product_flip": "flip", "3d_flip": "flip",
+             "gallery": "carousel", "3d_gallery": "carousel", "cylinder": "carousel"}
+    v = alias.get(v, v)
+    return v if v in STYLE_IDS else DEFAULT_STYLE
+
+
+def split_slash(prompt: str) -> tuple:
+    """(prompt without the command, style id or None) for a typed "/smooth a salon in Kukatpally"."""
+    m = re.match(r"\s*/([a-z0-9_&-]+)\b\s*", prompt or "", re.I)
+    if not m:
+        return prompt, None
+    key = m.group(1).lower()
+    hit = clean(key)
+    if hit == DEFAULT_STYLE and key not in ("calm",):
+        named = {n.lower().replace(" ", "").replace("3d", ""): i for i, n, _ in STYLES}
+        hit = named.get(key.replace("-", "").replace("3d", ""))
+        if not hit:
+            return prompt, None
+    rest = prompt[m.end():].strip()
+    return (rest or prompt), hit
+
+
+def style_of(site) -> str:
+    return clean(((getattr(site, "brief", None) or {}).get("motion")))
+
+
+# Shared by every style: decide once whether this device gets the extra motion, then run it when idle.
+_GATE = r"""var d=document,root=d.documentElement;
+function able(){if(matchMedia('(prefers-reduced-motion: reduce)').matches)return false;var c=navigator.connection||{};
+ if(c.saveData||/(^|-)(2g|3g)$/.test(c.effectiveType||''))return false;if(navigator.deviceMemory&&navigator.deviceMemory<4)return false;return true}
+function steady(cb){var n=0,last=0,slow=0;function f(t){if(last&&t-last>34)slow++;last=t;if(++n<30)requestAnimationFrame(f);else cb(slow<6)}requestAnimationFrame(f)}
+function when(fn){if(!able())return;var s=function(){(window.requestIdleCallback||function(f){setTimeout(f,200)})(function(){steady(function(ok){if(ok){root.classList.add('am-rich');fn()}})},{timeout:2000})};
+ if(d.readyState==='complete')s();else addEventListener('load',s)}
+function below(e){return e.getBoundingClientRect().top>innerHeight*0.9}
+function hero(){var h=d.querySelector('[data-aimva-section=hero]')||(d.querySelector('h1')||{}).closest&&d.querySelector('h1').closest('section,header,[class*=hero]');return h||null}
+function watch(list,on,delay){if(!list.length)return;var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){var t=e.target;setTimeout(function(){t.classList.add(on)},+(t.dataset.amD||0));io.unobserve(t)}})},{rootMargin:'0px 0px -6% 0px',threshold:0.1});
+ list.forEach(function(e,i){if(delay)e.dataset.amD=(i%4)*delay;io.observe(e)})}
+"""
+
+_STYLE_CSS = {
+    "smooth": """html.lenis,html.lenis body{height:auto}.lenis.lenis-smooth{scroll-behavior:auto!important}.lenis.lenis-stopped{overflow:hidden}
+.am-words>span{display:inline-block;opacity:0;transform:translateY(.55em);transition:opacity .6s ease,transform .7s cubic-bezier(.2,.7,.2,1);transition-delay:calc(var(--i)*45ms)}
+.am-words.am-on>span,.am-words.am-said>span{opacity:1;transform:none}
+.am-js .am-words.am-in{opacity:1;transform:none}
+.am-wipe{clip-path:inset(14% 6% 14% 6% round 18px);transform:scale(1.08);transition:clip-path 1s cubic-bezier(.2,.7,.2,1),transform 1.2s cubic-bezier(.2,.7,.2,1)}
+.am-wipe.am-wiped{clip-path:inset(0 0 0 0 round 0);transform:none}""",
+    "flip": """.am-flip{opacity:0;transform:perspective(1000px) rotateY(-72deg);transform-origin:50% 50%;transition:opacity .5s ease,transform .9s cubic-bezier(.2,.8,.2,1)!important}
+.am-flip.am-flipped{opacity:1;transform:perspective(1000px) rotateY(0)}
+.am-tilt{transform-style:preserve-3d;will-change:transform}
+.am-sheen{position:absolute;inset:0;pointer-events:none;border-radius:inherit;opacity:0;transition:opacity .3s ease;
+ background:radial-gradient(circle at var(--sx,50%) var(--sy,50%),rgba(255,255,255,.35),transparent 55%);mix-blend-mode:soft-light}
+.am-tilt:hover .am-sheen{opacity:1}
+@keyframes am-spin{from{transform:perspective(1000px) rotateY(0)}to{transform:perspective(1000px) rotateY(360deg)}}
+.am-spin{animation:am-spin 1.4s cubic-bezier(.45,.05,.2,1) both}""",
+    "carousel": """.am-cyl{position:relative;perspective:1300px;overflow:hidden;touch-action:pan-y;user-select:none;-webkit-user-select:none;padding:28px 0 64px;outline:none;cursor:grab}
+.am-cyl:active{cursor:grabbing}
+.am-cyl:focus-visible{box-shadow:inset 0 0 0 3px var(--am-p)}
+.am-ring{position:relative;margin:0 auto;transform-style:preserve-3d}
+.am-panel{position:absolute;inset:0;overflow:hidden;border-radius:16px;backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 18px 40px -20px rgba(0,0,0,.5);background:#111}
+.am-panel img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;-webkit-user-drag:none}
+.am-panel figcaption{position:absolute;left:0;right:0;bottom:0;padding:10px 12px;font-size:13px;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.65))}
+.am-cyl-nav{position:absolute;left:0;right:0;bottom:12px;display:flex;justify-content:center;gap:10px}
+.am-cyl-nav button{width:44px;height:44px;border-radius:999px;border:0;background:var(--am-p);color:var(--am-on);font:700 18px/1 system-ui;cursor:pointer}""",
+}
+
+_STYLE_JS = {
+    "smooth": r"""
+when(function(){
+ var fine=matchMedia('(hover: hover) and (pointer: fine)').matches;
+ if(fine&&!window.Lenis){var s=d.createElement('script');s.src=__LENIS__;s.async=true;s.onload=function(){try{new Lenis({autoRaf:true,anchors:{offset:-84},lerp:0.1})}catch(e){}};d.head.appendChild(s)}
+ var hb=hero();
+ [].slice.call(d.querySelectorAll('h2')).forEach(function(h){
+  if(!below(h)||h.closest('#am-bar,#am-dock')||[].some.call(h.childNodes,function(n){return n.nodeType!==3}))return;
+  var words=h.textContent.trim().split(/\s+/);if(words.length<2||words.length>16)return;
+  h.setAttribute('aria-label',h.textContent.trim());
+  h.innerHTML=words.map(function(w,i){return '<span aria-hidden="true" style="--i:'+i+'">'+w.replace(/[&<>]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;'}[c]})+'</span>'}).join(' ');
+  h.classList.add('am-words');if(!h.classList.contains('am-in'))watch([h],'am-said')});
+ var pics=[].slice.call(d.querySelectorAll('img')).filter(function(i){return(!hb||!hb.contains(i))&&below(i)&&i.offsetWidth>160&&!i.closest('#am-bar,#am-dock,nav,header,form')});
+ pics.forEach(function(i){i.classList.add('am-wipe')});watch(pics,'am-wiped',0);
+ if(hb){var art=hb.querySelector('img')||hb;var bg=art===hb&&(getComputedStyle(hb).backgroundImage||'').indexOf('url(')>=0;
+  if(art!==hb||bg){var tick=false;addEventListener('scroll',function(){if(tick)return;tick=true;requestAnimationFrame(function(){tick=false;
+   var y=Math.min(scrollY,innerHeight);if(bg)hb.style.backgroundPositionY='calc(50% + '+(y*0.25)+'px)';else art.style.transform='translate3d(0,'+(y*0.12)+'px,0) scale('+(1+y/innerHeight*0.06)+')'})},{passive:true})}}
+});""",
+    "flip": r"""
+when(function(){
+ var hb=hero(),sel='.f,.card,.plan,.t-feat,figure,[class*=product],[class*=card],[class*=item],[class*=service],[class*=tile]';
+ var cards=[].slice.call(d.querySelectorAll(sel)).filter(function(c){return c.querySelector('img')&&(!hb||!hb.contains(c))&&!c.closest('nav,header,form,#am-bar,#am-dock')&&c.offsetWidth<innerWidth*0.7});
+ cards=cards.filter(function(c){return!cards.some(function(o){return o!==c&&o.contains(c)})}).slice(0,24);
+ var later=cards.filter(below);later.forEach(function(c){c.classList.remove('am-in');c.classList.add('am-flip');
+  c.addEventListener('transitionend',function done(e){if(e.propertyName==='transform'&&c.classList.contains('am-flipped')){c.classList.remove('am-flip','am-flipped');c.removeEventListener('transitionend',done)}})});watch(later,'am-flipped',110);
+ if(matchMedia('(hover: hover) and (pointer: fine)').matches)cards.forEach(function(c){
+  if(getComputedStyle(c).position==='static')c.style.position='relative';
+  var sh=d.createElement('span');sh.className='am-sheen';sh.setAttribute('aria-hidden','true');c.appendChild(sh);c.classList.add('am-tilt');
+  var raf=0;c.addEventListener('pointermove',function(e){var r=c.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;cancelAnimationFrame(raf);
+   raf=requestAnimationFrame(function(){c.style.transform='perspective(900px) rotateY('+((x-.5)*14)+'deg) rotateX('+((.5-y)*12)+'deg) translateY(-4px)';c.style.setProperty('--sx',x*100+'%');c.style.setProperty('--sy',y*100+'%')})});
+  c.addEventListener('pointerleave',function(){cancelAnimationFrame(raf);c.style.transform=''})});
+ var hi=hb&&[].slice.call(hb.querySelectorAll('img')).filter(function(i){return i.offsetWidth>120&&i.offsetWidth<innerWidth*0.6})[0];
+ if(hi)hi.classList.add('am-spin');
+});""",
+    "carousel": r"""
+when(function(){
+ var hb=hero(),best=null;
+ [].slice.call(d.querySelectorAll('body *')).some(function(g){
+  if(g.children.length<4||g.children.length>14||(hb&&hb.contains(g))||g.closest('nav,header,form,#am-bar,#am-dock'))return false;
+  var kids=[].slice.call(g.children);if(!kids.every(function(k){return k.tagName==='IMG'||(k.querySelectorAll('img').length===1&&(k.textContent||'').trim().length<80)}))return false;
+  if(kids.some(function(k){var i=k.tagName==='IMG'?k:k.querySelector('img');return!(i.getAttribute('src')||'').trim()||i.offsetWidth<60}))return false;
+  best=g;return true});
+ if(!best)return;
+ var kids=[].slice.call(best.children),n=kids.length,vw=Math.min(innerWidth,best.parentElement.clientWidth||innerWidth);
+ var w=Math.round(Math.min(280,vw*0.5)),h=Math.round(w*0.75),step=360/n,r=Math.round(w/2/Math.tan(Math.PI/n)+w*0.12);
+ var stage=d.createElement('div');stage.className='am-cyl';stage.tabIndex=0;stage.setAttribute('role','group');stage.setAttribute('aria-roledescription','carousel');stage.setAttribute('aria-label','Photos. Drag or use the arrow keys to turn.');
+ var ring=d.createElement('div');ring.className='am-ring';ring.style.width=w+'px';ring.style.height=h+'px';
+ kids.forEach(function(k,i){var p=d.createElement('div');p.className='am-panel';var img=(k.tagName==='IMG'?k:k.querySelector('img')).cloneNode(true);
+  img.removeAttribute('id');img.removeAttribute('class');img.removeAttribute('style');img.loading='lazy';img.draggable=false;p.appendChild(img);
+  var cap=k.querySelector&&k.querySelector('figcaption');if(cap){var fc=d.createElement('figcaption');fc.textContent=cap.textContent.trim().slice(0,80);p.appendChild(fc)}
+  p.style.transform='rotateY('+(i*step)+'deg) translateZ('+r+'px)';ring.appendChild(p)});
+ var nav=d.createElement('div');nav.className='am-cyl-nav';nav.innerHTML='<button type="button" aria-label="Previous photo">&#8249;</button><button type="button" aria-label="Next photo">&#8250;</button>';
+ stage.appendChild(ring);stage.appendChild(nav);stage.style.minHeight=(h+92)+'px';
+ best.style.display='none';best.setAttribute('data-am-cylinder','');best.parentNode.insertBefore(stage,best);
+ var a=0,v=0,drag=false,lx=0,hover=false,seen=false,snapTo=null,raf=0,depth='translateZ(-'+r+'px)';
+ function draw(){ring.style.transform=depth+' rotateY('+a+'deg)'}
+ function loop(){raf=0;if(!seen)return;if(snapTo!==null){a+=(snapTo-a)*0.12;if(Math.abs(snapTo-a)<0.05){a=snapTo;snapTo=null}}
+  else if(!drag){if(Math.abs(v)>0.02){a+=v;v*=0.94}else if(!hover)a-=0.08}
+  draw();raf=requestAnimationFrame(loop)}
+ function kick(){if(!raf&&seen)raf=requestAnimationFrame(loop)}
+ function turn(dir){snapTo=Math.round((a-dir*step)/step)*step;v=0;kick()}
+ new IntersectionObserver(function(es){seen=es[0].isIntersecting;kick()}).observe(stage);
+ stage.addEventListener('pointerenter',function(e){if(e.pointerType==='mouse')hover=true});stage.addEventListener('pointerleave',function(){hover=false});
+ stage.addEventListener('pointerdown',function(e){if(e.target.closest('button'))return;drag=true;lx=e.clientX;v=0;snapTo=null;stage.setPointerCapture(e.pointerId)});
+ stage.addEventListener('pointermove',function(e){if(!drag)return;var dx=e.clientX-lx;lx=e.clientX;v=dx*0.25;a+=v;draw()});
+ ['pointerup','pointercancel'].forEach(function(t){stage.addEventListener(t,function(){drag=false;kick()})});
+ nav.children[0].onclick=function(){turn(-1)};nav.children[1].onclick=function(){turn(1)};
+ stage.addEventListener('keydown',function(e){if(e.key==='ArrowLeft'){turn(-1);e.preventDefault()}if(e.key==='ArrowRight'){turn(1);e.preventDefault()}});
+ draw();
+});""",
+}
+
+
+def style_layer(style: str, public_url: str = "") -> str:
+    """The extra layer for one picked style ("" for Calm)."""
+    style = clean(style)
+    if style == DEFAULT_STYLE:
+        return ""
+    js = _STYLE_JS[style].replace("__LENIS__", repr((public_url or "").rstrip("/") + "/api/public/motion/lenis.js"))
+    return (f'<style data-aimva-motion-style="{style}">{_STYLE_CSS[style]}</style>'
+            f'<script data-aimva-motion-style="{style}">(function(){{{_GATE}{js}}})();</script>')
+
+
+def add_style(html: str, style: str, public_url: str = "") -> str:
+    """The kit plus the owner's picked style, once. A page that already carries a style layer keeps it."""
+    html = add_motion(html)
+    layer = style_layer(style, public_url)
+    if not layer or "data-aimva-motion-style" in html:
+        return html
+    if re.search(r"</body\s*>", html, re.I):
+        return re.sub(r"</body\s*>", lambda m: layer + m.group(0), html, count=1, flags=re.I)
+    return html + layer

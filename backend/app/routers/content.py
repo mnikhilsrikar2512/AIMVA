@@ -1160,8 +1160,11 @@ async def upload_image(file: UploadFile = File(...), description: str = Form("",
 
 
 @router.get("/styles")
-def gen_styles_list(kind: Literal["image", "video"] = "image", user: User = Depends(current_user)):
-    """Looks for new pictures or videos: the "/" menu and the style button beside the prompt box."""
+def gen_styles_list(kind: Literal["image", "video", "page"] = "image", user: User = Depends(current_user)):
+    """Looks for new pictures or videos, or motion styles for pages: the "/" menu and the style button beside the prompt box."""
+    if kind == "page":
+        from .. import site_motion
+        return site_motion.public()
     from .. import gen_styles
     return gen_styles.public(kind)
 

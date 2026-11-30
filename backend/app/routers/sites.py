@@ -25,7 +25,8 @@ from PIL import Image
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, object_session
 
-from ..site_motion import add_motion
+from ..site_motion import add_motion, add_style, style_of
+from .. import site_motion, site_looks
 from ..provider_errors import refused
 from ..config import settings
 from ..db import get_db
@@ -142,6 +143,10 @@ class Brief(BaseModel):
     page_type: PageType = "lead_gen"
     voice_agent_id: Optional[int] = None  # which agent calls leads back (default: the first one)
     country_code: str = Field("+91", pattern=r"^\+\d{1,4}$")  # for visitors who type local numbers
+    motion: Literal["calm", "smooth", "flip", "carousel"] = "calm"  # the owner's motion style (app/site_motion.py STYLES)
+    finish: str = Field("auto", max_length=20)  # the page's finish (app/site_looks.py: Glass, Soft...); "auto" = the backend picks one
+    finish_by: Literal["auto", "owner"] = "auto"  # an owner's own pick is never re-picked
+    finish_kind: str = Field("", max_length=30)  # the kind of business the finish was counted under (for which finishes convert)
     layout: Layout = "auto"  # auto: a layout this user hasn't used much, so every page looks different
     studio_shape: str = Field("", max_length=60)  # Studio design: hero/services/order picked for this page (app/site_studio.py)
     decor: Decor = "auto"
@@ -1046,6 +1051,7 @@ def design_match(body: MatchIn, user: User = Depends(current_user)):
 def create_site(b: Brief, req: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
     rate_limit(f"site:{user.id}", 20, 600)
     slug = _slugify(b.business)
+    pick_finish(db, user, b)
     html, source = _generate(db, user, b, slug)
     html, fixed, page_score = _auto_fix(db, user, html, b, source)
     s = Site(user_id=user.id, name=b.business, slug=slug, brief=b.model_dump(), html=html)
@@ -1058,6 +1064,17 @@ def create_site(b: Brief, req: Request, user: User = Depends(current_user), db: 
         record(db, user.id, "page_fixer", f"Tidied “{s.name}” before you saw it", {"site_id": s.id, "fixed": fixed},
                [{"label": f, "status": "done", "detail": ""} for f in fixed])
     return {**site_out(s, True), "generator": source, "auto_fixed": fixed, "page_score": page_score}
+
+
+def pick_finish(db: Session, user: User, b: "Brief") -> None:
+    """Fill in the page finish: the owner's pick stays; otherwise the backend picks one (app/site_looks.py pick())."""
+    kind = match_playbook(b.industry, user.industry)
+    kind = kind if kind in site_looks.FIT else "default"
+    if site_looks.clean(b.finish) and (b.finish_by == "owner" or b.finish_kind):
+        b.finish = site_looks.clean(b.finish)
+    else:
+        b.finish, b.finish_by = site_looks.pick(db, kind), "auto"
+    b.finish_kind = b.finish_kind or kind
 
 
 def _auto_fix(db: Session, user: User, html: str, b: Brief, source: str = "template") -> tuple:
@@ -1096,6 +1113,27 @@ def _rewrite_for_score(write, current: str, notes: str) -> Optional[str]:
     return new
 
 
+@router.get("/api/sites/motion-styles")
+def motion_styles(user: User = Depends(current_user)):
+    return site_motion.public()
+
+
+@router.get("/api/sites/finishes")
+def page_looks(user: User = Depends(current_user)):
+    return site_looks.public()
+
+
+@router.get("/api/public/motion/lenis.js")
+def lenis_js():
+    """Lenis (MIT), loaded only by pages with the Smooth scroll style, on laptops, after the page has loaded."""
+    from fastapi.responses import Response
+    body = (os.path.dirname(os.path.dirname(__file__)) + "/vendor/lenis.min.js")
+    with open(body, "rb") as f:
+        data = f.read()
+    return Response(data, media_type="application/javascript", headers={"Cache-Control": "public, max-age=604800, immutable",
+                                                                        "Access-Control-Allow-Origin": "*", "X-Content-Type-Options": "nosniff"})
+
+
 @router.get("/api/sites/playbooks")
 def playbooks(user: User = Depends(current_user)):
     return [playbook_out(k) for k in PLAYBOOKS]
@@ -1106,16 +1144,45 @@ def get_site(site_id: int, user: User = Depends(current_user), db: Session = Dep
     return site_out(_own(db, user, site_id), True)
 
 
+# The page's top-level blocks appear one after another, top to bottom, each outlined for a moment with a small label
+# naming what it is, and the frame follows along. Tells the parent window "built" at the end. Under a second of work
+# per block, about 5 seconds in all; with "reduce motion" it shows the page at once.
+_BUILD_REVEAL = r"""<style>.am-b{opacity:0;transform:translateY(26px) scale(.985);transition:opacity .5s ease,transform .6s cubic-bezier(.2,.7,.2,1)}
+.am-b.am-bon{opacity:1;transform:none}.am-bnow{outline:2px dashed rgba(99,102,241,.9);outline-offset:-6px}
+.am-blab{position:absolute;z-index:2147483000;left:12px;padding:4px 10px;border-radius:999px;background:#4f46e5;color:#fff;font:600 12px/1.4 system-ui,sans-serif;pointer-events:none;transition:opacity .3s}
+</style><script>(function(){var d=document,done=function(){try{parent.postMessage({aimva:'built'},'*')}catch(e){}};
+if(matchMedia('(prefers-reduced-motion: reduce)').matches){done();return}
+var root=d.body;if(root.children.length<3){var w=[].slice.call(root.children).filter(function(c){return c.children.length>2})[0];if(w)root=w}
+var blocks=[].slice.call(root.children).filter(function(c){return!/^(SCRIPT|STYLE|LINK|NOSCRIPT)$/.test(c.tagName)&&c.offsetHeight>30&&!/^am-/.test(c.id||'')});
+if(blocks.length===1&&blocks[0].children.length>2)blocks=[].slice.call(blocks[0].children).filter(function(c){return c.offsetHeight>30});
+function name(b,i){var s=b.getAttribute('data-aimva-section');if(b.querySelector('form[data-aimva-lead]')||b.matches('form'))return'Lead form';
+ if(b.matches('nav,header')&&!b.querySelector('h1'))return'Menu';if(b.querySelector('h1'))return'Headline and first screen';if(b.matches('footer'))return'Footer';
+ if(s)return s.charAt(0).toUpperCase()+s.slice(1);var h=b.querySelector('h2,h3');return h?h.textContent.trim().slice(0,40):'Section'}
+blocks.forEach(function(b){b.classList.add('am-b')});var lab=d.createElement('div');lab.className='am-blab';d.body.appendChild(lab);
+var gap=Math.max(380,Math.min(800,5200/Math.max(1,blocks.length))),i=0;
+function next(){if(i>0)blocks[i-1].classList.remove('am-bnow');if(i>=blocks.length){lab.style.opacity=0;setTimeout(function(){scrollTo({top:0,behavior:'smooth'});done()},500);return}
+ var b=blocks[i];b.classList.add('am-bon','am-bnow');var r=b.getBoundingClientRect();lab.textContent=name(b,i);lab.style.top=(scrollY+r.top+10)+'px';
+ if(r.top>innerHeight*0.55||r.bottom<0)scrollTo({top:scrollY+r.top-60,behavior:'smooth'});i++;setTimeout(next,gap)}
+setTimeout(next,250)})();</script>"""
+
+
 @router.get("/api/sites/{site_id}/preview", response_class=HTMLResponse)
-def preview_site(site_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """Owner-only render for thumbnails: works for drafts and doesn't count as a visit."""
+def preview_site(site_id: int, build: bool = False, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Owner-only render for thumbnails: works for drafts and doesn't count as a visit. build=1: the page assembles
+    itself block by block (the "watch it being built" view while a new page is being made)."""
     s = _own(db, user, site_id)
-    return HTMLResponse(add_motion(s.html or ""), headers={"Content-Security-Policy": SITE_CSP, "X-Content-Type-Options": "nosniff",
+    html = site_looks.add_look(add_style(s.html or "", style_of(s), settings.public_url), site_looks.look_of(s))
+    if build:
+        out, n = re.subn(r"</body\s*>", lambda m: _BUILD_REVEAL + m.group(0), html, count=1, flags=re.I)
+        html = out if n else html + _BUILD_REVEAL
+    return HTMLResponse(html, headers={"Content-Security-Policy": SITE_CSP, "X-Content-Type-Options": "nosniff",
                                                "Cache-Control": "no-store"})
 
 
 class SitePatch(BaseModel):
     html: Optional[str] = None
+    motion: Optional[Literal["calm", "smooth", "flip", "carousel"]] = None  # change the motion style (no new version: the page itself is unchanged)
+    finish: Optional[Literal["clean", "glass", "soft", "classic", "bold", "editorial", "aurora", "flat", "retro"]] = None  # the owner picks a finish
     name: Optional[str] = None
     custom_domain: Optional[str] = None
     published: Optional[bool] = None
@@ -1184,6 +1251,10 @@ def update_site(site_id: int, body: SitePatch, req: Request, user: User = Depend
     if changes.get("published") and not s.published:
         from ..workspaces import require_approved
         require_approved(db, user, "site", s.id)
+    if "motion" in changes:
+        s.brief = {**(s.brief or {}), "motion": changes.pop("motion")}
+    if "finish" in changes:
+        s.brief = {**(s.brief or {}), "finish": changes.pop("finish"), "finish_by": "owner"}
     if "custom_domain" in changes:
         from ..domains import set_domain
         set_domain(db, s, changes.pop("custom_domain"))
@@ -1471,7 +1542,7 @@ def with_nav(html: str, s: Site, current: str = "", base: str = "") -> str:
     html = html.replace('href="#aimva-home"', f'href="{H.escape(base or f"/s/{s.slug}")}"')
     if 'name="callback"' in html and not can_call_back(s.user_id):
         html = _CALLBACK_LABEL.sub("", html)  # no phone line yet: don't promise a call within a minute
-    html = add_motion(html)  # animations and interactions, added when the page is served so every page gets the latest
+    html = site_looks.add_look(add_style(html, style_of(s), settings.public_url), site_looks.look_of(s))  # the look, animations and the owner's motion style, added when served so every page gets the latest
     html = _with_notice(html, s)
     nav = nav_html(s, current, base)
     if not nav:
@@ -1573,6 +1644,7 @@ def delete_page(site_id: int, page: str, user: User = Depends(current_user), db:
 def regenerate(site_id: int, b: Brief, req: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
     rate_limit(f"site:{user.id}", 20, 600)
     s = _own(db, user, site_id)
+    pick_finish(db, user, b)
     html, source = _generate(db, user, b, s.slug)
     s.html, fixed, page_score = _auto_fix(db, user, html, b, source)
     s.brief, s.name = b.model_dump(), b.business

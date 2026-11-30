@@ -9,6 +9,7 @@ import { Link } from "react-router-dom";
 import { ArrowRight, AudioLines, BarChart3, Globe, Image, Megaphone, MessageCircle } from "lucide-react";
 import * as THREE from "three";
 import { MascotSpot } from "./MascotGuide";
+import { MascotDissolve } from "./MascotDissolve";
 
 const small = () => typeof window !== "undefined" && window.innerWidth < 640;
 import { signupHref } from "./Site";
@@ -359,6 +360,8 @@ export function FeatureHub() {
           <span aria-hidden className="fx-spine absolute bottom-0 left-[18px] top-[300px] w-px md:hidden" />
           <ul className="order-2 grid gap-1 md:order-1 md:gap-6">{HUB_LEFT.map((t) => <HubTool key={t.name} t={t} side="left" />)}</ul>
           <div className="order-1 mb-6 md:order-2 md:mb-0">
+            {/* The mascot dissolves into particles that settle into this card (owner 2026-11-30, the one landing effect). */}
+            <MascotDissolve>
             <div className="fx-glow rounded-2xl p-px">
               <div className="rounded-[15px] bg-[#0a1220] p-5">
                 <div className="flex items-center gap-3">
@@ -382,6 +385,7 @@ export function FeatureHub() {
                 <p className="mt-5 border-t border-white/10 pt-3 text-[12px] text-white/50">Leads · one record, every tool</p>
               </div>
             </div>
+            </MascotDissolve>
           </div>
           <ul className="order-3 grid gap-1 md:gap-6">{HUB_RIGHT.map((t) => <HubTool key={t.name} t={t} side="right" />)}</ul>
         </div>
