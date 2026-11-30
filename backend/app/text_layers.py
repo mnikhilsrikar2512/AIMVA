@@ -300,18 +300,58 @@ def _skin(img: Image.Image) -> Image.Image:
     return ImageChops.multiply(ImageChops.multiply(keep[0], keep[1]), keep[2])
 
 
+YUNET = Path(__file__).parent / "vision" / "face_detection_yunet_2023mar.onnx"  # OpenCV Zoo, MIT
+
+
+def faces(img: Image.Image) -> Optional[List[tuple]]:
+    """Face boxes as fractions of the image (x0, y0, x1, y1), from OpenCV's YuNet detector. None when the detector
+    isn't available (the skin-tone check then stands in), [] when the picture has no faces."""
+    try:
+        import cv2
+        import numpy as np
+    except ImportError:
+        return None
+    try:
+        small = img.convert("RGB")
+        small.thumbnail((640, 640))
+        w, h = small.size
+        det = cv2.FaceDetectorYN.create(str(YUNET), "", (w, h), 0.6, 0.3, 50)
+        _, found = det.detect(np.asarray(small)[:, :, ::-1].copy())
+    except Exception:  # noqa: BLE001 - a detector failure never blocks a picture
+        log.warning("face detection failed; using the skin-tone check", exc_info=True)
+        return None
+    out = []
+    for f in found if found is not None else []:
+        x, y, fw, fh = (float(v) for v in f[:4])
+        pad = 0.35  # hair, chin and a little air around the face
+        out.append((max(0, (x - fw * pad) / w), max(0, (y - fh * pad) / h),
+                    min(1, (x + fw * (1 + pad)) / w), min(1, (y + fh * (1 + pad)) / h)))
+    return out
+
+
+def _overlap(box: tuple, found: List[tuple]) -> float:
+    """Share of the box (fractions) covered by face boxes."""
+    x0, y0, x1, y1 = box
+    area = max(1e-6, (x1 - x0) * (y1 - y0))
+    return min(1.0, sum(max(0, min(x1, a1) - max(x0, a0)) * max(0, min(y1, b1) - max(y0, b0)) for a0, b0, a1, b1 in found) / area)
+
+
 def calm_side(img: Image.Image) -> tuple:
-    """("top" | "bottom", "left" | "right"): the corner where words cover the least. Detail (edges) counts, and skin
-    counts much more, so a headline lands beside a face or a hand, not on it. Ties go to the top left, the classic ad
-    layout (and where the picture was asked to leave room)."""
+    """("top" | "bottom", "left" | "right"): the corner where words cover the least. A face there rules a corner out
+    (OpenCV's face detector); detail (edges) and skin tone count too, so a headline lands beside a face or a hand,
+    not on it. Ties go to the top left, the classic ad layout (and where the picture was asked to leave room)."""
     edges = img.convert("L").resize((128, 128)).filter(ImageFilter.FIND_EDGES)
     skin = _skin(img)
+    found = faces(img)
     band, col = int(128 * 0.4), int(128 * 0.62)
     best, cost = ("top", "left"), None
     for i, (v, h) in enumerate([("top", "left"), ("top", "right"), ("bottom", "left"), ("bottom", "right")]):
         box = (0 if h == "left" else 128 - col, 0 if v == "top" else 128 - band,
                col if h == "left" else 128, band if v == "top" else 128)
-        c = (ImageStat.Stat(edges.crop(box)).mean[0] + 1.5 * ImageStat.Stat(skin.crop(box)).mean[0]) / 255
+        # With a detector, skin only nudges (wood and walls can look like skin); faces decide.
+        c = (ImageStat.Stat(edges.crop(box)).mean[0] + (0.5 if found is not None else 1.5) * ImageStat.Stat(skin.crop(box)).mean[0]) / 255
+        if found:
+            c += 4 * _overlap(tuple(v / 128 for v in box), found)
         c *= 1 + 0.06 * i  # a small lean towards the usual reading order: top left, top right, then the bottom
         if cost is None or c < cost:
             best, cost = (v, h), c

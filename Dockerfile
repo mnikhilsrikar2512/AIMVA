@@ -12,12 +12,16 @@ COPY frontend/ ./
 RUN npm run build && npm run build:team
 
 # --- 2. The API server ---
-FROM python:3.15-slim
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+# 3.13 matches CI; onnxruntime (background cut-out) has no wheels for newer Pythons yet.
+FROM python:3.13-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    U2NET_HOME=/app/models OPENCV_LOG_LEVEL=ERROR
 RUN useradd --system --uid 10001 --home /app aimva
 WORKDIR /app/backend
 COPY backend/requirements.txt .
 RUN pip install --no-cache-dir --only-binary=:all: -r requirements.txt
+# The cut-out model (about 170 MB) is fetched once at build time, not on a customer's first click.
+RUN python -c "from rembg import new_session; new_session('isnet-general-use')" && chmod -R a+rX /app/models
 COPY backend/ .
 COPY --from=web /web/dist /app/frontend/dist
 COPY --from=web /web/dist-team /app/frontend/dist-team

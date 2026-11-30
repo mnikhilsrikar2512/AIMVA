@@ -56,7 +56,9 @@ def test_free_engine_redraws_with_same_seed_and_keeps_the_rest(auth_client, mock
     info = auth_client.get("/api/content/image/edit-engines").json()
     engines = info["engines"]
     assert [e["ref"] for e in engines] == ["builtin:free"] and engines[0]["precise"] is False
-    assert info["select_objects"] is False and info["replace_background"] is False
+    from app import backdrop
+    assert info["select_objects"] is False and info["scene_background"] is False
+    assert info["replace_background"] is backdrop.available()  # the clean backdrop runs on our own server
     r = auth_client.post(f"/api/content/image/{a['id']}/edit", json={"pins": [PIN]})
     assert r.status_code == 200, r.text
     e = r.json()

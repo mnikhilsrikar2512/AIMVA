@@ -1164,7 +1164,9 @@ def edit_engines(user: User = Depends(current_user), db: Session = Depends(get_d
     names = {"builtin:fal": "AIMVA Studio edit (precise)", "builtin:pollinations": "AIMVA quick edit (approximate)"}
     engines = [{**e, "ref": discreet.out_ref(e["ref"]), "name": names.get(e["ref"], e["name"])} for e in _edit_engines(db, user)]
     tasks = [{**t, "model": discreet.model_label(t["model"], "AIMVA Studio")} for t in IE.models()]
-    return {"engines": engines, "select_objects": fal, "replace_background": fal, "ai_upscale": fal, "models": tasks}
+    from .. import backdrop
+    return {"engines": engines, "select_objects": fal, "replace_background": fal or backdrop.available(), "scene_background": fal,
+            "ai_upscale": fal, "models": tasks}
 
 
 def _own_image(db: Session, user: User, asset_id: int) -> Asset:
@@ -1471,8 +1473,22 @@ def replace_background(asset_id: int, body: BackgroundIn, user: User = Depends(c
     rate_limit(f"imgedit:{user.id}", 20, 300)
     src = _own_image(db, user, asset_id)
     key = _fal_key(db, user)
+    from .. import backdrop
+    if backdrop.CLEAN.search(body.prompt) and backdrop.available():
+        # A clean backdrop in the brand's colours, cut out on our own server: free, no studio key needed.
+        try:
+            kit = effective_kit(db, user)
+            out = backdrop.clean_backdrop(IE.open_rgb(_asset_bytes(src)), list(getattr(kit, "colors", None) or []))
+        except IE.EditFailed as e:
+            raise _edit_error(e)
+        except Exception:  # noqa: BLE001
+            log.warning("local background removal failed", exc_info=True)
+            raise HTTPException(502, "Couldn't separate the subject from the background. Try another picture.")
+        a = _save_version(db, user, src, out, {"edit_kind": "background", "background": body.prompt, "edit_engine": "AIMVA cut-out",
+                                               "edit_precise": True}, "Clean backdrop")
+        return asset_out(a)
     if not key:
-        raise HTTPException(400, "Replacing the background needs fal.ai. Connect it in Settings → Integrations.")
+        raise HTTPException(400, "Painting a new scene behind the subject isn't switched on yet. Try “clean backdrop”.")
     from .. import usage
     usage.check(db, user, "images")
     try:
