@@ -66,9 +66,19 @@ function sectionBar(sec){var b=bar('ae-sec');b.innerHTML='';
   sep(b);btn(b,'Colour','Background colour',function(){bgOpen=true;sectionBar(sec)});btn(b,'Effects','Depth, darkness and scrolling',function(){fxOpen=true;sectionBar(sec)});
   btn(b,'+ Image','Add an image to this section',function(){if(!sec.getAttribute('data-ae-sid'))sec.setAttribute('data-ae-sid','s'+(++ids));send({type:'add-image',sid:sec.getAttribute('data-ae-sid')})})}
   b.style.display='flex';place(b,sec,true)}
-function textBar(el){var b=bar('ae-txt');b.innerHTML='';
+var txtLook=false,FACES=[['Clean','Inter, system-ui, sans-serif'],['Elegant',"'DM Serif Display', Georgia, serif"],['Strong',"Anton, Impact, sans-serif"],['Friendly',"Poppins, system-ui, sans-serif"],['Handwritten',"Kalam, cursive"]];
+function fonts(){if(document.querySelector('link[data-aimva-fonts]'))return;var l=document.createElement('link');l.rel='stylesheet';l.setAttribute('data-aimva-fonts','');
+  l.href='https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Anton&family=Poppins:wght@400;700;900&family=Kalam:wght@400;700&display=swap';document.head.appendChild(l)}
+function look(el,k,val){snap();if(k==='font'){if(val)fonts();el.style.fontFamily=val||'';el.querySelectorAll('[style]').forEach(function(x){x.style.fontFamily=''})}else el.style[k]=val;changed();refresh(el)}
+function lookBar(el,b){var btnLike=el.matches('a,button')&&filled(el);
+  FACES.forEach(function(f,i){var x=btn(b,f[0],'Typeface: '+f[0],function(){look(el,'font',i?f[1]:'')});x.style.fontFamily=f[1]});sep(b);
+  btn(b,'Tight','Lines closer together',function(){look(el,'lineHeight','1.1')});btn(b,'Normal','Normal line spacing',function(){look(el,'lineHeight','')});btn(b,'Airy','More space between lines',function(){look(el,'lineHeight','1.7')});sep(b);
+  btn(b,'A a','Letters wider apart',function(){look(el,'letterSpacing',el.style.letterSpacing?'':'0.06em')});btn(b,'Aa','CAPITALS on or off',function(){look(el,'textTransform',el.style.textTransform?'':'uppercase')});
+  if(btnLike){sep(b);btn(b,'Square','Square corners',function(){look(el,'borderRadius','4px')});btn(b,'Soft','Soft corners',function(){look(el,'borderRadius','12px')});btn(b,'Pill','Fully rounded',function(){look(el,'borderRadius','999px')})}
+  sep(b);btn(b,'Back','Back to text tools',function(){txtLook=false;textBar(el)});b.style.display='flex';place(b,el,false)}
+function textBar(el){var b=bar('ae-txt');b.innerHTML='';if(txtLook)return lookBar(el,b);
   btn(b,'B','Bold',function(){document.execCommand('bold')});btn(b,'I','Italic',function(){document.execCommand('italic')});
-  btn(b,'A−','Smaller',function(){size(el,.9)});btn(b,'A+','Bigger',function(){size(el,1.1)});sep(b);
+  btn(b,'A−','Smaller',function(){size(el,.9)});btn(b,'A+','Bigger',function(){size(el,1.1)});btn(b,'Style','Typeface, spacing'+(el.matches('a,button')?', corners':''),function(){txtLook=true;textBar(el)});sep(b);
   btn(b,'⇤','Align left',function(){align(el,'left')});btn(b,'↔','Centre',function(){align(el,'center')});btn(b,'⇥','Align right',function(){align(el,'right')});
   btn(b,'↑','Move up',function(){step(el,-1)});btn(b,'↓','Move down',function(){step(el,1)});grip(b,el);sep(b);
   var fill=el.matches('a,button')&&filled(el);
@@ -125,7 +135,7 @@ function overlay(sec,d){snap();var o=+(sec.getAttribute('data-fx-o')||0);o=Math.
   sec.style.boxShadow=o===0?'':'inset 0 0 0 4000px rgba('+(o>0?'0,0,0,':'255,255,255,')+(Math.abs(o)/100)+')';if(o>=30)sec.style.color='#ffffff';if(o<=-30)sec.style.color='#111827';changed()}
 function pin(sec){snap();var on=sec.style.position==='sticky';sec.style.position=on?'':'sticky';sec.style.top=on?'':'0';sec.style.zIndex=on?'':'30';if(!on&&!filled(sec))sec.style.background=getComputedStyle(document.body).backgroundColor||'#fff';changed()}
 function still(sec){snap();var on=sec.style.backgroundAttachment==='fixed';sec.style.backgroundAttachment=on?'':'fixed';changed();if(!on&&getComputedStyle(sec).backgroundImage==='none')send({type:'notice',text:'“Background stays still” shows once this section has a background photo. Ask AI: “use my photo as this section’s background”.'})}
-function stop(){if(!editing)return;var el=editing;editing=null;el.removeAttribute('contenteditable');hide('ae-txt');if(el.__before!==el.innerHTML){changed()}}
+function stop(){txtLook=false;if(!editing)return;var el=editing;editing=null;el.removeAttribute('contenteditable');hide('ae-txt');if(el.__before!==el.innerHTML){changed()}}
 function editable(el){if(!el||el.closest('[data-aimva-editor]'))return null;var t=el.closest(TEXT);if(!t)return null;if(t.matches('span')&&t.parentElement&&t.parentElement.closest(TEXT))t=t.parentElement.closest(TEXT);if(!t.textContent.trim())return null;return t}
 function mark(root){root.querySelectorAll(TEXT).forEach(function(el){if(el.textContent.trim())el.setAttribute('data-ae-text','')})}
 mark(document);

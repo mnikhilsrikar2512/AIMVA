@@ -1429,6 +1429,7 @@ class TextLayerIn(BaseModel):
     align: Literal["left", "center", "right"] = "center"
     scrim: float = Field(0, ge=0, le=0.75)  # a soft gradient from the nearest edge, over this share of the height
     accent: Optional[str] = Field(None, pattern=r"^#[0-9a-fA-F]{6}$")  # prices and "free" in this colour
+    face: Literal["clean", "elegant", "strong", "friendly", "hand"] = "clean"  # typeface (app/text_layers.py FACES)
 
 
 class TextIn(BaseModel):
@@ -1457,6 +1458,130 @@ def set_text(asset_id: int, body: TextIn, user: User = Depends(current_user), db
     a = _save_version(db, user, src, out, {"text_layers": layers, "text_base": base.id, "text_base_url": base.url,
                                            "text_plain_url": plain or base.url, "edit_kind": "text",
                                            "edit_engine": "AIMVA text", "edit_precise": True}, label)
+    return asset_out(a)
+
+
+def _plain_picture(src: Asset):
+    """(the picture without AIMVA's typed-on words, those words). Words ride on top and are put back after any change."""
+    layers = (src.params or {}).get("text_layers") or []
+    plain = ((src.params or {}).get("text_plain_url") or (src.params or {}).get("text_base_url")) if layers else None
+    return (SimpleNamespace(url=plain) if plain else src), layers
+
+
+class LiftIn(BaseModel):
+    x: float = Field(ge=0, le=1)
+    y: float = Field(ge=0, le=1)
+
+
+@router.post("/image/{asset_id}/lift")
+def lift_piece(asset_id: int, body: LiftIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Pick up the thing tapped at (x, y): its cut-out, and the picture with the gap it leaves painted in. Nothing is saved
+    as a version until it's placed (POST /place). Counts as one picture: painting the gap is AI work."""
+    from .. import google_media
+    from .. import image_edit as IE
+    from .. import pieces as PC
+    from .. import usage
+    rate_limit(f"imgedit:{user.id}", 20, 300)
+    src = _own_image(db, user, asset_id)
+    fal_key, gk = _fal_key(db, user), google_media.primary_key()
+    if not fal_key and not gk:
+        raise HTTPException(400, "Moving parts of a picture isn't switched on yet. You can still edit it with comments.")
+    usage.check(db, user, "images")
+    base, _ = _plain_picture(src)
+    label = ""
+    try:
+        img = IE.open_rgb(_asset_bytes(base))
+        tap = IE.Pin(body.x, body.y, 0.12, "", "object", "remove")
+        mask = IE.fal_segmenter(fal_key)(img, tap) if fal_key else None
+        if mask is None and gk:
+            seg = google_media.segment(gk, IE.png_bytes(img), body.x, body.y)
+            if seg:
+                label = seg["label"]
+                mask = PC.full_mask(img.size, seg["box"], seg["mask"])
+        if mask is not None:
+            mask = PC.checked(mask)
+        gap = PC.gap_mask(mask) if mask is not None else IE.circle_mask(img.size, tap)
+        what = f"the {label}" if label else "the object here"
+        pin = IE.Pin(body.x, body.y, 0.12, f"take {what} out completely", "object", "remove")
+        if fal_key:
+            plate = IE.blend(img, IE.erase(fal_key, img, gap), [gap])
+        else:
+            plate = _google_spot_edit(img, [pin], src.prompt or "a photo", [gap])
+            if plate is None:
+                raise IE.EditFailed("Couldn't pick that up just now, so nothing was changed. Try again in a minute.", 502)
+        if mask is None:  # no selection: what got painted out near the tap is the piece
+            mask = PC.checked(PC.changed_near(img, plate, IE.grow(IE.circle_mask(img.size, tap), min(img.size) // 8)))
+        if not PC.gap_filled(img, plate, mask):  # self-check: moving it now would leave a copy behind
+            raise IE.EditFailed("Couldn't lift that cleanly, so nothing was changed. Try tapping the middle of it.", 422)
+        piece, box = PC.cut(img, mask)
+    except IE.EditFailed as e:
+        raise _edit_error(e)
+    try:
+        piece_url = "/api/files/" + save_media(user.id, IE.png_bytes(piece), "image")
+        plate_url = "/api/files/" + save_media(user.id, IE.png_bytes(plate), "image")
+    except BadImage as e:
+        raise HTTPException(502, str(e))
+    usage.record(db, user, "images", 1, ref=f"lift:{src.id}")
+    db.commit()
+    return {"piece": piece_url, "plate": plate_url, "box": box, "label": label}
+
+
+_PIECE_URL = r"^/api/files/\d+/generated/[0-9a-f]{32}\.png$"
+
+
+class PlaceIn(BaseModel):
+    piece: str = Field(pattern=_PIECE_URL)
+    plate: str = Field(pattern=_PIECE_URL)
+    x: float = Field(ge=-1, le=1)  # top-left corner, as shares of the picture
+    y: float = Field(ge=-1, le=1)
+    w: float = Field(gt=0, le=2)
+    h: float = Field(gt=0, le=2)
+    flip: bool = False
+    keep: bool = True  # False: leave it out (the gap stays painted in)
+    label: str = Field("", max_length=40)
+
+
+@router.post("/image/{asset_id}/place")
+def place_piece(asset_id: int, body: PlaceIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Put a picked-up piece back where the owner dropped it, at the size they chose. Plain compositing: instant, free,
+    and the rest of the picture is exactly the plate. Typed-on words go back on top."""
+    from .. import image_edit as IE
+    from .. import pieces as PC
+    from .. import text_layers as TL
+    rate_limit(f"imgedit:{user.id}", 40, 300)
+    src = _own_image(db, user, asset_id)
+    mine = f"/api/files/{user.id}/"
+    if not (body.piece.startswith(mine) and body.plate.startswith(mine)):
+        raise HTTPException(404, "Pick it up again: that piece has gone.")
+    if body.keep:  # self-check: at least a fifth of it must stay on the picture, or it's lost off the edge
+        seen_w = max(0.0, min(1.0, body.x + body.w) - max(0.0, body.x))
+        seen_h = max(0.0, min(1.0, body.y + body.h) - max(0.0, body.y))
+        if seen_w * seen_h < 0.2 * body.w * body.h:
+            raise HTTPException(422, "It's almost off the picture. Drag it back in a little, or choose Leave it out.")
+    try:
+        plate = IE.open_rgb(_asset_bytes(SimpleNamespace(url=body.plate)))
+        out = plate
+        if body.keep:
+            from PIL import Image as _I
+            import io as _io
+            piece = _I.open(_io.BytesIO(_asset_bytes(SimpleNamespace(url=body.piece))))
+            piece.load()
+            out = PC.place(plate, piece, [body.x, body.y, body.w, body.h], body.flip)
+    except (OSError, ValueError):
+        raise HTTPException(404, "Pick it up again: that piece couldn't be opened.")
+    except IE.EditFailed as e:
+        raise _edit_error(e)
+    _, layers = _plain_picture(src)
+    words = {}
+    if layers:
+        try:
+            words = {"text_layers": layers, "text_plain_url": "/api/files/" + save_media(user.id, IE.png_bytes(out), "image")}
+        except BadImage as e:
+            raise HTTPException(502, str(e))
+        out = TL.render(out, layers)
+    name = body.label.strip() or "piece"
+    a = _save_version(db, user, src, out, {**words, "edit_kind": "pieces", "edit_engine": "AIMVA layers", "edit_precise": True},
+                      f"Moved · {name}" if body.keep else f"Removed · {name}")
     return asset_out(a)
 
 

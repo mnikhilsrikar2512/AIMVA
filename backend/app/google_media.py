@@ -183,6 +183,36 @@ def check_edit(k: str, before_png: bytes, after_png: bytes, ask: str) -> dict:
         return {"ok": True, "fix": ""}
 
 
+def segment(k: str, png: bytes, x: float, y: float) -> Optional[dict]:
+    """The one thing the owner tapped at (x, y, 0..1), as {"box": [x0, y0, x1, y1] 0..1, "mask": PNG bytes of the box,
+    "label": str}. A cheap text-model call that returns a mask; None when it can't tell, so the caller can fall back."""
+    import json as _json
+    model = _env("GEMINI_MODEL", "gemini-3.5-flash")
+    q = (f"Segment the single whole object at the point x={x * 1000:.0f}, y={y * 1000:.0f} (0-1000 scale, x from the left, "
+         "y from the top): the whole person, product, logo, block of words or piece of furniture there, not a small part of "
+         "it. If the point is on plain background (sky, wall, floor), segment nothing. Answer ONLY a JSON list with at most "
+         "one item: {\"box_2d\": [y0, x0, y1, x1], \"mask\": \"<png data uri>\", \"label\": \"short name\"}.")
+    parts = [{"text": q}, {"inlineData": {"mimeType": "image/png", "data": base64.b64encode(png).decode()}}]
+    try:
+        data = _post(f"models/{model}:generateContent", k, {"contents": [{"role": "user", "parts": parts}],
+                     "generationConfig": {"responseMimeType": "application/json", "temperature": 0,
+                                          "thinkingConfig": {"thinkingBudget": 0}}}, timeout=60)
+        text = "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"])
+        got = _json.loads(text)
+        item = (got[0] if isinstance(got, list) and got else got if isinstance(got, dict) else None)
+        if not item or not item.get("box_2d"):
+            return None
+        y0, x0, y1, x1 = [max(0.0, min(1.0, float(v) / 1000)) for v in item["box_2d"]]
+        if x1 - x0 < 0.01 or y1 - y0 < 0.01:
+            return None
+        mask = item.get("mask") or ""
+        raw = base64.b64decode(mask.partition(",")[2] or mask) if mask else b""
+        return {"box": [x0, y0, x1, y1], "mask": raw or None, "label": str(item.get("label") or "")[:40]}
+    except Exception:  # noqa: BLE001 - no selection; the caller falls back
+        log.warning("segment failed", exc_info=True)
+        return None
+
+
 REFERENCE_RULE = ("Use the attached picture only as a guide for the subject, style, colours and composition. "
                   "Do not copy any words, letters, numbers, prices, logos or watermarks from it, and add no text of your own.")
 
