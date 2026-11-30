@@ -110,6 +110,32 @@ def brand_book_md(user: User = Depends(current_user), db: Session = Depends(get_
                              headers={"Content-Disposition": 'attachment; filename="brand-book.md"'})
 
 
+# ---- online presence: what their existing website shows (see app/presence.py) -----------------------------
+class PresenceIn(BaseModel):
+    url: str = Field(min_length=4, max_length=300)
+
+
+@router.get("/api/presence")
+def get_presence(user: User = Depends(current_user)):
+    from .. import presence
+    return presence.out(presence.get(user))
+
+
+@router.post("/api/presence")
+def learn_presence(body: PresenceIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    from .. import presence
+    from ..security import rate_limit
+    rate_limit(f"presence:{user.id}", 6, 3600)
+    return presence.out(presence.learn(db, user, body.url))
+
+
+@router.delete("/api/presence")
+def forget_presence(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    from .. import presence
+    presence.forget(db, user)
+    return {"known": False}
+
+
 @router.post("/api/brand/assets")
 async def upload_asset(file: UploadFile = File(...), kind: Literal["logo", "image"] = Form("logo"),
                        user: User = Depends(current_user), db: Session = Depends(get_db)):

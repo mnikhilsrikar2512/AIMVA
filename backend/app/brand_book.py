@@ -91,10 +91,14 @@ def build(db: Session, ws: User) -> dict:
     kit = db.scalar(select(BrandKit).where(BrandKit.user_id == ws.id))
     site = db.scalar(select(Site).where(Site.user_id == ws.id).order_by(Site.id.desc()))
     brief = dict((site.brief or {}) if site else {})
+    # What their existing website says (app/presence.py): below the owner's own kit and page, above setup guesses.
+    seen = dict(((answers.get("presence") or {}).get("facts")) or {})
     langs = profile.get("customer_languages") or []
     if isinstance(langs, str):
         langs = [langs]
     colors = list(kit.colors or []) if kit and kit.colors else [c for c in (brief.get("primary"), brief.get("accent")) if c]
+    if not colors and seen.get("primary"):
+        colors = [seen["primary"]]
     # No kit and no page yet: the colours and fonts proven for this kind of business, the same default new pages use.
     fit = None
     if not colors or not brief.get("font_heading"):
@@ -105,14 +109,14 @@ def build(db: Session, ws: User) -> dict:
         colors = [c for c in (fit.get("primary"), fit.get("accent")) if c]
     found = {
         "name": (kit.name if kit and kit.name else "") or ws.company or profile.get("name") or "",
-        "tagline": (kit.tagline if kit else "") or brief.get("subheadline", ""),
-        "what": answers.get("idea") or brief.get("about") or "",
-        "offer": _real_offer(profile.get("offer") or brief.get("offer") or "", answers.get("idea") or ""),
-        "audience": (kit.audience if kit else "") or profile.get("audience") or brief.get("audience") or "",
-        "area": profile.get("area") or profile.get("city") or brief.get("location_line") or "",
+        "tagline": (kit.tagline if kit else "") or brief.get("subheadline", "") or seen.get("subheadline", ""),
+        "what": answers.get("idea") or brief.get("about") or seen.get("about") or "",
+        "offer": _real_offer(brief.get("offer") or seen.get("offer") or profile.get("offer") or "", answers.get("idea") or ""),
+        "audience": (kit.audience if kit else "") or profile.get("audience") or brief.get("audience") or seen.get("audience") or "",
+        "area": profile.get("area") or profile.get("city") or brief.get("location_line") or seen.get("location_line") or "",
         "languages": list(dict.fromkeys(lang_name(l) for l in langs if l)),
         "voice": (kit.voice if kit else "") or "friendly",
-        "voice_notes": (kit.voice_notes if kit else "") or "",
+        "voice_notes": (kit.voice_notes if kit else "") or (f"Sounds like their own website: {seen['tone']}" if seen.get("tone") else ""),
         "colors": colors,
         "font_heading": brief.get("font_heading") or (fit or {}).get("font_heading", ""),
         "font_body": brief.get("font_body") or (fit or {}).get("font_body", ""),
@@ -120,7 +124,7 @@ def build(db: Session, ws: User) -> dict:
         "say": [],
         "never_say": [],
         "avoid": (kit.avoid if kit else "") or "",
-        "phone": brief.get("phone") or profile.get("phone") or "",
+        "phone": brief.get("phone") or seen.get("phone") or profile.get("phone") or "",
     }
     book = {}
     for k in FIELDS:

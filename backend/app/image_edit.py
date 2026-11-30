@@ -327,7 +327,8 @@ def google_redraw(edit: Callable[[bytes, str], bytes], img: Image.Image, pins: L
                    "far from the spot. When a comment is vague ('make it nice', 'better'), improve what is already there "
                    "(light, colour, clarity, tidiness) and never add new objects, patterns or decorations. Keep everything "
                    "else exactly the same: framing, people, products, colours, lighting and any words already on it. "
-                   "Add no new words.")
+                   "Add no new words. Comments may be Hinglish, Telugu or Tamil typed in English letters; 'this', 'it', 'isko', "
+                   "'ise', 'idi', 'idhu' mean the thing at that spot.")
     whole = [Image.new("L", img.size, 255)]
     # The retry keeps real changes anywhere (a saree's skirt far below the comment, 2026-11-30); the check vets it.
     return checked(lambda text, retry=False: changed_blend(img, _fit(open_rgb(edit(png_bytes(img), text)), img.size),

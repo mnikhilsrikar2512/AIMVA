@@ -1749,7 +1749,7 @@ def extract_business(html: str, base_url: str = "") -> dict:
 
 ALLOWED_IMPORT = {"business": 120, "industry": 80, "audience": 160, "offer": 160, "headline": 200, "subheadline": 300,
                   "about": 2000, "phone": 30, "whatsapp": 30, "contact_email": 120, "address": 200,
-                  "location_line": 80, "price_from": 40, "approvals": 80}
+                  "location_line": 80, "price_from": 40, "approvals": 80, "tone": 120}
 LIST_IMPORT = {  # list fields and the keys (with limits) each item keeps
     "stats": ({"value": 20, "label": 40}, 5), "configurations": ({"name": 60, "area": 60, "details": 240, "price": 40}, 6),
     "distances": ({"place": 80, "time": 30}, 12),
@@ -1760,7 +1760,7 @@ def _ai_extract(write, text: str) -> dict:
     prompt = ("From this website text, extract facts for a landing-page brief as JSON with keys: business, industry, "
               "audience, offer, headline, subheadline, about (2-4 sentences), features (list of up to 6 short benefits), "
               "phone, whatsapp, contact_email, address, faqs (list of {q, a}, up to 5, only if the text answers them), "
-              "location_line (area and city, short), price_from (starting price exactly as written), approvals (e.g. RERA number), "
+              "location_line (area and city, short), tone (how the text sounds, in under 12 words, e.g. 'warm, family-run, simple English'), price_from (starting price exactly as written), approvals (e.g. RERA number), "
               "amenities (list of short names), stats (list of {value, label} for headline numbers like acres or units), "
               "configurations (list of {name, area, details, price} for unit types or plans), distances (list of {place, time} for nearby places). "
               "Use ONLY facts stated in the text; use an empty string or empty list when unknown. Return only JSON.\n\n"
@@ -1791,12 +1791,11 @@ def _ai_extract(write, text: str) -> dict:
     return out
 
 
-@router.post("/api/sites/import")
-def import_site(body: ImportIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """Pre-fill a brief from the business's existing website (or a social/Google page that renders HTML)."""
+def read_site(db: Session, user_id: int, url: str) -> tuple:
+    """Fetch one business web page and read its facts: (found, page html, final url, "ai" | "basic").
+    Shared by the page importer and the online-presence check (app/presence.py). Raises HTTPException in plain words."""
     from ..quality import visible_text
-    rate_limit(f"import:{user.id}", 10, 600)
-    url = body.url.strip()
+    url = url.strip()
     if not re.match(r"^https?://", url, re.I):
         url = "https://" + url
     try:
@@ -1809,7 +1808,7 @@ def import_site(body: ImportIn, user: User = Depends(current_user), db: Session 
         raise HTTPException(400, "That link didn't return a web page.")
     found = extract_business(page, url)
     source = "basic"
-    write = writer(db, user.id, "auto", agent="site_reader")
+    write = writer(db, user_id, "auto", agent="site_reader")
     if write:
         ai = _ai_extract(write, visible_text(page))
         if ai:
@@ -1819,6 +1818,15 @@ def import_site(body: ImportIn, user: User = Depends(current_user), db: Session 
                 if k in ("business", "phone", "whatsapp", "contact_email") and k in found:
                     continue
                 found[k] = v
+    return found, page, url, source
+
+
+@router.post("/api/sites/import")
+def import_site(body: ImportIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Pre-fill a brief from the business's existing website (or a social/Google page that renders HTML)."""
+    rate_limit(f"import:{user.id}", 10, 600)
+    found, _, _, source = read_site(db, user.id, body.url)
+    found.pop("tone", None)  # how they write feeds the brand book, not the page brief
     if not found:
         raise HTTPException(422, "We couldn't find any business details on that page. Try your home or contact page.")
     return {"brief": found, "fields": sorted(found), "source": source}
