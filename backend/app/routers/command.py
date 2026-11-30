@@ -204,10 +204,17 @@ def compute(db: Session, user: User, days: int) -> dict:
     in_period = [l for l in leads if l.created_at >= since]
     in_prev = [l for l in leads if prev_since <= l.created_at < since]
 
+    # Junk leads (a number that can't be real, or one WhatsApp can't reach) don't count towards cost per lead:
+    # otherwise the ad bringing the most fake form fills looks like the cheapest (app/lead_quality.py).
+    from ..lead_quality import grades
+    junk_ids = {i for i, g in grades(db, user.id, in_period, now).items() if g["grade"] == "junk"} if in_period else set()
+
     def lead_stats(rows, product_id=None):
+        junk = sum(l.id in junk_ids for l in rows)
+        rows = [l for l in rows if l.id not in junk_ids]
         won = [l for l in rows if l.stage == "won"]
         revenue = sum(l.value or price.get(l.product_id or product_id, 0) for l in won)
-        return {"leads": len(rows), "qualified": sum(l.stage in ("qualified", "won") for l in rows), "won": len(won),
+        return {"leads": len(rows), "junk": junk, "qualified": sum(l.stage in ("qualified", "won") for l in rows), "won": len(won),
                 "revenue": round(revenue, 2), "hot": sum(l.score >= HOT and l.stage == "new" for l in rows)}
 
     rows_by_campaign = defaultdict(list)
@@ -749,7 +756,8 @@ def decide(key: str, body: DecideIn, days: int = Query(30, ge=7, le=90), user: U
         if not r.get("alt"):
             raise HTTPException(400, "That suggestion has no alternative action.")
         r = {**r, "action": r["alt"]}
-    result = execute(db, user, r) if body.decision == "accepted" else ""
+    from ..agents import actions
+    result = actions.run_logged(db, user, r, via="app") if body.decision == "accepted" else ""
     hide = {"accepted": 7, "snoozed": 7, "dismissed": 30}[body.decision]
     d = Decision(user_id=user.id, key=key, title=r["title"], decision=body.decision, result=result, note=body.note.strip(),
                  until=utcnow() + timedelta(days=hide))

@@ -17,7 +17,8 @@ SCALING = {"scale_budget", "move_budget"}  # only when the user allows it, and w
 
 
 def run(db: Session, user: User, force: bool = False) -> dict:
-    from ..routers.command import compute, execute, recommendations
+    from ..routers.command import compute, recommendations
+    from . import actions, watch
     s = setting(db, user.id, "autopilot")
     if not (s.enabled or force):
         return {"skipped": "Autopilot is off."}
@@ -33,15 +34,18 @@ def run(db: Session, user: User, force: bool = False) -> dict:
     for r in recs:
         t = r["action"]["type"]
         ok = s.mode == "auto" and t in allowed and len(done) < int(cfg.get("max_actions", 3))
+        if ok and t in actions.MONEY_MOVES and not all(watch.fresh(c) for c in actions._touched(db, user, r)):
+            ok = False  # the Meta numbers behind it are over 6 hours old: suggest, don't act
         if ok and t == "scale_budget":
             c = db.get(Campaign, int(r["campaign_id"]))
             ok = bool(c and c.daily_budget and float(r["action"]["daily_budget"]) <= c.daily_budget * cap)
         if not ok:
             if t not in ("open", "ack"):
+                actions.propose(db, user, r)
                 waiting.append({"key": r["key"], "title": r["title"], "priority": r["priority"]})
             continue
         try:
-            result = execute(db, user, r)
+            result = actions.run_logged(db, user, r, via="auto")
         except HTTPException as e:
             job.step(r["title"], "failed", str(e.detail))
             continue
