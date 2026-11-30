@@ -29,9 +29,9 @@ def overview(days: int = Query(30, ge=1, le=365), user: User = Depends(current_u
                "leads": per_day.get((since + timedelta(days=i + 1)).date().isoformat(), 0)} for i in range(days)]
     spend = sum(c.spend for c in campaigns)
     won_value = sum(l.value for l in leads if l.stage == "won")
-    by_source = Counter(l.source for l in leads)
+    by_source = Counter(l.source for l in recent)  # same days as the leads count beside it
     stages = ["new", "contacted", "qualified", "won", "lost"]
-    stage_counts = Counter(l.stage for l in leads)
+    stage_counts = Counter(l.stage for l in recent)
     scored = sorted(leads, key=lambda l: -l.score)[:5]
 
     return {
