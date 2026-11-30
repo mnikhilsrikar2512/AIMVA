@@ -15,6 +15,7 @@ import { LoadError } from "../../components/LoadError";
 import { AgentSwitch } from "../../components/Agents";
 import { DownloadMenu } from "../../components/DownloadMenu";
 import { useAuth } from "../../lib/auth";
+import { adPlatformOn } from "../../lib/modules";
 import { del, patch, post, put } from "../../lib/api";
 import { timeAgo, useAction, useApi } from "../../lib/hooks";
 import { CountUp, Meter, Sparkline, rise, stagger } from "../../components/Motion";
@@ -453,6 +454,7 @@ function ResultsModal({ campaign, onClose, onSaved }) {
 }
 
 function CampaignModal({ open, products, defaultProduct, onClose, onSaved }) {
+  const { user } = useAuth();
   const [f, setF] = useState({ name: "", platform: "meta", daily_budget: "", product_id: "" });
   const [busy, run] = useAction();
   useEffect(() => { if (open) setF({ name: "", platform: "meta", daily_budget: "", product_id: defaultProduct || products[0]?.id || "" }); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -473,10 +475,13 @@ function CampaignModal({ open, products, defaultProduct, onClose, onSaved }) {
           <Field label="Product"><select className="input" value={f.product_id} onChange={(e) => setF({ ...f, product_id: e.target.value })}>
             <option value="">No product</option>{products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
           <Field label="Where it runs"><select className="input" value={f.platform} onChange={(e) => setF({ ...f, platform: e.target.value })}>
-            <option value="meta">Meta</option><option value="google">Google Ads</option><option value="linkedin">LinkedIn</option><option value="other">Offline / other</option></select></Field>
+            <option value="meta">Meta</option>
+            {adPlatformOn(user, "google") && <option value="google">Google Ads</option>}
+            {adPlatformOn(user, "linkedin") && <option value="linkedin">LinkedIn</option>}
+            <option value="other">Offline / other</option></select></Field>
           <Field label="Daily budget (₹)"><input className="input" type="number" min="0" value={f.daily_budget} onChange={(e) => setF({ ...f, daily_budget: e.target.value })} /></Field>
         </div>
-        <p className="text-xs text-faint">Build the ad itself on the Meta, Google or LinkedIn pages, or run it elsewhere and enter its results here.</p>
+        <p className="text-xs text-faint">Build the ad itself on the Campaigns page, or run it elsewhere and enter its results here.</p>
         <div className="flex justify-end"><Button type="submit" busy={busy}>Add campaign</Button></div>
       </form>
     </Modal>

@@ -14,6 +14,12 @@ export const MODULE_LABEL = {
   page: "Page", whatsapp: "WhatsApp replies", calls: "Calls", pictures: "Pictures", campaigns: "Campaigns", videos: "Videos",
 };
 
+/**
+ * A browser-storage key that belongs to the open project: what was seen, skipped or dismissed in one business must
+ * not carry over to another. `user` is from useAuth(); its `workspace` is null in the person's own (first) project.
+ */
+export const projectKey = (user, base) => `${base}:${user?.id ?? "x"}:${user?.workspace?.id ?? "own"}`;
+
 /** Open projects (archived ones are asked for separately). Newest activity first, as the server sends them. */
 export function useProjects(archived = false) {
   const res = useApi(archived ? "/api/projects?archived=true" : "/api/projects", []);

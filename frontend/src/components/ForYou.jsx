@@ -10,12 +10,13 @@ import { Spinner, cx } from "./ui";
 import { post } from "../lib/api";
 import { timeAgo, useApi } from "../lib/hooks";
 import { useAgentEvents, useLeadEvents } from "../lib/live";
-import { useIsClient } from "../lib/auth";
+import { useAuth, useIsClient } from "../lib/auth";
+import { projectKey } from "../lib/projects";
 
 const DOT = { high: "bg-warm", medium: "bg-warm-soft0", low: "bg-line-strong" };
 const SEEN_KEY = "aimva_updates_seen_at";
-const readSeen = () => { try { return localStorage.getItem(SEEN_KEY) || ""; } catch { return ""; } };
-const writeSeen = (v) => { try { localStorage.setItem(SEEN_KEY, v); } catch { /* storage blocked */ } };
+const readSeen = (key) => { try { return localStorage.getItem(key) || ""; } catch { return ""; } };
+const writeSeen = (key, v) => { try { localStorage.setItem(key, v); } catch { /* storage blocked */ } };
 
 function useForYou() {
   const recs = useApi("/api/command/overview?days=7");
@@ -120,7 +121,9 @@ export function ForYou({ className }) {
   const [open, setOpen] = useState(false);
   const btn = useRef(null);
   const [tab, setTab] = useState("next");
-  const [seenAt, setSeenAt] = useState(readSeen);
+  const { user } = useAuth();
+  const seenKey = projectKey(user, SEEN_KEY);  // updates seen in one project are still new in another
+  const [seenAt, setSeenAt] = useState(() => readSeen(seenKey));
   const { recs, jobs } = useForYou();
   const isClient = useIsClient();
   const location = useLocation();
@@ -145,7 +148,7 @@ export function ForYou({ className }) {
   const count = nNext + nNew;
   const onOpenChange = (v) => {
     setOpen(v);
-    if (!v && tab === "updates") { const now = new Date().toISOString(); writeSeen(now); setSeenAt(now); }
+    if (!v && tab === "updates") { const now = new Date().toISOString(); writeSeen(seenKey, now); setSeenAt(now); }
   };
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -160,7 +163,7 @@ export function ForYou({ className }) {
           <SheetTitle>For you</SheetTitle>
           <SheetDescription className="sr-only">What needs you and what AIMVA did for you.</SheetDescription>
         </div>
-        <Tabs value={tab} onValueChange={(v) => { setTab(v); if (v !== "updates") { const now = new Date().toISOString(); writeSeen(now); setSeenAt(now); } }} className="flex min-h-0 flex-1 flex-col">
+        <Tabs value={tab} onValueChange={(v) => { setTab(v); if (v !== "updates") { const now = new Date().toISOString(); writeSeen(seenKey, now); setSeenAt(now); } }} className="flex min-h-0 flex-1 flex-col">
           <div className="px-4 pt-3">
             <TabsList className="w-full">
               <TabsTrigger value="next" className="flex-1">Next steps{nNext ? <span className="ml-1 text-faint">{nNext}</span> : null}</TabsTrigger>

@@ -56,10 +56,11 @@ def add_event(db: Session, lead: Lead, kind: str, title: str, body: str = "", **
 
 
 def create_lead(db: Session, user_id: int, bg: Optional[BackgroundTasks] = None, event: Optional[dict] = None,
-                **fields) -> Lead:
+                consent: Optional[dict] = None, **fields) -> Lead:
     """Create (or merge into an existing duplicate by email/phone) and score a lead.
 
     `event` optionally overrides the timeline entry, e.g. {"title": "Lead form · Diwali campaign"}.
+    `consent` says what the person saw and agreed to (app/consent.py); every new lead gets a consent row.
     """
     email = (fields.get("email") or "").strip().lower()
     phone = (fields.get("phone") or "").strip()
@@ -81,6 +82,11 @@ def create_lead(db: Session, user_id: int, bg: Optional[BackgroundTasks] = None,
     lead.score = score_lead(lead)
     db.flush()
     source = fields.get("source", "manual")
+    from .. import consent as C
+    if is_new:
+        C.on_new_lead(db, lead, source, consent)
+    elif consent and consent.get("notice"):  # they filled a form again: this submission is a fresh agreement
+        C.on_new_lead(db, lead, source, consent)
     if is_new:
         add_event(db, lead, "created", f"Lead created from {SOURCE_LABEL.get(source, source)}", source=source)
     # Form fills and ad lead forms only live here; WhatsApp messages and calls come from their own tables.
@@ -378,6 +384,7 @@ def _own(db: Session, user: User, lead_id: int) -> Lead:
 
 
 def timeline(db: Session, lead: Lead) -> list:
+    from .. import call_notes
     from ..models import Call, WaMessage
     items = [{"id": f"e{e.id}", "kind": e.kind, "at": e.created_at.isoformat(), "title": e.title, "body": e.body,
               "meta": e.meta or {}} for e in db.scalars(select(LeadEvent).where(LeadEvent.lead_id == lead.id))]
@@ -391,11 +398,12 @@ def timeline(db: Session, lead: Lead) -> list:
                           "meta": {"direction": m.direction, "status": m.status}})
     conds = [Call.lead_id == lead.id] + ([Call.to_number.contains(phone[-10:])] if len(phone) >= 10 else [])
     for c in db.scalars(select(Call).where(Call.user_id == lead.user_id, or_(*conds))):
-        answers = "\n".join(f"{q} {a}" for q, a in (c.answers or {}).items())
+        notes = call_notes.notes(c)  # what was said, in the owner's language; the transcript stays as it was said
         items.append({"id": f"c{c.id}", "kind": "call", "at": c.created_at.isoformat(),
                       "title": f"{'Phone' if c.channel == 'phone' else 'Voice agent'} call · "
                                + (f"set for {call_hours.label(c.to_number, call_hours.next_open(c.to_number, c.created_at))}" if c.status == "scheduled" else c.status),
-                      "body": answers, "meta": {"call_id": c.id, "status": c.status, "sentiment": c.sentiment,
+                      "body": call_notes.as_text(notes), "meta": {"call_id": c.id, "status": c.status, "sentiment": c.sentiment,
+                                                "notes": notes,
                                                 "turns": len(c.transcript or []), "transcript": c.transcript or []}})
     return sorted(items, key=lambda i: i["at"], reverse=True)
 
@@ -403,8 +411,9 @@ def timeline(db: Session, lead: Lead) -> list:
 def lead_view(db: Session, lead: Lead) -> dict:
     from .. import booking
     nxt = booking.upcoming_for(db, lead.user_id, lead)
+    from .. import consent
     return {**with_activity(db, lead.user_id, [lead])[0], "timeline": timeline(db, lead),
-            "booking": booking.booking_out(db, nxt) if nxt else None}
+            "booking": booking.booking_out(db, nxt) if nxt else None, "consents": consent.history(db, lead)}
 
 
 @router.get("/{lead_id}")

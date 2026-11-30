@@ -276,6 +276,7 @@ class PublicBookIn(BaseModel):
     phone: str = Field(min_length=6, max_length=40)
     note: str = Field("", max_length=500)
     website: str = Field("", max_length=200)  # honeypot
+    captcha: str = Field("", max_length=2048)  # Turnstile answer (app/captcha.py); ignored while it's off
 
 
 @router.post("/api/public/book/{key}")
@@ -286,6 +287,8 @@ def public_book(key: str, body: PublicBookIn, request: Request, bg: BackgroundTa
     s, user = _by_key(db, key)
     if body.website:
         return {"ok": True, "label": ""}
+    from .. import captcha
+    captcha.verify(body.captcha, ip)
     digits = re.sub(r"\D", "", body.phone)
     if len(digits) < 10:
         raise HTTPException(400, "Enter your phone number with its area code.")
@@ -295,7 +298,10 @@ def public_book(key: str, body: PublicBookIn, request: Request, bg: BackgroundTa
     if not B.is_free(db, user.id, "visit", at):
         raise HTTPException(409, "Sorry, that time was just taken. Pick another one.")
     from .leads import add_event, create_lead
+    from .. import consent as C
     lead = create_lead(db, user.id, None, name=body.name.strip(), phone=phone,
+                       consent={"notice": C.BOOKING_NOTICE.format(business=user.company or user.name or "the business"), "ref": f"booking page {key}"[:160], "ip": ip,
+                                "user_agent": request.headers.get("user-agent", "")},
                        message=(body.note.strip() or f"Booked a {B.label_for(user, s)} on the booking page"),
                        source="booking", source_ref=key)
     add_event(db, lead, "form", "Booked on the booking page", body.note.strip(), source="booking")

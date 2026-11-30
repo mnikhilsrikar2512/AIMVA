@@ -335,6 +335,9 @@ def generate_image(body: ImageIn, user: User = Depends(current_user), db: Sessio
     if body.add_logo and not logo:
         raise HTTPException(400, "Upload a logo in Brand Kit first, or turn off “Add my logo”.")
     ref = body.provider or ("builtin:pollinations" if body.model.startswith("pollinations/") else "builtin:fal")
+    from .. import usage
+    if usage.aimva_pays(ref):  # fair-use cap and plan limit, before any paid work starts
+        usage.check(db, user, "images", body.count)
     reference = _reference(db, user, body.reference)
     results = []  # ("url", str) | ("bytes", bytes)
     served_by = ""  # internal only: which backup stood in when the studio engine failed
@@ -443,6 +446,8 @@ def generate_image(body: ImageIn, user: User = Depends(current_user), db: Sessio
                           else "Free FLUX" if ref == "builtin:pollinations" or served_by == "free" else model_label})
         db.add(a)
         assets.append(a)
+    if usage.aimva_pays(ref, served_by):
+        usage.record(db, user, "images", len(assets), ref=f"image:{batch}")
     db.commit()
     return [asset_out(a) for a in assets]
 
@@ -632,6 +637,9 @@ def generate_video(body: VideoIn, user: User = Depends(current_user), db: Sessio
     ref = body.provider or "builtin:fal"
     if ref == "builtin:fal" and not body.model:
         body.model = VIDEO_MODELS[0]["id"]
+    from .. import usage
+    if usage.aimva_pays(ref):  # fair-use cap and plan limit, before the video is queued
+        usage.check(db, user, "videos")
     prompt = _video_prompt(db, user, body)
     parent = None
     if body.parent_id is not None:
@@ -718,6 +726,8 @@ def generate_video(body: VideoIn, user: User = Depends(current_user), db: Sessio
                               "sound_prompt": body.sound_prompt.strip(), "camera": body.camera, "style": body.style,
                               **({"retry": retry} if retry else {}), **lineage})
     db.add(a)
+    if usage.aimva_pays(ref, (a.params or {}).get("served_by", "")):
+        usage.record(db, user, "videos", 1, ref="video")  # counted when queued: that is when the engine starts charging
     db.commit()
     return asset_out(a)
 
@@ -1194,7 +1204,7 @@ def _free_variant(src: Asset) -> str:
     return (src.model or "").split("/", 1)[1] if (src.model or "").startswith("pollinations/") else "flux"
 
 
-def _save_version(db: Session, user: User, src: Asset, img, extra: dict, label: str) -> Asset:
+def _save_version(db: Session, user: User, src: Asset, img, extra: dict, label: str, metered: bool = False) -> Asset:
     from .. import image_edit as IE
     try:
         url = "/api/files/" + save_media(user.id, IE.png_bytes(img), "image")
@@ -1205,6 +1215,9 @@ def _save_version(db: Session, user: User, src: Asset, img, extra: dict, label: 
               params={**keep, "width": img.size[0], "height": img.size[1], "edited_from": src.id,
                       "edit_root": (src.params or {}).get("edit_root") or src.id, "provider_label": label, **extra})
     db.add(a)
+    if metered:  # an AI edit on AIMVA's engines counts as one picture (app/usage.py)
+        from .. import usage
+        usage.record(db, user, "images", 1, ref=f"edit:{src.id}")
     db.commit()
     return a
 
@@ -1265,6 +1278,9 @@ def edit_image(asset_id: int, body: EditIn, user: User = Depends(current_user), 
     src = _own_image(db, user, asset_id)
     engine = _pick_engine(db, user, body.engine)
     ref = engine["ref"]
+    from .. import usage
+    if usage.aimva_pays(ref):
+        usage.check(db, user, "images")
     pins = [IE.Pin(p.x, p.y, p.r, p.text, p.mode, p.action) for p in body.pins]
     base_prompt = src.prompt or "a photo"
     fal_key = _fal_key(db, user)
@@ -1331,7 +1347,8 @@ def edit_image(asset_id: int, body: EditIn, user: User = Depends(current_user), 
                                            "edit_engine": engine["name"],
                                            "edit_precise": engine["precise"], "edit_kind": "style" if style and not pins else "comments",
                                            "by_id": _by(req)},
-                       f"{style['name']} style" if style and not pins else f"Edited · {engine['name']}")
+                       f"{style['name']} style" if style and not pins else f"Edited · {engine['name']}",
+                       metered=usage.aimva_pays(ref))
     return asset_out(a)
 
 
@@ -1387,6 +1404,10 @@ def extend_image(asset_id: int, body: ExtendIn, user: User = Depends(current_use
     rate_limit(f"imgedit:{user.id}", 20, 300)
     src = _own_image(db, user, asset_id)
     engine = _pick_engine(db, user, body.engine)
+    from .. import usage
+    metered = usage.aimva_pays(engine["ref"])
+    if metered:
+        usage.check(db, user, "images")
     (tw, th), label = AD_SIZES[body.size]
     try:
         img = IE.open_rgb(_asset_bytes(src))
@@ -1411,7 +1432,7 @@ def extend_image(asset_id: int, body: ExtendIn, user: User = Depends(current_use
         raise _edit_error(e)
     a = _save_version(db, user, src, out, {"size": body.size, "extended_for": label, "edit_kind": "extend",
                                            "edit_engine": engine["name"], "edit_precise": engine["precise"]},
-                      f"Extended to {body.size} · {engine['name']}")
+                      f"Extended to {body.size} · {engine['name']}", metered=metered)
     return asset_out(a)
 
 
@@ -1430,6 +1451,8 @@ def replace_background(asset_id: int, body: BackgroundIn, user: User = Depends(c
     key = _fal_key(db, user)
     if not key:
         raise HTTPException(400, "Replacing the background needs fal.ai. Connect it in Settings → Integrations.")
+    from .. import usage
+    usage.check(db, user, "images")
     try:
         img = IE.open_rgb(_asset_bytes(src))
         subject = IE.fal_subject_mask(key, img)
@@ -1439,7 +1462,7 @@ def replace_background(asset_id: int, body: BackgroundIn, user: User = Depends(c
     except IE.EditFailed as e:
         raise _edit_error(e)
     a = _save_version(db, user, src, out, {"edit_kind": "background", "background": body.prompt, "edit_engine": "fal.ai",
-                                           "edit_precise": True}, "New background · fal.ai")
+                                           "edit_precise": True}, "New background · fal.ai", metered=True)
     return asset_out(a)
 
 
@@ -1454,6 +1477,9 @@ def upscale_image(asset_id: int, body: UpscaleIn, user: User = Depends(current_u
     rate_limit(f"imgedit:{user.id}", 20, 300)
     src = _own_image(db, user, asset_id)
     key = _fal_key(db, user)
+    if key:
+        from .. import usage
+        usage.check(db, user, "images")
     try:
         img = IE.open_rgb(_asset_bytes(src), max_side=IE.MAX_UPSCALED_SIDE)
         out = IE.fal_upscale(key, img, body.factor) if key else IE.basic_upscale(img, body.factor)
@@ -1461,5 +1487,5 @@ def upscale_image(asset_id: int, body: UpscaleIn, user: User = Depends(current_u
         raise _edit_error(e)
     name = "AI upscale (fal.ai)" if key else "Basic upscale"
     a = _save_version(db, user, src, out, {"edit_kind": "upscale", "edit_engine": name, "edit_precise": bool(key)},
-                      f"{out.size[0]}×{out.size[1]} · {name}")
+                      f"{out.size[0]}×{out.size[1]} · {name}", metered=bool(key))
     return asset_out(a)

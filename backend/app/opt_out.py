@@ -130,7 +130,9 @@ def opt_out(db: Session, user_id: int, phone: str, source: str, note: str = "") 
     for c in db.scalars(select(Call).where(Call.user_id == user_id, Call.status == "scheduled")):
         if _contacts(c.to_number) & _contacts(phone):  # an AI call waiting for 9 am is called off too
             c.status = "cancelled"
+    from . import consent
     for lead in _leads(db, user_id, phone):
+        consent.withdraw(db, lead, source, note)
         lead.opted_out_at = now
         db.execute(update(FollowUp).where(FollowUp.lead_id == lead.id, FollowUp.status == "pending")
                    .values(status="skipped", note="The lead opted out"))
@@ -150,7 +152,9 @@ def opt_in(db: Session, user_id: int, phone: str, source: str) -> bool:
         return False
     for r in rows:
         db.delete(r)
+    from . import consent
     for lead in _leads(db, user_id, phone):
+        consent.restore(db, lead, source)
         lead.opted_out_at = None
         add_event(db, lead, "opt_in", "Messages resumed",
                   "They replied START on WhatsApp." if source == "whatsapp" else

@@ -7,10 +7,11 @@ import { LoadError } from "../../components/LoadError";
 import { del, get, patch, post } from "../../lib/api";
 import { useAuth, useIsClient } from "../../lib/auth";
 import { useAction, useApi } from "../../lib/hooks";
-import { useOnboarding } from "../../components/AppLayout";
+import { useOnboarding, useProjectsContext } from "../../components/AppLayout";
 // Owner-only, and its own chunk: customers never download the AI providers screen.
 const ProvidersPanel = lazy(() => import("../../components/ProvidersPanel"));
 import { TeamPanel } from "../../components/Team";
+import { PlanPicker } from "../../components/PlanPicker";
 import { AgentSwitch } from "../../components/Agents";
 import { currentDevice, needsInstall, pushSupported, turnOffPhoneAlerts, turnOnPhoneAlerts } from "../../lib/push";
 
@@ -52,7 +53,7 @@ function Profile() {
         <h2 className="mb-4 font-semibold text-strong">Profile</h2>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); run(async () => { const d = await patch("/api/auth/profile", canRename ? f : { name: f.name }); setUser({ ...user, ...d.user, workspace: d.workspace || null }); }, "Profile updated"); }}>
           <Field label="Name"><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
-          <Field label={ws ? "Business name (this client)" : "Company"}><input className="input" value={f.company} disabled={!canRename} onChange={(e) => setF({ ...f, company: e.target.value })} /></Field>
+          <Field label={ws ? "Business name (this project)" : "Business name"}><input className="input" value={f.company} disabled={!canRename} onChange={(e) => setF({ ...f, company: e.target.value })} /></Field>
           <Field label="Email" hint="Verified"><input className="input opacity-60" value={user.email} disabled /></Field>
           <Button type="submit" busy={busy}>Save</Button>
         </form>
@@ -121,7 +122,8 @@ function YourData() {
 /** One plain line about the plan, and this month's pictures, videos and call minutes (layman walkthrough 2026-11-29:
  *  no way to see the plan or what was used, while pricing talked about both early access and a trial). */
 function PlanLine() {
-  const { data } = useApi("/api/billing", null);
+  const { data, reload } = useApi("/api/billing", null);
+  const [picking, setPicking] = useState(false);
   if (!data) return null;
   const used = Object.fromEntries((data.usage || []).map((u) => [u.meter, u]));
   // Counts only while plans are on: during early access not everything is metered, so the numbers would be wrong.
@@ -135,7 +137,13 @@ function PlanLine() {
       <h2 className="font-semibold text-strong">Your plan</h2>
       <p className="mt-1 text-sm text-ink">{plan}</p>
       {parts.length > 0 && <p className="mt-1 text-sm text-muted">This month: {parts.join(" · ")}.</p>}
-      <Link to="/pricing" className="mt-2 inline-block text-sm font-medium text-brand hover:underline">See the plans</Link>
+      {data.status === "past_due" && <p className="mt-1 text-sm text-danger">Your last payment didn't go through. Pay again to keep your plan.</p>}
+      {data.payments_enabled && data.enforced ? (
+        data.pays_here
+          ? <Button size="sm" className="mt-3" onClick={() => setPicking(true)}>{data.status === "active" ? "Change plan" : "Choose a plan"}</Button>
+          : <p className="mt-2 text-sm text-muted">The owner of this business looks after the plan.</p>
+      ) : <Link to="/pricing" className="mt-2 inline-block text-sm font-medium text-brand hover:underline">See the plans</Link>}
+      {data.payments_enabled && <PlanPicker open={picking} onClose={() => setPicking(false)} billing={data} onPaid={reload} />}
     </Card>
   );
 }
@@ -243,6 +251,7 @@ export default function Settings() {
   const { user } = useAuth();
   const owner = !!user?.is_admin;  // AI providers are the platform owner's business, not the customer's
   const isClient = useIsClient();   // view-only clients don't manage connected accounts
+  const projects = useProjectsContext();
   const tab = (params.get("tab") === "providers" && !owner ? "profile" : params.get("tab")) || "profile";
   useEffect(() => {
     if (params.get("connected")) toast.success(`${params.get("connected")} connected`);
@@ -250,7 +259,10 @@ export default function Settings() {
   }, [params]);
   return (
     <div>
-      <PageHeader icon={SettingsIcon} tone="slate" title="Settings" subtitle="Your profile, team and connected accounts."
+      <PageHeader icon={SettingsIcon} tone="slate" title="Settings"
+        subtitle={projects.list.length >= 2 && projects.active
+          ? `Team, connected accounts and lead alerts here are for ${projects.active.name} only. Your plan covers all your projects.`
+          : "Your profile, team and connected accounts."}
         actions={<Link to="/app/brand" className="btn-ghost"><Palette className="size-4" /> Brand kit</Link>} />
       <div className="mb-6"><Tabs value={tab} onChange={(v) => setParams({ tab: v })} tabs={[{ value: "profile", label: "Profile" }, { value: "team", label: "Team" }, ...(isClient ? [] : [{ value: "integrations", label: "Accounts" }]), ...(owner ? [{ value: "providers", label: "AI providers" }] : [])]} /></div>
       {tab === "profile" && !isClient && <div className="mb-6"><PlanLine /></div>}

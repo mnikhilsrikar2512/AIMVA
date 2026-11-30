@@ -54,7 +54,11 @@ def import_lead(db: Session, user_id: int, item: dict, campaign: Optional[Campai
     # outnumber a short Hinglish or Telugu answer and hide it from the detector.
     lang = detect(" ".join([*answers.values(), f.get("full_name", "")]).strip())
     extras = [f"{k.replace('_', ' ').capitalize()}: {v}" for k, v in answers.items()]
-    lead = create_lead(db, user_id, bg, name=f.get("full_name", ""), email=f.get("email", ""),
+    from . import consent as C
+    agreed = {"notice": C.META_NOTICE, "ref": (f"form {(campaign.lead_form or {}).get('form_id', '')} · {campaign.name}"
+                                              if campaign else f"lead {lid}")[:160],
+              "call": call_back_on(campaign) and said_call_me(f), "call_notice": C.META_CALL}
+    lead = create_lead(db, user_id, bg, consent=agreed, name=f.get("full_name", ""), email=f.get("email", ""),
                        phone=f.get("phone_number", ""), message="\n".join(extras)[:2400] or None, source="meta",
                        source_ref=lid[:120], event={"title": f"Lead form · {campaign.name}" if campaign else "Meta lead form"},
                        campaign_id=campaign.id if campaign else None, product_id=campaign.product_id if campaign else None)

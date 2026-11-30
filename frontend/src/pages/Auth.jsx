@@ -10,6 +10,7 @@ import { get, post } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { rememberSignupHint } from "../lib/signupHint";
 import { Mascot, stageSize } from "../components/Mascot";
+import { Captcha } from "../components/Captcha";
 
 /**
  * Sign-in, sign-up and verify keep their flow and take the new colours (design.md v3). Form on white on the left;
@@ -207,6 +208,8 @@ export function LoginPage() {
 
 export function SignupPage() {
   const [form, setForm] = useState({ name: "", email: "", company: "", password: "" });
+  const [captcha, setCaptcha] = useState("");
+  const [tries, setTries] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const navigate = useNavigate();
@@ -219,11 +222,13 @@ export function SignupPage() {
     setBusy(true);
     setError("");
     try {
-      const d = await post("/api/auth/signup", form);
+      const d = await post("/api/auth/signup", { ...form, captcha });
       devNotice(d.dev_code);
       navigate(`/verify?email=${encodeURIComponent(form.email)}`);
     } catch (err) {
       setError(err.message);
+      setCaptcha("");
+      setTries((n) => n + 1);  // each check answer works once
     } finally {
       setBusy(false);
     }
@@ -253,6 +258,7 @@ export function SignupPage() {
           <PasswordInput value={form.password} onChange={set("password")} autoComplete="new-password" />
           <StrengthBar pw={form.password} />
         </Field>
+        <Captcha onToken={setCaptcha} resetKey={tries} />
         <Button type="submit" busy={busy} className="h-11 w-full">Create account</Button>
         <p className="text-center text-xs leading-relaxed text-muted">
           By creating an account you agree to the <Link to="/terms" target="_blank" className="underline underline-offset-2 hover:text-strong">Terms</Link> and
@@ -394,6 +400,8 @@ export function VerifyPage() {
 export function ForgotPage() {
   const [step, setStep] = useState("email");
   const [email, setEmail] = useState("");
+  const [captcha, setCaptcha] = useState("");
+  const [tries, setTries] = useState(0);
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -406,11 +414,13 @@ export function ForgotPage() {
     setBusy(true);
     setError("");
     try {
-      const d = await post("/api/auth/forgot-password", { email });
+      const d = await post("/api/auth/forgot-password", { email, captcha });
       devNotice(d.dev_code);
       setStep("reset");
     } catch (err) {
       setError(err.message);
+      setCaptcha("");
+      setTries((n) => n + 1);
     } finally {
       setBusy(false);
     }
@@ -444,6 +454,7 @@ export function ForgotPage() {
           <Field label="Email">
             <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
           </Field>
+          <Captcha onToken={setCaptcha} resetKey={tries} />
           <Button type="submit" busy={busy} className="h-11 w-full">Send reset code</Button>
         </form>
       ) : (

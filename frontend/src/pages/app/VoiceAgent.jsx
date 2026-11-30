@@ -15,6 +15,7 @@ import { ChangesPanel, CompareText, ModuleFrame, ToolbarTitle, usePanelOpen } fr
 import { api, get, patch, post, put } from "../../lib/api";
 import { timeAgo, useAction, useApi } from "../../lib/hooks";
 import { speakWithPulse } from "../../lib/audio";
+import { CallNotes, callHeadline } from "../../components/CallNotes";
 
 const SpeechRecognition = typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition);
 const CanRecord = typeof window !== "undefined" && !!window.MediaRecorder && !!navigator.mediaDevices?.getUserMedia;
@@ -435,7 +436,10 @@ export default function VoiceAgent() {
                 {mine.slice(0, 20).map((c) => (
                   <li key={c.id}>
                     <button type="button" onClick={() => setViewCall(c)} className="flex w-full items-center gap-3 border-b border-line py-2.5 text-left hover:bg-surface-2/60">
-                      <span className="flex-1 truncate text-strong">{c.to_number || "Practice call"}</span>
+                      <span className="min-w-0 flex-1 truncate">
+                        <span className="text-strong">{c.to_number || "Practice call"}</span>
+                        {callHeadline(c) && <span className="text-muted"> · {callHeadline(c)}</span>}
+                      </span>
                       <span className="text-xs text-muted">{STATUS[c.status] || c.status}</span>
                       <span className="w-16 text-right text-xs tabular-nums text-muted">{timeAgo(c.created_at)}</span>
                     </button>
@@ -467,13 +471,8 @@ export default function VoiceAgent() {
       </Modal>
       <Modal open={!!viewCall} onClose={() => setViewCall(null)} title="Call">
         {viewCall && (
-          <div className="space-y-2 text-sm">
-            {viewCall.transcript.map((t, i) => <p key={i}><span className="font-medium text-strong">{t.role === "agent" ? "Assistant" : "Caller"}:</span> <span className="text-ink">{t.text}</span></p>)}
-            {Object.keys(viewCall.answers || {}).length > 0 && (
-              <dl className="mt-4 border-t border-line pt-3">
-                {Object.entries(viewCall.answers).map(([q, a]) => <div key={q} className="py-1"><dt className="text-muted">{q}</dt><dd className="text-strong">{a}</dd></div>)}
-              </dl>
-            )}
+          <div>
+            <CallNotes notes={viewCall.notes} transcript={viewCall.transcript} />
           </div>
         )}
       </Modal>

@@ -322,7 +322,7 @@ export function AuroraFinale({ user }) {
 const HUB_LEFT = [
   { icon: Globe, name: "Pages", text: "Landing pages with a lead form, on your own domain.", tour: "page" },
   { icon: Image, name: "Pictures and videos", text: "Ad pictures and promo videos from one sentence.", tour: "page" },
-  { icon: Megaphone, name: "Campaigns", text: "Meta, Google and LinkedIn ads, drafted in your account.", tour: "page" },
+  { icon: Megaphone, name: "Campaigns", text: "Facebook and Instagram ads, drafted in your account.", tour: "page" },
 ];
 const HUB_RIGHT = [
   { icon: MessageCircle, name: "WhatsApp", text: "A welcome in seconds, follow-ups on day 2 and day 7.", tour: "reply" },

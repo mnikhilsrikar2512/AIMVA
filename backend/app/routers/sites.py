@@ -1398,11 +1398,38 @@ def can_call_back(user_id: int) -> bool:
         return get_integration(db, user_id, "twilio") is not None
 
 
+def _notice_script(s: Site) -> str:
+    """Every lead form shows the consent notice (app/consent.py FORM_NOTICE) and a link to the privacy notice, added
+    when the page is served so pages made before the notice existed, and AI-written pages, get it too. A form with its
+    own "I agree" box keeps its box. Also stamps when the form was shown, so instant bot submissions can be dropped."""
+    from .. import consent as C
+    text = json.dumps(H.escape(C.FORM_NOTICE))
+    href = json.dumps(H.escape(f"{settings.public_url}/s/{s.slug}/privacy"))
+    return ("<script>(function(){var t=Date.now();document.querySelectorAll('form[data-aimva-lead]').forEach(function(f){"
+            "var i=document.createElement('input');i.type='hidden';i.name='aimva_t';f.appendChild(i);"
+            "f.addEventListener('submit',function(){i.value=String(Date.now()-t)},true);"
+            "if(f.querySelector('[name=consent]')||f.querySelector('.aimva-notice'))return;"
+            "var p=document.createElement('p');p.className='aimva-notice';"
+            "p.style.cssText='font-size:12px;line-height:1.5;opacity:.72;margin:10px 0 0';"
+            f"p.innerHTML={text}+' <a href='+JSON.stringify({href})+' target=\"_blank\" rel=\"noopener\" style=\"color:inherit\">Privacy notice</a>';"
+            "var b=f.querySelector('[type=submit],button');if(b&&b.parentNode===f)f.insertBefore(p,b.nextSibling);else f.appendChild(p);"
+            "})})();</script>")
+
+
+def _with_notice(html: str, s: Site) -> str:
+    if "data-aimva-lead" not in html:
+        return html
+    script = _notice_script(s)
+    out, n = re.subn(r"</body\s*>", lambda m: script + m.group(0), html, count=1, flags=re.I)
+    return out if n else html + script
+
+
 def with_nav(html: str, s: Site, current: str = "", base: str = "") -> str:
     html = html.replace('href="#aimva-home"', f'href="{H.escape(base or f"/s/{s.slug}")}"')
     if 'name="callback"' in html and not can_call_back(s.user_id):
         html = _CALLBACK_LABEL.sub("", html)  # no phone line yet: don't promise a call within a minute
     html = add_motion(html)  # animations and interactions, added when the page is served so every page gets the latest
+    html = _with_notice(html, s)
     nav = nav_html(s, current, base)
     if not nav:
         return html
@@ -2074,6 +2101,9 @@ async def public_lead(slug: str, request: Request, bg: BackgroundTasks, db: Sess
     get = lambda k, n: str(form.get(k, "") or "")[:n].strip()
     if get("website", 200):  # honeypot: people never see this field, bots fill it in
         return {"ok": True}
+    shown = get("aimva_t", 12)
+    if shown.isdigit() and int(shown) < 1500:  # sent within 1.5 s of the page opening: a script, not a person
+        return {"ok": True}
     name, email, phone, message = get("name", 160), get("email", 255), get("phone", 40), get("message", 2000)
     # One phone number or email can't be submitted over and over, so the form can't be used to make the
     # Concierge keep messaging someone's WhatsApp.
@@ -2102,11 +2132,15 @@ async def public_lead(slug: str, request: Request, bg: BackgroundTasks, db: Sess
     utm = ", ".join(f"{k}={get(k, 100)}" for k in ("utm_source", "utm_medium", "utm_campaign") if get(k, 100))
     if utm:
         message = (message + f"\nCame from: {utm}").strip()
-    lead = create_lead(db, s.user_id, bg, name=name, email=email, phone=phone, message=message[:2400],
+    wants_call = get("callback", 10).lower() in ("yes", "on", "true", "1")
+    from .. import consent as C
+    agreed = {"notice": C.FORM_CHECKBOX if get("consent", 10) else C.FORM_NOTICE, "ref": f"{s.slug} ({s.name})"[:160],
+              "ip": ip, "user_agent": request.headers.get("user-agent", ""), "call": wants_call and bool(phone),
+              "call_notice": C.CALL_CHECKBOX}
+    lead = create_lead(db, s.user_id, bg, name=name, email=email, phone=phone, message=message[:2400], consent=agreed,
                        source="website", source_ref=s.slug, event={"title": f"{action or 'Submitted the form'} on {s.name}"},
                        product_id=s.product_id or (campaign.product_id if campaign else None),
                        campaign_id=campaign.id if campaign else None)
-    wants_call = get("callback", 10).lower() in ("yes", "on", "true", "1")
     if wants_call and phone and (s.brief or {}).get("contact_mode", "own_phone") != "own_phone":
         request_callback(db, s, lead, phone, bg)
     return {"ok": True}

@@ -39,6 +39,15 @@ def record_stat(db: Session, c: Campaign, source: str = "manual", day: Optional[
     st.spend, st.impressions, st.clicks, st.source = c.spend, c.impressions, c.clicks, source
 
 
+NOT_YET = "This ad platform isn't available yet. Meta ads (Facebook and Instagram) are ready to use."
+
+
+def _platform_on(platform: str) -> None:
+    """Google Ads and LinkedIn stay switched off until they are tested live (settings.feature_*)."""
+    if platform not in settings.ad_platforms():
+        raise HTTPException(400, NOT_YET)
+
+
 def campaign_out(c: Campaign) -> dict:
     ctr = round(c.clicks / c.impressions * 100, 2) if c.impressions else 0
     return {"id": c.id, "platform": c.platform, "name": c.name, "objective": c.objective,
@@ -84,6 +93,8 @@ def list_campaigns(platform: str = "", user: User = Depends(current_user), db: S
 
 @router.post("")
 def create_campaign(body: CampaignIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if body.platform in PLATFORMS:
+        _platform_on(body.platform)
     if body.platform not in PLATFORMS:
         raise HTTPException(400, "Platform must be meta, google, linkedin or other.")
     _check_product(db, user, body.product_id)
@@ -138,6 +149,7 @@ def update_campaign(cid: int, body: CampaignPatch, user: User = Depends(current_
             from ..meta_leads import mark_paused
             mark_paused(c)
     elif c.external_id and c.platform in ("google", "linkedin") and body.status in ("active", "paused"):
+        _platform_on(c.platform)
         from .. import ad_platforms
         set_status = ad_platforms.google_set_status if c.platform == "google" else ad_platforms.linkedin_set_status
         set_status(db, c, oauth_access_token(db, user.id, c.platform), body.status)
@@ -181,6 +193,7 @@ def publish(cid: int, user: User = Depends(current_user), db: Session = Depends(
     if c.platform == "other":
         raise HTTPException(400, "This campaign runs outside AIMVA. Mark it active and enter its results by hand.")
     if c.platform != "meta":
+        _platform_on(c.platform)
         from .. import ad_platforms
         label = "Google Ads" if c.platform == "google" else "LinkedIn Campaign Manager"
         if not get_integration(db, user.id, c.platform):
@@ -256,6 +269,7 @@ def sync_insights(cid: int, bg: BackgroundTasks, user: User = Depends(current_us
     """Pull spend/impressions/clicks and (if a lead form id is set) new leads from Meta."""
     c = _own(db, user, cid)
     if c.platform in ("google", "linkedin") and c.external_id:
+        _platform_on(c.platform)
         from .. import ad_platforms
         sync = ad_platforms.google_sync if c.platform == "google" else ad_platforms.linkedin_sync
         sync(db, c, oauth_access_token(db, user.id, c.platform))
