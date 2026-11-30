@@ -108,7 +108,7 @@ export default function ImageGen() {
     const best = options.find((o) => o.available && !o.free) || options.find((o) => o.available) || options[0];
     return best ? { provider: best.ref, model: best.model, max: best.max_count || 1 } : { provider: "", model: "", max: 1 };
   };
-  const make = async (prompt, refs = []) => {
+  const make = async (prompt, refs = [], look = null) => {
     const pic = refs.find((r) => r.kind === "image");
     const e = engine();
     const max = e.max || options.find((o) => o.ref === e.provider)?.max_count || 1;
@@ -119,7 +119,7 @@ export default function ImageGen() {
     try {
       const out = await post("/api/content/image", {
         prompt, provider: e.provider, model: e.model || "", size_auto: true, count, ...(pic ? { reference: pic.ref } : {}),
-        use_brand: !!brandKit?.is_set_up, ...(admin ? { style: adv.style || null, negative_prompt: adv.negative_prompt, seed: adv.seed } : {}),
+        use_brand: !!brandKit?.is_set_up, style: look || (admin ? adv.style || null : null), ...(admin ? { negative_prompt: adv.negative_prompt, seed: adv.seed } : {}),
       });
       setAssets((a) => [...out, ...a]);
       setSelId(out[0]?.id ?? null);
@@ -184,7 +184,7 @@ export default function ImageGen() {
       <div>
         <PageHeader title="Pictures" />
         {hiddenUpload}
-        <ModulePrompt moduleKey="pictures" given={given.current} busy={!!making} submitLabel="Make pictures" onSubmit={make} attach="images"
+        <ModulePrompt moduleKey="pictures" given={given.current} busy={!!making} submitLabel="Make pictures" onSubmit={make} attach="images" styles="image"
           disabled={optsLoading} note={failed}
           outcome="You'll get pictures in your colours, ready for posts, ads and your page."
           secondary={<span className="flex flex-wrap gap-x-5 gap-y-2">

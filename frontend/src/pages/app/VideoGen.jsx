@@ -75,12 +75,12 @@ export default function VideoGen() {
   const versions = chain.map((a, i) => ({ id: a.id, number: i + 1, request: said(a, i === 0), by: a.by, created_at: a.created_at,
     current: a.id === selId, state: a.status === "queued" && a.params?.stage !== "audio" ? "making" : a.status === "failed" ? "failed" : null })).reverse();
 
-  const make = async (prompt, refs = []) => {
+  const make = async (prompt, refs = [], look = null) => {
     setBusy(true);
     try {
       const e = engine || {};
       const pic = refs.find((r) => r.kind === "image");
-      const out = await post("/api/content/video", { prompt, aspect_auto: true, add_sound: true, use_brand: !!brandKit?.is_set_up, ...(pic ? { start_ref: pic.ref } : {}),
+      const out = await post("/api/content/video", { prompt, aspect_auto: true, add_sound: true, use_brand: !!brandKit?.is_set_up, style: look, ...(pic ? { start_ref: pic.ref } : {}),
         ...(e.provider ? { provider: e.provider, model: e.model || "" } : {}) });
       setAssets((a) => [out, ...a]);
       setSelId(out.id); setView("work");
@@ -93,7 +93,7 @@ export default function VideoGen() {
       const p = sel.params || {};
       const root = byId.get(rootOf(sel)) || sel;
       const out = await post("/api/content/video", { prompt: root.prompt, parent_id: sel.id, request, aspect_ratio: p.aspect_ratio || "16:9",
-        duration: String(p.duration || "5s"), add_sound: !p.has_audio, use_brand: !!p.brand });
+        duration: String(p.duration || "5s"), add_sound: !p.has_audio, use_brand: !!p.brand, style: p.style || null });
       setAssets((a) => [out, ...a]);
       setSelId(out.id);
       return true;
@@ -161,7 +161,7 @@ export default function VideoGen() {
     return (
       <div>
         <PageHeader title="Videos" />
-        <ModulePrompt moduleKey="videos" given={given.current} busy={busy} submitLabel="Make the video" onSubmit={make} attach="images" disabled={optsLoading}
+        <ModulePrompt moduleKey="videos" given={given.current} busy={busy} submitLabel="Make the video" onSubmit={make} attach="images" styles="video" disabled={optsLoading}
           outcome="You'll get a short video with sound. It takes a few minutes, and you can leave this page."
           secondary={assets.length > 0 && <button type="button" className="font-medium text-brand hover:underline" onClick={() => setView(sel ? "work" : "all")}>Back to my videos</button>} />
         {advanced}

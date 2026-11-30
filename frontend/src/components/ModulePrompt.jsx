@@ -1,11 +1,12 @@
 // Every module starts from one prompt (design.md 5.1): the first visit shows only the prompt, already written from
 // the business profile, with one line saying what will come out. Pressing Enter as is works.
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, FileText, Paperclip, X } from "lucide-react";
+import { ArrowRight, FileText, Paperclip, Sparkles, X } from "lucide-react";
 import { get } from "../lib/api";
 import { Button, cx } from "./ui";
 import { Mascot, stageSize } from "./Mascot";
 import { ACCEPT_ALL, ACCEPT_IMAGES, useReferenceUpload } from "./References";
+import { StyleChip, StyleMenu, slashAt, useStyleMenu, useStyles } from "./StylePicker";
 
 const AUTO_KEY = "aimva_autorun";
 /** Home calls this before opening a module with ?prompt=: that module then runs the sentence without a second press. */
@@ -40,13 +41,39 @@ export function useModulePrompt(key, given) {
  * `attach`: what the paperclip takes ("all": pictures and documents, "images", or false for none). The files go to
  * onSubmit(prompt, refs) as uploaded reference files ({id, ref, kind, url, filename}): pictures guide what is made,
  * documents brief the AI writer (owner, 2026-11-29: "no upload feature in the input box").
+ * `styles`: "image" or "video" adds the look picker ("/" in the box, or the style button); the pick goes to
+ * onSubmit(prompt, refs, styleId).
  */
-export function ModulePrompt({ moduleKey, given, outcome, submitLabel, onSubmit, busy, secondary, className, disabled, note, minH, attach = "all" }) {
+export function ModulePrompt({ moduleKey, given, outcome, submitLabel, onSubmit, busy, secondary, className, disabled, note, minH, attach = "all", styles }) {
   const [{ prompt, line, loading }, setPrompt] = useModulePrompt(moduleKey, given);
   const [refs, setRefs] = useState([]);
   const [uploading, upload] = useReferenceUpload((r) => setRefs((all) => [...all, r]));
   const fileRef = useRef(null);
   const ref = useRef(null);
+  const styleList = useStyles(styles);
+  const menu = useStyleMenu(styleList);
+  const [look, setLook] = useState(null);
+  const pickLook = (st) => {
+    if (menu.slash) {  // take the typed "/word" out of the sentence
+      const { start, end } = menu.slash;
+      const next = (prompt.slice(0, start) + prompt.slice(end)).replace(/^\s+/, "").replace(/\s{2,}/g, " ");
+      setPrompt(next);
+      requestAnimationFrame(() => { const el = ref.current; if (el) { const at = Math.min(start, next.length); el.focus(); el.setSelectionRange(at, at); } });
+    } else ref.current?.focus();
+    setLook(st); menu.close();
+  };
+  const typed = (e) => {
+    setPrompt(e.target.value);
+    menu.setSlash(styles ? slashAt(e.target.value, e.target.selectionStart) : null);
+  };
+  const menuKeys = (e) => {
+    if (!menu.open) return false;
+    const n = menu.items.length;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (n) menu.setActive((i) => (i + (e.key === "ArrowDown" ? 1 : n - 1)) % n); return true; }
+    if ((e.key === "Enter" || e.key === "Tab") && n) { e.preventDefault(); pickLook(menu.items[menu.active]); return true; }
+    if (e.key === "Escape") { e.preventDefault(); menu.close(); return true; }
+    return false;
+  };
   useEffect(() => {  // cursor at the end of the written prompt
     const el = ref.current;
     if (el && !loading) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
@@ -61,7 +88,7 @@ export function ModulePrompt({ moduleKey, given, outcome, submitLabel, onSubmit,
   }, [busy]);
   const submit = (e) => {
     e?.preventDefault();
-    if (prompt.trim() && !busy && !disabled && !uploading) { onSubmit(prompt.trim(), refs); setRefs([]); }
+    if (prompt.trim() && !busy && !disabled && !uploading) { onSubmit(prompt.trim(), refs, look?.id || null); setRefs([]); }
   };
   // Asked from Home: run it straight away instead of asking twice (plan S3). Only the exact sentence Home sent, once.
   // Also waits while the page is still `disabled` (e.g. its engine list is loading): before, the request went out
@@ -87,10 +114,15 @@ export function ModulePrompt({ moduleKey, given, outcome, submitLabel, onSubmit,
         {secondary && <div className="text-sm">{secondary}</div>}
       </div>
       <div className="sticky bottom-2 z-10 rounded-[14px] bg-surface shadow-lg ring-1 ring-line-strong focus-within:ring-2 focus-within:ring-brand/50 md:bottom-4">
+        {menu.open && <StyleMenu id="look-menu" items={menu.items} active={menu.active} onPick={pickLook} onHover={menu.setActive} />}
         <textarea ref={ref} rows={2} className="block max-h-48 w-full resize-none rounded-t-[14px] bg-transparent px-4 py-3.5 text-base text-strong placeholder:text-muted focus:outline-none [field-sizing:content]"
-          value={prompt} onChange={(e) => setPrompt(e.target.value)} maxLength={1000} disabled={busy || loading} aria-label="What should it make?"
-          placeholder={loading ? "" : "Say what you want, the way you'd tell a friend."}
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) submit(e); }} />
+          value={prompt} onChange={typed} maxLength={1000} disabled={busy || loading} aria-label="What should it make?"
+          placeholder={loading ? "" : styles ? "Say what you want, the way you'd tell a friend. Type / for a style." : "Say what you want, the way you'd tell a friend."}
+          aria-controls={menu.open ? "look-menu" : undefined} aria-expanded={styles ? menu.open : undefined}
+          aria-activedescendant={menu.open && menu.items[menu.active] ? `look-menu-${menu.items[menu.active].id}` : undefined}
+          onBlur={() => menu.close()}
+          onKeyDown={(e) => { if (menuKeys(e)) return; if (e.key === "Enter" && !e.shiftKey) submit(e); }} />
+        {look && <div className="flex px-3 pb-2"><StyleChip style={look} onClear={() => setLook(null)} /></div>}
         {refs.length > 0 && (
           <ul className="flex flex-wrap gap-2 px-3 pb-2" aria-label="Attached files">
             {refs.map((r) => (
@@ -112,6 +144,13 @@ export function ModulePrompt({ moduleKey, given, outcome, submitLabel, onSubmit,
                 <Paperclip className="size-4" />
               </Button>
             </>
+          )}
+          {styles && styleList.length > 0 && (
+            <Button type="button" variant="ghost" size="sm" disabled={busy || loading} onMouseDown={(e) => e.preventDefault()}
+              onClick={() => { menu.setSlash(null); menu.setButton(!menu.button); ref.current?.focus(); }}
+              title="Pick a style: cinematic, animation, anime and more" aria-label="Pick a style" aria-expanded={menu.open}>
+              <Sparkles className="size-4" />
+            </Button>
           )}
           <span className="mr-auto hidden text-xs text-faint sm:block">{attach ? "Attach a picture or document · " : ""}Enter to send</span>
           <Button type="submit" variant="accent" busy={busy} disabled={!prompt.trim() || loading || disabled || uploading}>{submitLabel} <ArrowRight className="size-4" /></Button>
