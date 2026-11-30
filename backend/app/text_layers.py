@@ -53,12 +53,22 @@ def needs_complex_layout(text: str) -> bool:
 
 
 WEIGHTS = {"regular": 400, "bold": 700, "black": 900}
+# Typefaces the owner can pick (2026-11-30). Latin letters only: Indian scripts always use Noto so they stay shaped right.
+FACES = {"elegant": {"*": "DMSerifDisplay-Regular.ttf"}, "strong": {"*": "Anton-Regular.ttf"},
+         "friendly": {"regular": "Poppins-Regular.ttf", "bold": "Poppins-Bold.ttf", "black": "Poppins-Black.ttf"},
+         "hand": {"regular": "Kalam-Regular.ttf", "bold": "Kalam-Bold.ttf", "black": "Kalam-Bold.ttf"}}
 
 
 @lru_cache(maxsize=128)
-def font(script: Optional[str], size: int, weight: str) -> ImageFont.FreeTypeFont:
-    """weight is "regular", "bold" or "black" (older callers pass "Regular"/"Bold")."""
+def font(script: Optional[str], size: int, weight: str, face: str = "clean") -> ImageFont.FreeTypeFont:
+    """weight is "regular", "bold" or "black" (older callers pass "Regular"/"Bold"); face is one of FACES or "clean"."""
     weight = weight.lower()
+    files = FACES.get(face) if not script else None
+    if files:
+        try:
+            return ImageFont.truetype(str(FONTS / (files.get(weight) or files.get("*") or files["bold"])), size)
+        except OSError:
+            log.warning("Font missing: %s", face)
     path = FONTS / "noto" / f"NotoSans{script}.ttf" if script else LATIN
     try:
         f = ImageFont.truetype(str(path), size)
@@ -88,21 +98,37 @@ def _contrast(rgb: tuple) -> tuple:
     return (20, 20, 20) if (0.299 * r + 0.587 * g + 0.114 * b) > 150 else (255, 255, 255)
 
 
-def _words(text: str, size: int, weight: str):
-    return [(w, font(script_of(w), size, weight)) for w in text.split()]
+@lru_cache(maxsize=2048)
+def _has(face: str, ch: str) -> bool:
+    """Whether this typeface draws ch (DM Serif has no ₹, 2026-11-30): a missing letter is drawn as the empty box."""
+    f = font(None, 48, "bold", face)
+
+    def ink(c):
+        im = Image.new("L", (96, 96))
+        ImageDraw.Draw(im).text((8, 8), c, font=f, fill=255)
+        return im.tobytes()
+    return ink(ch) != ink("\U0010FFFD")
+
+
+def _face_for(word: str, face: str) -> str:
+    return face if face == "clean" or all(_has(face, c) for c in word) else "clean"
+
+
+def _words(text: str, size: int, weight: str, face: str = "clean"):
+    return [(w, font(script_of(w), size, weight, _face_for(w, face))) for w in text.split()]
 
 
 def _width(draw, words, space: float) -> float:
     return sum(draw.textlength(w, font=f) for w, f in words) + space * max(0, len(words) - 1)
 
 
-def _lines(draw, text: str, size: int, weight: str, max_w: float) -> list:
+def _lines(draw, text: str, size: int, weight: str, max_w: float, face: str = "clean") -> list:
     """Wrap by words; each line is a list of (word, font). Typed line breaks are kept."""
     out = []
-    space = draw.textlength(" ", font=font(None, size, weight))
+    space = draw.textlength(" ", font=font(None, size, weight, face))
     for para in text.splitlines() or [""]:
         cur = []
-        for item in _words(para, size, weight):
+        for item in _words(para, size, weight, face):
             trial = cur + [item]
             if cur and _width(draw, trial, space) > max_w:
                 out.append(cur)
@@ -174,14 +200,15 @@ def render(img: Image.Image, layers: List[dict]) -> Image.Image:
             continue
         size = max(10, int(W * min(0.2, max(0.02, float(layer.get("size", 0.06))))))
         weight = _weight(layer)
+        face = layer.get("face") if layer.get("face") in FACES else "clean"
         align = layer.get("align") if layer.get("align") in ("left", "right") else "center"
         colour = _hex(layer.get("color", "#ffffff"))
         accent = _hex(layer.get("accent"), None) if layer.get("accent") else None
         bg = layer.get("bg", "none")
         over = Image.new("RGBA", base.size, (0, 0, 0, 0))
         draw = ImageDraw.Draw(over)
-        space = draw.textlength(" ", font=font(None, size, weight))
-        lines = _lines(draw, text, size, weight, W * 0.88)
+        space = draw.textlength(" ", font=font(None, size, weight, face))
+        lines = _lines(draw, text, size, weight, W * 0.88, face)
         line_h = int(size * _leading(weight))
         widths = [_width(draw, line, space) for line in lines]
         block_w, block_h = max(widths or [0]), line_h * len(lines)

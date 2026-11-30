@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowUp, ChevronDown, Expand, Eye, ImageUp, Palette, Plus, Redo2, Search, SlidersHorizontal, Trash2, Type, Undo2, Wand2, X } from "lucide-react";
+import { ArrowLeft, ArrowUp, ChevronDown, Expand, Eye, FlipHorizontal2, Hand, ImageUp, Palette, Plus, Redo2, Search, SlidersHorizontal, Trash2, Type, Undo2, Wand2, X } from "lucide-react";
 import { Button, Field, Tabs, cx } from "./ui";
 import { Dialog, DialogContent, DialogTitle } from "./shadcn/dialog";
 import { post } from "../lib/api";
@@ -22,6 +22,10 @@ const TEXT_LOOKS = [["none", "Plain"], ["band", "Band"], ["pill", "Button"]];
 const onColour = (hex) => { const n = parseInt(hex.slice(1), 16); return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 150 ? "#141414" : "#ffffff"; };
 const newLayer = (x = 0.5, y = 0.5) => ({ id: Date.now() + Math.random(), text: "", x, y, size: 0.06, color: "#ffffff", weight: "bold", bg: "none" });
 // A designed button in the brand's colour (or marigold), placed bottom left like the ones new pictures get.
+// Typefaces match app/text_layers.py FACES; the same font files are in /fonts so the preview is what gets drawn.
+const FACES = [["clean", "Clean"], ["elegant", "Elegant"], ["strong", "Strong"], ["friendly", "Friendly"], ["hand", "Handwritten"]];
+const FACE_CSS = { clean: "Inter, 'Noto Sans', system-ui, sans-serif", elegant: "'AIMVA Elegant', Inter, 'Noto Sans', serif",
+  strong: "'AIMVA Strong', Inter, 'Noto Sans', sans-serif", friendly: "'AIMVA Friendly', Inter, 'Noto Sans', sans-serif", hand: "'AIMVA Hand', Inter, 'Noto Sans', cursive" };
 const newButton = (colour) => ({ ...newLayer(0.2, 0.86), text: "Book now", size: 0.045, color: colour || "#F5A524", bg: "pill", align: "left" });
 // Prices, discounts and "free" in a headline take its accent colour (same rule as app/text_layers.py PRICE).
 const PRICE = /^(?:₹|rs\.?|inr)\s?\d[\d,.]*(?:\/-|k)?[!.,:]?$|^\d[\d,.]*(?:%|\/-)\S*$|^(?:free|मुफ़्त|मुफ्त|ఉచితం|இலவசம்)[!.,]?$/i;
@@ -42,14 +46,18 @@ export default function ImageEditor({ asset, open, onClose, onEdited }) {
   const [side, setSide] = useState("versions");
   const [peek, setPeek] = useState(false);
   const [layers, setLayers] = useState([]);
+  const [lift, setLift] = useState(null); // a picked-up piece: { piece, plate, box: [x, y, w, h], label, flip }
   const [busy, run] = useAction();
   const box = useRef(null);
   const composer = useRef(null);
 
   useEffect(() => {
-    if (!open || !asset) return;
-    setVersions([asset]); setAt(0); setPins([]); setActive(null); setText(""); setStyle(null); setEngine("auto"); setSide("versions");
+    if (!open || !asset) { setVersions([]); return; }
+    // The page selects each new version we save; that's the same session, so keep the history, tab and undo.
+    if (versions.some((v) => v.id === asset.id)) return;
+    setVersions([asset]); setAt(0); setPins([]); setActive(null); setText(""); setStyle(null); setEngine("auto"); setSide("versions"); setLift(null);
   }, [open, asset]);
+  useEffect(() => { setLift(null); }, [side, at]);
   const source = versions[at];
   const textBase = source?.params?.text_base_url;
   useEffect(() => {  // reopening a version with text brings its layers back, ready to change
@@ -66,11 +74,19 @@ export default function ImageEditor({ asset, open, onClose, onEdited }) {
   const before = versions[at - 1];
   const shown = peek && before ? before : source;
   const writing = side === "text" && !peek;
-  const shownUrl = writing && textBase ? textBase : shown.url;
+  const moving = side === "move" && !peek;
+  const shownUrl = moving && lift ? lift.plate : writing && textBase ? textBase : shown.url;
 
   const reset = () => { setPins([]); setActive(null); setText(""); setStyle(null); };
   const place = (e) => {
     if (busy || peek) return;
+    if (moving) {
+      if (lift) return;
+      const r = box.current.getBoundingClientRect();
+      const x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+      run(async () => { const got = await post(`/api/content/image/${source.id}/lift`, { x, y }); if (got) setLift({ ...got, flip: false }); });
+      return;
+    }
     if (writing) {
       const r = box.current.getBoundingClientRect();
       if (layers.length < 8) setLayers((l) => [...l, newLayer((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height)]);
@@ -128,7 +144,8 @@ export default function ImageEditor({ asset, open, onClose, onEdited }) {
             {writing && layers.map((l) => (
               <TextMark key={l.id} layer={l} box={box} update={(patch) => setLayers((all) => all.map((x) => (x.id === l.id ? { ...x, ...patch } : x)))} />
             ))}
-            {!peek && !writing && pins.map((p, i) => (
+            {moving && lift && <PieceMark lift={lift} box={box} update={(patch) => setLift((l) => ({ ...l, ...patch }))} />}
+            {!peek && !writing && !moving && pins.map((p, i) => (
               <PinMark key={p.id} pin={p} n={i + 1} open={active === p.id} canSelect={canSelect} busy={busy}
                 onOpen={() => setActive(p.id)} onClose={() => setActive(null)} update={(patch) => update(p.id, patch)}
                 onRemove={() => remove(p.id)} onSend={send} ready={ready} />
@@ -147,7 +164,7 @@ export default function ImageEditor({ asset, open, onClose, onEdited }) {
 
           <div className="mx-auto w-full max-w-3xl shrink-0 px-4 pb-4">
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-            <span>{pins.length ? `${queued.length} spot${queued.length === 1 ? "" : "s"} ready · click again to add more` : "Tip: click anything in the image to change just that spot"}</span>
+            <span>{moving ? (lift ? "Drag it where you want it, then Place it here" : "Tap anything in the picture to pick it up") : pins.length ? `${queued.length} spot${queued.length === 1 ? "" : "s"} ready · click again to add more` : "Tip: click anything in the image to change just that spot"}</span>
             <span className="flex items-center gap-1">
               <span data-repeat className="contents"><IconBtn label="Undo" disabled={busy || at === 0} onClick={() => { setAt(at - 1); reset(); }}><Undo2 className="size-4" /></IconBtn>
               <IconBtn label="Redo" disabled={busy || at >= versions.length - 1} onClick={() => { setAt(at + 1); reset(); }}><Redo2 className="size-4" /></IconBtn></span>
@@ -166,10 +183,15 @@ export default function ImageEditor({ asset, open, onClose, onEdited }) {
         </div>
 
         <aside className="w-full shrink-0 space-y-4 border-t border-ink/5 bg-surface p-4 lg:w-80 lg:overflow-y-auto lg:border-l lg:border-t-0">
-          <Tabs value={side} onChange={setSide} tabs={[{ value: "versions", label: "Versions" }, { value: "text", label: "Text" }, { value: "more", label: "More tools" }]} />
+          <Tabs value={side} onChange={setSide} tabs={[{ value: "versions", label: "Versions" }, { value: "text", label: "Text" }, { value: "move", label: "Move" }, { value: "more", label: "More tools" }]} />
           {side === "text" && (
             <TextPanel layers={layers} setLayers={setLayers} busy={busy}
               onApply={() => tool("text", { layers: layers.filter((l) => l.text.trim()).map(({ id, ...l }) => l) }, "Text saved as a new version")} />
+          )}
+          {side === "move" && (
+            <MovePanel lift={lift} setLift={setLift} busy={busy}
+              onPlace={(keep) => tool("place", { piece: lift.piece, plate: lift.plate, x: lift.box[0], y: lift.box[1], w: lift.box[2], h: lift.box[3],
+                flip: lift.flip, keep, label: lift.label || "" }, keep ? "Moved and saved as a new version" : "Taken out and saved as a new version")} />
           )}
           {side === "versions" && (
             <Versions versions={versions} at={at} busy={busy} onPick={(i) => { setAt(i); reset(); }} onClose={onClose} />
@@ -478,7 +500,7 @@ function TextMark({ layer: l, box, update }) {
         fontWeight: l.weight === "black" ? 900 : l.weight === "bold" ? 700 : 400, color: pill ? undefined : l.color, background: pill ? l.color : undefined,
         lineHeight: l.weight === "black" ? 1.12 : undefined, letterSpacing: l.weight === "black" ? "-0.02em" : undefined,
         boxShadow: pill ? "0 4px 14px -4px rgba(0,0,0,.45)" : undefined,
-        textShadow: l.bg === "none" ? "0 2px 10px rgba(0,0,0,.55)" : undefined, fontFamily: "Inter, 'Noto Sans', system-ui, sans-serif" }}>
+        textShadow: l.bg === "none" ? "0 2px 10px rgba(0,0,0,.55)" : undefined, fontFamily: FACE_CSS[l.face || "clean"], fontSynthesis: "none" }}>
       <span style={pill ? { color: onColour(l.color) } : undefined}>{!l.text ? "Your text" : !l.accent ? l.text
         : l.text.split(/(\s+)/).map((w, i) => (PRICE.test(w) ? <span key={i} style={{ color: l.accent }}>{w}</span> : w))}</span>
     </div>
@@ -500,6 +522,16 @@ function TextPanel({ layers, setLayers, busy, onApply }) {
           <div className="flex flex-wrap items-center gap-1">
             {TEXT_SIZES.map(([k, v]) => <Chip key={k} small on={l.size === v} onClick={() => patch(l.id, { size: v })}>{k}</Chip>)}
             <Chip small on={isBold(l)} onClick={() => patch(l.id, { weight: isBold(l) ? "regular" : "bold" })}><b>B</b></Chip>
+            <span className="ml-auto flex gap-1">
+              {[["left", "⇤"], ["center", "↔"], ["right", "⇥"]].map(([k, v]) => (
+                <Chip key={k} small on={(l.align || "center") === k} aria-label={`Align ${k}`} title={`Align ${k}`} onClick={() => patch(l.id, { align: k })}>{v}</Chip>
+              ))}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Typeface">
+            {FACES.map(([k, v]) => (
+              <Chip key={k} small on={(l.face || "clean") === k} onClick={() => patch(l.id, { face: k })}><span style={{ fontFamily: FACE_CSS[k] }}>{v}</span></Chip>
+            ))}
           </div>
           <div className="flex flex-wrap items-center gap-1">
             {TEXT_LOOKS.map(([k, v]) => <Chip key={k} small on={l.bg === k} onClick={() => patch(l.id, { bg: k })}>{v}</Chip>)}
@@ -522,6 +554,59 @@ function TextPanel({ layers, setLayers, busy, onApply }) {
         </Button>
         <Button size="sm" className="flex-1" busy={busy} onClick={onApply}><Type className="size-4" /> Apply text</Button>
       </div>
+    </div>
+  );
+}
+
+/** A picked-up piece over the picture with its gap painted in. Drag to move, drag the corner to resize (keeps its shape). */
+function PieceMark({ lift, box, update }) {
+  const [x, y, w, h] = lift.box;
+  const track = (e, fn) => {
+    e.stopPropagation(); e.preventDefault();
+    const el = e.currentTarget, r = box.current.getBoundingClientRect(), x0 = e.clientX, y0 = e.clientY, start = lift.box;
+    el.setPointerCapture(e.pointerId);
+    const move = (ev) => update({ box: fn(start, (ev.clientX - x0) / r.width, (ev.clientY - y0) / r.height) });
+    const up = () => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); };
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+  };
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const drag = (e) => track(e, ([bx, by, bw, bh], dx, dy) => [clamp(bx + dx, -bw * 0.8, 1 - bw * 0.2), clamp(by + dy, -bh * 0.8, 1 - bh * 0.2), bw, bh]);
+  const resize = (e) => track(e, ([bx, by, bw, bh], dx) => { const nw = clamp(bw + dx, 0.03, 1.5); return [bx, by, nw, bh * (nw / bw)]; });
+  return (
+    <div className="absolute touch-none outline-dashed outline-2 outline-white/90 [box-shadow:0_0_0_1px_rgba(0,0,0,.35)]" onClick={(e) => e.stopPropagation()}
+      style={{ left: `${x * 100}%`, top: `${y * 100}%`, width: `${w * 100}%`, height: `${h * 100}%` }}>
+      <img src={lift.piece} alt={lift.label || "Picked-up piece"} draggable={false} onPointerDown={drag} role="button" aria-label="Drag to move"
+        className="size-full cursor-move" style={{ transform: lift.flip ? "scaleX(-1)" : undefined }} />
+      <span role="button" aria-label="Drag to resize" title="Drag to resize" onPointerDown={resize}
+        className="absolute -bottom-2 -right-2 size-4 cursor-nwse-resize touch-none rounded border-2 border-white bg-brand shadow-md" />
+    </div>
+  );
+}
+
+function MovePanel({ lift, setLift, busy, onPlace }) {
+  const scale = (f) => setLift((l) => { const [x, y, w, h] = l.box; const nw = Math.min(1.5, Math.max(0.03, w * f)), nh = h * (nw / w);
+    return { ...l, box: [x - (nw - w) / 2, y - (nh - h) / 2, nw, nh] }; });
+  if (!lift) return (
+    <div className="space-y-2 text-sm">
+      <p className="flex items-center gap-1.5 font-semibold text-strong"><Hand className="size-4" /> Tap anything to pick it up</p>
+      <p className="text-xs text-muted">A person, a product, a logo, words in the picture. Then drag it anywhere, make it bigger or smaller, flip it, or take it out. The space it leaves is filled in for you.</p>
+      {busy && <p className="text-xs font-medium text-brand">Picking it up…</p>}
+    </div>
+  );
+  return (
+    <div className="space-y-3 text-sm">
+      <p className="text-xs text-muted">{lift.label ? <>Picked up the <b className="text-strong">{lift.label}</b>. </> : null}Drag it, or drag its corner to resize.</p>
+      <div className="flex flex-wrap gap-1">
+        <Chip small onClick={() => scale(0.9)} disabled={busy}>Smaller</Chip>
+        <Chip small onClick={() => scale(1.1)} disabled={busy}>Bigger</Chip>
+        <Chip small on={lift.flip} onClick={() => setLift((l) => ({ ...l, flip: !l.flip }))} disabled={busy}><FlipHorizontal2 className="inline size-3.5" /> Flip</Chip>
+      </div>
+      <div className="flex gap-2">
+        <Button variant="ghost" size="sm" disabled={busy} onClick={() => onPlace(false)}><Trash2 className="size-4" /> Take it out</Button>
+        <Button size="sm" className="flex-1" busy={busy} onClick={() => onPlace(true)}>Place it here</Button>
+      </div>
+      <button type="button" className="text-xs font-medium text-muted hover:text-strong" disabled={busy} onClick={() => setLift(null)}>Put it back as it was</button>
     </div>
   );
 }
