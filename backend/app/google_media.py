@@ -159,6 +159,30 @@ def edit_image(k: str, image_png: bytes, instruction: str) -> bytes:
     return gemini_images(k, instruction.strip(), w, h, 1, uri)[0]
 
 
+def check_edit(k: str, before_png: bytes, after_png: bytes, ask: str) -> dict:
+    """Look at an edit before the owner does: {"ok": bool, "fix": "what to do differently"}. A cheap text-model call.
+    Any failure counts as ok, so a checker hiccup never blocks an edit."""
+    import json as _json
+    model = _env("GEMINI_MODEL", "gemini-3.5-flash")
+    q = ("Picture 1 is before, picture 2 is after an edit. The owner asked: \"" + ask[:400] + "\". Owners type loosely "
+         "(typos, vague words); read what they most likely meant. Vague words like 'nice' or 'better' mean improve what is "
+         "there (light, colour, clarity), not add new objects or decorations. Answer ONLY JSON: {\"ok\": true|false, "
+         "\"fix\": \"one short instruction for a better attempt, or empty\"}. ok is false if the ask was not fully done "
+         "(for example only part of the object changed), if something unasked was added, or if other parts changed or "
+         "got blurred or words got damaged.")
+    parts = [{"text": q}, {"inlineData": {"mimeType": "image/png", "data": base64.b64encode(before_png).decode()}},
+             {"inlineData": {"mimeType": "image/png", "data": base64.b64encode(after_png).decode()}}]
+    try:
+        data = _post(f"models/{model}:generateContent", k, {"contents": [{"role": "user", "parts": parts}],
+                     "generationConfig": {"responseMimeType": "application/json", "temperature": 0}}, timeout=60)
+        text = "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"])
+        got = _json.loads(text)
+        return {"ok": bool(got.get("ok", True)), "fix": str(got.get("fix") or "")[:300]}
+    except Exception:  # noqa: BLE001
+        log.warning("edit check failed; showing the edit", exc_info=True)
+        return {"ok": True, "fix": ""}
+
+
 REFERENCE_RULE = ("Use the attached picture only as a guide for the subject, style, colours and composition. "
                   "Do not copy any words, letters, numbers, prices, logos or watermarks from it, and add no text of your own.")
 

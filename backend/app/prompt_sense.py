@@ -62,6 +62,37 @@ def comment_intent(text: str) -> str:
     return "remove" if removes and not adds else "change"
 
 
+# ---- edits that aren't a change: keyboard mashing, or a complaint about the last edit ------------------------
+# Found in the 2026-11-30 sloppy-prompt run: "you removed the text..?" was read as "remove" and erased a heading,
+# "asdfgh" saved an identical copy (and counted as a picture). Both now get a calm nudge and change nothing.
+_MASH = re.compile(r"asdf|sdfg|dfgh|fghj|ghjk|hjkl|jkl;|qwer|wert|erty|rtyu|tyui|yuio|uiop|zxcv|xcvb|cvbn|vbnm|"
+                   r"kjh|jhk|hjk|lkj|jkj|hjh|(\w)\1{3,}", re.I)
+_COMPLAINT = re.compile(r"^\s*(?:you|u|it|why|where|who|what happened|this is(?: not|n'?t))\b.*\b(?:removed|deleted|erased|"
+                        r"gone|missing|changed|broke|ruined|spoiled|messed|did|asked|wanted|wrong)\b|"
+                        r"\bnot what i (?:asked|wanted|said)\b|\b(?:undo|go back|bring (?:it|that|them) back|previous one)\b", re.I)
+
+
+def edit_ask(text: str) -> str:
+    """"change" for an edit we can act on, "nonsense" for mashed keys or no words, "complaint" for "you removed the
+    text..?" / "not what I asked" / "undo" (the answer is an earlier version, not another edit)."""
+    t = (text or "").strip()
+    if not re.search(r"[^\W\d_]", t):  # no letters in any script: "...", "???", "123"
+        return "nonsense"
+    if _COMPLAINT.search(t):
+        return "complaint"
+    if re.fullmatch(r"(?:ok|okay|k|hi|hello|hey|test|testing|thanks|thank you|good|nice|yes|no|hmm+|huh|lol)[.!? ]*", t, re.I):
+        return "nonsense"
+    words = [w for w in re.findall(r"[A-Za-z]+", t) if len(w) >= 3]
+    if words and len(words) == len(re.findall(r"[^\W\d_]+", t)) and all(
+            _MASH.search(w) or not re.search(r"[aeiouy]", w, re.I) for w in words):
+        return "nonsense"
+    return "change"
+
+
+EDIT_NUDGE = {"nonsense": "Tell us what to change, like \"make it brighter\" or \"remove the cup\". Nothing was changed.",
+              "complaint": "Nothing was changed. To get an earlier look back, pick it from the versions."}
+
+
 # ---- new-picture prompts: format and words ----------------------------------------------------------------
 FORMATS = [  # first match wins, so the specific ones come first
     ("4:5", r"\b4\s*[:x]\s*5\b|portrait (?:feed )?post|feed post portrait"),
