@@ -280,7 +280,7 @@ def compute(db: Session, user: User, days: int) -> dict:
 
 def _page(s: Site) -> dict:
     return {"id": s.id, "name": s.name, "published": s.published, "visits": s.visits, "url": f"{settings.public_url}/s/{s.slug}",
-            "product_id": s.product_id}
+            "slug": s.slug, "product_id": s.product_id}
 
 
 def _trend(stats: list, c: Campaign, leads: list, days: int, now: datetime) -> list:

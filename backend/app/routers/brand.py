@@ -12,7 +12,8 @@ from .. import malware
 from ..brand import UPLOADS, BadImage, get_kit, save_upload, suggest_palette
 from ..db import get_db
 from ..models import BrandAsset, BrandKit, User
-from ..security import current_user, rate_limit
+from ..security import current_person, current_user, rate_limit
+from ..workspaces import role_in
 
 router = APIRouter(tags=["brand"])
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -171,13 +172,15 @@ def palette(asset_id: int, user: User = Depends(current_user), db: Session = Dep
 
 
 @router.get("/api/files/{path:path}")
-def serve_file(path: str, user: User = Depends(current_user)):
-    """Private files: only the owner can view their uploads and branded images."""
-    # Resolve first, then require the real file to sit inside this account's own folder, so "6/../99/x" can't
-    # step into another account's uploads.
-    own = (UPLOADS / str(user.id)).resolve()
+def serve_file(path: str, person: User = Depends(current_person), db: Session = Depends(get_db)):
+    """Private files: only people in the project that owns a file can view it, whichever project is open
+    (so the Projects grid can show every project's cover, not just the open one's)."""
+    # Resolve first, then require the real file to sit inside one project's folder that this person belongs to,
+    # so "6/../99/x" can't step into another account's uploads.
+    root = UPLOADS.resolve()
     f = (UPLOADS / path).resolve()
-    if own not in f.parents or not f.is_file():
+    rel = f.relative_to(root).parts if root in f.parents else ()
+    if len(rel) < 2 or not rel[0].isdigit() or not role_in(db, person, int(rel[0])) or not f.is_file():
         raise HTTPException(404, "File not found.")
     return FileResponse(f, headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=86400",
                                      # an uploaded file can never run as a page on the app's origin
