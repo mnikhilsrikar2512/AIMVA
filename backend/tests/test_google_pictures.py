@@ -306,3 +306,18 @@ def test_edits_are_not_told_to_drop_words(google_only, mock_http):
     assert google_media.REFERENCE_RULE not in text
     # The label says who did the work: never the free engine's "approximate" name (2026-11-27 live run).
     assert r.json()["params"]["edit_engine"] == "AIMVA Studio edit" and "approximate" not in str(r.json()).lower()
+
+
+def test_videos_screen_is_on_with_only_the_google_key(google_only):
+    """No studio key: the Videos screen must still open, because Google's video model makes the clip."""
+    opts = google_only.get("/api/providers/options?kind=video").json()
+    assert any(o["available"] for o in opts) and not leaks(str(opts))
+    assert google_only.get("/api/capabilities").json()["video"] is True
+    assert all(m["available"] for m in google_only.get("/api/content/models").json()["video"])
+
+
+def test_videos_screen_stays_off_without_any_video_engine(auth_client, monkeypatch):
+    monkeypatch.delenv("FAL_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    opts = auth_client.get("/api/providers/options?kind=video").json()
+    assert not any(o["available"] for o in opts)

@@ -119,10 +119,12 @@ def asset_out(a: Asset) -> dict:
 @router.get("/models")
 def models(user: User = Depends(current_user), db: Session = Depends(get_db)):
     studio = bool(_fal_key(db, user))
-    public = lambda ms: [{**{k: v for k, v in m.items() if k != "provider"}, "id": discreet.out_model(m["id"]),
+    from .. import google_media
+    video_on = studio or google_media.videos_first()  # Google's video model makes the clip when there's no studio key
+    public = lambda ms, on=studio: [{**{k: v for k, v in m.items() if k != "provider"}, "id": discreet.out_model(m["id"]),
                           "label": discreet.model_label(m["id"], m["label"]), "free": m["provider"] == "pollinations",
-                          "available": m["provider"] != "fal" or studio} for m in ms]
-    return {"image": public(IMAGE_MODELS), "video": public(VIDEO_MODELS), "sizes": list(SIZES), "studio_available": studio}
+                          "available": m["provider"] != "fal" or on} for m in ms]
+    return {"image": public(IMAGE_MODELS), "video": public(VIDEO_MODELS, video_on), "sizes": list(SIZES), "studio_available": studio}
 
 
 LogoPosition = Literal["bottom-right", "bottom-left", "top-right", "top-left"]
@@ -701,7 +703,7 @@ def generate_video(body: VideoIn, user: User = Depends(current_user), db: Sessio
     elif spec:  # known fal model: tuned payload (durations, audio, image-to-video endpoint)
         key = _fal_key(db, user)
         if not key:
-            raise HTTPException(400, "Video generation needs a fal.ai key. Connect it in Settings → Integrations.")
+            raise HTTPException(400, "Videos can't be made right now. Try again in a few minutes.")
         duration = body.duration if body.duration in spec["durations"] else (spec["durations"][0] if spec["durations"] else "")
         payload = {"prompt": prompt}
         if spec["durations"]:
