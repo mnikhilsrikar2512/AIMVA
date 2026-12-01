@@ -25,17 +25,19 @@ transcription; openai = writing, images) → the fallback.
 ## Pictures on Google first, video on the studio (`app/google_media.py`)
 
 Owner decision (2026-11-21): Google makes pictures and whole-image edits first because it is cheaper there; the
-studio engine (`FAL_KEY`) stays first for video because Veo costs more per second.
+studio engine (`FAL_KEY`) is the backup for video.
 
-- Pictures from words: Google's Lite image model (`GOOGLE_PICTURE_MODEL`, default `gemini-3.1-flash-lite-image`,
-  about $0.034 a picture) → studio → free images (only where `FREE_AI` is on, off in production). Set an
-  `imagen-*` model there to use Imagen (about $0.02, 4 per call) on keys that offer it: on 2026-11-21 ListModels
-  showed no Imagen or Veo models for our key, so check before switching.
-- Pictures with a reference photo, and whole-image edits ("make it night"): Google image model
-  (`GOOGLE_IMAGE_MODEL`, default `gemini-3.1-flash-lite-image`) → studio (Kontext for edits).
+Model routing (owner, 2026-12-01; all IDs listed by ListModels on the platform key that day):
+
+- Pictures from words, pictures with a reference photo, and whole-image edits: Nano Banana 2.1
+  (`GOOGLE_PICTURE_MODEL` / `GOOGLE_IMAGE_MODEL`, default `gemini-nano-banana-2.1`) → the Lite image model
+  (`GOOGLE_IMAGE_BACKUP_MODEL`, default `gemini-3.1-flash-lite-image`) → studio (Kontext for edits).
 - Spot edits, eraser, object select, cutout, "keep my product" and upscale stay on the studio: they need masks.
-- Video: studio → Google Veo (`GOOGLE_VIDEO_MODEL`, default `veo-3.1-fast-generate-preview`, 720p). A clip that
-  the studio accepts and later fails is handed to Veo too.
+- Video: Gemini Omni 1.2 Flash (`GOOGLE_VIDEO_MODEL`, default `gemini-omni-1.2-flash`, Interactions API, 720p,
+  shape and length set in the prompt) → studio. `VIDEO_ENGINE=fal` puts the studio first again; a `veo-*` model
+  in `GOOGLE_VIDEO_MODEL` still works.
+- Websites / landing pages: Gemini 4 Carbon (`PAGE_MODEL`, default `gemini-4-carbon`, waits up to
+  `PAGE_MODEL_TIMEOUT` = 60 s) → the usual `GEMINI_MODEL` chain → templates.
 - A customer's own connected engine is never rerouted.
 
 `PICTURE_ENGINE=fal` puts the studio first for pictures again (Google then acts only as the backup, and only when

@@ -6,6 +6,8 @@ import base64
 import io
 import json
 
+import httpx
+
 import pytest
 from PIL import Image
 
@@ -14,7 +16,7 @@ from app.discreet import leaks
 
 G = "https://generativelanguage.googleapis.com/v1beta"
 IMAGEN_URL = f"{G}/models/imagen-4.0-fast-generate-001:predict"
-GEMINI_IMG_URL = f"{G}/models/gemini-3.1-flash-lite-image:generateContent"
+GEMINI_IMG_URL = f"{G}/models/gemini-nano-banana-2.1:generateContent"
 SCHNELL = "https://fal.run/fal-ai/flux/schnell"
 POLL = "https://image.pollinations.ai/prompt/"
 
@@ -62,7 +64,7 @@ def test_google_draws_first_and_fal_is_not_charged(both_keys, mock_http):
     assert not leaks(str(a)) and "served_by" not in a["params"] and "google" not in str(a).lower()
 
 
-def test_default_picture_model_is_the_gemini_lite_image_model(both_keys, mock_http, monkeypatch):
+def test_default_picture_model_is_nano_banana(both_keys, mock_http, monkeypatch):
     monkeypatch.setenv("GOOGLE_PICTURE_MODEL", "")  # Imagen isn't offered to every key, so it isn't the default
     imagen = mock_http.post(IMAGEN_URL).respond(json=imagen_answer())
     lite = mock_http.post(GEMINI_IMG_URL).respond(json=gemini_answer())
@@ -165,15 +167,65 @@ def test_whole_image_edit_falls_back_to_fal(both_keys, mock_http):
     assert json.loads(kontext.calls[0].request.content)["prompt"] == "make it night time"
 
 
-# ---- video stays on fal ----------------------------------------------------------------------------------------
-def test_video_still_goes_to_fal_first(both_keys, mock_http):
-    fal = mock_http.post("https://queue.fal.run/fal-ai/ltx-2/text-to-video").respond(
+# ---- video on Gemini Omni Flash first, fal as the backup (owner 2026-12-01) -------------------------------------
+OMNI = f"{G}/interactions"
+FAL_LTX = "https://queue.fal.run/fal-ai/ltx-2/text-to-video"
+
+
+def _fal_video(mock_http):
+    return mock_http.post(FAL_LTX).respond(
         json={"request_id": "r1", "status_url": "https://queue.fal.run/x/status", "response_url": "https://queue.fal.run/x"})
-    veo = mock_http.post(url__startswith=f"{G}/models/veo").respond(json={"name": "models/veo/operations/op1"})
+
+
+def test_video_goes_to_omni_first_and_comes_back_as_our_file(both_keys, mock_http):
+    fal = _fal_video(mock_http)
+    omni = mock_http.post(OMNI).respond(json={"id": "v1_abc123XYZ", "status": "in_progress"})
+    clip = b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 64
+    mock_http.get(f"{OMNI}/v1_abc123XYZ").mock(side_effect=[
+        httpx.Response(200, json={"id": "v1_abc123XYZ", "status": "in_progress"}),
+        httpx.Response(200, json={"id": "v1_abc123XYZ", "status": "completed", "steps": [
+            {"type": "user_input", "content": []},
+            {"type": "model_output", "content": [{"type": "video", "mime_type": "video/mp4",
+                                                  "data": base64.b64encode(clip).decode()}]}]})])
+    a = both_keys.post("/api/content/video", json={"prompt": "chai being poured", "model": "fal-ai/ltx-2/text-to-video",
+                                                   "duration": "6", "aspect_ratio": "9:16"}).json()
+    assert a["status"] == "queued" and not leaks(str(a)) and not fal.called
+    sent = json.loads(omni.calls[0].request.content)
+    assert sent["model"] == "gemini-omni-1.2-flash" and sent["background"] is True
+    assert sent["response_modalities"] == ["video"] and "generation_config" not in sent  # image_config fails live
+    assert "Vertical 9:16 video, 6 seconds long." in sent["input"][0]["text"]
+    assert both_keys.get(f"/api/content/video/{a['id']}").json()["status"] == "queued"
+    done = both_keys.get(f"/api/content/video/{a['id']}").json()
+    assert done["status"] == "done" and done["url"].startswith("/api/files/") and not leaks(str(done))
+
+
+def test_video_falls_back_to_fal_when_omni_refuses(both_keys, mock_http):
+    fal = _fal_video(mock_http)
+    mock_http.post(OMNI).respond(429, json={"error": {"message": "quota"}})
     r = both_keys.post("/api/content/video", json={"prompt": "chai being poured", "model": "fal-ai/ltx-2/text-to-video",
                                                    "duration": "6"})
     assert r.status_code == 200, r.text
-    assert fal.called and not veo.called
+    assert fal.called
+
+
+def test_video_engine_fal_keeps_fal_first(both_keys, mock_http, monkeypatch):
+    monkeypatch.setenv("VIDEO_ENGINE", "fal")
+    fal = _fal_video(mock_http)
+    omni = mock_http.post(OMNI).respond(json={"id": "v1_abc123XYZ"})
+    r = both_keys.post("/api/content/video", json={"prompt": "chai being poured", "model": "fal-ai/ltx-2/text-to-video",
+                                                   "duration": "6"})
+    assert r.status_code == 200, r.text
+    assert fal.called and not omni.called
+
+
+def test_nano_banana_failure_tries_the_lite_image_model_before_fal(both_keys, mock_http, monkeypatch):
+    monkeypatch.setenv("GOOGLE_PICTURE_MODEL", "")
+    nb = mock_http.post(GEMINI_IMG_URL).respond(503, json={"error": {"message": "overloaded"}})
+    lite = mock_http.post(f"{G}/models/gemini-3.1-flash-lite-image:generateContent").respond(json=gemini_answer())
+    fal = mock_http.post(SCHNELL).respond(json={"images": [{"url": "https://cdn.fal/1.png"}]})
+    r = both_keys.post("/api/content/image", json={"prompt": "a cat", "smart_prompt": False})
+    assert r.status_code == 200, r.text
+    assert nb.called and lite.called and not fal.called
 
 
 # ---- spot edits and new sizes on Google when there's no studio key (2026-11-27) ----------------------------------

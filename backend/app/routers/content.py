@@ -689,7 +689,16 @@ def generate_video(body: VideoIn, user: User = Depends(current_user), db: Sessio
     retry = {"prompt": prompt, "aspect_ratio": body.aspect_ratio, "duration": body.duration,
              "negative_prompt": body.negative_prompt, "start": _start_ref(body)} if ref == "builtin:fal" else None
 
-    if spec:  # known fal model: tuned payload (durations, audio, image-to-video endpoint)
+    a = None
+    from .. import google_media
+    if retry and google_media.videos_first():  # Google's video model first (VIDEO_ENGINE=google); fal if it refuses
+        first = _video_backup(db, user, retry)
+        if first:
+            a = _backup_asset(user, title, first, body, start, ref, retry, lineage)
+
+    if a is not None:
+        pass
+    elif spec:  # known fal model: tuned payload (durations, audio, image-to-video endpoint)
         key = _fal_key(db, user)
         if not key:
             raise HTTPException(400, "Video generation needs a fal.ai key. Connect it in Settings → Integrations.")

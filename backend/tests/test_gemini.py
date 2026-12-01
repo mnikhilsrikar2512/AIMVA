@@ -100,3 +100,37 @@ def test_gemini_failure_falls_back_to_template(auth_client, mock_http):
     mock_http.post(url__startswith=GEMINI).mock(side_effect=httpx.ConnectError("down"))
     connect(auth_client)
     assert auth_client.post("/api/content/ad-copy", json={"product": "Acme"}).json()["source"] == "template"
+
+
+def test_pages_are_written_by_the_page_model_first(mock_http):
+    """settings.page_model (Gemini 4 Carbon) writes pages; the usual Flash chain is the backup (2026-12-01)."""
+    from app.services import llm
+    base = "https://generativelanguage.googleapis.com/v1beta/models"
+    ok = {"candidates": [{"content": {"parts": [{"text": "page copy"}]}}]}
+    carbon = mock_http.post(f"{base}/gemini-4-carbon:generateContent").respond(json=ok)
+    flash = mock_http.post(f"{base}/gemini-3.5-flash:generateContent").respond(json=ok)
+    assert llm("Write a page", key="k", model="gemini-4-carbon") == "page copy"
+    assert carbon.called and not flash.called
+
+
+def test_page_model_failure_falls_back_to_flash(mock_http):
+    from app.services import llm
+    base = "https://generativelanguage.googleapis.com/v1beta/models"
+    carbon = mock_http.post(f"{base}/gemini-4-carbon:generateContent").respond(503)
+    flash = mock_http.post(f"{base}/gemini-3.5-flash:generateContent").respond(
+        json={"candidates": [{"content": {"parts": [{"text": "flash copy"}]}}]})
+    assert llm("Write a page", key="k", model="gemini-4-carbon") == "flash copy"
+    assert carbon.called and flash.called
+
+
+def test_page_writer_agent_asks_for_the_page_model(monkeypatch):
+    from app import ai_engine
+    seen = {}
+    monkeypatch.setattr(ai_engine, "llm", lambda p, s="", m=2048, key=None, model=None: seen.setdefault("m", model) or "x")
+    from app import ai_registry
+    monkeypatch.setattr(ai_registry, "key_for", lambda cap, prov: "k" if prov == "gemini" else "")
+    from app.db import SessionLocal
+    with SessionLocal() as db:
+        chain = ai_engine.engines(db, None, "page_writer")
+        chain[0][2]("Write a page")
+    assert seen["m"] == "gemini-4-carbon"
