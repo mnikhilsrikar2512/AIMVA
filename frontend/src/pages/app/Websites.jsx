@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useUrlState } from "../../lib/nav";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { ArrowLeft, ChevronDown, Megaphone, Code2, ExternalLink, Eye, FileText, Globe, MoreHorizontal, Plus, RefreshCw, Rocket, ShieldCheck, Trash2 } from "lucide-react";
+import { ArrowLeft, ChevronDown, Megaphone, Code2, ExternalLink, Eye, FileText, Globe, MoreHorizontal, Palette, Plus, RefreshCw, Rocket, ShieldCheck, Trash2 } from "lucide-react";
 import { Button, Card, Chip, Empty, Field, IconButton, Modal, PageHeader, Spinner, Tabs, cx, ListSkeleton, JobProgress } from "../../components/ui";
 import { Mascot, stageSize } from "../../components/Mascot";
 import { ChangesList } from "../../components/ChangesPanel";
@@ -19,6 +19,7 @@ import { ACCEPT_IMAGES, DocumentPicker, ReferenceDropzone, UploadTile } from "..
 import { BriefCoach, ImportBar, Rate, ReadinessPanel, useBriefReview } from "../../components/Quality";
 import { DECORS, DirectionsButton, LayoutPicker } from "../../components/Designs";
 import VisualEditor from "../../components/VisualEditor";
+import { BuildStage, FinishMotionDialog } from "../../components/PageBuild";
 import { SaveTemplateButton, TemplateStrip, useTemplateTracker } from "../../components/Templates";
 import { StoryLine, Outcome } from "../../components/Story";
 
@@ -522,6 +523,7 @@ function Editor({ site, onClose, onChange, feedback }) {
   const [showBrief, setShowBrief] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [styling, setStyling] = useState(false);
   const [code, setCode] = useState(null);  // HTML being edited by hand
   const [busy, run] = useAction();
 
@@ -605,6 +607,7 @@ function Editor({ site, onClose, onChange, feedback }) {
         {menu && (
           <div className="card absolute right-0 top-11 z-10 w-56 p-1.5 text-sm" onMouseLeave={() => setMenu(false)}>
             {[
+              [Palette, "Finish and motion", async () => { await flush(); setStyling(true); }],
               [RefreshCw, "Start over from brief", async () => { await flush(); setShowBrief(true); }],
               [Code2, "Edit HTML code", async () => { await flush(); setCode(htmlOf(site, pageSlug)); }],
               [ShieldCheck, "Launch checks", async () => { await flush(); ed.current?.showPanel("checks"); }],
@@ -663,6 +666,7 @@ function Editor({ site, onClose, onChange, feedback }) {
             setShowBrief(false);
           }, "Rebuilt. The previous page is in Changes.")} />
       </Modal>
+      {styling && <FinishMotionDialog site={site} open={styling} onClose={() => setStyling(false)} onSaved={(s) => onChange({ ...site, ...s })} />}
       <PublishDialog site={site} open={publishing} onClose={() => setPublishing(false)} beforePublish={flush}
         onPublished={(s) => onChange({ ...site, ...s })} />
     </>
@@ -729,24 +733,34 @@ function PageFromPrompt({ given, onReady, onDetails }) {
     const t = setInterval(() => get(`/api/agents/jobs/${job.id}`).then(setJob).catch(() => {}), 3000);
     return () => clearInterval(t);
   }, [running, job?.id]);
+  // The page opens in the editor once it is made AND has finished assembling in the build view (owner: "agentic build").
+  const [built, setBuilt] = useState(false);
   useEffect(() => {
-    if (job?.status === "done" && job.result?.site_id) onReady(job.result.site_id);
-  }, [job?.status, job?.result?.site_id]);  // eslint-disable-line react-hooks/exhaustive-deps
-  const make = async (prompt, refs = []) => {
+    if (job?.status === "done" && job.result?.site_id && built) onReady(job.result.site_id);
+  }, [job?.status, job?.result?.site_id, built]);  // eslint-disable-line react-hooks/exhaustive-deps
+  const make = async (prompt, refs = [], motion = null) => {
+    setBuilt(false);
     setBusy(true);
     try {
       const doc = refs.find((r) => r.kind === "document"), pic = refs.find((r) => r.kind === "image");
       const isUrl = /^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/\S*)?$/i.test(prompt);
       setJob(await post("/api/agents/launch", { url: isUrl ? prompt : "", description: isUrl ? "" : prompt, platforms: [], publish: false,
-        ...(doc ? { reference_id: doc.id } : {}), ...(pic ? { image: pic.ref } : {}) }));
+        ...(doc ? { reference_id: doc.id } : {}), ...(pic ? { image: pic.ref } : {}), ...(motion ? { motion } : {}) }));
     } catch (err) { toast.error(err.message); } finally { setBusy(false); }
   };
-  if (running) return <div className="max-w-3xl"><div className="mb-4 flex justify-center"><Mascot stage mood="busy" size={stageSize(170, 120)} /></div><JobProgress startedAt={job.created_at} seconds={45} canLeave label="Making your page…" /></div>;
+  const building = running || (job?.status === "done" && job.result?.site_id && !built);
+  if (building) return (
+    <div className="mx-auto max-w-3xl">
+      <div className="mb-3 flex justify-center"><Mascot stage mood="busy" size={stageSize(110, 84)} /></div>
+      <JobProgress startedAt={job.created_at} seconds={45} canLeave label="Making your page…" />
+      <div className="mt-4"><BuildStage job={job} onBuilt={() => setBuilt(true)} /></div>
+    </div>
+  );
   return (
     <div>
       {job?.status === "failed" && <p role="alert" className="mb-4 max-w-3xl text-sm text-danger">Your page didn't finish. Try again.</p>}
       {job?.status === "done" && !job.result?.site_id && <p role="alert" className="mb-4 max-w-3xl text-sm text-danger">The page wasn't made. Try again, or fill in the details yourself.</p>}
-      <ModulePrompt moduleKey="page" given={given} busy={busy} submitLabel="Make my page" onSubmit={make}
+      <ModulePrompt moduleKey="page" given={given} busy={busy} submitLabel="Make my page" onSubmit={make} styles="page"
         // Pages has its story line and tabs above the box, so the box is shorter: his line and "Fill in the details
         // yourself" stay on screen instead of hiding under the box on phones.
         minH="min-h-[calc(100dvh-21rem)] md:min-h-[calc(100dvh-22rem)]"

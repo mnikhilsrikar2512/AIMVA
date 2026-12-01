@@ -494,7 +494,7 @@ footer{{background:var(--ink2);color:rgba(255,255,255,.75);border:0}}footer .bra
 .note mark{{animation:sweep 1.1s .5s cubic-bezier(.6,0,.2,1) both}}.sheet{{animation:settle 1s .25s cubic-bezier(.2,.7,.2,1) both}}
 @media(prefers-reduced-motion:reduce){{*,*::before{{animation:none!important;transition:none!important}}.marquee div{{animation:none}}}}
 @media(max-width:900px){{.hero-grid,.feats-grid,.moment-grid,.portrait-grid,.poster-grid,.split-grid,.book-grid{{grid-template-columns:1fr}}
-.float{{position:static;margin-top:-40px;margin-inline:16px}}.arch-pic img{{border-radius:200px 200px 24px 24px;aspect-ratio:4/3}}.portrait-pic img{{aspect-ratio:1}}
+.float{{position:relative;z-index:1;margin-top:-40px;margin-inline:16px}}.arch-pic img{{border-radius:200px 200px 24px 24px;aspect-ratio:4/3}}.portrait-pic img{{aspect-ratio:1}}
 .hero-full{{min-height:640px}}.menu{{columns:1}}.mline h3{{white-space:normal}}.feats-head{{position:static}}.steps ol{{grid-template-columns:1fr}}
 .band-in{{flex-direction:column;align-items:flex-start}}.pics{{grid-template-columns:1fr 1fr}}.pics img:first-child{{grid-column:span 2;grid-row:auto}}.hero{{padding-bottom:64px}}
 .feats{{padding:80px 0}}.moment{{padding:64px 0}}}}"""
