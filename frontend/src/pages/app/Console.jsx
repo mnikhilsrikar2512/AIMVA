@@ -737,6 +737,7 @@ function Overview({ me, onTab }) {
         <Stat label="Leads captured" value={p.leads} sub={`for customers, last ${o.days} days`} tone="blue" />
         <Stat label="Paying" value={p.paying} sub={`${p.past_due} past due`} tone="amber" />
       </StatStrip>
+      {p.journey?.signed_up > 0 && <Journey j={p.journey} days={o.days} />}
       {needs.length > 0 && (
         <div>
           <h3 className="mb-2 text-[13px] font-semibold text-strong">Needs someone</h3>
@@ -921,6 +922,33 @@ export default function Console() {
           {page}
         </>
       )}
+    </div>
+  );
+}
+
+
+/** How far new customers got: sign-up to first won lead, as a simple bar per step. */
+function Journey({ j, days }) {
+  const steps = [["signed_up", "Signed up"], ["made_page", "Made a page"], ["published", "Published it"],
+    ["first_lead", "Got a first lead"], ["followed_up", "Followed a lead up"], ["won", "Won a lead"]];
+  return (
+    <div>
+      <h3 className="mb-2 text-[13px] font-semibold text-strong">
+        New customers' journey <span className="font-normal text-faint">· signed up in the last {days} days
+        {j.median_hours_to_first_lead != null ? ` · first lead after ${j.median_hours_to_first_lead} h (median)` : ""}</span>
+      </h3>
+      <ul className="card space-y-2 p-4 text-[13px]">
+        {steps.map(([k, label]) => {
+          const pct = Math.round((100 * j[k]) / j.signed_up);
+          return (
+            <li key={k} className="grid grid-cols-[150px_1fr_70px] items-center gap-3">
+              <span className="text-muted">{label}</span>
+              <span className="h-2 overflow-hidden rounded-full bg-line"><span className="block h-full rounded-full bg-brand" style={{ width: `${pct}%` }} /></span>
+              <span className="text-right tabular-nums text-strong">{j[k]} <span className="text-faint">({pct}%)</span></span>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

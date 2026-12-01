@@ -29,6 +29,7 @@ HANDLERS = {
     "wa_reply": "app.auto_reply:run",
     "meta_lead": "app.meta_leads:fetch_lead",
     "meta_won": "app.lead_quality:send_won",
+    "meta_web_lead": "app.lead_quality:send_web_lead",
     "booking_remind": "app.booking:remind",
     "booking_call": "app.booking:ai_call",
     "call_retry": "app.routers.voice:retry_call",

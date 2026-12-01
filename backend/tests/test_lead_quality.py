@@ -188,3 +188,47 @@ def test_summary_is_spoken_in_the_customers_language(auth_client, db, monkeypatc
     assert (r["language"], r["text"]) == ("te-IN", "ఈరోజు కొత్త లీడ్స్ లేవు.")
     monkeypatch.setattr("app.lead_reply.translate", lambda *a: None)  # no AI: English rather than nothing
     assert nightly.build(db, u)["language"] == "en"
+
+
+# ---- leads from AIMVA pages (website events) -------------------------------------------------------------------
+def test_page_lead_and_its_win_go_to_meta_as_website_events(auth_client, db, mock_http):
+    import hashlib
+    connect(db, "owner@example.com", "meta", {"access_token": "meta-tok"}, meta={"dataset_id": "555000111"})
+    u = _owner(db)
+    l = _lead(db, u, "+91 98450 11111", source="website", source_ref="smile", email="Ravi@Example.com")
+    lead_quality.remember_web(l, "lab12", "fb.1.1.abc", "fb.1.2.click", "1.2.3.4", "Mozilla", "https://x.in/s/smile")
+    db.commit()
+    assert lead_quality.wants_signals(db, l)
+    route = mock_http.post(f"{GRAPH}/555000111/events").mock(return_value=httpx.Response(200, json={"events_received": 1}))
+    lead_quality.send_web_lead(u.id, l.id)
+    ev = json.loads(route.calls[0].request.content)["data"][0]
+    assert ev["event_name"] == "Lead" and ev["action_source"] == "website" and ev["event_id"] == "lab12"
+    assert ev["user_data"]["em"] == [hashlib.sha256(b"ravi@example.com").hexdigest()]
+    assert ev["user_data"]["ph"] == [hashlib.sha256(b"919845011111").hexdigest()]
+    assert ev["user_data"]["fbc"] == "fb.1.2.click" and ev["user_data"]["client_ip_address"] == "1.2.3.4"
+    lead_quality.send_web_lead(u.id, l.id)
+    assert route.call_count == 1  # once per form fill
+    db.refresh(l)
+    l.stage, l.value = "won", 4500
+    db.commit()
+    lead_quality.send_won(u.id, l.id)
+    won = json.loads(route.calls[1].request.content)["data"][0]
+    assert won["event_name"] == "Purchase" and won["custom_data"] == {"value": 4500.0, "currency": "INR"}
+
+
+def test_page_lead_without_a_dataset_stays_quiet(auth_client, db, mock_http):
+    connect(db, "owner@example.com", "meta", {"access_token": "meta-tok"})
+    u = _owner(db)
+    l = _lead(db, u, "+919845011111", source="website", source_ref="smile")
+    lead_quality.remember_web(l, "lab12")
+    db.commit()
+    route = mock_http.post(url__regex=r".*/events").mock(return_value=httpx.Response(200, json={}))
+    assert not lead_quality.wants_signals(db, l)
+    lead_quality.send_web_lead(u.id, l.id)
+    assert not route.called
+
+
+def test_page_form_sends_the_pixel_event_id(auth_client):
+    from .test_sites_leads import make_site
+    s = make_site(auth_client, meta_pixel_id="1234567890")
+    assert "fbq('track','Lead'" in s["html"] and "aimva_eid" in s["html"]
