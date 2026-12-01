@@ -28,6 +28,7 @@ from .security import decrypt_json
 from .services import integration_secret, llm
 
 log = logging.getLogger("aimva.ai")
+PAGE_AGENTS = {"page_writer"}  # written by settings.page_model first
 
 TASKS = {
     "page_writer": {"name": "Page Writer", "does": "Writes your landing pages from the brief.", "module": "Website builder",
@@ -182,7 +183,8 @@ def engines(db: Session, user_id: Optional[int], agent: str, ref: str = "auto") 
         chain.append(indian)
     platform_key = ai_registry.key_for("text", "gemini")
     if platform_key:
-        chain.append(("platform", "AIMVA writer", lambda p, s="", m=2048, k=platform_key: llm(p, s, m, key=k)))
+        first = settings.page_model if agent in PAGE_AGENTS else None
+        chain.append(("platform", "AIMVA writer", lambda p, s="", m=2048, k=platform_key, f=first: llm(p, s, m, key=k, model=f)))
     if indian_key and agent not in INDIAN_FIRST_AGENTS:
         chain.append(indian)  # backup writer when Gemini is down or rate-limited
     if info.get("free") and free_available():

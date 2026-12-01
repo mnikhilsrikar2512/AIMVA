@@ -135,6 +135,11 @@ def phone_languages() -> list:
     return list(BASE_VOICE_LANGUAGES) + (list(INDIAN_VOICE_LANGUAGES) if resolve("tts").live else [])
 
 
+def _google_video() -> bool:
+    from . import google_media
+    return google_media.videos_first()
+
+
 def capabilities() -> dict:
     """Booleans and language codes only: never a supplier, model or key."""
     return {
@@ -142,7 +147,7 @@ def capabilities() -> dict:
         "images": resolve("image").provider != "",
         "studio_images": resolve("image").live,
         "image_editing": resolve("image_edit").live,
-        "video": resolve("video").live,
+        "video": resolve("video").live or _google_video(),
         "multilingual_voice": resolve("tts").live,
         "voice_languages": voice_languages(),
         "phone_languages": phone_languages(),

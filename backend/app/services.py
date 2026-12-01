@@ -36,24 +36,32 @@ def gemini_key(db: Session, user_id: Optional[int]) -> str:
     return ai_registry.key_for("text", "gemini")
 
 
-def llm(prompt: str, system: str = "", max_tokens: int = 2048, key: Optional[str] = None) -> Optional[str]:
+def llm(prompt: str, system: str = "", max_tokens: int = 2048, key: Optional[str] = None,
+        model: Optional[str] = None) -> Optional[str]:
     """Generate text with Gemini, or return None so callers fall back to templates.
 
     Pass `key=gemini_key(db, user.id)` to use the signed-in user's key; without it the server key is used.
+    `model` is tried first (pages use settings.page_model, a slower thinking model with a longer wait), then the
+    usual GEMINI_MODEL chain.
     """
     if key is None:
         from . import ai_registry
         key = ai_registry.key_for("text", "gemini")
     if not key:
         return None
-    for model in dict.fromkeys([settings.gemini_model, *GEMINI_FALLBACK_MODELS]):
-        out = _gemini_once(model, prompt, system, max_tokens, key)
+    if model and model not in (settings.gemini_model, *GEMINI_FALLBACK_MODELS):
+        out = _gemini_once(model, prompt, system, max_tokens, key, timeout=settings.page_model_timeout)
+        if out:
+            return out
+    for m in dict.fromkeys([settings.gemini_model, *GEMINI_FALLBACK_MODELS]):
+        out = _gemini_once(m, prompt, system, max_tokens, key)
         if out is not None:
             return out or None
     return None
 
 
-def _gemini_once(model: str, prompt: str, system: str, max_tokens: int, key: str) -> Optional[str]:
+def _gemini_once(model: str, prompt: str, system: str, max_tokens: int, key: str,
+                 timeout: int = GEMINI_TIMEOUT) -> Optional[str]:
     """One model's answer; "" means it answered nothing, None means try the next model.
 
     Newer Flash models think before answering and the thinking counts against maxOutputTokens, so a short answer
@@ -67,7 +75,7 @@ def _gemini_once(model: str, prompt: str, system: str, max_tokens: int, key: str
         try:
             # Key in a header, never ?key=: URLs are written to logs (httpx logs every request URL at INFO).
             r = httpx.post(f"{GEMINI_API}/models/{model}:generateContent", headers={"x-goog-api-key": key}, json=body,
-                           timeout=GEMINI_TIMEOUT)
+                           timeout=timeout)
         except Exception:
             return None
         if r.status_code == 400 and attempt == 0 and "thinking" in r.text.lower():

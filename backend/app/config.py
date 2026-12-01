@@ -100,6 +100,9 @@ class Settings:
     # AI providers
     gemini_api_key = _env("GEMINI_API_KEY")
     gemini_model = _env("GEMINI_MODEL", "gemini-3.5-flash")
+    # Writes websites/landing pages first (Gemini 4 Carbon, live-tested 2026-12-01); falls back to GEMINI_MODEL's chain.
+    page_model = _env("PAGE_MODEL", "gemini-4-carbon")
+    page_model_timeout = int(_env("PAGE_MODEL_TIMEOUT", "60") or 60)
     fal_key = _env("FAL_KEY")
     # Optional Pollinations key: the keyless free tier allows ~1 image / 45 s per server IP, shared by every user.
     pollinations_token = _env("POLLINATIONS_TOKEN")

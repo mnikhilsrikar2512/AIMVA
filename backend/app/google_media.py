@@ -19,11 +19,13 @@ its usual neutral message. Nothing in this module ever reaches the browser: no k
 
 Settings (backend/.env):
   PICTURE_ENGINE         google (default) / fal - which engine makes pictures and whole-image edits first
-  GOOGLE_PICTURE_MODEL   default gemini-3.1-flash-lite-image (pictures from words only; imagen-* also works)
+  VIDEO_ENGINE           google (default) / fal - which engine makes videos first; the other is the backup
+  GOOGLE_PICTURE_MODEL   default gemini-nano-banana-2.1 (pictures from words only; imagen-* also works)
   GOOGLE_MEDIA_FALLBACK  true (default) / false - switch Google off as the backup (video, and pictures when fal is first)
   GOOGLE_MEDIA_API_KEY   optional; defaults to the platform Gemini key (GEMINI_API_KEY or TEXT_/AI_ gemini key)
-  GOOGLE_IMAGE_MODEL     default gemini-3.1-flash-lite-image
-  GOOGLE_VIDEO_MODEL     default veo-3.1-fast-generate-preview
+  GOOGLE_IMAGE_MODEL     default gemini-nano-banana-2.1 (with a reference picture, and for edits)
+  GOOGLE_IMAGE_BACKUP_MODEL default gemini-3.1-flash-lite-image - tried once when the main image model fails
+  GOOGLE_VIDEO_MODEL     default gemini-omni-1.2-flash (gemini-omni-* uses the Interactions API; veo-* still works)
   GOOGLE_VIDEO_RESOLUTION default 720p (cheapest)
 """
 import base64
@@ -40,12 +42,16 @@ log = logging.getLogger(__name__)
 
 API = "https://generativelanguage.googleapis.com/v1beta"
 NAME = "the Google engine"  # what ProviderError messages say; they are logged, never shown to customers
-DEFAULT_IMAGE_MODEL = "gemini-3.1-flash-lite-image"  # with a reference picture, and for edits
-# From words only. Imagen isn't offered to every key (checked 2026-11-21: ListModels shows no imagen-* models), so the
-# default is the Gemini Lite image model; set GOOGLE_PICTURE_MODEL=imagen-... to use Imagen where it is available.
-DEFAULT_PICTURE_MODEL = "gemini-3.1-flash-lite-image"
+# Nano Banana 2.1 (newest Nano Banana; listed and live-tested on the platform key 2026-12-01). Used with a reference
+# picture, for edits, and from words only. The Lite image model is the same-key backup before fal.
+DEFAULT_IMAGE_MODEL = "gemini-nano-banana-2.1"
+DEFAULT_PICTURE_MODEL = "gemini-nano-banana-2.1"
+DEFAULT_IMAGE_BACKUP_MODEL = "gemini-3.1-flash-lite-image"
 IMAGEN_ASPECTS = ("1:1", "3:4", "4:3", "9:16", "16:9")
-DEFAULT_VIDEO_MODEL = "veo-3.1-fast-generate-preview"
+# Gemini Omni 1.2 Flash via the Interactions API (live-tested on the platform key 2026-12-01: 4 s 720p clip in ~25 s,
+# returned inline). veo-* models still go through predictLongRunning if GOOGLE_VIDEO_MODEL is set to one.
+DEFAULT_VIDEO_MODEL = "gemini-omni-1.2-flash"
+_INTERACTION_RE = re.compile(r"^[A-Za-z0-9_-]{8,400}$")
 IMAGE_ASPECTS = ("1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9")
 _OPERATION_RE = re.compile(r"^models/[A-Za-z0-9._-]+/operations/[A-Za-z0-9._-]+$")
 MAX_IMAGES = 4
@@ -76,6 +82,11 @@ def pictures_first() -> bool:
     return _env("PICTURE_ENGINE", "google").lower() == "google"
 
 
+def videos_first() -> bool:
+    """VIDEO_ENGINE=google (default since 2026-12-01, owner: video on Gemini Omni Flash) tries Google before fal."""
+    return _env("VIDEO_ENGINE", "google").lower() == "google" and bool(key())
+
+
 def primary_key() -> str:
     """The Google key when Google makes pictures first (PICTURE_ENGINE=google), else ''."""
     return _platform_key() if pictures_first() else ""
@@ -87,6 +98,10 @@ def picture_model() -> str:
 
 def image_model() -> str:
     return _env("GOOGLE_IMAGE_MODEL", DEFAULT_IMAGE_MODEL)
+
+
+def image_backup_model() -> str:
+    return _env("GOOGLE_IMAGE_BACKUP_MODEL", DEFAULT_IMAGE_BACKUP_MODEL)
 
 
 def video_model() -> str:
@@ -239,7 +254,15 @@ def gemini_images(k: str, prompt: str, width: int, height: int, count: int = 1,
                                  "imageConfig": {"aspectRatio": closest_aspect(width, height)}}}
     out = []
     for _ in range(max(1, min(count, MAX_IMAGES))):
-        data = _post(f"models/{model}:generateContent", k, body, timeout=150)
+        try:
+            data = _post(f"models/{model}:generateContent", k, body, timeout=150)
+        except P.ProviderError:
+            backup = image_backup_model()
+            if not backup or backup == model:
+                raise
+            log.warning("image model %s failed; trying %s", model, backup)
+            model = backup
+            data = _post(f"models/{model}:generateContent", k, body, timeout=150)
         try:
             got = [p["inlineData"]["data"] for c in data.get("candidates", []) for p in (c.get("content") or {}).get("parts", [])
                    if (p.get("inlineData") or {}).get("data")]
@@ -270,8 +293,10 @@ def _veo_aspect(aspect: str) -> str:
 
 def start_video(k: str, prompt: str, aspect_ratio: str = "16:9", duration="8", negative_prompt: str = "",
                 start_image: Optional[str] = None) -> dict:
-    """Queue a Veo clip (it renders its own sound). Returns the job stored on the asset."""
+    """Queue a clip (it renders its own sound). Returns the job stored on the asset."""
     model = video_model()
+    if model.startswith("gemini-omni"):
+        return _start_omni(k, model, prompt, aspect_ratio, duration, negative_prompt, start_image)
     instance = {"prompt": prompt}
     if start_image:
         mime, data = _split_data_uri(start_image)
@@ -287,9 +312,56 @@ def start_video(k: str, prompt: str, aspect_ratio: str = "16:9", duration="8", n
     return {"adapter": "google", "operation": name, "model": model}
 
 
+def _start_omni(k: str, model: str, prompt: str, aspect_ratio: str, duration, negative_prompt: str,
+                start_image: Optional[str]) -> dict:
+    """Omni takes shape and length from the words. Checked live 2026-12-01: video_config takes no fields, and
+    image_config.aspect_ratio makes the job fail; "Vertical 9:16 video, 6 seconds long." gave 720x1280, 6.0 s."""
+    aspect = _veo_aspect(aspect_ratio)
+    shape = "Vertical 9:16 video" if aspect == "9:16" else "Horizontal 16:9 video"
+    text = f"{prompt.strip()}\n\n{shape}, {_veo_seconds(duration)} seconds long."
+    if negative_prompt:
+        text += f" Avoid: {negative_prompt.strip()}."
+    parts = [{"type": "text", "text": text}]
+    if start_image:
+        mime, data = _split_data_uri(start_image)
+        parts[0]["text"] = "Animate this picture as the opening frame. " + parts[0]["text"]
+        parts.append({"type": "image", "data": data, "mime_type": mime})
+    body = {"model": model, "background": True, "response_modalities": ["video"], "input": parts}
+    data = _post("interactions", k, body, timeout=60)
+    iid = str(data.get("id") or "")
+    if not _INTERACTION_RE.match(iid):
+        raise P.ProviderError(f"{NAME} didn't queue the video.", 502)
+    return {"adapter": "google", "interaction": iid, "model": model}
+
+
+def _poll_omni(k: str, iid: str) -> dict:
+    if not _INTERACTION_RE.match(iid):
+        return {"state": "failed", "error": "The video job is missing."}
+    it = P._request("GET", f"{API}/interactions/{iid}", NAME, headers=_headers(k), timeout=60).json()
+    status = it.get("status")
+    if status in ("in_progress", "queued", None) and not it.get("error"):
+        return {"state": "running"}
+    vids = [c for st in (it.get("steps") or []) if isinstance(st, dict) and st.get("type") == "model_output"
+            for c in (st.get("content") or []) if isinstance(c, dict) and c.get("type") == "video"]
+    if status != "completed" or not vids:
+        log.warning("video engine failed: %s %s", status, str(it.get("error") or "")[:300])
+        return {"state": "failed", "error": "The video couldn't be made from this prompt. Try different words."}
+    v = vids[0]
+    if v.get("data"):
+        raw = base64.b64decode(v["data"])
+        if len(raw) > P.MAX_VIDEO_BYTES:
+            return {"state": "failed", "error": "The video couldn't be made. Try again in a minute."}
+        return {"state": "done", "bytes": raw}
+    if v.get("uri"):
+        return {"state": "done", "bytes": _download(k, v["uri"])}
+    return {"state": "failed", "error": "The video couldn't be made. Try again in a minute."}
+
+
 def poll_video(k: str, job: dict) -> dict:
     """{'state': 'running'|'done'|'failed', 'bytes'?: bytes, 'error'?: str}. Google's links need the key, so the
     clip is downloaded here and kept as our own copy."""
+    if job.get("interaction"):
+        return _poll_omni(k, str(job["interaction"]))
     name = str(job.get("operation") or "")
     if not _OPERATION_RE.match(name):
         return {"state": "failed", "error": "The video job is missing."}

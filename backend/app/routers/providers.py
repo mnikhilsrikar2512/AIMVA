@@ -68,7 +68,8 @@ def builtin_options(db: Session, user: User, kind: str) -> list:
              "models": [D.out_model(m) for m in P.PRESETS["fal_image"]["models"]], "choices": pick(P.PRESETS["fal_image"]["models"]), "max_count": 4},
         ]
     if kind == "video":
-        return [{"ref": D.out_ref("builtin:fal"), "name": "AIMVA video", "available": studio, "model": D.out_model("fal-ai/ltx-2/text-to-video"),
+        from .. import google_media
+        return [{"ref": D.out_ref("builtin:fal"), "name": "AIMVA video", "available": studio or google_media.videos_first(), "model": D.out_model("fal-ai/ltx-2/text-to-video"),
                  "models": [D.out_model(m) for m in P.PRESETS["fal_video"]["models"]], "choices": pick(P.PRESETS["fal_video"]["models"])}]
     if kind == "text":
         return [{"ref": D.out_ref("builtin:gemini"), "name": "AIMVA writer", "available": bool(gemini_key(db, user.id)),
