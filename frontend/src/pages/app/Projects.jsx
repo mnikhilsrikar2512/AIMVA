@@ -50,7 +50,7 @@ function ProjectCard({ p, onRename, onArchive, onDelete }) {
           {p.thumbnail && !broken ? <img src={p.thumbnail} alt="" loading="lazy" className="size-full object-cover" onError={() => setBroken(true)} /> : <PageSketch />}
         </span>
         <span className="mt-2 block rounded-md px-3 py-2 pr-12 transition-colors group-hover:bg-surface-2 group-focus-within:bg-surface-2">
-          <span className="block truncate text-[15px] font-semibold text-strong">{p.name}</span>
+          <span className="block truncate text-body-lg font-semibold text-strong">{p.name}</span>
           {p.idea && <span className="mt-0.5 block truncate text-sm text-muted">{p.idea}</span>}
           <span className="mt-2 block text-xs text-muted">
             {p.waiting > 0 && <span className="font-medium text-warm">{p.waiting} waiting for you · </span>}

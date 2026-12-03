@@ -147,7 +147,7 @@ function Pin({ n, num, open, onOpen, onClose, onText, onRemove, onSend, canSend 
   return (
     <div className="group absolute" style={{ left: `${n.x * 100}%`, top: `${n.y * 100}%` }} onClick={(e) => e.stopPropagation()}>
       <button type="button" onClick={open ? onClose : onOpen} aria-label={`Comment ${num}${n.text ? `: ${n.text}` : ""}`}
-        className={cx("absolute bottom-0 left-0 grid size-6 place-items-center rounded-[50%_50%_50%_2px] text-[11px] font-semibold text-white shadow-md ring-[1.5px] ring-white",
+        className={cx("absolute bottom-0 left-0 grid size-6 place-items-center rounded-[50%_50%_50%_2px] text-xs font-semibold text-white shadow-md ring-[1.5px] ring-white",
           open ? "bg-brand" : n.text ? "bg-strong" : "bg-strong/60")}>{num}</button>
       {!open && n.text && <span className="pointer-events-none absolute bottom-7 left-0 hidden max-w-56 truncate rounded-md bg-strong px-2 py-1 text-xs text-white shadow-md group-hover:block">{n.text}</span>}
       {open && (

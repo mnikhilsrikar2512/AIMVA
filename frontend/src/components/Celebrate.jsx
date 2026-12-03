@@ -140,7 +140,7 @@ export function Celebrations({ onboarding }) {
       <div className="max-w-md text-center" onClick={(e) => e.stopPropagation()}>
         <Mascot stage mood="cheer" size={stageSize(150, 110)} arrive="pop" className="mb-2" />
         <MomentScene id={moment.id} facts={moment.facts} />
-        <p className="serif-moment text-[40px] leading-tight text-strong">{moment.title}</p>
+        <p className="serif-moment text-display leading-tight text-strong">{moment.title}</p>
         <p className="mt-4 inline-block rounded-md bg-accent-soft px-3 py-1.5 text-base text-strong">{moment.text}</p>
         {moment.id === "first_page_live" && moment.facts?.liveUrl && <ShareLink url={moment.facts.liveUrl} className="mt-5" />}
         <div className="mt-8 flex items-center justify-center gap-2">

@@ -69,7 +69,7 @@ export function CampaignFocus({ c, days, onAll }) {
       </p>
 
       {fresh ? (
-        <p className="mt-5 border-y border-line py-5 text-[15px] text-ink">
+        <p className="mt-5 border-y border-line py-5 text-body-lg text-ink">
           It's live. The first numbers usually show within a few hours, and new leads land in Leads and on Home the moment they arrive.
         </p>
       ) : (

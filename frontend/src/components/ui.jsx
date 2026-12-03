@@ -161,8 +161,8 @@ export function PageHeader({ icon: Icon, title, subtitle, actions, tone = "viole
             <Icon className="size-3.5" /> {section || "AIMVA"}
           </p>
         )}
-        <h1 className="text-2xl font-bold leading-tight text-strong sm:text-[30px]">{title}</h1>
-        {subtitle && <p className="mt-1 max-w-2xl text-sm text-muted sm:mt-1.5 sm:text-[15px] sm:leading-normal">{subtitle}</p>}
+        <h1 className="text-2xl font-bold leading-tight text-strong sm:text-h1">{title}</h1>
+        {subtitle && <p className="mt-1 max-w-2xl text-sm text-muted sm:mt-1.5 sm:text-body-lg sm:leading-normal">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2 lg:shrink-0 lg:flex-nowrap">{actions}</div>}
     </div>
@@ -208,7 +208,7 @@ export function Empty({ icon: Icon, title, text, action, secondary, preview = "r
     <div className={cx("flex flex-col items-center justify-center text-center", compact ? "px-4 py-10" : "px-6 py-14 sm:py-16", className)}>
       {filtered ? <Mascot mood="peek" size={52} arrive="pop" className="mb-3" />
         : Icon && <div className="mb-4 grid size-10 place-items-center rounded-xl bg-surface-2 text-muted"><Icon className="size-5" /></div>}
-      <p className={cx(filtered || compact ? "text-[15px] font-semibold" : "text-lg font-semibold", "text-strong")}>{title}</p>
+      <p className={cx(filtered || compact ? "text-body-lg font-semibold" : "text-lg font-semibold", "text-strong")}>{title}</p>
       {text && <p className="mt-1.5 max-w-sm text-sm text-muted">{text}</p>}
       {(action || secondary) && (
         <div className="mt-5 flex flex-wrap items-center justify-center gap-2">{action}{secondary}</div>

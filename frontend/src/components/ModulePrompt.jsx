@@ -107,7 +107,7 @@ export function ModulePrompt({ moduleKey, given, outcome, submitLabel, onSubmit,
           and shows his work there: a "Making it..." screen while busy, a coin burst when it's done. */}
       <div className="flex flex-1 flex-col items-center justify-center gap-3 pb-5 text-center">
         <Mascot stage watch={!busy && !done} mood={busy ? "busy" : done ? "cheer" : "idle"} size={stageSize(200, 130)} />
-        <p className="max-w-md text-[15px] leading-relaxed text-ink" role={busy || done ? "status" : undefined}>
+        <p className="max-w-md text-body-lg leading-relaxed text-ink" role={busy || done ? "status" : undefined}>
           {busy ? "On it…" : done ? "Here it is." : (outcome || line || "Tell me what you want, the way you'd tell a friend.")}
         </p>
         {note && <p role="status" className="text-sm text-warm">{note}</p>}

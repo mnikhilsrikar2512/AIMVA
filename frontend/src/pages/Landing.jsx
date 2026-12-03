@@ -38,10 +38,10 @@ function Faq() {
     <div className="mt-10 divide-y divide-line border-y border-line">
       {FAQ.map(([q, a]) => (
         <details key={q} className="mk-faq group py-1">
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 text-[17px] font-medium text-strong [&::-webkit-details-marker]:hidden">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 text-title font-medium text-strong [&::-webkit-details-marker]:hidden">
             {q}<ChevronDown className="size-5 shrink-0 text-muted transition group-open:rotate-180" />
           </summary>
-          <p className="max-w-2xl pb-5 text-[15px] leading-relaxed text-muted">{a}</p>
+          <p className="max-w-2xl pb-5 text-body-lg leading-relaxed text-muted">{a}</p>
         </details>
       ))}
     </div>
@@ -97,7 +97,7 @@ export default function Landing() {
                 <li key={u.slug} className="border-t border-line-strong pt-5">
                   <Link to={`/use-cases/${u.slug}`} className="group block">
                     <p className="font-semibold text-strong">{u.short}</p>
-                    <p className="mt-2 text-[15px] leading-relaxed text-muted">{u.lede}</p>
+                    <p className="mt-2 text-body-lg leading-relaxed text-muted">{u.lede}</p>
                     <span className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-warm">How AIMVA helps <ArrowRight className="size-4 transition group-hover:translate-x-0.5" /></span>
                   </Link>
                 </li>

@@ -16,7 +16,7 @@ function PageLive({ domain = "" }) {
       className="mx-auto w-72 overflow-hidden rounded-xl bg-surface shadow-[var(--shadow-lift)] ring-1 ring-line" style={{ perspective: 600 }}>
       <div className="flex items-center gap-1.5 border-b border-line px-3 py-2">
         {[0, 1, 2].map((i) => <span key={i} className="size-2 rounded-full bg-line-strong" />)}
-        <span className="ml-2 flex-1 truncate rounded bg-surface-2 px-2 py-0.5 text-left font-mono text-[12px] text-strong"><motion.span>{shown}</motion.span><motion.span animate={{ opacity: [1, 0] }} transition={{ repeat: 3, duration: 0.5 }}>|</motion.span></span>
+        <span className="ml-2 flex-1 truncate rounded bg-surface-2 px-2 py-0.5 text-left font-mono text-xs text-strong"><motion.span>{shown}</motion.span><motion.span animate={{ opacity: [1, 0] }} transition={{ repeat: 3, duration: 0.5 }}>|</motion.span></span>
       </div>
       <div className="space-y-2 p-4">
         {[80, 60, 70].map((w, i) => (

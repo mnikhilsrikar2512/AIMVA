@@ -34,7 +34,7 @@ function LegalPage({ slug, title, description, children }) {
   useSeo(title, description);
   return (
     <MarketingLayout from={slug}>
-      <article className="mx-auto max-w-3xl px-4 pb-20 pt-8 text-[15px] leading-relaxed text-ink sm:px-6 sm:pt-14 [&_p]:mt-3">
+      <article className="mx-auto max-w-3xl px-4 pb-20 pt-8 text-body-lg leading-relaxed text-ink sm:px-6 sm:pt-14 [&_p]:mt-3">
         {!LEGAL.reviewed && (
           <p role="note" className="!mt-0 mb-8 rounded-lg border border-warm/30 bg-warm-soft px-4 py-3 text-sm text-warm">
             Draft. This page has not been reviewed by a lawyer yet and may change before AIMVA launches.
@@ -46,7 +46,7 @@ function LegalPage({ slug, title, description, children }) {
               className={p.to === `/${slug}` ? "font-semibold text-strong" : "hover:text-strong"}>{p.label}</Link>
           ))}
         </nav>
-        <h1 className="serif-moment mt-6 text-[36px] leading-tight text-strong sm:text-5xl">{title}</h1>
+        <h1 className="serif-moment mt-6 text-display leading-tight text-strong sm:text-5xl">{title}</h1>
         {slug !== "contact" && <p className="text-sm text-muted">Effective from <F k="effectiveDate" /></p>}
         {children}
       </article>
