@@ -1,21 +1,19 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { AudioLines, Globe, Image as ImageIcon, Megaphone, MessageCircle, Plus, Sparkles, Video } from "lucide-react";
-import { Modal, cx } from "../../components/ui";
+import { Modal, Stat, cx } from "../../components/ui";
 import { useOnboarding, useProjectsContext } from "../../components/AppLayout";
 import { FirstLeadPath } from "../../components/Onboarding";
-import { post } from "../../lib/api";
+import { patch, post } from "../../lib/api";
 import { useLeadEvents } from "../../lib/live";
 import { useAuth } from "../../lib/auth";
 import { projectKey } from "../../lib/projects";
 import { timeAgo, useApi, useVideoOn } from "../../lib/hooks";
 import { LaunchCard } from "../../components/Agents";
-import { RecentWork } from "../../components/RecentWork";
 import { answersFrom } from "../../lib/onboardingAnswers";
 import { LoadErrorBar } from "../../components/LoadError";
 import { AskBox } from "../../components/AskBox";
 import { readSetup } from "../../lib/setupResume";
-import { Mascot, homeLine } from "../../components/Mascot";
 
 export const SOURCE_TONE = { website: "pink", meta: "blue", google: "green", linkedin: "cyan", whatsapp: "green", voice: "violet", manual: "slate" };
 
@@ -55,112 +53,103 @@ function sinceWords(iso, firstVisit) {
 }
 
 /** What came in, who is waiting, what AIMVA does by itself later. The 30-day numbers live on Results. */
+const arrow = (pct) => (pct == null ? "" : pct > 0 ? `↑ ${pct}%` : pct < 0 ? `↓ ${Math.abs(pct)}%` : "same");
+const vsLastWeek = (pct) => (pct == null ? "no data for last week" : `${arrow(pct)} vs last week`);
+
+/** Home for a running owner (owner 2026-12-03: "this is where it is right now", decide without context everywhere):
+ *  one status line, at most three decisions, this week's three numbers. Everything else lives on its own page. */
 function Today({ t, error, onRetry, isClient }) {
+  const ov = useApi(isClient ? null : "/api/command/overview?days=7");
+  const [paused, setPaused] = useState({});
   if (error && !t) return <LoadErrorBar what="today" onRetry={onRetry} className="max-w-3xl" />;
   if (!t) return <div className="space-y-3" aria-label="Loading">{[0, 1].map((i) => <div key={i} className="h-6 max-w-xl animate-pulse rounded-full bg-surface-2" />)}</div>;
+  const k = ov.data?.kpis || {};
+  const camps = Object.values(ov.data?.campaigns || {}).filter((c) => c.health === "attention" && !paused[c.id]);
+  const w = t.waiting;
+  const decisions = [];
+  if (w.count) {
+    const top = w.leads[0];
+    const names = w.leads.slice(0, 3).map((l) => l.name).join(", ");
+    decisions.push({ key: "reply", tone: "danger", short: `${plural(w.count, "person", "people")} waiting for a reply`,
+      title: `${plural(w.count, "person is", "people are")} waiting for a reply${k.hot ? ` (${k.hot} hot)` : ""}`,
+      why: `${names}${w.count > 3 ? ` and ${w.count - 3} more` : ""}. ${top ? `Longest wait: ${timeAgo(top.waiting_since).replace(/ ago$/, "")}.` : ""}`,
+      actions: isClient ? [] : [
+        top?.phone && { label: "Reply", to: `/app/leads?lead=${top.id}&reply=1`, primary: true, icon: MessageCircle },
+        { label: `See all ${w.count}`, to: "/app/leads" }].filter(Boolean) });
+  }
+  if (!isClient) camps.slice(0, w.count ? 1 : 2).forEach((c) => decisions.push({ key: `c${c.id}`, tone: "attention", short: "an ad needs a look",
+    title: `${c.name} needs a look`, why: c.health_why || "It is spending without bringing leads.",
+    actions: [{ label: "Fix", to: `/app/results?campaign=${c.id}`, primary: true },
+      { label: "Pause", onClick: async () => { await patch(`/api/campaigns/${c.id}`, { status: "paused" }); setPaused((p) => ({ ...p, [c.id]: true })); } }] }));
+  if (t.welcome_not_sent.count > 0 && !isClient) {
+    const wa = /connected/i.test(t.welcome_not_sent.why);
+    decisions.push({ key: "welcome", tone: "attention", short: "a welcome didn't go out",
+      title: `${t.welcome_not_sent.count === 1 ? "One welcome" : `${t.welcome_not_sent.count} welcomes`} didn't go out`,
+      why: t.welcome_not_sent.why || "The first message to a new lead failed.",
+      actions: [{ label: wa ? "Connect WhatsApp" : "Send it yourself", to: wa ? "/app/settings?tab=integrations" : `/app/leads?lead=${t.welcome_not_sent.lead_id}`, primary: true }] });
+  }
+  const shown = decisions.slice(0, 3);
   const n = t.new.count;
   const sources = Object.entries(t.new.by_source).map(([s, c]) => `${c} from ${SOURCE_WORD[s] || s}`);
   const firstVisit = Math.abs(Date.parse(t.since + "Z") - (Date.now() - 24 * 3600e3)) < 120e3;
   const later = [t.later.follow_ups && `send ${plural(t.later.follow_ups, "follow-up")} on WhatsApp`,
     t.later.calls && `ring ${plural(t.later.calls, "lead")} once it's 9am where they are`].filter(Boolean);
+  const urgent = shown.some((d) => d.tone === "danger");
+  const tone = !shown.length ? "success" : urgent ? "danger" : "warm";
   return (
-    <div className="max-w-3xl space-y-6">
-      <p className="text-body-lg leading-relaxed text-ink">
-        <span className="text-muted">{sinceWords(t.since + "Z", firstVisit)}: </span>
-        {n ? <><b className="font-semibold tabular-nums text-strong">{n} new lead{n === 1 ? "" : "s"}</b>{sources.length > 1 || n > 1 ? ` (${sources.join(", ")})` : ` from ${SOURCE_WORD[Object.keys(t.new.by_source)[0]] || "somewhere"}`}.</> : "no new leads."}
-        {t.won.count > 0 && <> <b className="font-semibold text-brand">{plural(t.won.count, "sale")}{t.won.value ? ` worth ${inr(t.won.value)}` : ""}</b>.</>}
-        {t.calls > 0 && <> {plural(t.calls, "call")} answered for you.</>}
-      </p>
-
-      {t.welcome_not_sent.count > 0 && !isClient && (
-        <p className="text-sm text-warm">
-          {t.welcome_not_sent.count === 1 ? "One welcome" : `${t.welcome_not_sent.count} welcomes`} didn't go out{t.welcome_not_sent.why ? `: ${t.welcome_not_sent.why}` : ""}.{" "}
-          <Link to={/connected/i.test(t.welcome_not_sent.why) ? "/app/settings?tab=integrations" : `/app/leads?lead=${t.welcome_not_sent.lead_id}`} className="font-medium text-brand hover:underline">
-            {/connected/i.test(t.welcome_not_sent.why) ? "Connect WhatsApp" : "Send it yourself"}
-          </Link>
+    <div className="space-y-8">
+      <section aria-labelledby="status-h">
+        <h2 id="status-h" className={cx("flex items-center gap-2.5 text-h2 font-semibold", { success: "text-success", danger: "text-danger", warm: "text-warm" }[tone])}>
+          <span className={cx("size-2.5 shrink-0 rounded-full", { success: "bg-success", danger: "bg-danger", warm: "bg-warm" }[tone])} aria-hidden />
+          {shown.length ? `${decisions.length === 1 ? "1 thing needs" : `${decisions.length} things need`} you` : "On track"}
+        </h2>
+        <p className="mt-1 text-body-lg text-muted">
+          {shown.length ? `${shown.map((d) => d.short).join(", ").replace(/^./, (c) => c.toUpperCase())}.` : "Nobody is waiting and nothing needs fixing."}{" "}
+          {sinceWords(t.since + "Z", firstVisit)}: <span className="text-ink">{n ? `${n} new lead${n === 1 ? "" : "s"} (${sources.join(", ")})` : "no new leads"}{t.won.count > 0 ? `, ${plural(t.won.count, "sale")}${t.won.value ? ` worth ${inr(t.won.value)}` : ""}` : ""}{t.calls > 0 ? `, ${plural(t.calls, "call")} answered` : ""}.</span>
         </p>
-      )}
+      </section>
 
-      <section>
-        <h2 className="mb-2 text-sm font-semibold text-strong">{t.waiting.count ? `Waiting on ${isClient ? "a reply" : "you"} (${t.waiting.count})` : "Nobody is waiting"}</h2>
-        {t.waiting.count ? (
-          <ul className="divide-y divide-line">
-            {t.waiting.leads.map((l) => (
-              <li key={l.id} className="flex items-center gap-3 py-2.5">
-                <Link to={`/app/leads?lead=${l.id}`} className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-x-2 text-sm">
-                    <span className="font-semibold text-strong hover:underline">{l.name}</span>
-                    <span className="text-xs text-warm">waiting {timeAgo(l.waiting_since).replace(/ ago$/, "")}</span>
-                    {l.language_name && <span className="text-xs text-muted">{l.language_name}</span>}
-                  </p>
-                  {l.message && <p className="line-clamp-1 text-sm text-muted">{l.message}</p>}
-                </Link>
-                {!isClient && l.phone && <Link to={`/app/leads?lead=${l.id}&reply=1`} className="btn-primary btn-sm shrink-0"><MessageCircle className="size-3.5" /> Reply</Link>}
+      <section aria-labelledby="decide-h">
+        <h2 id="decide-h" className="mb-1 text-sm font-semibold text-strong">Decisions</h2>
+        {shown.length ? (
+          <ul className="divide-y divide-line border-y border-line">
+            {shown.map((d) => (
+              <li key={d.key} className="flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center">
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-center gap-2 text-sm font-semibold text-strong"><span className={cx("size-2 shrink-0 rounded-full", d.tone === "danger" ? "bg-danger" : "bg-warm")} aria-hidden />{d.title}</p>
+                  <p className="mt-0.5 line-clamp-2 pl-4 text-sm text-muted">{d.why}</p>
+                </div>
+                {d.actions.length > 0 && (
+                  <div className="flex shrink-0 gap-2 pl-4 sm:pl-0">
+                    {d.actions.map((x) => x.to
+                      ? <Link key={x.label} to={x.to} className={cx(x.primary ? "btn-primary" : "btn-subtle", "btn-sm")}>{x.icon && <x.icon className="size-3.5" />}{x.label}</Link>
+                      : <button key={x.label} type="button" onClick={x.onClick} className="btn-subtle btn-sm">{x.label}</button>)}
+                  </div>
+                )}
               </li>
             ))}
           </ul>
-        ) : <p className="text-sm text-muted">Everyone has had an answer. New leads land here first.</p>}
-        {t.waiting.count > t.waiting.leads.length && <Link to="/app/leads" className="mt-1 inline-block text-sm font-medium text-brand hover:underline">All {t.waiting.count} waiting</Link>}
+        ) : <p className="border-y border-line py-3.5 text-sm text-muted">Nothing needs you right now. New leads and ads that need a look land here first.</p>}
       </section>
 
-      {later.length > 0 && !isClient && <p className="text-sm text-muted">Later today AIMVA will {later.join(" and ")}. Nothing for you to do.</p>}
-    </div>
-  );
-}
+      {!isClient && (
+        <section aria-labelledby="week-h">
+          <h2 id="week-h" className="mb-1 text-sm font-semibold text-strong">This week</h2>
+          {ov.data ? (
+            <div className="grid grid-cols-3 divide-x divide-line border-y border-line py-3">
+              <Stat label="Leads" tone="neutral" value={k.leads || 0} sub={vsLastWeek(k.leads_change)} />
+              <Stat label="Spent" tone="neutral" value={inr(k.spend || 0)} sub={vsLastWeek(k.spend_change)} />
+              <Stat label="Sales" tone="neutral" value={k.won || 0} sub={k.revenue ? `${inr(k.revenue)} earned` : "none yet"} />
+            </div>
+          ) : <div className="h-20 animate-pulse rounded-lg bg-surface-2" aria-label="Loading" />}
+        </section>
+      )}
 
-/**
- * Home's right side (owner 2026-11-21: "this side looks too free of space"). The mascot sits on top of what is live
- * right now, one tap from its overview (after launching and signing back in it must be easy to find), then this
- * week's numbers. Running campaigns first, then live pages. With nothing live, the mascot points at the box instead.
- */
-function HomeSide({ waiting = 0 }) {
-  const { data } = useApi("/api/command/overview?days=7");
-  const [taps, setTaps] = useState(0);
-  const camps = data ? [...(data.products || []).flatMap((p) => p.campaigns), ...(data.unassigned?.campaigns || [])].filter((c) => c.status === "active") : [];
-  const pages = data ? [...(data.products || []).flatMap((p) => p.pages), ...(data.unassigned?.pages || [])].filter((p) => p.published) : [];
-  const rows = [
-    ...camps.map((c) => ({ key: `c${c.id}`, to: `/app/results?campaign=${c.id}`, title: c.name,
-      meta: `Ad · ${c.leads ? plural(c.leads, "lead") : "no leads yet"} · ${inr(c.period_spend || 0)} this week` })),
-    ...pages.map((p) => ({ key: `p${p.id}`, to: `/app/pages?site=${p.id}`, title: p.name, meta: `Page${pages.filter((o) => o.name === p.name).length > 1 && p.slug ? ` /${p.slug}` : ""} · ${plural(p.visits || 0, "visit")}` })),
-  ].slice(0, 4);
-  const k = data?.kpis || {};
-  const line = homeLine({ waiting, live: rows.length, leads: k.leads || 0, taps });
-  return (
-    <aside aria-label="Live now and this week" className="lg:sticky lg:top-6 lg:pt-10">
-      <div className="relative z-10 -mb-5 flex justify-end pr-6">
-        {data && <Mascot mood={line.mood} say={line.say} sayAlign="side" size={taps % 5 === 4 ? 150 : 120} arrive="hop" watch onTap={() => setTaps((n) => n + 1)} label="Poke the mascot" />}
+      <div className="space-y-2 text-sm">
+        {later.length > 0 && !isClient && <p className="text-muted">Later today AIMVA will {later.join(" and ")}. Nothing for you to do.</p>}
+        <Link to="/app/results" className="inline-block font-medium text-brand hover:underline">See all activity and numbers</Link>
       </div>
-      <div className="rounded-2xl bg-surface p-5 pt-7 ring-1 ring-line">
-        {rows.length > 0 ? (
-          <section aria-labelledby="live-h">
-            <h2 id="live-h" className="mb-1 flex items-center gap-2 text-sm font-semibold text-strong"><span className="size-2 rounded-full bg-brand" aria-hidden /> Live now</h2>
-            <ul className="-mx-2 divide-y divide-line">
-              {rows.map((r) => (
-                <li key={r.key}>
-                  <Link to={r.to} className="flex items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-surface-2/60">
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium text-strong">{r.title}</span>
-                      <span className="block truncate text-xs text-muted">{r.meta}</span>
-                    </span>
-                    <span className="text-xs font-medium text-brand">Overview</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : (
-          <p className="text-sm text-muted">{data ? "Nothing is live yet. Your pages and ads show here the moment they go live, one tap from their numbers." : "Loading…"}</p>
-        )}
-        {data && (
-          <dl className="mt-5 grid grid-cols-3 gap-2 border-t border-line pt-4">
-            {[["Leads", (k.leads || 0).toLocaleString("en-IN")], ["Spent", inr(k.spend || 0)], ["Sales", (k.won || 0).toLocaleString("en-IN")]].map(([a, b]) => (
-              <div key={a}><dt className="text-xs text-muted">{a}</dt><dd className="mt-0.5 text-lg font-semibold tabular-nums text-strong">{b}</dd></div>
-            ))}
-          </dl>
-        )}
-        <Link to="/app/results" className="mt-4 inline-block text-sm font-medium text-brand hover:underline">This week in full</Link>
-      </div>
-    </aside>
+    </div>
   );
 }
 
@@ -230,7 +219,6 @@ function Dashboard() {
   const greet = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
   const first = (user.name || "").split(" ")[0];
 
-  const side = !isClient && ob && !projectsLoading && !starting;
   if (ob && ob.started === false && !isClient) {
     return (
       <>
@@ -244,16 +232,16 @@ function Dashboard() {
     );
   }
   return (
-    <div className={cx(side && "grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,48rem)_minmax(280px,340px)] lg:justify-between xl:gap-14")}>
+    <div className="max-w-[44rem]">
     <div className="min-w-0">
-      <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-sm text-muted">{new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</p>
           <h1 className="mt-1 text-h1 font-semibold leading-tight text-strong">{starting ? `Welcome, ${first}` : `${greet}, ${first}`}</h1>
         </div>
       </div>
 
-      {!isClient && ob && !projectsLoading && (
+      {!isClient && ob && !projectsLoading && starting && (
         <div className="mb-10">
           <AskBox hasPage={(sites.data || []).length > 0} waiting={data?.waiting?.count || 0} modules={active?.modules || []} />
         </div>
@@ -276,15 +264,11 @@ function Dashboard() {
       ) : (
         <>
           <Today t={data} error={error} onRetry={reload} isClient={isClient} />
-          <div className="mt-10 max-w-3xl">
-            <RecentWork limit={8} />
-            <p className="mt-4 text-xs text-muted">Your 30-day numbers and charts are on <Link to="/app/results#charts" className="font-medium text-brand hover:underline">Results</Link>.</p>
-          </div>
+          {!isClient && <div className="mt-8"><AskBox hasPage={(sites.data || []).length > 0} waiting={data?.waiting?.count || 0} modules={active?.modules || []} chips={false} /></div>}
         </>
       )}
 
     </div>
-      {side && <div><HomeSide waiting={data?.waiting?.count || 0} /></div>}
       <Modal open={launch} onClose={() => setLaunch(false)} title="Launch something new" wide>
         <p className="-mt-1 mb-4 text-sm text-muted">One link or sentence. AIMVA builds the page, ad drafts, call-back assistant and follow-ups. Ads always wait for you.</p>
         <LaunchCard />
