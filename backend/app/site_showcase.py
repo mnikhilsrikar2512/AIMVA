@@ -13,6 +13,7 @@ import zlib
 from datetime import date
 
 from .config import settings
+from .design_intel import on_color
 from .consent import FORM_CHECKBOX
 
 E = H.escape
@@ -28,7 +29,7 @@ PALETTES = {
 }
 HEAD_FONTS = {  # (google family, css heading font)
     "serif": ("Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600", "'Playfair Display'"),
-    "jakarta": ("Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600", "'Playfair Display'"),
+    "jakarta": ("Plus+Jakarta+Sans:ital,wght@0,500;0,600;0,700;1,500;1,600", "'Plus Jakarta Sans'"),
     "grotesk": ("Space+Grotesk:wght@500;600;700", "'Space Grotesk'"),
     "inter": ("Inter:wght@600;700;800", "Inter"),
     "rounded": ("Nunito:wght@700;800;900", "Nunito"),
@@ -96,6 +97,23 @@ def palette_for(b) -> tuple:
     return PALETTES[keys[zlib.crc32(b.business.encode()) % len(keys)]]
 
 
+def readable_palette(dark: str, gold: str, light: str) -> tuple:
+    """Owner colours as given where they read; otherwise nudged just enough. The dark sections carry white text
+    (needs 4.5:1) and the gold accent is set as large headline text on them (needs 3:1)."""
+    from .design_intel import HEX, _shift, contrast
+    if not (HEX.match(dark or "") and HEX.match(gold or "")):
+        return PALETTES["slate"]
+    for _ in range(10):
+        if contrast(dark, "#ffffff") >= 4.5:
+            break
+        dark = _shift(dark, -0.15)
+    for _ in range(10):
+        if contrast(gold, dark) >= 3:
+            break
+        gold = _shift(gold, 0.15)
+    return dark, gold, light if HEX.match(light or "") else "#f6f5f2"
+
+
 def _accent_headline(text: str) -> str:
     """Set the last word in the accent italic, like the reference microsites ("A grander way to call *home.*")."""
     words = text.strip().split()
@@ -108,7 +126,8 @@ def showcase_html(b, slug: str, media: dict, real_estate: bool, form_script: str
                   copy: dict = None) -> str:
     """Render the Showcase page. `copy` (optional) holds AI-written text grounded in the brief."""
     c = copy or {}
-    dark, gold, light = palette_for(b)
+    dark, gold, light = readable_palette(*palette_for(b))
+    on_gold = on_color(gold)
     gfam, hfont = HEAD_FONTS.get(b.font, HEAD_FONTS["serif"])
     if b.font == "auto" and getattr(b, "font_heading", ""):  # heading font matched to the business (body stays Inter)
         from .design_intel import fonts_query
@@ -318,7 +337,7 @@ def showcase_html(b, slug: str, media: dict, real_estate: bool, form_script: str
     hero_bg = (f"linear-gradient(180deg,rgba(0,0,0,.25) 0%,{dark}cc 70%,{dark} 100%),url('{E(hero_img)}')" if hero_img
                else f"radial-gradient(60% 70% at 80% 10%,{gold}33,transparent 70%),linear-gradient(160deg,{dark},#000)")
     css = f"""
-:root{{--dk:{dark};--gd:{gold};--lt:{light};--tx:#1f2328;--mu:#5d6470;--ln:rgba(20,20,20,.1);--hf:{hfont},Georgia,serif}}
+:root{{--dk:{dark};--gd:{gold};--on-gd:{on_gold};--lt:{light};--tx:#1f2328;--mu:#5d6470;--ln:rgba(20,20,20,.1);--hf:{hfont},Georgia,serif}}
 *{{box-sizing:border-box;margin:0}}html{{scroll-behavior:smooth}}body{{font-family:Inter,system-ui,sans-serif;color:var(--tx);background:#fff;line-height:1.6;-webkit-font-smoothing:antialiased}}
 img{{max-width:100%;display:block}}a{{color:inherit}}.wrap{{max-width:1180px;margin:0 auto;padding:0 22px}}.narrow{{max-width:820px}}
 h1,h2,h3,.wm{{font-family:var(--hf);font-weight:600;letter-spacing:-.01em;line-height:1.08}}h1 em,h2 em{{font-style:italic;color:var(--gd)}}
@@ -326,9 +345,9 @@ h1,h2,h3,.wm{{font-family:var(--hf);font-weight:600;letter-spacing:-.01em;line-h
 .kick:before{{content:"";width:34px;height:1px;background:currentColor}}.head.c .kick,.c .kick{{justify-content:center}}
 h2{{font-size:clamp(32px,4.6vw,54px);margin-bottom:18px}}.lead{{font-size:18px;color:var(--mu);max-width:60ch}}.head{{margin-bottom:46px}}.head.c,.c{{text-align:center}}.head.c .lead{{margin:0 auto}}
 .btn{{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:15px 26px;border-radius:4px;font-weight:600;font-size:15px;text-decoration:none;border:1px solid transparent;cursor:pointer;transition:transform .2s,background .2s}}
-.btn:hover{{transform:translateY(-1px)}}.btn.gold{{background:var(--gd);color:#1a1a1a}}.btn.ghost{{border-color:rgba(255,255,255,.35);color:#fff;background:rgba(255,255,255,.04)}}.btn.block{{width:100%}}
+.btn:hover{{transform:translateY(-1px)}}.btn.gold{{background:var(--gd);color:var(--on-gd)}}.btn.ghost{{border-color:rgba(255,255,255,.35);color:#fff;background:rgba(255,255,255,.04)}}.btn.block{{width:100%}}
 .sec{{padding:110px 0;scroll-margin-top:70px}}.sec.light{{background:var(--lt)}}.sec.white{{background:#fff}}.sec.dark{{background:var(--dk);color:#f3f1ec}}.sec.dark .lead{{color:rgba(243,241,236,.75)}}
-.ann{{background:var(--gd);color:#1a1a1a;font-size:13px;font-weight:500;text-align:center;padding:9px 16px}}.ann a{{font-weight:700;margin-left:8px}}
+.ann{{background:var(--gd);color:var(--on-gd);font-size:13px;font-weight:500;text-align:center;padding:9px 16px}}.ann a{{font-weight:700;margin-left:8px}}
 header{{position:fixed;left:0;right:0;z-index:40;transition:background .3s,box-shadow .3s;color:#fff}}header.solid{{top:0!important;background:rgba(255,255,255,.96);color:var(--tx);box-shadow:0 8px 30px -12px rgba(0,0,0,.25);backdrop-filter:blur(10px)}}
 .hdr{{display:flex;align-items:center;justify-content:space-between;height:76px}}.wm{{font-size:24px}}.logo{{max-height:44px}}nav.top{{display:flex;gap:28px;font-size:14px;font-weight:500}}nav.top a{{text-decoration:none;opacity:.85}}nav.top a:hover{{opacity:1}}
 .hero{{min-height:94vh;display:flex;align-items:flex-end;background:{hero_bg};background-size:cover;background-position:center;color:#fff;padding:150px 0 70px}}
@@ -336,7 +355,7 @@ header{{position:fixed;left:0;right:0;z-index:40;transition:background .3s,box-s
 .chips{{display:flex;flex-wrap:wrap;gap:10px;margin:26px 0}}.chips span{{border:1px solid rgba(255,255,255,.28);border-radius:999px;padding:7px 16px;font-size:13px;background:rgba(255,255,255,.06);backdrop-filter:blur(6px)}}
 .row{{display:flex;flex-wrap:wrap;gap:12px}}.hero-grid{{display:grid;grid-template-columns:1.5fr 1fr;gap:40px;align-items:end}}
 .glass{{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(14px);border-radius:10px}}
-.price-card{{padding:22px 24px}}.price-card .k{{display:block;font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:rgba(255,255,255,.7)}}.price-card b{{display:block;font-family:var(--hf);font-style:italic;font-size:42px;font-weight:500;color:var(--gd);line-height:1.15;margin:4px 0}}
+.price-card{{padding:22px 24px}}.price-card .k{{display:block;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:rgba(255,255,255,.7)}}.price-card b{{display:block;font-family:var(--hf);font-style:italic;font-size:42px;font-weight:500;color:var(--gd);line-height:1.15;margin:4px 0}}
 .price-card .n{{display:block;font-size:13px;color:rgba(255,255,255,.7)}}.lnk{{background:none;border:0;color:#fff;font:inherit;font-weight:600;font-size:14px;margin-top:10px;cursor:pointer;padding:0;text-decoration:underline;text-underline-offset:4px}}
 .stats{{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-top:46px;border-top:1px solid rgba(255,255,255,.2)}}.stat{{padding:20px 18px 0 0}}.stat b{{display:block;font-family:var(--hf);font-size:clamp(28px,3.4vw,40px);font-weight:500;letter-spacing:.02em}}.stat span{{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:rgba(255,255,255,.65)}}
 .badge{{display:inline-block;margin-top:14px;border:1px solid var(--gd);color:var(--gd);border-radius:999px;padding:6px 14px;font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase}}
@@ -355,15 +374,15 @@ background:radial-gradient(circle at 70% 35%,{gold}55 0 6%,transparent 7%),repea
 .steps{{list-style:none;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:22px;counter-reset:s}}.steps li{{background:#fff;border-radius:8px;padding:34px 28px;box-shadow:0 20px 50px -30px rgba(0,0,0,.25)}}.steps span{{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--dk);color:var(--gd);font-family:var(--hf);font-size:20px;margin-bottom:18px}}.steps h3{{font-size:23px;margin-bottom:8px}}.steps p{{color:var(--mu)}}
 .quotes{{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px}}.quotes figure{{border-left:2px solid var(--gd);padding:8px 0 8px 22px}}blockquote{{font-family:var(--hf);font-size:21px;line-height:1.45}}figcaption{{color:var(--mu);margin-top:10px;font-size:14px}}
 details{{border-bottom:1px solid var(--ln);padding:22px 0}}summary{{cursor:pointer;font-weight:600;font-size:18px;list-style:none;display:flex;justify-content:space-between;gap:20px}}summary:after{{content:"+";color:var(--gd);font-size:24px;line-height:1}}details[open] summary:after{{content:"–"}}details p{{margin-top:12px;color:var(--mu)}}
-.rcv{{list-style:none;padding:0;margin:6px 0 30px;display:grid;gap:10px}}.rcv li{{display:flex;gap:12px;align-items:center;font-size:17px}}.rcv li:before{{content:"✓";display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--gd);color:#1a1a1a;font-size:13px;font-weight:700}}
+.rcv{{list-style:none;padding:0;margin:6px 0 30px;display:grid;gap:10px}}.rcv li{{display:flex;gap:12px;align-items:center;font-size:17px}}.rcv li:before{{content:"✓";display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--gd);color:var(--on-gd);font-size:13px;font-weight:700}}
 .card{{background:#fff;color:var(--tx);border-radius:10px;padding:34px;box-shadow:0 30px 70px -30px rgba(0,0,0,.6)}}.card h3{{font-size:28px;margin-bottom:20px}}
 .form{{display:grid;grid-template-columns:1fr 1fr;gap:14px}}.f{{display:grid;gap:6px;font-size:13px;font-weight:600;color:var(--mu)}}.f.wide,.ck,.form .btn,.fine,.form .full{{grid-column:1/-1}}
-.f input,.f select,.f textarea{{font:inherit;font-weight:400;font-size:15px;color:var(--tx);padding:13px 14px;border:1px solid #d7d9de;border-radius:6px;background:#fff;width:100%}}.f input:focus,.f select:focus,.f textarea:focus{{outline:2px solid var(--gd);border-color:transparent}}
+.f input,.f select,.f textarea{{font:inherit;font-weight:400;font-size:16px;color:var(--tx);padding:13px 14px;border:1px solid #d7d9de;border-radius:6px;background:#fff;width:100%}}.f input:focus,.f select:focus,.f textarea:focus{{outline:2px solid var(--gd);border-color:transparent}}
 .ck{{display:flex;gap:10px;align-items:flex-start;font-size:13px;color:var(--mu)}}.ck input{{margin-top:3px;accent-color:var(--dk)}}.hp{{position:absolute;left:-9999px;opacity:0;height:0;width:0}}
 footer{{background:#0e0e0e;color:rgba(255,255,255,.75);padding:80px 0 120px;font-size:14px}}.fgrid{{display:grid;grid-template-columns:2fr 1fr 1fr;gap:40px}}footer .wm{{color:#fff;font-size:28px;margin-bottom:10px}}.fh{{color:#fff;font-weight:600;margin-bottom:12px}}footer a{{display:block;text-decoration:none;margin-bottom:8px}}footer a:hover{{color:var(--gd)}}
 .disc{{border-top:1px solid rgba(255,255,255,.12);margin-top:50px;padding-top:24px;font-size:12px;line-height:1.7;color:rgba(255,255,255,.5)}}
 .sticky{{position:fixed;left:12px;right:12px;bottom:12px;z-index:45;display:none;gap:6px;padding:6px;border-radius:12px;background:rgba(14,14,14,.92);backdrop-filter:blur(10px);transform:translateY(130%);transition:transform .35s}}.sticky.on{{transform:none}}
-.sticky a,.sticky button{{flex:1;text-align:center;padding:12px 6px;border-radius:8px;color:#fff;text-decoration:none;font:600 14px Inter,sans-serif;background:rgba(255,255,255,.08);border:0;cursor:pointer}}.sticky .g{{background:var(--gd);color:#1a1a1a}}
+.sticky a,.sticky button{{flex:1;text-align:center;padding:12px 6px;border-radius:8px;color:#fff;text-decoration:none;font:600 14px Inter,sans-serif;background:rgba(255,255,255,.08);border:0;cursor:pointer}}.sticky .g{{background:var(--gd);color:var(--on-gd)}}
 .wa-float{{position:fixed;right:22px;bottom:22px;z-index:44;width:58px;height:58px;border-radius:50%;background:#25d366;display:grid;place-items:center;box-shadow:0 12px 30px -8px rgba(0,0,0,.4)}}
 .modal{{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:16px}}.modal[hidden]{{display:none}}.mbox{{position:relative;background:#fff;border-radius:12px;padding:34px;width:min(520px,100%);max-height:92vh;overflow:auto}}.mbox h3{{font-size:28px;margin-bottom:18px}}.x{{position:absolute;right:14px;top:10px;background:none;border:0;font-size:30px;cursor:pointer;color:var(--mu)}}.ok-t{{font-family:var(--hf);font-size:26px;margin-bottom:12px}}
 .burger{{display:none;background:none;border:0;color:inherit;font-size:26px;cursor:pointer}}

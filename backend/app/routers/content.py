@@ -55,6 +55,11 @@ VIDEO_MODELS = [
 VIDEO_BY_ID = {m["id"]: m for m in VIDEO_MODELS}
 SOUND_MODEL = "fal-ai/mmaudio-v2"  # open-source video-to-audio: adds matching sound to silent clips
 SIZES = {"1:1": (1024, 1024), "4:5": (896, 1120), "9:16": (768, 1344), "16:9": (1344, 768), "1.91:1": (1200, 628)}
+# Pictures meant for ads are drawn at least as big as the placement they're exported to (AD_SIZES), so the ad set
+# never has to enlarge them. Multiples of 16, about 2 MP at most. Owner decision 2026-12-03: ads only (it costs
+# roughly 1.5-2x per picture), everything else keeps SIZES.
+AD_GEN_SIZES = {"1:1": (1088, 1088), "4:5": (1088, 1360), "9:16": (1088, 1920), "16:9": (1920, 1088), "1.91:1": (1216, 640)}
+AD_WORDS = re.compile(r"\b(ads?|advert\w*|campaigns?|promo\w*|reels?|sponsored)\b", re.I)
 
 
 def _fal_key(db: Session, user: User) -> str:
@@ -150,6 +155,7 @@ class ImageIn(BaseModel):
     logo_position: LogoPosition = "bottom-right"
     keep_product: bool = False  # the reference is a product photo: build a new scene around its real pixels
     smart_prompt: bool = True  # expand the idea into a structured brief (subject, setting, light, camera...) first
+    for_ad: bool = False  # drawn at export size for ad placements (also on when the prompt says it's an ad)
 
     _inbound = field_validator("provider", mode="before")(lambda v: discreet.in_ref(v) if isinstance(v, str) else v)
     _inbound_model = field_validator("model", mode="before")(lambda v: discreet.in_model(v) if isinstance(v, str) else v)
@@ -339,7 +345,8 @@ def generate_image(body: ImageIn, user: User = Depends(current_user), db: Sessio
         body = body.model_copy(update={"prompt": sense["scene"][:2000] if len(sense["scene"]) >= 3 else typed})
     if body.size_auto and sense["format"] in SIZES and not (body.width and body.height):
         body = body.model_copy(update={"size": sense["format"]})
-    w, h = (_snap(body.width), _snap(body.height)) if body.width and body.height else SIZES.get(body.size, SIZES["1:1"])
+    sizes = AD_GEN_SIZES if (body.for_ad or AD_WORDS.search(typed)) else SIZES
+    w, h = (_snap(body.width), _snap(body.height)) if body.width and body.height else sizes.get(body.size, sizes["1:1"])
     kit = effective_kit(db, user) if body.use_brand else None
     logo = primary_logo(db, user.id) if body.add_logo else None
     if body.add_logo and not logo:
@@ -401,7 +408,7 @@ def generate_image(body: ImageIn, user: User = Depends(current_user), db: Sessio
         conn = resolve(db, user, ref, "image", "" if body.model.startswith("pollinations/") else body.model)
         base, brief = _brief()
         prompt = sent = _styled(base, body.style)
-        aspect = next((k for k, v in SIZES.items() if v == (w, h)), body.size if body.size in SIZES else "1:1")
+        aspect = next((k for k, v in sizes.items() if v == (w, h)), body.size if body.size in SIZES else "1:1")
         opts = {"prompt": prompt, "negative_prompt": body.negative_prompt, "width": w, "height": h, "count": body.count,
                 "seed": body.seed, "aspect_ratio": aspect, "image_data_uri": reference}
         failure = None
@@ -1075,7 +1082,7 @@ def make_adset(asset_id: int, body: AdSetIn, user: User = Depends(current_user),
     if body.add_logo and not logo:
         raise HTTPException(400, "Upload a logo in Brand Kit first, or turn off “Add my logo”.")
     kit = effective_kit(db, user)
-    accent = body.accent or (kit.colors[0] if kit and kit.colors else "#6d5dfc")
+    accent = body.accent or (kit.colors[0] if kit and kit.colors else "#0f282f")
     data = _asset_bytes(src)
     batch = uuid.uuid4().hex[:12]
     made = []

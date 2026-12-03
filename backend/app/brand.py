@@ -114,8 +114,9 @@ def brand_prompt(prompt: str, kit: Optional[BrandKit]) -> str:
     return ", ".join(bits)
 
 
-def composite_logo(image_bytes: bytes, logo: BrandAsset, position: str = "bottom-right") -> bytes:
-    """Place the brand's real logo on a generated image (models can't reproduce logos reliably)."""
+def composite_logo(image_bytes: bytes, logo: BrandAsset, position: str = "bottom-right", safe: Optional[tuple] = None) -> bytes:
+    """Place the brand's real logo on a generated image (models can't reproduce logos reliably).
+    `safe` = (top, bottom) pixels to keep clear, e.g. where Stories/Reels draw their own UI."""
     base = Image.open(io.BytesIO(image_bytes)).convert("RGBA")
     mark = Image.open(io.BytesIO(asset_bytes(logo))).convert("RGBA")
     target_w = max(48, int(base.width * 0.18))
@@ -124,7 +125,8 @@ def composite_logo(image_bytes: bytes, logo: BrandAsset, position: str = "bottom
     inner = max(6, int(mark.height * 0.22))  # soft white backing keeps the logo legible on busy photos
     box_w, box_h = mark.width + inner * 2, mark.height + inner * 2
     x = pad if "left" in position else base.width - box_w - pad
-    y = pad if "top" in position else base.height - box_h - pad
+    top_clear, bottom_clear = safe or (pad, pad)
+    y = max(pad, top_clear) if "top" in position else base.height - box_h - max(pad, bottom_clear)
     backing = Image.new("RGBA", base.size, (0, 0, 0, 0))
     ImageDraw.Draw(backing).rounded_rectangle((x, y, x + box_w, y + box_h), radius=int(box_h * 0.3), fill=(255, 255, 255, 225))
     base.alpha_composite(backing)
@@ -175,13 +177,23 @@ def save_generated(user_id: int, data: bytes) -> str:
 
 
 # ---- ad sets: crops for every placement + real (not AI-drawn) headline and button ----------------
-from PIL import ImageFont, ImageOps  # noqa: E402
+from PIL import ImageFilter, ImageFont, ImageOps  # noqa: E402
+import re  # noqa: E402
+
+from .design_intel import on_color  # noqa: E402
+
+HEX6 = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
 FONT_FILE = Path(__file__).parent / "fonts" / "Inter.ttf"  # Inter (SIL OFL), variable weight, includes ₹ € £
 
 
-def _font(size: int, weight: str = "Regular"):
+def _font(size: int, weight: str = "Regular", text: str = ""):
+    """Inter for Latin; the matching Noto Sans when the text has an Indian script (else it renders as boxes)."""
+    from .text_layers import font as script_font, script_of
+    script = next((sc for sc in map(script_of, text.split()) if sc), None)
+    if script:
+        return script_font(script, size, weight)
     try:
         f = ImageFont.truetype(str(FONT_FILE), size)
         f.set_variation_by_name(weight)
@@ -204,7 +216,7 @@ def _wrap(draw, text: str, font, max_w: float, stroke: int) -> list:
     return lines
 
 
-def _hex(c: str, fallback=(109, 93, 252)) -> tuple:
+def _hex(c: str, fallback=(15, 40, 47)) -> tuple:
     try:
         return tuple(int(c[i:i + 2], 16) for i in (1, 3, 5))
     except (TypeError, ValueError, IndexError):
@@ -212,35 +224,47 @@ def _hex(c: str, fallback=(109, 93, 252)) -> tuple:
 
 
 def render_ad(image_bytes: bytes, size: tuple, headline: str = "", subline: str = "", cta: str = "",
-              position: str = "bottom", accent: str = "#6d5dfc", logo: Optional[BrandAsset] = None) -> bytes:
+              position: str = "bottom", accent: str = "#0f282f", logo: Optional[BrandAsset] = None) -> bytes:
     """Crop to the placement size, then typeset copy on a soft scrim. Text is rendered by us, so it's always
     spelled right and stays sharp — image models still garble lettering."""
     W, H = size
     img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
-    img = ImageOps.fit(img, (W, H), Image.Resampling.LANCZOS, centering=(0.5, 0.42)).convert("RGBA")
+    upscale = max(W / img.width, H / img.height)
+    img = ImageOps.fit(img, (W, H), Image.Resampling.LANCZOS, centering=(0.5, 0.42))
+    if upscale > 1.05:  # the source was smaller than the placement: win back some edge crispness
+        img = img.filter(ImageFilter.UnsharpMask(radius=1.2, percent=min(90, int((upscale - 1) * 160)), threshold=2))
+    img = img.convert("RGBA")
     pad = int(min(W, H) * 0.07)
+    # Stories and Reels draw their own UI over the top ~14% and bottom ~35% (Meta's safe-zone guidance), and
+    # crop ~6% at the sides on some phones, so copy, button and logo stay inside that.
+    tall = H / W >= 1.7
+    pad_x = max(pad, int(W * 0.06))
+    pad_top = max(pad, int(H * 0.14)) if tall else pad
+    pad_bottom = max(pad, int(H * 0.35)) if tall else pad
     if headline or subline or cta:
         draw = ImageDraw.Draw(img)
-        max_w = W - pad * 2
+        max_w = W - pad_x * 2
         hsize = int(min(W, H) * (0.095 if W >= H else 0.085))
         while True:  # shrink the headline until it fits in 3 lines
-            hfont = _font(hsize, "ExtraBold")
+            hfont = _font(hsize, "ExtraBold", headline)
             stroke = 0
             hl = _wrap(draw, headline, hfont, max_w, stroke) if headline else []
             if len(hl) <= 3 or hsize <= 18:
                 break
             hsize = int(hsize * 0.88)
-        sfont = _font(max(14, int(hsize * 0.48)))
+        sfont = _font(max(14, int(hsize * 0.48)), text=subline)
         sl = _wrap(draw, subline, sfont, max_w, 0)[:2] if subline else []
-        cfont = _font(max(14, int(hsize * 0.42)), "Bold")
-        lh, sh = int(hsize * 1.12), int(sfont.size * 1.35)
+        cfont = _font(max(14, int(hsize * 0.42)), "Bold", cta)
+        from .text_layers import needs_complex_layout
+        lh = int(hsize * (1.4 if needs_complex_layout(headline) else 1.12))  # Indian scripts stack vowel signs
+        sh = int(sfont.size * 1.35)
         btn_h = int(cfont.size * 2.3) if cta else 0
         block = len(hl) * lh + (len(sl) * sh + int(hsize * 0.3) if sl else 0) + (btn_h + int(hsize * 0.45) if cta else 0)
-        top = pad if position == "top" else H - pad - block
+        top = pad_top if position == "top" else H - pad_bottom - block
         # scrim: transparent → dark behind the copy so it reads on any photo
         scrim = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         sd = ImageDraw.Draw(scrim)
-        span = block + pad * 2
+        span = block + pad + (pad_top if position == "top" else pad_bottom)
         for i in range(span):
             a = int(185 * (i / span) ** 0.9)
             y = (H - span + i) if position != "top" else (span - i)
@@ -249,22 +273,23 @@ def render_ad(image_bytes: bytes, size: tuple, headline: str = "", subline: str 
         draw = ImageDraw.Draw(img)
         y = top
         for line in hl:
-            draw.text((pad, y), line, font=hfont, fill="white")
+            draw.text((pad_x, y), line, font=hfont, fill="white")
             y += lh
         if sl:
             y += int(hsize * 0.3)
             for line in sl:
-                draw.text((pad, y), line, font=sfont, fill=(235, 235, 245))
+                draw.text((pad_x, y), line, font=sfont, fill=(235, 235, 245))
                 y += sh
         if cta:
             y += int(hsize * 0.45)
             tw = draw.textlength(cta, font=cfont)
             bw = int(tw + cfont.size * 2.4)
-            draw.rounded_rectangle((pad, y, pad + bw, y + btn_h), radius=btn_h // 2, fill=_hex(accent))
-            draw.text((pad + bw / 2, y + btn_h / 2), cta, font=cfont, fill="white", anchor="mm")
+            draw.rounded_rectangle((pad_x, y, pad_x + bw, y + btn_h), radius=btn_h // 2, fill=_hex(accent))
+            draw.text((pad_x + bw / 2, y + btn_h / 2), cta, font=cfont, fill=on_color(accent if HEX6.match(accent or "") else "#0f282f"), anchor="mm")
     out = io.BytesIO()
     img.convert("RGB").save(out, "JPEG", quality=92)
     data = out.getvalue()
     if logo:  # keep the logo clear of the copy
-        data = composite_logo(data, logo, "top-right" if position != "top" else "bottom-right")
+        data = composite_logo(data, logo, "top-right" if position != "top" else "bottom-right",
+                              (pad_top, pad_bottom) if tall else None)
     return data

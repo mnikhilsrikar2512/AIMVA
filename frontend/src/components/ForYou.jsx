@@ -13,7 +13,7 @@ import { useAgentEvents, useLeadEvents } from "../lib/live";
 import { useAuth, useIsClient } from "../lib/auth";
 import { projectKey } from "../lib/projects";
 
-const DOT = { high: "bg-warm", medium: "bg-warm-soft0", low: "bg-line-strong" };
+const DOT = { high: "bg-warm", medium: "bg-warm/50", low: "bg-line-strong" };
 const SEEN_KEY = "aimva_updates_seen_at";
 const readSeen = (key) => { try { return localStorage.getItem(key) || ""; } catch { return ""; } };
 const writeSeen = (key, v) => { try { localStorage.setItem(key, v); } catch { /* storage blocked */ } };

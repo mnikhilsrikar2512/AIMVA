@@ -380,7 +380,7 @@ export function VerifyPage() {
   return (
     <Shell title="Check your inbox" subtitle={<>We sent a 6-digit code to <b className="text-ink">{email}</b>. It expires in 10 minutes.</>}>
       <div className="mb-6 grid place-items-center">
-        <div className="grid size-14 place-items-center rounded-2xl bg-emerald-500/10 text-emerald-600">
+        <div className="grid size-14 place-items-center rounded-2xl bg-success-soft text-success">
           <MailCheck className="size-7" />
         </div>
       </div>

@@ -25,7 +25,7 @@ export function useBriefReview(brief) {
 const LEVEL = {
   thin: ["Thin brief", "The page will be generic. Answer a couple of questions below.", "bg-danger"],
   ok: ["Good brief", "One or two more answers will make it stronger.", "bg-warm"],
-  ready: ["Great brief", "Enough real detail for a page you won't need to fix.", "bg-lavender0"],
+  ready: ["Great brief", "Enough real detail for a page you won't need to fix.", "bg-success"],
 };
 const INLINE = { offer: "e.g. Free first consultation", audience: "e.g. Working parents nearby", phone: "e.g. +91 98765 43210", address: "Area, city" };
 
