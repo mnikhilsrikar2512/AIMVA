@@ -150,7 +150,7 @@ function recordAnswer({ levelRef, onSpeechStart }) {
   return { done, stop: () => stopNow?.(), cancel: () => { cancelled = true; stopNow?.(); } };
 }
 
-const SILENCE_MS = 1100;     // a pause this long ends the answer
+const SILENCE_MS = 1600;     // a pause this long ends the answer (long enough for a breath mid-sentence)
 const NO_ANSWER_MS = 9000;   // nobody spoke: stop listening and wait for a tap
 const MAX_ANSWER_MS = 25000; // the server's speech-to-text takes answers under 30 seconds
 const STATE_TEXT = { idle: "Tap the mic to talk", speaking: "Speaking… tap to interrupt", listening: "Listening… just talk", thinking: "Thinking…", ended: "Call ended" };

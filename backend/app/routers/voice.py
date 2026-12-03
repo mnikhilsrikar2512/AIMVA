@@ -150,7 +150,10 @@ SAME_TONE = ("Keep exactly the same warm, friendly, relaxed tone and short sente
 SPOKEN = ("This is spoken aloud on a phone call, so: one or two short sentences, at most about 30 words; contractions "
           "(I'll, you're, that's); react to what they actually said in a few words and vary it (never the same 'Got it' "
           "every time); use their name only now and then, not in every reply; no lists, no line breaks, no emojis, no "
-          "brackets; ask one thing at a time, casually, the way a friendly receptionist would.")
+          "brackets; ask one thing at a time, casually, the way a friendly receptionist would. Sound like a real person: now and "
+          "then (about one reply in three, never two in a row) open with a small natural sound that fits what they said, "
+          "like 'Hmm,' 'Oh, nice!' 'Ah, okay,' 'Right,' or 'Ooh,' (or the everyday equivalent in the call's language, "
+          "e.g. 'Achha,' in Hindi); use commas for natural little pauses.")
 
 
 # Callers ask things the script doesn't cover ("where are you?", "do you do weekends?"). Answer, then carry on.
@@ -214,6 +217,25 @@ NOT_INTERESTED = re.compile(r"\b(not interested|no interest|no thanks|no thank y
                             r"interest nahi|vaddu|venda|beda)\b", re.I)
 MAX_TURNS = 20      # a long call goes to the team instead of going round in circles
 MAX_SILENCE = 2     # unanswered prompts in a row before the call is closed
+# What a person says when the line goes quiet: check they're there, wait once more, then let them go kindly.
+# (owner, 2026-12-03: "if the reply doesn't come, ask if they are still there")
+QUIET = {"en": ["Sorry, I didn't catch that. Are you still there?",
+                "No rush, I'm still here. Just say something whenever you're ready.",
+                "Hmm, I can't hear you, so I'll let you go for now. We'll send you a message instead. Take care. Goodbye!"],
+         "hi": ["माफ़ कीजिए, मैं सुन नहीं पाई। क्या आप लाइन पर हैं?",
+                "कोई जल्दी नहीं, मैं यहीं हूँ। जब तैयार हों, बोलिए।",
+                "लगता है आवाज़ नहीं आ रही, तो अभी फ़ोन रखती हूँ। हम आपको मैसेज भेज देंगे। धन्यवाद, बाय!"],
+         "te": ["సారీ, నాకు వినిపించలేదు. మీరు లైన్‌లో ఉన్నారా?",
+                "తొందర లేదు, నేను ఇక్కడే ఉన్నాను. మీరు రెడీ అయినప్పుడు చెప్పండి.",
+                "మీ మాట వినిపించట్లేదు, అందుకే ఇప్పుడు కాల్ పెట్టేస్తాను. మేము మీకు మెసేజ్ పంపిస్తాం. థాంక్స్, బై!"],
+         "ta": ["மன்னிக்கணும், சரியா கேட்கல. லைன்ல இருக்கீங்களா?",
+                "அவசரம் இல்ல, நான் இங்கயே இருக்கேன். ரெடியானதும் சொல்லுங்க.",
+                "உங்க குரல் கேட்கல, அதனால இப்போ கால் வைக்கிறேன். உங்களுக்கு மெசேஜ் அனுப்புறோம். நன்றி, பை!"]}
+
+
+def quiet_line(code: str, quiet: int) -> str:
+    lines = QUIET.get((code or "en")[:2], QUIET["en"])
+    return lines[min(quiet, len(lines)) - 1] if quiet <= MAX_SILENCE else lines[-1]
 
 
 def outbound_opening(db: Session, agent: VoiceAgent, lead=None) -> str:
@@ -754,7 +776,7 @@ def _twiml(agent: VoiceAgent, call: Call, say: str, gather: bool) -> Response:
     if call.status == "handoff" and agent.handoff_number:
         body += f"<Dial>{escape(agent.handoff_number)}</Dial>"
     elif gather:
-        body = (f'<Gather input="speech" language="{lang}" speechTimeout="auto" '
+        body = (f'<Gather input="speech" language="{lang}" speechTimeout="auto" timeout="6" '
                 f'action="{settings.public_url}/api/public/voice/twilio/{call.id}/turn">{body}</Gather>'
                 f'<Redirect>{settings.public_url}/api/public/voice/twilio/{call.id}/turn</Redirect>')
     return Response(f'<?xml version="1.0" encoding="UTF-8"?><Response>{body}</Response>', media_type="application/xml")
@@ -1017,9 +1039,9 @@ def twilio_turn(cid: int, bg: BackgroundTasks, SpeechResult: str = Form(""), tw:
         if quiet > MAX_SILENCE:  # nobody there: don't keep talking to an empty line
             c.status = "no_answer"
             db.commit()
-            return _twiml(agent, c, "I can't hear you, so I'll let you go. We'll send you a message instead. Goodbye.", False)
+            return _twiml(agent, c, quiet_line(call_lang(agent, c), quiet), False)
         db.commit()
-        return _twiml(agent, c, "Sorry, I didn't catch that. Could you say that again?", True)
+        return _twiml(agent, c, quiet_line(call_lang(agent, c), quiet), True)
     if c.transcript and c.transcript[0].get("silence"):
         _remember(c, silence=0)
     out = _process_turn(db, agent, c, SpeechResult)  # switches to the caller's language when they do
