@@ -29,6 +29,43 @@ function said(a, first) {
   return words.join("; ") || "New version";
 }
 
+/** Editing a video, right under it (owner, 2026-12-03: whatever is easiest, not one prompt for everything). The common
+ *  changes are one tap, each saying what it does; anything else is typed; a new version takes a couple of minutes and
+ *  the current one is kept. */
+function VideoEdits({ busy, tall, onChange, onPoint }) {
+  const [text, setText] = useState("");
+  const quick = [
+    tall ? ["Wide for YouTube and the web", "Make it wide, for YouTube and websites.", { aspect_ratio: "16:9" }]
+      : ["Tall for Reels and Stories", "Make it tall, for Reels and Stories.", { aspect_ratio: "9:16" }],
+    ["Shorter", "Make it shorter and faster, keep only the best moment.", {}],
+    ["Add our offer at the end", "End on our offer with the business name, clearly readable.", {}],
+    ["More energy", "More energy: livelier movement and a faster start.", {}],
+    ["Calmer", "Calmer and slower, a warm and relaxed feel.", {}],
+  ];
+  const send = (e) => { e.preventDefault(); if (text.trim() && !busy) { onChange(text.trim()).then((ok) => ok && setText("")); } };
+  return (
+    <section className="mt-6 w-full max-w-2xl rounded-xl bg-surface-2/60 p-4" aria-label="Edit this video">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-sm font-semibold text-strong">Edit this video</h2>
+        <span className="text-xs text-muted">Each change makes a new version in about 2 minutes. This one is kept.</span>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {quick.map(([label, request, over]) => (
+          <button key={label} type="button" disabled={busy} onClick={() => onChange(request, over)}
+            className="rounded-full bg-surface px-3 py-1.5 text-sm font-medium text-ink ring-1 ring-line hover:ring-line-strong disabled:opacity-50">{label}</button>
+        ))}
+        <button type="button" disabled={busy} onClick={onPoint}
+          className="rounded-full bg-surface px-3 py-1.5 text-sm font-medium text-ink ring-1 ring-line hover:ring-line-strong disabled:opacity-50">Change one moment…</button>
+      </div>
+      <form onSubmit={send} className="mt-3 flex gap-2">
+        <input className="input" value={text} onChange={(e) => setText(e.target.value)} maxLength={300} disabled={busy}
+          placeholder="Or describe any change: “more people smiling”, “show the shop front”" aria-label="Describe a change to this video" />
+        <Button type="submit" busy={busy} disabled={!text.trim()}>Make it</Button>
+      </form>
+    </section>
+  );
+}
+
 export default function VideoGen() {
   const { data: assets, setData: setAssets, loading, error, reload } = useApi("/api/content/assets?kind=video", []);
   const { data: options, loading: optsLoading } = useApi("/api/providers/options?kind=video", []);
@@ -86,14 +123,14 @@ export default function VideoGen() {
       setSelId(out.id); setView("work");
     } catch (err) { toast.error(err.message); } finally { setBusy(false); }
   };
-  const change = async (request) => {
+  const change = async (request, over = {}) => {
     if (!sel) return false;
     setBusy(true);
     try {
       const p = sel.params || {};
       const root = byId.get(rootOf(sel)) || sel;
       const out = await post("/api/content/video", { prompt: root.prompt, parent_id: sel.id, request, aspect_ratio: p.aspect_ratio || "16:9",
-        duration: String(p.duration || "5s"), add_sound: !p.has_audio, use_brand: !!p.brand, style: p.style || null });
+        duration: String(p.duration || "5s"), add_sound: !p.has_audio, use_brand: !!p.brand, style: p.style || null, ...over });
       setAssets((a) => [out, ...a]);
       setSelId(out.id);
       return true;
@@ -209,7 +246,6 @@ export default function VideoGen() {
       {sel?.status === "done" && (
         <span className="flex items-center gap-1">
           <span className="hidden sm:inline-flex"><Rate kind="video" id={sel.id} initial={ratings[sel.id]} /></span>
-          <IconButton label="Point and change (C)" onClick={() => setStudio(true)}><MessageSquarePlus className="size-4" /></IconButton>
           <IconButton label="Download" href={sel.url} download target="_blank" rel="noreferrer"><Download className="size-4" /></IconButton>
           <IconButton label="Send on WhatsApp" onClick={() => shareToWhatsApp(sel.url, "video").then((r) => r === "downloaded" && toast("Saved. Attach it in the WhatsApp tab that just opened.")).catch((e) => toast.error(e.message))}><Send className="size-4" /></IconButton>
         </span>
@@ -225,8 +261,8 @@ export default function VideoGen() {
     <>
       <PageHeader title="Videos" />
       <ModuleFrame toolbar={toolbar} panel={
-        <ChangesPanel kind="video" open={panelOpen} onToggle={togglePanel} versions={versions} onSend={sel?.status === "done" ? change : null} sending={busy}
-          placeholder="Change anything: “slower”, “more people smiling”" restoreLabel="Use this"
+        // Versions only: editing happens right under the video, so there's one place to change it.
+        <ChangesPanel kind="video" open={panelOpen} onToggle={togglePanel} versions={versions} onSend={null} sending={busy} restoreLabel="Use this"
           onRestore={(v) => setSelId(v.id)} onCompare={(v) => setComparing(byId.get(v.id))} />
       }>
         {!sel ? <Empty icon={Video} title="Your video appears here" text="Say what you want in one line." action={<Button variant="ghost" onClick={() => setView("prompt")}>Make a video</Button>} />
@@ -247,6 +283,7 @@ export default function VideoGen() {
                 {p.has_audio ? "With sound" : p.stage === "audio" ? "Adding sound…" : "No sound yet"}
                 {!p.has_audio && p.stage !== "audio" && <button type="button" className="font-medium text-brand hover:underline" onClick={addSound}>Add sound</button>}
               </p>
+              <VideoEdits busy={busy} tall={p.aspect_ratio === "9:16"} onChange={change} onPoint={() => setStudio(true)} />
             </div>
           )}
       </ModuleFrame>
