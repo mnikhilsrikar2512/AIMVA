@@ -129,7 +129,7 @@ export default function Leads() {
   const business = user?.workspace?.name || user?.company || user?.name || "";
   const [q, setQ] = useState("");
   const [source, setSource] = useState(() => new URLSearchParams(window.location.search).get("source") || "");  // other screens link to "their" leads
-  const [stage, setStage] = useState("");
+  const [stage, setStage] = useState(() => new URLSearchParams(window.location.search).get("stage") || "");  // Home's pipeline links here
   const [sort, setSortState] = useState(readSort);
   const setSort = (v) => { setSortState(v); try { localStorage.setItem(SORT_KEY, v); } catch { /* private mode */ } };
   const { data: leads, setData, loading, reload, error } = useApi(`/api/leads?q=${encodeURIComponent(q)}&source=${source}&stage=${stage}&sort=${sort}`, []);

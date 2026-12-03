@@ -4,6 +4,7 @@ by itself before the day ends. The 30-day numbers live on Results; this only ans
 `since` is the owner's last visit, kept by the browser (no column needed); without it, the last 24 hours.
 """
 from datetime import datetime, timedelta, timezone
+from statistics import median
 from typing import Optional
 
 from fastapi import APIRouter, Depends
@@ -12,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from .. import lead_reply
 from ..db import get_db
-from ..models import Call, FollowUp, Lead, LeadEvent, User, utcnow
+from ..models import Call, FollowUp, Lead, LeadEvent, User, WaMessage, utcnow
 from ..security import current_user
 from .leads import welcomes
 
@@ -35,6 +36,39 @@ def _brief(l: Lead, act: dict) -> dict:
             "message": (l.message or "")[:140], "waiting_since": a.get("waiting_since"), "score": l.score,
             "language_name": lead_reply.LANGUAGES.get(l.language or "", "") if l.language not in ("", "en") else ""}
 
+
+
+def _speed(db: Session, uid: int, now: datetime) -> dict:
+    """Speed to lead: minutes from a lead arriving to the first message or call out (AIMVA's welcome counts),
+    this week vs last week. A lead nobody has answered counts against the 5-minute share."""
+    t_this, t_prev = now - timedelta(days=7), now - timedelta(days=14)
+    leads = list(db.scalars(select(Lead).where(Lead.user_id == uid, Lead.created_at >= t_prev).limit(2000)))
+    first = {}
+    by_contact = {}
+    for l in leads:
+        for c in lead_reply._contacts(l.phone):
+            by_contact.setdefault(c, []).append(l)
+    if by_contact:
+        for contact, at in db.execute(select(WaMessage.contact, WaMessage.created_at).where(
+                WaMessage.user_id == uid, WaMessage.direction == "out", WaMessage.contact.in_(list(by_contact)),
+                WaMessage.created_at >= t_prev, WaMessage.status.notin_(("failed", "undeliverable")))).all():
+            for l in by_contact[contact]:
+                if at >= l.created_at and (l.id not in first or at < first[l.id]):
+                    first[l.id] = at
+    by_id = {l.id: l for l in leads}
+    if by_id:
+        for lid, at in db.execute(select(Call.lead_id, Call.created_at).where(
+                Call.user_id == uid, Call.lead_id.in_(list(by_id)), Call.status != "failed", Call.created_at >= t_prev)).all():
+            if at >= by_id[lid].created_at and (lid not in first or at < first[lid]):
+                first[lid] = at
+
+    def stats(group: list) -> dict:
+        mins = [(first[l.id] - l.created_at).total_seconds() / 60 for l in group if l.id in first]
+        return {"leads": len(group), "answered": len(mins), "median_min": round(median(mins), 1) if mins else None,
+                "within_5_pct": round(100 * sum(m <= 5 for m in mins) / len(group)) if group else None}
+
+    return {"this_week": stats([l for l in leads if l.created_at >= t_this]),
+            "last_week": stats([l for l in leads if l.created_at < t_this])}
 
 @router.get("")
 def today(since: Optional[str] = None, user: User = Depends(current_user), db: Session = Depends(get_db)):
@@ -79,4 +113,5 @@ def today(since: Optional[str] = None, user: User = Depends(current_user), db: S
         "won": {"count": len(won), "value": round(sum(l.value or 0 for l in won), 2)},
         "calls": calls,
         "later": {"follow_ups": due, "calls": scheduled_calls},
+        "speed": _speed(db, uid, now),
     }
