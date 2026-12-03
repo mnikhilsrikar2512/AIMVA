@@ -73,7 +73,7 @@ export function BriefCoach({ review, brief, onAnswer, onGoTo, onApplyPlaybook })
                 <li key={m.field}>
                   <p className="flex flex-wrap items-baseline gap-x-2">
                     <span className={cx("font-medium", m.importance === "high" ? "text-strong" : "text-ink")}>{m.question}</span>
-                    <span className="text-xs text-faint">{m.why}</span>
+                    <span className="text-xs text-muted">{m.why}</span>
                   </p>
                   {INLINE[m.field] ? <QuickAnswer m={m} onAnswer={onAnswer} />
                     : <button type="button" className="mt-1 text-xs font-semibold text-brand hover:underline" onClick={() => onGoTo(m)}>Add it →</button>}
@@ -106,7 +106,7 @@ export function ImportBar({ onImported }) {
     }
   };
   return (
-    <div className="flex flex-col gap-2 rounded-2xl bg-lavender/50 p-3 sm:flex-row sm:items-center">
+    <div className="flex flex-col gap-2 rounded-2xl bg-accent-soft/50 p-3 sm:flex-row sm:items-center">
       <span className="flex items-center gap-2 text-sm font-medium text-strong"><Globe2 className="size-4 text-brand" /> Have a website?</span>
       <input className="input h-10 bg-surface sm:flex-1" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="yourbusiness.com — we'll pull your details"
         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); go(); } }} maxLength={500} aria-label="Your website address" />
@@ -116,7 +116,7 @@ export function ImportBar({ onImported }) {
 }
 
 const STATUS = {
-  ready: [ShieldCheck, "Ready to launch", "text-brand bg-lavender"],
+  ready: [ShieldCheck, "Ready to launch", "text-brand bg-accent-soft"],
   review: [AlertTriangle, "Worth a quick look before launch", "text-warm bg-warm-soft"],
   blocked: [XCircle, "Fix before you can publish", "text-danger bg-danger/10"],
 };
@@ -173,10 +173,10 @@ function Suggestions({ siteId, page, version, business, onSuggest }) {
         {list?.map(({ text, raises_score: raises }) => (
           <li key={text}>
             <button type="button" onClick={() => onSuggest(text)}
-              className="group flex w-full items-start gap-2.5 rounded-xl bg-surface-2/60 px-3 py-2.5 text-left text-sm text-ink transition hover:bg-lavender">
+              className="group flex w-full items-start gap-2.5 rounded-xl bg-surface-2/60 px-3 py-2.5 text-left text-sm text-ink transition hover:bg-accent-soft">
               <Sparkles className={cx("mt-0.5 size-4 shrink-0", raises ? "text-warm" : "text-brand")} />
               <span className="min-w-0 flex-1">{text}{raises && <span className="block text-xs text-muted">Raises your score</span>}</span>
-              <ArrowUpRight className="mt-0.5 size-4 shrink-0 text-faint transition group-hover:text-strong" />
+              <ArrowUpRight className="mt-0.5 size-4 shrink-0 text-muted transition group-hover:text-strong" />
             </button>
           </li>
         ))}
@@ -271,17 +271,17 @@ export function Rate({ kind, id, initial, className }) {
   return (
     <div className={cx("flex flex-wrap items-center gap-1", className)}>
       <button type="button" onClick={() => send(1)} aria-label="Good result" aria-pressed={state?.rating === 1}
-        className={cx("grid size-8 place-items-center rounded-full transition", state?.rating === 1 ? "bg-lavender text-brand" : "text-faint hover:bg-ink/[0.05] hover:text-strong")}>
+        className={cx("grid size-8 place-items-center rounded-full transition", state?.rating === 1 ? "bg-accent-soft text-brand" : "text-muted hover:bg-ink/[0.05] hover:text-strong")}>
         <ThumbsUp className="size-3.5" />
       </button>
       <button type="button" onClick={() => send(-1)} aria-label="Needs work" aria-pressed={state?.rating === -1}
-        className={cx("grid size-8 place-items-center rounded-full transition", state?.rating === -1 ? "bg-danger/10 text-danger" : "text-faint hover:bg-ink/[0.05] hover:text-strong")}>
+        className={cx("grid size-8 place-items-center rounded-full transition", state?.rating === -1 ? "bg-danger/10 text-danger" : "text-muted hover:bg-ink/[0.05] hover:text-strong")}>
         <ThumbsDown className="size-3.5" />
       </button>
       {asking && (
         <span className="flex basis-full flex-wrap gap-1 pt-1">
           {REASONS.map(([v, l]) => (
-            <button key={v} type="button" onClick={() => send(-1, v)} className="rounded-full bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink hover:bg-lavender">{l}</button>
+            <button key={v} type="button" onClick={() => send(-1, v)} className="rounded-full bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink hover:bg-accent-soft">{l}</button>
           ))}
         </span>
       )}

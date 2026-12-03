@@ -177,7 +177,7 @@ function Integrations() {
   return (
     <div className="space-y-8">
       <section>
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-faint">WhatsApp and calls</h2>
+        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">WhatsApp and calls</h2>
         <div className="card divide-y divide-line px-5 sm:px-6">
           {[
             ["whatsapp", "Your WhatsApp number", "Welcome messages and follow-ups go out by themselves.",
@@ -194,7 +194,7 @@ function Integrations() {
       </section>
       {groups.filter(([, keys]) => data.some((i) => keys.includes(i.provider))).map(([title, keys]) => (
         <section key={title}>
-          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-faint">{title}</h2>
+          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">{title}</h2>
           <div className="card divide-y divide-line px-5 sm:px-6">
             {data.filter((i) => keys.includes(i.provider)).map((i) => (
               <div key={i.provider} className="flex items-center justify-between gap-4 py-4">
@@ -208,7 +208,7 @@ function Integrations() {
                       i.app_configured ? (i.type === "oauth" ? "Sign in to your account" : "Paste your access key") :
                         <span className="text-warm">Not available yet</span>}
                   </p>
-                  <a href={i.docs} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs text-brand-2 hover:underline">Setup guide <ExternalLink className="size-3" /></a>
+                  <a href={i.docs} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs text-brand hover:underline">Setup guide <ExternalLink className="size-3" /></a>
                 </div>
                 {i.connected ? (
                   <Button variant="ghost" size="sm" onClick={() => confirm(`Disconnect ${i.label}? AIMVA stops using that account. Nothing is deleted there, and you can connect it again any time.`) && run(async () => { await del(`/api/integrations/${i.provider}`); reload(); }, "Disconnected")}>
@@ -238,7 +238,7 @@ function Integrations() {
                 value={values[f] || ""} onChange={(e) => setValues({ ...values, [f]: e.target.value })} required />
             </Field>
           ))}
-          <p className="text-xs text-faint">Keys are encrypted at rest on your AIMVA server and never sent back to the browser.</p>
+          <p className="text-xs text-muted">Keys are encrypted at rest on your AIMVA server and never sent back to the browser.</p>
           <Button type="submit" busy={busy}>Save & connect</Button>
         </form>
       </Modal>
@@ -268,7 +268,7 @@ export default function Settings() {
       {tab === "profile" && !isClient && <div className="mb-6"><PlanLine /></div>}
       {tab === "profile" && !isClient && <div className="mb-6 space-y-2"><AgentSwitch kind="lead_alerts" title="Lead alerts" text="Email me the moment a new lead arrives, with a one-tap WhatsApp reply." /><PhoneAlerts /></div>}
       {tab === "profile" ? <Profile /> : tab === "team" ? <TeamPanel /> : tab === "providers" ? <Suspense fallback={<ListSkeleton />}><ProvidersPanel /></Suspense> : isClient ? <Profile /> : <Integrations />}
-      <p className="mt-10 flex items-center gap-2 text-xs text-faint"><Chip>v1.0</Chip> AIMVA</p>
+      <p className="mt-10 flex items-center gap-2 text-xs text-muted"><Chip>v1.0</Chip> AIMVA</p>
     </div>
   );
 }

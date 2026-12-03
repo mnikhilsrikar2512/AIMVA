@@ -7,6 +7,7 @@
     "dev": "vite",
     "dev:team": "vite --config vite.team.config.js",
     "build": "vite build",
+    "check:design": "node scripts/check-design.mjs",
     "build:team": "vite build --config vite.team.config.js",
     "preview": "vite preview",
     "test:layout": "playwright test"

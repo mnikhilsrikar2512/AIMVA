@@ -33,7 +33,7 @@ function LeadCard({ s, still }) {
           <p className="truncate text-[13px] font-semibold text-strong">New lead · {s.lead.name}</p>
           <p className="line-clamp-2 text-xs text-muted">{s.lead.note}</p>
         </div>
-        <span className="rounded-full bg-lavender px-2 py-0.5 text-xs font-semibold text-brand">{s.lead.score}</span>
+        <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs font-semibold text-brand">{s.lead.score}</span>
       </div>
       <p className="mt-2.5 flex items-center gap-1.5 border-t border-line pt-2.5 text-xs font-medium text-ink">
         <Tick run={!still} /> WhatsApp hello sent
@@ -85,7 +85,7 @@ export default function HeroStage() {
           <div className="absolute left-0 top-4 w-[84%] overflow-hidden rounded-xl bg-surface shadow-[var(--shadow-lift)] sm:top-6" style={{ transform: "translateZ(-70px)" }}>
             <div className="flex items-center gap-1.5 border-b border-line px-3 py-2">
               <span className="size-2 rounded-full bg-line-strong" /><span className="size-2 rounded-full bg-line-strong" /><span className="size-2 rounded-full bg-line-strong" />
-              <span className="ml-2 truncate text-xs text-faint">{s.business}</span>
+              <span className="ml-2 truncate text-xs text-muted">{s.business}</span>
             </div>
             <div className="relative aspect-[16/10] bg-surface-2">
               <AnimatePresence initial={false}>
@@ -121,13 +121,13 @@ export default function HeroStage() {
             className={cx("relative h-9 overflow-hidden rounded-full px-3 text-xs font-semibold transition-colors", n === i ? "text-white" : "text-muted hover:text-strong")}>
             {n === i && <motion.span layoutId="hero-pill" className="absolute inset-0 rounded-full bg-strong" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
             {n === i && auto && (
-              <span key={`t-${i}`} className="absolute inset-x-3 bottom-1.5 h-[2px] origin-left rounded-full bg-peach"
+              <span key={`t-${i}`} className="absolute inset-x-3 bottom-1.5 h-[2px] origin-left rounded-full bg-brand-on-dark"
                 style={{ animation: `mk-timer ${HOLD}s linear both` }} onAnimationEnd={() => setI((v) => (v + 1) % SAMPLES.length)} />
             )}
             <span className="relative">{x.kind}</span>
           </button>
         ))}
-        <a href={sampleUrl(s.key)} target="_blank" rel="noopener" className="mk-go ml-1 inline-flex h-9 items-center gap-1 rounded-full px-3 text-xs font-semibold text-brand hover:bg-lavender/60">
+        <a href={sampleUrl(s.key)} target="_blank" rel="noopener" className="mk-go ml-1 inline-flex h-9 items-center gap-1 rounded-full px-3 text-xs font-semibold text-brand hover:bg-accent-soft/60">
           Open this sample <ArrowUpRight className="size-3.5" />
         </a>
       </div>

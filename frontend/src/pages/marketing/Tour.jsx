@@ -21,7 +21,7 @@ const Frame = ({ title, children, className, body = "p-5 sm:p-6" }) => (
   <div className={cx("flex flex-col overflow-hidden rounded-2xl bg-surface shadow-[var(--shadow-lift)]", className)}>
     <div className="flex items-center gap-1.5 border-b border-line px-4 py-2.5">
       <span className="size-2.5 rounded-full bg-line-strong" /><span className="size-2.5 rounded-full bg-line-strong" /><span className="size-2.5 rounded-full bg-line-strong" />
-      <span className="ml-3 truncate text-xs text-faint">{title}</span>
+      <span className="ml-3 truncate text-xs text-muted">{title}</span>
       <span className="ml-auto rounded-full bg-surface-2 px-2 py-0.5 text-xs text-muted">Example</span>
     </div>
     <div className={cx("flex flex-1 flex-col", body)}>{children}</div>
@@ -52,7 +52,7 @@ function MockWelcome({ st }) {
       <div className="mt-4 rounded-xl bg-surface px-3.5 py-3 text-sm text-strong ring-1 ring-line-strong">
         {st.idea}
       </div>
-      <p className="mt-4 text-xs text-faint">Write it the way you'd tell a friend. Any language is fine.</p>
+      <p className="mt-4 text-xs text-muted">Write it the way you'd tell a friend. Any language is fine.</p>
     </Frame>
   );
 }
@@ -106,7 +106,7 @@ function MockReply({ st }) {
     <Frame title="aimva · Arjun Mehta">
       <div className="space-y-3">
         <div className="max-w-[85%] rounded-2xl rounded-tl-sm bg-emerald-500/15 px-3.5 py-2.5 text-sm text-emerald-50 ring-1 ring-emerald-400/25">Hi Arjun, thanks for your enquiry with {st.business}! Would you like to {st.cta.toLowerCase()}? Reply with a day and time that suits you.</div>
-        <p className="text-xs text-faint">WhatsApp · sent 12 seconds after the form</p>
+        <p className="text-xs text-muted">WhatsApp · sent 12 seconds after the form</p>
         <div className="flex items-center gap-3 rounded-xl bg-surface-2/70 px-3.5 py-3">
           <span className="grid size-8 place-items-center rounded-full bg-warm text-[#1d1100]"><PhoneCall className="size-4" /></span>
           <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-strong">Call assistant</p><p className="truncate text-xs text-muted">{st.call}</p></div>
@@ -227,7 +227,7 @@ export default function Tour() {
                   initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.28, ease }}
                   className="grid items-center gap-8 xl:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] xl:gap-10">
                   <div>
-                    <p className="text-sm font-medium tabular-nums text-faint">Step {i + 1} of {STEPS.length}</p>
+                    <p className="text-sm font-medium tabular-nums text-muted">Step {i + 1} of {STEPS.length}</p>
                     <h2 className="serif-moment mt-2 text-3xl leading-tight text-strong sm:text-4xl">{s.title}</h2>
                     <p className="mt-4 text-[17px] leading-relaxed text-muted">{s.text}</p>
                     <div className="mt-8 flex items-center gap-2">

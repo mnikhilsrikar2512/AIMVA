@@ -105,7 +105,7 @@ function TimelineItem({ item }) {
       <div className="min-w-0 flex-1 pt-1">
         <div className="flex items-baseline justify-between gap-2">
           <p className="text-sm font-medium text-strong">{item.title}</p>
-          <span className="shrink-0 text-xs text-faint" title={parseServerDate(item.at).toLocaleString()}>{timeAgo(item.at)}</span>
+          <span className="shrink-0 text-xs text-muted" title={parseServerDate(item.at).toLocaleString()}>{timeAgo(item.at)}</span>
         </div>
         {item.kind === "call" && (
           <div className="mt-1 flex flex-wrap gap-1.5">
@@ -120,12 +120,12 @@ function TimelineItem({ item }) {
         ) : item.body && (
           <p className={cx(
             "mt-1.5 whitespace-pre-wrap rounded-xl px-3 py-2 text-sm",
-            item.kind === "whatsapp" ? (inbound ? "bg-surface-2 text-ink" : "bg-lavender text-brand") : "bg-ink/[0.03] text-muted"
+            item.kind === "whatsapp" ? (inbound ? "bg-surface-2 text-ink" : "bg-accent-soft text-brand") : "bg-ink/[0.03] text-muted"
           )}>{item.body}</p>
         )}
         {transcript.length > 0 && !item.meta?.notes && (
           <>
-            <button className="mt-1.5 text-xs font-medium text-brand-2 hover:underline" onClick={() => setOpen((o) => !o)}>
+            <button className="mt-1.5 text-xs font-medium text-brand hover:underline" onClick={() => setOpen((o) => !o)}>
               {open ? "Hide transcript" : "Show transcript"}
             </button>
             {open && (
@@ -148,7 +148,7 @@ function Consents({ rows }) {
   const latest = [...rows].reverse();
   return (
     <details className="group mt-3 text-xs">
-      <summary className="cursor-pointer list-none text-faint hover:text-ink">
+      <summary className="cursor-pointer list-none text-muted hover:text-ink">
         <ShieldCheck className="mr-1 inline size-3.5 align-[-2px]" aria-hidden />What they agreed to
       </summary>
       <ul className="mt-2 space-y-2 border-l border-line pl-3">
@@ -156,7 +156,7 @@ function Consents({ rows }) {
           <li key={c.id}>
             <p className="text-ink"><b className={c.granted ? "text-strong" : "text-danger"}>{c.granted ? "Agreed" : "Withdrew"}</b>
               {" "}{c.purpose_label.toLowerCase()} · {c.source_label} · {dayLabel(c.at)} {parseServerDate(c.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</p>
-            {c.notice && <p className="mt-0.5 text-faint">“{c.notice}”</p>}
+            {c.notice && <p className="mt-0.5 text-muted">“{c.notice}”</p>}
           </li>
         ))}
       </ul>
@@ -317,8 +317,8 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
                         {{ real: "Real", cold: "Cold", junk: "Junk" }[lead.quality.grade]}<span className="font-normal text-muted"> · {lead.quality.why}</span>
                       </span>)}
                     {lead.needs_reply ? <span className="font-semibold text-warm">{waitedText(lead.waiting_since)}</span> : <span>Added {timeAgo(lead.created_at)}</span>}
-                    {isClient ? (lead.language_name && <span className="inline-flex items-center gap-1"><Languages className="size-3.5 text-faint" aria-hidden />{lead.language_name}</span>) : <label className="inline-flex items-center gap-1" title="The language replies are drafted in">
-                      <Languages className="size-3.5 text-faint" aria-hidden />
+                    {isClient ? (lead.language_name && <span className="inline-flex items-center gap-1"><Languages className="size-3.5 text-muted" aria-hidden />{lead.language_name}</span>) : <label className="inline-flex items-center gap-1" title="The language replies are drafted in">
+                      <Languages className="size-3.5 text-muted" aria-hidden />
                       <select aria-label="Language this lead writes in" className="cursor-pointer bg-transparent text-xs text-muted hover:text-ink"
                         value={lead.language || "en"} disabled={busy === "lang"} onChange={(e) => changeLanguage(e.target.value)}>
                         {LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
@@ -328,7 +328,7 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
                 </div>
                 <div className="text-right">
                   <p className={cx("font-display text-2xl font-bold", lead.score >= 70 ? "text-brand" : lead.score >= 40 ? "text-warm" : "text-muted")}>{lead.score}</p>
-                  <p className="text-xs text-faint">lead score</p>
+                  <p className="text-xs text-muted">lead score</p>
                 </div>
                 <div className="-mr-2 -mt-1 flex items-center">
                   {ids.length > 1 && pos >= 0 && <>
@@ -342,10 +342,10 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
               {/* Contact */}
               <div className="mt-4 space-y-1.5 text-sm">
                 {lead.phone && (
-                  <div className="flex items-center gap-2"><Phone className="size-4 text-faint" /><a href={`tel:${lead.phone}`} className="flex-1 text-ink hover:text-strong">{lead.phone}</a><CopyButton value={lead.phone} /></div>
+                  <div className="flex items-center gap-2"><Phone className="size-4 text-muted" /><a href={`tel:${lead.phone}`} className="flex-1 text-ink hover:text-strong">{lead.phone}</a><CopyButton value={lead.phone} /></div>
                 )}
                 {lead.email && (
-                  <div className="flex items-center gap-2"><Mail className="size-4 text-faint" /><a href={`mailto:${lead.email}`} className="flex-1 truncate text-ink hover:text-strong">{lead.email}</a><CopyButton value={lead.email} /></div>
+                  <div className="flex items-center gap-2"><Mail className="size-4 text-muted" /><a href={`mailto:${lead.email}`} className="flex-1 truncate text-ink hover:text-strong">{lead.email}</a><CopyButton value={lead.email} /></div>
                 )}
               </div>
 
@@ -384,7 +384,7 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
                 </div>
               )}
               <div className="mt-2 flex items-center gap-2 text-sm">
-                <CalendarDays className="size-4 text-faint" aria-hidden />
+                <CalendarDays className="size-4 text-muted" aria-hidden />
                 {lead.booking ? <>
                   <span className="flex-1 text-ink">{lead.booking.kind === "callback" ? "Call back" : "Booked"} <b className="text-strong">{lead.booking.label}</b></span>
                   <button className="text-xs text-muted underline hover:text-ink" onClick={() => setBookOpen("move")}>Move</button>
@@ -393,9 +393,9 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
               <BookDialog open={Boolean(bookOpen)} onClose={() => setBookOpen(null)} lead={bookOpen === "new" ? lead : null}
                 booking={bookOpen === "move" ? lead.booking : null}
                 onDone={(out) => { load(); onChanged?.(); toast.success(out.told === "sent" ? "Booked and confirmed on WhatsApp" : out.told === "drafted" ? "Booked. The confirmation is ready to send below." : "Booked"); }} />
-              {!lead.phone && <p className="mt-2 text-xs text-faint">Add a phone number to call or WhatsApp this lead.</p>}
+              {!lead.phone && <p className="mt-2 text-xs text-muted">Add a phone number to call or WhatsApp this lead.</p>}
               {lead.phone && !lead.opted_out && (
-                <button className="mt-2 text-xs text-faint underline hover:text-ink" disabled={busy === "optout"}
+                <button className="mt-2 text-xs text-muted underline hover:text-ink" disabled={busy === "optout"}
                   onClick={() => window.confirm("Stop all WhatsApp messages and calls to this person?")
                     && act("optout", () => post(`/api/leads/${lead.id}/opt-out`, {}), "They won't be messaged or called again.")}>
                   They asked not to be contacted
@@ -430,10 +430,10 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
                     placeholder={composer === "whatsapp" ? `Message ${firstName} on WhatsApp…` : "Add a private note…"}
                     onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) submitComposer(e); }} />
                   <div className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-2 text-xs text-faint">
+                    <span className="flex items-center gap-2 text-xs text-muted">
                       {composer === "whatsapp" && draft && <>
                         <span>In {draft.language_name}</span>
-                        <button type="button" className="inline-flex items-center gap-1 text-brand-2 hover:underline" onClick={() => fetchDraft(intent)} disabled={busy === "draft"}>
+                        <button type="button" className="inline-flex items-center gap-1 text-brand hover:underline" onClick={() => fetchDraft(intent)} disabled={busy === "draft"}>
                           <RefreshCw className="size-3" /> Redraft
                         </button>
                         <span aria-hidden>·</span>
@@ -505,13 +505,13 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
                 <p className="py-10 text-center text-sm text-muted">Nothing here yet.</p>
               ) : Object.entries(groups).map(([day, list]) => (
                 <section key={day} className="mb-6 last:mb-0">
-                  <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-faint">{day}</p>
+                  <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted">{day}</p>
                   <motion.ol variants={stagger} initial="hidden" animate="show">{list.map((i) => <TimelineItem key={i.id} item={i} />)}</motion.ol>
                 </section>
               ))}
             </div>
-            {!isClient && <div className="border-t border-line px-5 py-3 text-xs text-faint">
-              Need a full chat? <Link to="/app/whatsapp" className="text-brand-2 hover:underline">Open WhatsApp inbox</Link>
+            {!isClient && <div className="border-t border-line px-5 py-3 text-xs text-muted">
+              Need a full chat? <Link to="/app/whatsapp" className="text-brand hover:underline">Open WhatsApp inbox</Link>
             </div>}
           </>
         )}

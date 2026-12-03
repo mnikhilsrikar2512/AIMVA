@@ -51,12 +51,12 @@ function AddProvider({ open, onClose, presets, onAdded }) {
           <div className="grid gap-2 sm:grid-cols-2">
             {list.map((p) => (
               <button key={p.id} onClick={() => choose(p)}
-                className="flex items-center justify-between gap-3 rounded-2xl bg-surface-2/70 px-4 py-3 text-left transition hover:bg-lavender">
+                className="flex items-center justify-between gap-3 rounded-2xl bg-surface-2/70 px-4 py-3 text-left transition hover:bg-accent-soft">
                 <span>
                   <span className="block text-sm font-semibold text-strong">{p.label}</span>
                   <span className="block text-xs text-muted">{p.key_optional ? "No key needed for local servers" : p.model || "Any model"}</span>
                 </span>
-                <Plus className="size-4 shrink-0 text-faint" />
+                <Plus className="size-4 shrink-0 text-muted" />
               </button>
             ))}
           </div>
@@ -90,7 +90,7 @@ function AddProvider({ open, onClose, presets, onAdded }) {
               Use as my default AI writer
             </label>
           )}
-          <p className="text-xs text-faint">AIMVA checks the key with the provider before saving. Keys are encrypted and never shown again.</p>
+          <p className="text-xs text-muted">AIMVA checks the key with the provider before saving. Keys are encrypted and never shown again.</p>
           <Button type="submit" busy={busy}><Zap className="size-4" /> Test & connect</Button>
         </form>
       )}
@@ -110,7 +110,7 @@ function ConnectionRow({ c, onChange, onRemove }) {
           {c.is_default && <Chip tone="violet">Default</Chip>}
           {c.adapter === "comfyui" && <Chip tone={c.has_workflow ? "green" : "amber"}>{c.has_workflow ? "Workflow set" : "No workflow"}</Chip>}
         </p>
-        <p className="truncate font-mono text-xs text-faint">{c.base_url}</p>
+        <p className="truncate font-mono text-xs text-muted">{c.base_url}</p>
       </div>
       {c.adapter !== "comfyui" && (
         <div className="flex items-center gap-2">
@@ -148,7 +148,7 @@ export default function ProvidersPanel() {
   if (error && !conns.length) return <LoadError error={error} what="your AI providers" onRetry={reload} />;
   return (
     <div className="space-y-8">
-      <div className="flex flex-col gap-3 rounded-2xl bg-lavender/60 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-2xl bg-accent-soft/60 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="font-semibold text-strong">Bring any AI provider</p>
           <p className="text-sm text-muted">OpenAI, Claude, Groq, OpenRouter, Ollama, Replicate, Stability, any fal.ai model, your own ComfyUI or any OpenAI-compatible API.</p>
@@ -159,13 +159,13 @@ export default function ProvidersPanel() {
         <Empty icon={Zap} preview="icon" title="Nothing extra needed" text="AIMVA already works with the free image model, fal.ai and Gemini. Add your own keys only if you want more choice." action={<Button variant="ghost" onClick={() => setAdding(true)}><Plus className="size-4" /> Add provider</Button>} />
       ) : grouped.filter((g) => g.items.length).map((g) => (
         <section key={g.value}>
-          <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-faint"><g.icon className="size-4" /> {g.label}</h2>
+          <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-muted"><g.icon className="size-4" /> {g.label}</h2>
           <div className="card divide-y divide-line px-5 sm:px-6">
             {g.items.map((c) => <ConnectionRow key={c.id} c={c} onChange={replace} onRemove={(id) => setData((all) => all.filter((x) => x.id !== id))} />)}
           </div>
         </section>
       ))}
-      <p className="flex items-center gap-1.5 text-xs text-faint"><CheckCircle2 className="size-3.5" /> Keys are checked on save, stored encrypted, and only used for your account.</p>
+      <p className="flex items-center gap-1.5 text-xs text-muted"><CheckCircle2 className="size-3.5" /> Keys are checked on save, stored encrypted, and only used for your account.</p>
       <AddProvider open={adding} onClose={() => setAdding(false)} presets={presets} onAdded={(c) => setData((all) => [...all.map((x) => (c.is_default && x.kind === c.kind ? { ...x, is_default: false } : x)), c])} />
     </div>
   );

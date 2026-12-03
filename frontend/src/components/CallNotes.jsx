@@ -32,7 +32,7 @@ export function CallNotes({ notes, transcript = [], compact = false }) {
       )}
       {said.length > 0 && (
         <>
-          <button type="button" className="text-xs font-medium text-brand-2 hover:underline" aria-expanded={open}
+          <button type="button" className="text-xs font-medium text-brand hover:underline" aria-expanded={open}
             onClick={() => setOpen((o) => !o)}>
             {open ? "Hide the conversation" : "Show the conversation, word for word"}
           </button>

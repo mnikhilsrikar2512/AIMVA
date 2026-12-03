@@ -103,7 +103,7 @@ export function LibraryImagePicker({ label, hint, value, onChange }) {
           </button>
         ))}
       </div>
-      {hint && <p className="mt-1 text-xs text-faint">{hint}</p>}
+      {hint && <p className="mt-1 text-xs text-muted">{hint}</p>}
     </div>
   );
 }

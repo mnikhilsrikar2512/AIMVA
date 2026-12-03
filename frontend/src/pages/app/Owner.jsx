@@ -46,7 +46,7 @@ function TemplateReview() {
               <Card key={t.id} className="p-4">
                 <div className="flex items-start justify-between gap-2"><p className="font-semibold text-strong">{t.name}</p><Chip tone="violet">{MODULE[t.module]}</Chip></div>
                 <p className="mt-2 rounded-xl bg-warm-soft px-2.5 py-1.5 text-xs text-warm"><Sparkles className="mr-1 inline size-3" />{t.reason}</p>
-                <p className="mt-2 text-xs italic text-ink">{line}</p>{meta && <p className="text-xs text-faint">{meta}</p>}
+                <p className="mt-2 text-xs italic text-ink">{line}</p>{meta && <p className="text-xs text-muted">{meta}</p>}
                 <div className="mt-3 flex gap-2">
                   <Button size="sm" busy={deciding === t.id} onClick={() => decide(t, "publish")}><Check className="size-3.5" /> Publish to everyone</Button>
                   <Button size="sm" variant="subtle" disabled={deciding === t.id} onClick={() => decide(t, "dismiss")}><X className="size-3.5" /> Dismiss</Button>
@@ -63,7 +63,7 @@ function TemplateReview() {
             <ul className="divide-y divide-line text-sm">
               {data.usage.slice(0, 8).map((u) => (
                 <li key={u.ref} className="py-2.5">
-                  <div className="flex justify-between gap-2"><span className="truncate text-strong">{u.name} <span className="text-xs text-faint">· {MODULE[u.module]}</span></span>
+                  <div className="flex justify-between gap-2"><span className="truncate text-strong">{u.name} <span className="text-xs text-muted">· {MODULE[u.module]}</span></span>
                     <span className="shrink-0 font-semibold">{u.uses} use{u.uses === 1 ? "" : "s"} · {u.users} user{u.users === 1 ? "" : "s"}</span></div>
                   {u.most_edited.length > 0 && <p className="mt-0.5 text-xs text-muted">Changed most: {u.most_edited.map((m) => `${m.label} (${m.rate}%)`).join(", ")}</p>}
                 </li>
@@ -78,7 +78,7 @@ function TemplateReview() {
               {data.coverage.slice(0, 8).map((c) => <li key={c.industry + c.module} className="text-ink">{c.industry} · {MODULE[c.module]}: <span className="text-muted">no templates for {c.users} user{c.users === 1 ? "" : "s"}</span></li>)}
             </ul>
           )}
-          {data.unused.length > 0 && <p className="mt-4 text-xs text-faint">Not used yet: {data.unused.slice(0, 6).map((u) => u.name).join(", ")}{data.unused.length > 6 ? ` and ${data.unused.length - 6} more` : ""}.</p>}
+          {data.unused.length > 0 && <p className="mt-4 text-xs text-muted">Not used yet: {data.unused.slice(0, 6).map((u) => u.name).join(", ")}{data.unused.length > 6 ? ` and ${data.unused.length - 6} more` : ""}.</p>}
         </Card>
       </div>
     </section>
@@ -148,7 +148,7 @@ export default function Owner() {
                     <li key={i} className="flex gap-3 py-2.5 text-sm">
                       <ThumbsDown className="mt-0.5 size-3.5 shrink-0 text-danger" />
                       <span className="min-w-0"><b className="text-strong">{r.reason}</b> <span className="text-muted">on a {r.kind}{r.note ? `: “${r.note}”` : ""}</span>
-                        <span className="block text-xs text-faint">{timeAgo(r.at)}</span></span>
+                        <span className="block text-xs text-muted">{timeAgo(r.at)}</span></span>
                     </li>
                   ))}
                 </ul>
@@ -174,7 +174,7 @@ export default function Owner() {
             </Card>
           </div>
           {user?.is_admin && <TemplateReview />}  {/* publishing templates to everyone stays with owners */}
-          <p className="flex items-center gap-2 text-xs text-faint"><ThumbsUp className="size-3.5" /> First-time-right counts published pages with no HTML edit, regenerate or restore. Raise it by improving playbooks for the reasons above.</p>
+          <p className="flex items-center gap-2 text-xs text-muted"><ThumbsUp className="size-3.5" /> First-time-right counts published pages with no HTML edit, regenerate or restore. Raise it by improving playbooks for the reasons above.</p>
         </div>
       )}
     </div>

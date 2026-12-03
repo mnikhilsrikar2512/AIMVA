@@ -119,7 +119,7 @@ function Footer({ from, dark = false }) {
         {col("Use cases", USE_CASES.map((u) => [`/use-cases/${u.slug}`, u.short]))}
         {col("Account", user ? [["/app", "Open app"]] : [["/login", "Log in"], [signupHref(from), "Start free"]])}
       </div>
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-5 gap-y-2 px-4 text-xs text-faint sm:px-6" style={{ paddingBottom: "max(2.5rem, env(safe-area-inset-bottom))" }}>
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-5 gap-y-2 px-4 text-xs text-muted sm:px-6" style={{ paddingBottom: "max(2.5rem, env(safe-area-inset-bottom))" }}>
         <span>© {new Date().getFullYear()} AIMVA</span>
         <nav aria-label="Legal" className="flex flex-wrap gap-x-4">
           {LEGAL_PAGES.map((p) => <Link key={p.to} to={p.to} className="py-1 hover:text-strong">{p.label}</Link>)}
@@ -181,7 +181,7 @@ export function FinalCta({ from, title = "Your next lead could be in today.", te
           <Link to={user ? "/app" : signupHref(from)} className="mk-go btn-primary h-12 px-7 text-[15px]">{user ? "Open app" : "Start free"} <ArrowRight className="size-4" /></Link>
           {from !== "tour" && <Link to="/tour" className="btn-subtle h-12 px-5 text-[15px]">Take the product tour</Link>}
         </div>
-        <p className="mt-5 text-sm text-faint">Free while in early access. No card needed.</p>
+        <p className="mt-5 text-sm text-muted">Free while in early access. No card needed.</p>
       </div>
     </section>
   );

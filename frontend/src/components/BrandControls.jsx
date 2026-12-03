@@ -26,7 +26,7 @@ export default function BrandControls({ brand, value, onChange, mode = "image", 
   if (!brand) return null;
   if (!brand.is_set_up) {
     return (
-      <Link to="/app/brand" className="flex items-center gap-3 rounded-2xl bg-lavender/60 px-4 py-3 text-sm transition hover:bg-lavender">
+      <Link to="/app/brand" className="flex items-center gap-3 rounded-2xl bg-accent-soft/60 px-4 py-3 text-sm transition hover:bg-accent-soft">
         <Palette className="size-4 text-brand" />
         <span className="flex-1"><b className="text-strong">Set up your Brand Kit</b><span className="block text-xs text-muted">Logo, colours and style, applied automatically.</span></span>
       </Link>

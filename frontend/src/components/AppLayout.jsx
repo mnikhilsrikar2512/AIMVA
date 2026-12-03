@@ -61,13 +61,13 @@ function RailLink({ it, expanded, onNavigate, badge }) {
         expanded ? "h-9 items-center gap-3 whitespace-nowrap px-3.5 text-sm [@media(max-height:780px)]:h-8" : "h-9 items-center justify-center [@media(max-height:780px)]:h-8",
         isActive ? "bg-white/[0.06] text-bg" : "text-bg/70 hover:bg-white/[0.06] hover:text-bg")}>
       {/* Active: a still 3px cyan bar on the left edge (bright cyan is allowed on the dark rail only). */}
-      {isActive && <span aria-hidden className={cx("absolute left-0 w-[3px] rounded-r bg-peach", expanded ? "top-2 bottom-2" : "top-3 bottom-3")} />}
+      {isActive && <span aria-hidden className={cx("absolute left-0 w-[3px] rounded-r bg-brand-on-dark", expanded ? "top-2 bottom-2" : "top-3 bottom-3")} />}
       <span className="relative shrink-0">
         <it.icon className={cx("size-[18px]", isActive && "text-brand-on-dark")} />
-        {badge > 0 && !expanded && <span className="absolute -right-1 -top-1 size-2 rounded-full bg-accent-on-dark ring-2 ring-strong" aria-hidden />}
+        {badge > 0 && !expanded && <span className="absolute -right-1 -top-1 size-2 rounded-full bg-brand-on-dark ring-2 ring-strong" aria-hidden />}
       </span>
       {expanded ? <span className="flex-1 truncate">{it.label}</span> : <span className="sr-only">{it.label}</span>}
-      {badge > 0 && expanded && <span className="min-w-5 rounded-full bg-accent-on-dark px-1.5 text-center text-xs font-bold leading-5 text-strong" aria-label={`${badge} new`}>{badge > 99 ? "99+" : badge}</span>}
+      {badge > 0 && expanded && <span className="min-w-5 rounded-full bg-brand-on-dark px-1.5 text-center text-xs font-bold leading-5 text-strong" aria-label={`${badge} new`}>{badge > 99 ? "99+" : badge}</span>}
       {badge > 0 && !expanded && <span className="sr-only">, {badge} new</span>}
     </Link>
   );
@@ -232,7 +232,7 @@ function MobileTabBar({ onMore }) {
   const Item = ({ to, end, icon: Icon, label, badge }) => (
     <NavLink to={to} end={end} state={{ rail: true }} className={({ isActive }) => cx(tab, isActive ? "text-strong" : "text-muted")}>
       {({ isActive }) => (<>
-        <span className={cx("relative grid h-7 w-12 place-items-center rounded-full", isActive && "bg-lavender")}>
+        <span className={cx("relative grid h-7 w-12 place-items-center rounded-full", isActive && "bg-accent-soft")}>
           <Icon className={cx("relative size-[19px]", isActive && "text-brand")} strokeWidth={isActive ? 2.2 : 1.8} />
           {badge > 0 && <span className="absolute right-1.5 top-0 min-w-[18px] rounded-full bg-accent px-1 text-center text-xs font-bold leading-[18px] text-accent-ink" aria-label={`${badge} new`}>{badge > 9 ? "9+" : badge}</span>}
         </span>

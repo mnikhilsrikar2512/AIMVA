@@ -62,7 +62,7 @@ export default function AdSetDialog({ asset, open, onClose, onMade }) {
                 </div>
               )}
             </div>
-            <p className="mt-2 text-xs text-faint">Text is added by AIMVA, not drawn by the AI, so it's always spelled right and stays sharp.</p>
+            <p className="mt-2 text-xs text-muted">Text is added by AIMVA, not drawn by the AI, so it's always spelled right and stays sharp.</p>
           </div>
           <div className="space-y-4">
             <Field label="Headline"><input className="input" value={f.headline} onChange={set("headline")} maxLength={90} placeholder="Free site visit this weekend" /></Field>
@@ -74,9 +74,9 @@ export default function AdSetDialog({ asset, open, onClose, onMade }) {
               <p className="label">Sizes</p>
               <div className="grid gap-2 sm:grid-cols-2">
                 {SIZES.map(([k, l, px]) => (
-                  <label key={k} className={cx("flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm", f.sizes.includes(k) ? "bg-lavender/70" : "bg-surface-2/60")}>
+                  <label key={k} className={cx("flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm", f.sizes.includes(k) ? "bg-accent-soft/70" : "bg-surface-2/60")}>
                     <input type="checkbox" className="size-4 accent-brand" checked={f.sizes.includes(k)} onChange={() => toggle(k)} />
-                    <span className="font-medium text-strong">{l}</span><span className="ml-auto text-xs text-faint">{px}</span>
+                    <span className="font-medium text-strong">{l}</span><span className="ml-auto text-xs text-muted">{px}</span>
                   </label>
                 ))}
               </div>

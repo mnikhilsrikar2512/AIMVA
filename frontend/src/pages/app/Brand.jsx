@@ -32,12 +32,12 @@ function Dropzone({ onFiles, busy, label, compact }) {
       className={cx(
         "flex w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed text-center transition",
         compact ? "h-28" : "h-36",
-        over ? "border-brand bg-lavender" : "border-line-strong bg-surface-2/50 hover:border-brand/50 hover:bg-lavender/50"
+        over ? "border-brand bg-accent-soft" : "border-line-strong bg-surface-2/50 hover:border-brand/50 hover:bg-accent-soft/50"
       )}
     >
       {busy ? <Spinner className="size-5 text-brand" /> : <UploadCloud className="size-5 text-brand" />}
       <span className="text-sm font-semibold text-strong">{label}</span>
-      <span className="text-xs text-faint">PNG, JPG or WebP · up to 5 MB</span>
+      <span className="text-xs text-muted">PNG, JPG or WebP · up to 5 MB</span>
       <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden
         onChange={(e) => { onFiles([...e.target.files]); e.target.value = ""; }} />
     </button>
@@ -60,7 +60,7 @@ function Preview({ kit }) {
   const voice = VOICES.find((v) => v.value === kit.voice);
   return (
     <div className="space-y-4">
-      <p className="px-1 text-xs font-semibold uppercase tracking-wider text-faint">Live preview</p>
+      <p className="px-1 text-xs font-semibold uppercase tracking-wider text-muted">Live preview</p>
       <div className="overflow-hidden rounded-3xl bg-surface shadow-[var(--shadow-lift)]">
         <div className="relative h-40" style={{ background: `linear-gradient(135deg, ${c1}, ${c2})` }}>
           {kit.images[0] && <img src={kit.images[0].url} alt="" className="absolute inset-0 h-full w-full object-cover opacity-90" />}
@@ -173,7 +173,7 @@ export default function Brand() {
               </div>
             </div>
             {suggested.length > 0 && (
-              <div className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl bg-lavender/60 px-4 py-3 text-sm">
+              <div className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl bg-accent-soft/60 px-4 py-3 text-sm">
                 <span className="font-medium text-strong">Colours from your logo:</span>
                 <span className="flex gap-1.5">{suggested.map((c, i) => <motion.span key={c} className="size-6 rounded-full ring-2 ring-white" style={{ background: c }} title={c}
                   initial={{ scale: 0, y: 6 }} animate={{ scale: 1, y: 0 }} transition={{ type: "spring", stiffness: 420, damping: 18, delay: i * 0.07 }} />)}</span>
@@ -197,14 +197,14 @@ export default function Brand() {
                   <span className="block size-12 rounded-2xl ring-1 ring-line shadow-sm" style={{ background: c }} />
                   <input type="color" value={c} className="sr-only" aria-label={`Colour ${i + 1}`}
                     onChange={(e) => set("colors", kit.colors.map((x, j) => (j === i ? e.target.value : x)))} />
-                  <span className="mt-1 block text-center font-mono text-xs text-faint">{c}</span>
+                  <span className="mt-1 block text-center font-mono text-xs text-muted">{c}</span>
                   <button type="button" aria-label={`Remove ${c}`} onClick={(e) => { e.preventDefault(); set("colors", kit.colors.filter((_, j) => j !== i)); }}
                     className="absolute -right-2 -top-2 hidden size-6 place-items-center rounded-full bg-white text-muted shadow group-hover:grid group-focus-within:grid"><X className="size-3.5" /></button>
                 </label>
               ))}
               {kit.colors.length < 8 && (
                 <button type="button" onClick={() => set("colors", [...kit.colors, "#6d5dfc"])}
-                  className="mb-5 grid size-12 place-items-center rounded-2xl border-2 border-dashed border-line-strong text-faint hover:border-brand hover:text-brand" aria-label="Add colour">
+                  className="mb-5 grid size-12 place-items-center rounded-2xl border-2 border-dashed border-line-strong text-muted hover:border-brand hover:text-brand" aria-label="Add colour">
                   <Plus className="size-5" />
                 </button>
               )}
@@ -215,7 +215,7 @@ export default function Brand() {
             <div className="flex flex-wrap gap-2">
               {VOICES.map((v) => (
                 <button key={v.value} type="button" onClick={() => set("voice", v.value)} title={v.hint}
-                  className={cx("rounded-full px-4 py-2 text-sm font-medium transition", kit.voice === v.value ? "bg-strong text-white" : "bg-surface-2 text-ink hover:bg-lavender")}>
+                  className={cx("rounded-full px-4 py-2 text-sm font-medium transition", kit.voice === v.value ? "bg-strong text-white" : "bg-surface-2 text-ink hover:bg-accent-soft")}>
                   {v.label}
                 </button>
               ))}
@@ -228,7 +228,7 @@ export default function Brand() {
           <Section title="Visual style" hint="Words that describe how your images and videos should look.">
             <div className="flex flex-wrap gap-2">
               {kit.style.map((s) => (
-                <span key={s} className="inline-flex items-center gap-1 rounded-full bg-lavender px-3 py-1.5 text-sm font-medium text-strong">
+                <span key={s} className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-3 py-1.5 text-sm font-medium text-strong">
                   {s}<button type="button" aria-label={`Remove ${s}`} onClick={() => set("style", kit.style.filter((x) => x !== s))} className="-my-1 -mr-2 grid size-6 place-items-center rounded-full hover:bg-black/5"><X className="size-3.5 text-muted" /></button>
                 </span>
               ))}
@@ -237,7 +237,7 @@ export default function Brand() {
             </div>
             <div className="mt-3 flex flex-wrap gap-1.5">
               {STYLE_IDEAS.filter((s) => !kit.style.includes(s)).map((s) => (
-                <button key={s} type="button" onClick={() => addStyle(s)} className="rounded-full bg-surface-2 px-3 py-1 text-xs text-muted hover:bg-lavender hover:text-strong">+ {s}</button>
+                <button key={s} type="button" onClick={() => addStyle(s)} className="rounded-full bg-surface-2 px-3 py-1 text-xs text-muted hover:bg-accent-soft hover:text-strong">+ {s}</button>
               ))}
             </div>
           </Section>

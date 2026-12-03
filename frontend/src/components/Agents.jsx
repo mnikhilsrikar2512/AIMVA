@@ -95,7 +95,7 @@ export function LaunchCard({ initialWhat = "" } = {}) {
       {!job ? (
         <form onSubmit={start} className="relative mt-4 space-y-3">
           <div className="relative">
-            <Globe className="pointer-events-none absolute left-3.5 top-3.5 size-4 text-faint" />
+            <Globe className="pointer-events-none absolute left-3.5 top-3.5 size-4 text-muted" />
             <textarea className="input min-h-[52px] pl-10" rows={2} required={!f.reference_id} maxLength={1000} value={f.what}
               onChange={(e) => setF({ ...f, what: e.target.value })}
               placeholder="yourwebsite.com, or “3 BHK flats in Kokapet from ₹1.2 Cr, ready by 2027”" />
@@ -112,7 +112,7 @@ export function LaunchCard({ initialWhat = "" } = {}) {
                 const on = f.platforms.includes(v);
                 return (
                   <button key={v} type="button" aria-pressed={on} onClick={() => setF({ ...f, platforms: on ? f.platforms.filter((x) => x !== v) : [...f.platforms, v] })}
-                    className={cx("rounded-full px-3 py-1.5 text-xs font-medium transition", on ? "bg-strong text-white" : "bg-surface-2 text-ink hover:bg-lavender")}>{l}</button>
+                    className={cx("rounded-full px-3 py-1.5 text-xs font-medium transition", on ? "bg-strong text-white" : "bg-surface-2 text-ink hover:bg-accent-soft")}>{l}</button>
                 );
               })}
             </div>}
@@ -120,7 +120,7 @@ export function LaunchCard({ initialWhat = "" } = {}) {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <label className="flex items-center gap-2 text-sm text-ink">
               <input type="checkbox" className="size-4 accent-brand" checked={f.publish} onChange={(e) => setF({ ...f, publish: e.target.checked })} />
-              Put the page live straight away <span className="text-faint">(ads always wait for you)</span>
+              Put the page live straight away <span className="text-muted">(ads always wait for you)</span>
             </label>
             <Button type="submit" busy={busy}><Bot className="size-4" /> Do it for me</Button>
           </div>
@@ -136,7 +136,7 @@ export function LaunchCard({ initialWhat = "" } = {}) {
                   <li key={n.title}>
                     <Link to={n.link} className="group flex items-center justify-between gap-3 rounded-xl px-2 py-1.5 text-sm hover:bg-white">
                       <span><b className="font-semibold text-strong">{n.title}</b> <span className="text-muted">{n.detail}</span></span>
-                      <ArrowRight className="size-4 shrink-0 text-faint transition group-hover:translate-x-0.5 group-hover:text-brand" />
+                      <ArrowRight className="size-4 shrink-0 text-muted transition group-hover:translate-x-0.5 group-hover:text-brand" />
                     </Link>
                   </li>
                 ))}
@@ -171,7 +171,7 @@ export function AgentSwitch({ kind, title, text, modes }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-surface px-4 py-3 shadow-[var(--shadow-soft)] max-sm:-mx-4 max-sm:rounded-none max-sm:shadow-[0_-1px_0_var(--color-line),0_1px_0_var(--color-line)]">
       <div className="flex min-w-0 items-center gap-3">
-        <span className={cx("grid size-9 shrink-0 place-items-center rounded-xl", a.enabled ? "bg-brand/15 text-brand" : "bg-surface-2 text-faint")}>
+        <span className={cx("grid size-9 shrink-0 place-items-center rounded-xl", a.enabled ? "bg-brand/15 text-brand" : "bg-surface-2 text-muted")}>
           <Bot className="size-4" />
         </span>
         <span className="min-w-0">
@@ -205,7 +205,7 @@ export function FollowUps({ leadId }) {
           <li key={f.step} className="flex justify-between gap-2">
             <span>{label[f.step]}</span>
             <span title={f.step === "welcome" ? f.note || undefined : undefined}
-              className={cx(f.status === "sent" && "text-brand", ["drafted", "failed"].includes(f.status) && "text-warm", f.status === "skipped" && "text-faint")}>
+              className={cx(f.status === "sent" && "text-brand", ["drafted", "failed"].includes(f.status) && "text-warm", f.status === "skipped" && "text-muted")}>
               {f.status === "pending" ? parseServerDate(f.due_at).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })
                 : done[f.status] ? done[f.status] + (f.status !== "sent" && f.note ? `: ${f.note}` : "") : f.note || "Skipped"}
             </span>

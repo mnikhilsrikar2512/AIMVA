@@ -89,10 +89,10 @@ export default function SampleGallery() {
       <div className="mt-2 flex items-center justify-center gap-2">
         <button type="button" className="btn-subtle size-10 rounded-full p-0" onClick={() => go(active - 1)} disabled={active === 0} aria-label="Previous sample"><ArrowLeft className="size-4" /></button>
         <div className="flex gap-1.5" aria-hidden>
-          {items.map((s, n) => <span key={s.key} className={cx("h-1.5 rounded-full transition-all duration-300", n === active ? "w-6 bg-peach" : "w-1.5 bg-line-strong")} />)}
+          {items.map((s, n) => <span key={s.key} className={cx("h-1.5 rounded-full transition-all duration-300", n === active ? "w-6 bg-brand-on-dark" : "w-1.5 bg-line-strong")} />)}
         </div>
         <button type="button" className="btn-subtle size-10 rounded-full p-0" onClick={() => go(active + 1)} disabled={active === items.length - 1} aria-label="Next sample"><ArrowRight className="size-4" /></button>
-        <a href={items[Math.min(active, items.length - 1)].href} target="_blank" rel="noopener" className="mk-go ml-2 inline-flex h-10 items-center gap-1 rounded-full px-3 text-sm font-semibold text-brand hover:bg-lavender/60">
+        <a href={items[Math.min(active, items.length - 1)].href} target="_blank" rel="noopener" className="mk-go ml-2 inline-flex h-10 items-center gap-1 rounded-full px-3 text-sm font-semibold text-brand hover:bg-accent-soft/60">
           Open it <ArrowUpRight className="size-4" />
         </a>
       </div>

@@ -408,7 +408,7 @@ export default function AdPlacements({ creative = {}, brand, domain, logo, conne
               <span className="block h-1 overflow-hidden rounded-full bg-ink/10 group-hover:bg-ink/20">
                 <span
                   key={i === index ? `${index}-${paused || hover}` : "idle"}
-                  className={cx("block h-full origin-left rounded-full bg-brand-2",
+                  className={cx("block h-full origin-left rounded-full bg-brand",
                     i < index ? "w-full" : i === index ? (paused || hover || reduceMotion ? "w-full" : "animate-[storybar_4.2s_linear] w-full") : "w-0")}
                 />
               </span>
@@ -420,7 +420,7 @@ export default function AdPlacements({ creative = {}, brand, domain, logo, conne
       {missing.length > 0 && (
         <div className="mt-3 flex flex-wrap justify-center gap-1.5">
           {missing.map((k) => (
-            <Link key={k} to="/app/settings?tab=integrations" className="chip border-line text-faint hover:border-line-strong hover:text-ink">
+            <Link key={k} to="/app/settings?tab=integrations" className="chip border-line text-muted hover:border-line-strong hover:text-ink">
               <Lock className="size-3" /> Connect {PROVIDER_LABEL[k]} to preview there
             </Link>
           ))}

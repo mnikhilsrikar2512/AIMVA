@@ -70,12 +70,12 @@ function WeekAhead({ plan, typical }) {
       <div className="mt-4 grid grid-cols-3 gap-2">
         {rows.map(([label, v, fmt]) => (
           <div key={label} className="min-w-0">
-            <p className="text-xs font-medium text-faint">{label}</p>
+            <p className="text-xs font-medium text-muted">{label}</p>
             <p className="truncate font-display text-xl font-bold text-strong"><CountUp value={v} format={fmt} /></p>
           </div>
         ))}
       </div>
-      {typical && <p className="mt-2 text-xs text-faint">Typical cost per lead across campaigns: {inr(typical)}</p>}
+      {typical && <p className="mt-2 text-xs text-muted">Typical cost per lead across campaigns: {inr(typical)}</p>}
     </Card>
   );
 }
@@ -99,7 +99,7 @@ function Pacing({ products }) {
                   {/* projected month-end spend */}
                   <span className={cx("absolute -top-1 h-4 w-0.5 rounded-full", over ? "bg-danger" : "bg-strong/40")} style={{ left: `calc(${proj}% - 1px)` }} title="Projected month end" />
                 </div>
-                <p className={cx("mt-1 text-xs", over ? "font-semibold text-danger" : "text-faint")}>
+                <p className={cx("mt-1 text-xs", over ? "font-semibold text-danger" : "text-muted")}>
                   of {compact(p.monthly_budget)} · on pace for {compact(p.month_projection)}
                 </p>
               </li>
@@ -136,7 +136,7 @@ function Decisions({ items }) {
 function Metric({ label, value, hint, className }) {
   return (
     <div className={cx("min-w-0", className)}>
-      <p className="truncate text-xs font-medium text-faint">{label}</p>
+      <p className="truncate text-xs font-medium text-muted">{label}</p>
       <div className="truncate text-sm font-semibold text-strong">{value}</div>
       {hint}
     </div>
@@ -159,7 +159,7 @@ function ProductCard({ p, selected, onSelect, onEdit }) {
           <p className="truncate font-bold text-strong" title={p.name}>{p.name}</p>
           <p className="truncate text-xs text-muted">{p.kind}{p.price ? ` · ${compact(p.price)}` : ""} · {active} live campaign{active === 1 ? "" : "s"}</p>
         </div>
-        <button className="grid size-8 shrink-0 place-items-center rounded-full text-faint hover:bg-ink/[0.05] hover:text-strong" onClick={() => onEdit(p)} aria-label={`Edit ${p.name}`}><Pencil className="size-3.5" /></button>
+        <button className="grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-ink/[0.05] hover:text-strong" onClick={() => onEdit(p)} aria-label={`Edit ${p.name}`}><Pencil className="size-3.5" /></button>
       </div>
       <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3">
         <Metric label="Spend" value={compact(p.spend)} />
@@ -207,7 +207,7 @@ function MoreMenu({ c, products, page, onChanged }) {
               onClick={() => { navigator.clipboard?.writeText(tracking); toast.success("Tracking link copied. Use it as the ad's destination URL."); setOpen(false); }}>
               <Copy className="size-4 shrink-0 text-muted" /> {tracking ? "Copy tracking link" : "Tracking link (publish its page first)"}
             </button>
-            <p className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wider text-faint">Product</p>
+            <p className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wider text-muted">Product</p>
             {products.map((p) => (
               <button key={p.id} className="flex w-full items-center gap-2 rounded-xl px-3 py-1.5 text-left hover:bg-ink/[0.04]" onClick={() => linkTo(p.id)}>
                 <span className="size-4 shrink-0">{c.product_id === p.id && <Check className="size-4 text-brand" />}</span><span className="truncate">{p.name}</span>
@@ -224,7 +224,7 @@ function MoreMenu({ c, products, page, onChanged }) {
 function BudgetCell({ c, onSave }) {
   const [edit, setEdit] = useState(null);
   if (edit === null) {
-    return <button className="inline-flex items-center gap-1 rounded-lg px-1 py-0.5 tabular-nums hover:bg-ink/[0.05]" onClick={() => setEdit(String(c.daily_budget))} title="Edit daily budget">{inr(c.daily_budget)}<Pencil className="size-3 text-faint" /></button>;
+    return <button className="inline-flex items-center gap-1 rounded-lg px-1 py-0.5 tabular-nums hover:bg-ink/[0.05]" onClick={() => setEdit(String(c.daily_budget))} title="Edit daily budget">{inr(c.daily_budget)}<Pencil className="size-3 text-muted" /></button>;
   }
   const save = () => { const v = Number(edit); if (!Number.isNaN(v) && v >= 0 && v !== c.daily_budget) onSave(v); setEdit(null); };
   return <input className="input h-8 w-24 px-2 text-xs" type="number" min="0" value={edit} autoFocus onChange={(e) => setEdit(e.target.value)} onBlur={save}
@@ -288,7 +288,7 @@ function Campaigns({ campaigns, products, pages, filter, setFilter, onChanged, o
           {/* Wide screens: one table, scannable column by column */}
           <div className="card hidden overflow-visible xl:block">
             <table className="w-full table-fixed text-sm">
-              <thead className="text-left text-xs font-semibold uppercase tracking-wider text-faint">
+              <thead className="text-left text-xs font-semibold uppercase tracking-wider text-muted">
                 <tr className="border-b border-line">
                   <th className="px-4 py-3">Campaign</th><th className="w-[104px] px-3 py-3 text-right">Budget / day</th>
                   <th className="w-[92px] px-3 py-3 text-right">Spend</th><th className="w-[76px] px-3 py-3 text-right">Leads</th><th className="w-[104px] px-3 py-3">Per lead</th>
@@ -365,7 +365,7 @@ function Pages({ pages, products, onChanged }) {
       <div className="card divide-y divide-line">
         {pages.map((s) => (
           <div key={s.id} className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
-            <Globe className="size-4 shrink-0 text-faint" />
+            <Globe className="size-4 shrink-0 text-muted" />
             <span className="min-w-0 flex-1"><span className="block truncate font-semibold text-strong">{s.name}</span>
               <span className="text-xs text-muted">{s.published ? "Live" : "Draft"} · {s.visits.toLocaleString("en-IN")} visits</span></span>
             {s.published && <IconButton label="Open the live page" href={s.url} target="_blank" rel="noreferrer"><ExternalLink className="size-4" /></IconButton>}
@@ -445,7 +445,7 @@ function ResultsModal({ campaign, onClose, onSaved }) {
               <input className="input" type="date" value={f.since} max={new Date().toISOString().slice(0, 10)} onChange={set("since")} />
             </Field>
           )}
-          <p className="text-xs text-faint">Running totals now: {inr(campaign.spend)} · {campaign.impressions.toLocaleString("en-IN")} impressions · {campaign.clicks.toLocaleString("en-IN")} clicks</p>
+          <p className="text-xs text-muted">Running totals now: {inr(campaign.spend)} · {campaign.impressions.toLocaleString("en-IN")} impressions · {campaign.clicks.toLocaleString("en-IN")} clicks</p>
           <div className="flex justify-end"><Button type="submit" busy={busy}>Save results</Button></div>
         </form>
       )}
@@ -481,7 +481,7 @@ function CampaignModal({ open, products, defaultProduct, onClose, onSaved }) {
             <option value="other">Offline / other</option></select></Field>
           <Field label="Daily budget (₹)"><input className="input" type="number" min="0" value={f.daily_budget} onChange={(e) => setF({ ...f, daily_budget: e.target.value })} /></Field>
         </div>
-        <p className="text-xs text-faint">Build the ad itself on the Campaigns page, or run it elsewhere and enter its results here.</p>
+        <p className="text-xs text-muted">Build the ad itself on the Campaigns page, or run it elsewhere and enter its results here.</p>
         <div className="flex justify-end"><Button type="submit" busy={busy}>Add campaign</Button></div>
       </form>
     </Modal>
@@ -571,7 +571,7 @@ export default function Command() {
           )}
 
           <div>
-            <h2 className="border-b border-line pb-2 text-xs font-semibold uppercase tracking-wider text-faint">Details</h2>
+            <h2 className="border-b border-line pb-2 text-xs font-semibold uppercase tracking-wider text-muted">Details</h2>
             <Detail id="campaigns" title="Campaigns" open={details.open.has("campaigns")} onToggle={() => details.toggle("campaigns")}
               summary={campaigns.length ? `${campaigns.length} campaign${campaigns.length === 1 ? "" : "s"}${attention ? ` · ${attention} need${attention === 1 ? "s" : ""} attention` : " · all on track"}` : "None yet"}>
               <div className="mb-5">

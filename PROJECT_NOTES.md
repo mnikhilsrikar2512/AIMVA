@@ -6,10 +6,11 @@ Stack: FastAPI + SQLAlchemy/Alembic (backend/app), React 18 + Vite + Tailwind v4
 Run: `./start.sh` · Frontend: `cd frontend && npm run dev` / `npm run build` · Layout tests: `npm run test:layout` (Playwright).
 
 ## Structure
-- design.md — UX rule book (journey, nav, celebrations, loading, downloads). Colour section is outdated (see audit).
+- design.md — UX rule book (journey, nav, celebrations, loading, downloads); colour/type wording matches index.css.
 - docs/DESIGN_SYSTEM_AUDIT.md — design system audit (2026-12-02), bug list, priority fixes, output-scaling plan.
 - frontend/src/index.css — design tokens (`@theme`) and utilities (btn, input, card, chip).
 - frontend/src/components/ui.jsx — shared primitives (Button, IconButton, Field, Modal, Tabs, Chip, Empty, Stat, Notice, TONES).
+- frontend/scripts/check-design.mjs — `npm run check:design` (also in CI): blocks typo tone classes, removed alias tokens, and new hex / text-[Npx] literals over the baseline.
 - frontend/src/components/shadcn/ — Radix wrappers (dialog, tabs, sheet, dropdown, tooltip, command).
 - backend/app/routers/sites.py — page generation (`template_html`, FONTS, LOOKS, design match).
 - backend/app/site_showcase.py — "Showcase" page layout with its own PALETTES/HEAD_FONTS.
@@ -25,6 +26,7 @@ Run: `./start.sh` · Frontend: `cd frontend && npm run dev` / `npm run build` ·
 - Done 2026-12-03: `render_ad` keeps copy/logo out of Stories/Reels UI (top 14%, bottom 35%, sides 6%), sharpens upscaled sources, 1.4 line height for Indic; showcase `readable_palette()` nudges brand colours to 4.5:1/3:1, `--on-gd` button text, 12px floor, 16px form text, Jakarta fixed; quality `labels` check ignores aria-hidden honeypots.
 - Done 2026-12-03: ad pictures drawn at export size (`AD_GEN_SIZES`, via `for_ad` or ad words in the prompt); other pictures keep `SIZES`.
 - Done 2026-12-03: voice agent more natural: occasional fillers (hmm/oh nice/right) via SPOKEN prompt; silence -> "still there?" -> "no rush" -> kind goodbye (en/hi/te/ta); Gather waits 6s; browser test call end-of-answer pause 1.1s -> 1.6s.
+- Done 2026-12-03 (P1a, branch design-system-p1a): design.md colours fixed; alias tokens faint/brand-2/peach/lavender/accent-on-dark merged away; TONES has semantic keys (brand/neutral/success/attention/danger) with old names as aliases; check:design drift guard.
 
 ## Next steps
 0. P0 design fixes are in the Mac's AIMVA folder (2026-12-03), uncommitted on main alongside other uncommitted Gemini/provider work. Commit them on their own branch when asked (12 code files + docs/DESIGN_SYSTEM_AUDIT.md).

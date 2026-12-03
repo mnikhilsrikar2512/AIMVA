@@ -56,7 +56,7 @@ function PasswordInput({ value, onChange, autoComplete = "current-password", pla
       />
       <button
         type="button"
-        className="absolute inset-y-0 right-0 grid w-10 place-items-center text-faint hover:text-ink"
+        className="absolute inset-y-0 right-0 grid w-10 place-items-center text-muted hover:text-ink"
         onClick={() => setShow((s) => !s)}
         aria-label={show ? "Hide password" : "Show password"}
       >
@@ -189,7 +189,7 @@ export function LoginPage() {
     <Shell
       title="Welcome back"
       subtitle="Sign in to your AIMVA workspace."
-      footer={<>New to AIMVA? <Link to="/signup" className="font-semibold text-brand-2 hover:underline">Create an account</Link></>}
+      footer={<>New to AIMVA? <Link to="/signup" className="font-semibold text-brand hover:underline">Create an account</Link></>}
     >
       <GoogleButton label="Continue with Google" />
       <form onSubmit={submit} className="space-y-4">
@@ -197,7 +197,7 @@ export function LoginPage() {
         <Field label="Email">
           <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required autoFocus />
         </Field>
-        <Field label={<span className="flex justify-between">Password <Link to="/forgot" className="text-brand-2 hover:underline">Forgot?</Link></span>}>
+        <Field label={<span className="flex justify-between">Password <Link to="/forgot" className="text-brand hover:underline">Forgot?</Link></span>}>
           <PasswordInput value={password} onChange={setPassword} />
         </Field>
         <Button type="submit" busy={busy} className="h-11 w-full">Sign in</Button>
@@ -238,7 +238,7 @@ export function SignupPage() {
     <Shell
       title="Create your account"
       subtitle="We'll email you a 6-digit code to verify your address."
-      footer={<>Already have an account? <Link to="/login" className="font-semibold text-brand-2 hover:underline">Sign in</Link></>}
+      footer={<>Already have an account? <Link to="/login" className="font-semibold text-brand hover:underline">Sign in</Link></>}
     >
       <GoogleButton label="Sign up with Google" />
       <form onSubmit={submit} className="space-y-4">
@@ -389,8 +389,8 @@ export function VerifyPage() {
       <Button className="mt-6 h-11 w-full" busy={busy} onClick={() => verify()}>Verify email</Button>
       <p className="mt-5 text-center text-sm text-muted">
         Didn't get it? Check spam, or{" "}
-        {left > 0 ? <span className="text-faint">resend in {left}s</span> : (
-          <button className="font-semibold text-brand-2 hover:underline" onClick={resend}>resend code</button>
+        {left > 0 ? <span className="text-muted">resend in {left}s</span> : (
+          <button className="font-semibold text-brand hover:underline" onClick={resend}>resend code</button>
         )}
       </p>
     </Shell>
@@ -446,7 +446,7 @@ export function ForgotPage() {
     <Shell
       title={step === "email" ? "Reset your password" : "Enter code & new password"}
       subtitle={step === "email" ? "We'll email you a reset code." : <>If an account exists for <b className="text-ink">{email}</b>, a code is on its way.</>}
-      footer={<Link to="/login" className="font-semibold text-brand-2 hover:underline">Back to sign in</Link>}
+      footer={<Link to="/login" className="font-semibold text-brand hover:underline">Back to sign in</Link>}
     >
       {error && <Notice tone="rose">{error}</Notice>}
       {step === "email" ? (
@@ -465,7 +465,7 @@ export function ForgotPage() {
             <StrengthBar pw={password} />
           </Field>
           <Button type="submit" busy={busy} className="h-11 w-full">Update password</Button>
-          <p className="flex items-center gap-1.5 text-xs text-faint"><Info className="size-3.5" /> This signs you out on other devices.</p>
+          <p className="flex items-center gap-1.5 text-xs text-muted"><Info className="size-3.5" /> This signs you out on other devices.</p>
         </form>
       )}
     </Shell>

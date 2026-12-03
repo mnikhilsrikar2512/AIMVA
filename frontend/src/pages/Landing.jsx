@@ -39,7 +39,7 @@ function Faq() {
       {FAQ.map(([q, a]) => (
         <details key={q} className="mk-faq group py-1">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 text-[17px] font-medium text-strong [&::-webkit-details-marker]:hidden">
-            {q}<ChevronDown className="size-5 shrink-0 text-faint transition group-open:rotate-180" />
+            {q}<ChevronDown className="size-5 shrink-0 text-muted transition group-open:rotate-180" />
           </summary>
           <p className="max-w-2xl pb-5 text-[15px] leading-relaxed text-muted">{a}</p>
         </details>

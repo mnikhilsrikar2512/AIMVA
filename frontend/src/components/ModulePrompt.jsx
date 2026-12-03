@@ -152,7 +152,7 @@ export function ModulePrompt({ moduleKey, given, outcome, submitLabel, onSubmit,
               <Sparkles className="size-4" />
             </Button>
           )}
-          <span className="mr-auto hidden text-xs text-faint sm:block">{attach ? "Attach a picture or document · " : ""}Enter to send</span>
+          <span className="mr-auto hidden text-xs text-muted sm:block">{attach ? "Attach a picture or document · " : ""}Enter to send</span>
           <Button type="submit" variant="accent" busy={busy} disabled={!prompt.trim() || loading || disabled || uploading}>{submitLabel} <ArrowRight className="size-4" /></Button>
         </div>
       </div>

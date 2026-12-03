@@ -23,7 +23,7 @@ export function ChartTooltip({ active, payload, label }) {
   if (!active || !payload?.length) return null;
   return (
     <div className="rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-xs shadow-xl">
-      <p className="text-faint">{label}</p>
+      <p className="text-muted">{label}</p>
       {payload.map((p) => (
         <p key={p.dataKey} className="font-semibold text-strong">{p.value} {p.name}</p>
       ))}
