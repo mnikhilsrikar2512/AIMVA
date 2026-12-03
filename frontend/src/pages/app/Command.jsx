@@ -94,7 +94,7 @@ function Pacing({ products }) {
               <li key={p.id}>
                 <div className="flex justify-between gap-2 text-sm"><span className="truncate text-ink">{p.name}</span><span className="shrink-0 font-semibold text-strong">{compact(p.month_spend)}</span></div>
                 <div className="relative mt-1.5 h-2 rounded-full bg-ink/[0.06]">
-                  <motion.div className={cx("h-full rounded-full", over ? "bg-danger" : "bg-lavender0")} initial={{ width: 0 }}
+                  <motion.div className={cx("h-full rounded-full", over ? "bg-danger" : "bg-brand")} initial={{ width: 0 }}
                     animate={{ width: `${Math.min(100, (p.month_spend / p.monthly_budget) * 100)}%` }} transition={{ type: "spring", stiffness: 160, damping: 26 }} />
                   {/* projected month-end spend */}
                   <span className={cx("absolute -top-1 h-4 w-0.5 rounded-full", over ? "bg-danger" : "bg-strong/40")} style={{ left: `calc(${proj}% - 1px)` }} title="Projected month end" />
@@ -121,7 +121,7 @@ function Decisions({ items }) {
       <ol className="relative space-y-3 border-l border-line pl-4">
         {shown.map((d) => (
           <li key={d.id} className="relative">
-            <span className={cx("absolute -left-[21px] top-1.5 size-2.5 rounded-full ring-4 ring-surface", d.decision === "accepted" ? "bg-lavender0" : d.decision === "snoozed" ? "bg-warm" : "bg-surface-2")} />
+            <span className={cx("absolute -left-[21px] top-1.5 size-2.5 rounded-full ring-4 ring-surface", d.decision === "accepted" ? "bg-success" : d.decision === "snoozed" ? "bg-warm" : "bg-surface-2")} />
             <p className="text-sm leading-snug text-strong">{d.title}</p>
             <p className="text-xs text-muted"><span className="capitalize">{d.decision}</span>{d.result ? ` · ${d.result}` : ""} · {timeAgo(d.at)}</p>
           </li>

@@ -48,6 +48,9 @@
   /* Attention: only when a person is needed (5.2:1 on white). */
   --color-warm: #a15c00;
   --color-warm-soft: #fff3df;
+  /* Success: done, live, won, paid (5.7:1 on white, 5.1:1 on its soft tint). */
+  --color-success: #067647;
+  --color-success-soft: #e7f6ec;
   /* Errors and delete, always as text plus an icon (6.6:1). */
   --color-danger: #b42318;
 

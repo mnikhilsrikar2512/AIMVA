@@ -375,6 +375,8 @@ def _unlabelled(html: str) -> list:
         tag = m.group(0)
         if re.search(r"type\s*=\s*[\"']?(hidden|submit|button|checkbox|radio|reset|image)\b", tag, re.I):
             continue
+        if re.search(r"\baria-hidden\s*=\s*[\"']?true", tag, re.I):  # spam honeypot, hidden from everyone
+            continue
         if re.search(r"\baria-label(?:ledby)?\s*=", tag, re.I) or re.search(r"\btitle\s*=", tag, re.I):
             continue
         idm = re.search(r"\bid\s*=\s*[\"']?([\w-]+)", tag, re.I)

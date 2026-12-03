@@ -1,0 +1,42 @@
+# AIMVA — Project notes
+
+## Overview
+AI marketing app for Indian SMBs: pages, images, video, ads, call/WhatsApp assistants → leads.
+Stack: FastAPI + SQLAlchemy/Alembic (backend/app), React 18 + Vite + Tailwind v4 + Radix/shadcn (frontend/src).
+Run: `./start.sh` · Frontend: `cd frontend && npm run dev` / `npm run build` · Layout tests: `npm run test:layout` (Playwright).
+
+## Structure
+- design.md — UX rule book (journey, nav, celebrations, loading, downloads). Colour section is outdated (see audit).
+- docs/DESIGN_SYSTEM_AUDIT.md — design system audit (2026-12-02), bug list, priority fixes, output-scaling plan.
+- frontend/src/index.css — design tokens (`@theme`) and utilities (btn, input, card, chip).
+- frontend/src/components/ui.jsx — shared primitives (Button, IconButton, Field, Modal, Tabs, Chip, Empty, Stat, Notice, TONES).
+- frontend/src/components/shadcn/ — Radix wrappers (dialog, tabs, sheet, dropdown, tooltip, command).
+- backend/app/routers/sites.py — page generation (`template_html`, FONTS, LOOKS, design match).
+- backend/app/site_showcase.py — "Showcase" page layout with its own PALETTES/HEAD_FONTS.
+- backend/app/design_intel/ — industry → colours/fonts matcher (vendored UI/UX Pro Max data).
+- backend/app/quality.py, page_score.py, agents/fixer.py — generated-page checks and auto-fix loop.
+- backend/app/routers/voice.py — call assistant: dialogue prompts (SPOKEN/SAME_TONE), Twilio TwiML, silence lines (QUIET/quiet_line).
+- backend/app/brand.py — brand kit, `render_ad` ad text layer; text_layers.py has Noto script fonts.
+
+## Status
+- App design system: tokens + primitives in place; heavy drift (hex literals, arbitrary sizes, legacy tone names).
+- Output pipeline: two page renderers with separate token systems.
+- Done 2026-12-03: broken tone classes fixed, `--color-success` token (TONES.green = success); `render_ad` picks Noto per script, CTA text via `on_color`, Storm Green fallback instead of old violet.
+- Done 2026-12-03: `render_ad` keeps copy/logo out of Stories/Reels UI (top 14%, bottom 35%, sides 6%), sharpens upscaled sources, 1.4 line height for Indic; showcase `readable_palette()` nudges brand colours to 4.5:1/3:1, `--on-gd` button text, 12px floor, 16px form text, Jakarta fixed; quality `labels` check ignores aria-hidden honeypots.
+- Done 2026-12-03: ad pictures drawn at export size (`AD_GEN_SIZES`, via `for_ad` or ad words in the prompt); other pictures keep `SIZES`.
+- Done 2026-12-03: voice agent more natural: occasional fillers (hmm/oh nice/right) via SPOKEN prompt; silence -> "still there?" -> "no rush" -> kind goodbye (en/hi/te/ta); Gather waits 6s; browser test call end-of-answer pause 1.1s -> 1.6s.
+
+## Next steps
+0. P0 design fixes are in the Mac's AIMVA folder (2026-12-03), uncommitted on main alongside other uncommitted Gemini/provider work. Commit them on their own branch when asked (12 code files + docs/DESIGN_SYSTEM_AUDIT.md).
+1. P1 from docs/DESIGN_SYSTEM_AUDIT.md §6: update design.md colours, collapse token aliases, tone rename, type scale, missing primitives, CI drift check.
+3. P2: shared output token schema (audit §7).
+
+## Decisions
+- Full export-size generation for ad pictures only, not all pictures: cost ~1.5-2x per picture (owner, 2026-12-03).
+- Brand: Storm Green #0F282F + Vivid Cyan #02EFF0 (fill only on light) + Deep Cyan #00696B for links/focus (2026-11-15).
+
+## Known issues
+- Voice tests: stage backend to the cloud container, run `pytest tests/test_engage.py` (device venv is macOS-only).
+- Non-ad pictures used in an ad set are still upscaled (sharpened).
+- Showcase gold accent used as text on light sections can be under 4.5:1 (built-in palettes too).
+- Backend tests: `cd backend && pytest -q` (needs requirements-dev.txt).

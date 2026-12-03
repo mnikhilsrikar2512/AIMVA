@@ -36,6 +36,16 @@ def test_free_image_generation_fetches_once_and_keeps_a_copy(auth_client, mock_h
     assert auth_client.get("/api/content/assets?kind=image").json()[0]["id"] == assets[0]["id"]
 
 
+def test_ad_pictures_are_drawn_at_export_size(auth_client, mock_http):
+    route = mock_http.get(url__startswith="https://image.pollinations.ai/prompt/").respond(200, content=jpeg(), headers={"content-type": "image/jpeg"})
+    assert auth_client.post("/api/content/image", json={"prompt": "villa at dusk", "size": "9:16", "for_ad": True}).status_code == 200
+    assert "width=1088&height=1920" in str(route.calls.last.request.url)
+    assert auth_client.post("/api/content/image", json={"prompt": "Diwali sale ad for my shop", "size": "4:5"}).status_code == 200
+    assert "width=1088&height=1360" in str(route.calls.last.request.url)
+    assert auth_client.post("/api/content/image", json={"prompt": "a quiet garden", "size": "4:5"}).status_code == 200
+    assert "width=896&height=1120" in str(route.calls.last.request.url)  # not an ad: normal size and cost
+
+
 def test_free_image_rate_limit_is_explained_not_saved(auth_client, mock_http):
     # Pollinations answers over-limit requests with a 402 and an "at its limit" picture: never save that as a result.
     mock_http.get(url__startswith="https://image.pollinations.ai/prompt/").respond(

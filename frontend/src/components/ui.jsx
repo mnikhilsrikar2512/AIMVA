@@ -170,12 +170,12 @@ export function PageHeader({ icon: Icon, title, subtitle, actions, tone = "viole
 }
 
 export const TONES = {
-  cyan: { tile: "bg-lavender text-brand", chip: "border-transparent bg-lavender text-brand", dot: "bg-lavender0", text: "text-brand" },
+  cyan: { tile: "bg-lavender text-brand", chip: "border-transparent bg-lavender text-brand", dot: "bg-brand", text: "text-brand" },
   violet: { tile: "bg-lavender text-brand", chip: "border-transparent bg-lavender text-brand", dot: "bg-brand", text: "text-brand" },  // the brand tone (teal since 2026-11-08); name kept for callers
-  green: { tile: "bg-lavender text-brand", chip: "border-transparent bg-lavender text-brand", dot: "bg-lavender0", text: "text-brand" },
-  pink: { tile: "bg-lavender text-brand", chip: "border-transparent bg-lavender text-brand", dot: "bg-lavender0", text: "text-brand" },
-  amber: { tile: "bg-warm-soft text-warm", chip: "border-transparent bg-warm-soft text-warm", dot: "bg-warm-soft0", text: "text-warm" },
-  blue: { tile: "bg-lavender text-brand", chip: "border-transparent bg-lavender text-brand", dot: "bg-lavender0", text: "text-brand" },
+  green: { tile: "bg-success-soft text-success", chip: "border-transparent bg-success-soft text-success", dot: "bg-success", text: "text-success" },
+  pink: { tile: "bg-lavender text-brand", chip: "border-transparent bg-lavender text-brand", dot: "bg-brand", text: "text-brand" },
+  amber: { tile: "bg-warm-soft text-warm", chip: "border-transparent bg-warm-soft text-warm", dot: "bg-warm", text: "text-warm" },
+  blue: { tile: "bg-lavender text-brand", chip: "border-transparent bg-lavender text-brand", dot: "bg-brand", text: "text-brand" },
   slate: { tile: "bg-surface-2 text-muted", chip: "border-transparent bg-surface-2 text-muted", dot: "bg-surface-2", text: "text-muted" },
   rose: { tile: "bg-danger/10 text-danger", chip: "border-transparent bg-danger/10 text-danger", dot: "bg-danger/100", text: "text-danger" },
 };

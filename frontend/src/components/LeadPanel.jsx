@@ -18,23 +18,23 @@ import { CallNotes } from "./CallNotes";
 
 const STAGES = ["new", "contacted", "qualified", "won", "lost"];
 const STAGE_STYLE = {
-  new: "border-brand bg-lavender0/15 text-brand",
-  contacted: "border-brand/40 bg-lavender0/15 text-brand",
-  qualified: "border-warm/40 bg-warm-soft0/15 text-warm",
-  won: "border-brand bg-lavender0/15 text-brand",
+  new: "border-brand bg-brand/15 text-brand",
+  contacted: "border-brand/40 bg-brand/15 text-brand",
+  qualified: "border-warm/40 bg-warm/15 text-warm",
+  won: "border-success bg-success-soft text-success",
   lost: "border-danger/40 bg-danger/100/15 text-danger",
 };
 const SOURCE_TONE = { website: "pink", meta: "blue", google: "green", linkedin: "cyan", whatsapp: "green", voice: "violet", manual: "slate" };
 const KIND = {
   created: { icon: UserPlus, color: "text-muted bg-surface-2/15" },
-  form: { icon: FileText, color: "text-brand bg-lavender0/15" },
-  ad: { icon: Megaphone, color: "text-brand bg-lavender0/15" },
-  whatsapp: { icon: MessageCircle, color: "text-brand bg-lavender0/15" },
-  call: { icon: AudioLines, color: "text-brand bg-lavender0/15" },
-  stage: { icon: Flag, color: "text-warm bg-warm-soft0/15" },
-  value: { icon: IndianRupee, color: "text-warm bg-warm-soft0/15" },
+  form: { icon: FileText, color: "text-brand bg-brand/15" },
+  ad: { icon: Megaphone, color: "text-brand bg-brand/15" },
+  whatsapp: { icon: MessageCircle, color: "text-brand bg-brand/15" },
+  call: { icon: AudioLines, color: "text-brand bg-brand/15" },
+  stage: { icon: Flag, color: "text-warm bg-warm/15" },
+  value: { icon: IndianRupee, color: "text-warm bg-warm/15" },
   note: { icon: StickyNote, color: "text-muted bg-surface-2/15" },
-  booking: { icon: CalendarDays, color: "text-brand bg-lavender0/15" },
+  booking: { icon: CalendarDays, color: "text-brand bg-brand/15" },
   slots_offered: { icon: CalendarClock, color: "text-muted bg-surface-2/15" },
 };
 const FILTERS = [
