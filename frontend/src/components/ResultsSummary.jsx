@@ -35,7 +35,7 @@ export function Headline({ f, project }) {
   // One short verdict. The amounts (spend, cost per customer) live once, in the numbers right below (owner 2026-11-29: "too much").
   return (
     <div>
-      <p className="text-xs font-semibold uppercase tracking-wider text-faint">{project && <span>{project} · </span>}{rangeLabel(f)}<span className="hidden sm:inline"> · {day(f.since)} to {day(f.until)}</span></p>
+      <p className="text-xs font-semibold uppercase tracking-wider text-muted">{project && <span>{project} · </span>}{rangeLabel(f)}<span className="hidden sm:inline"> · {day(f.since)} to {day(f.until)}</span></p>
       <h2 className="mt-1.5 font-display text-xl font-bold leading-snug text-strong sm:text-3xl">
         {f.leads ? <>{num(f.booked)} of {plural(f.leads, "lead")} booked or bought.</> : <>No leads in these {f.days} days.</>}
       </h2>
@@ -45,14 +45,14 @@ export function Headline({ f, project }) {
 
 function Delta({ now, before, invert, days }) {
   const v = change(now, before);
-  if (v === null) return <span className="text-xs text-faint">none before</span>;
-  if (v === 0) return <span className="text-xs text-faint">same as before</span>;
+  if (v === null) return <span className="text-xs text-muted">none before</span>;
+  if (v === 0) return <span className="text-xs text-muted">same as before</span>;
   const up = v > 0;
   const good = invert ? !up : up;
   const I = up ? ArrowUpRight : ArrowDownRight;
   return (
     <span className={cx("inline-flex items-center gap-0.5 text-xs font-semibold tabular-nums", good ? "text-brand" : "text-danger")}>
-      <I className="size-3.5" aria-hidden />{Math.abs(v)}%<span className="ml-1 hidden font-normal text-faint sm:inline">vs the {days} days before</span>
+      <I className="size-3.5" aria-hidden />{Math.abs(v)}%<span className="ml-1 hidden font-normal text-muted sm:inline">vs the {days} days before</span>
     </span>
   );
 }
@@ -62,10 +62,10 @@ export function KeyNumbers({ f }) {
   // Only the money. Leads and bookings are already in the headline and in the journey below (owner: "too much").
   const items = [];
   if (f.has_ads) {
-    items.push({ label: "Spent on ads", value: f.spend_tracked ? inr(f.spend) : "Not tracked", d: f.spend_tracked ? <Delta now={f.spend} before={p.spend} invert days={f.days} /> : <span className="text-xs text-faint">connect ads</span>, tip: "Ad money spent in these days." });
+    items.push({ label: "Spent on ads", value: f.spend_tracked ? inr(f.spend) : "Not tracked", d: f.spend_tracked ? <Delta now={f.spend} before={p.spend} invert days={f.days} /> : <span className="text-xs text-muted">connect ads</span>, tip: "Ad money spent in these days." });
     items.push(f.per_booking
-      ? { label: "Cost per customer", value: inr(f.per_booking), d: p.per_booking ? <Delta now={f.per_booking} before={p.per_booking} invert days={f.days} /> : <span className="text-xs text-faint">none before</span>, tip: "Ad spend divided by leads who booked or bought." }
-      : { label: "Cost per lead", value: inr(f.per_lead), d: <span className="text-xs text-faint">{f.leads ? "no bookings yet" : "no leads yet"}</span>, tip: "Ad spend divided by leads. Shows cost per customer once someone books or buys." });
+      ? { label: "Cost per customer", value: inr(f.per_booking), d: p.per_booking ? <Delta now={f.per_booking} before={p.per_booking} invert days={f.days} /> : <span className="text-xs text-muted">none before</span>, tip: "Ad spend divided by leads who booked or bought." }
+      : { label: "Cost per lead", value: inr(f.per_lead), d: <span className="text-xs text-muted">{f.leads ? "no bookings yet" : "no leads yet"}</span>, tip: "Ad spend divided by leads. Shows cost per customer once someone books or buys." });
   }
   if (!items.length) return null;
   return (
@@ -95,9 +95,9 @@ export function Journey({ f }) {
       {f.has_ads && (
         <p className="mt-2 text-sm text-muted">
           {f.seen !== null ? <><b className="font-semibold text-strong">{num(f.seen)}</b> saw your ads</> : "Ad views not tracked"}
-          <span className="mx-1.5 text-faint" aria-hidden>→</span>
+          <span className="mx-1.5 text-muted" aria-hidden>→</span>
           {f.clicked !== null ? <><b className="font-semibold text-strong">{num(f.clicked)}</b> clicked{ctr !== null ? ` (${ctr < 1 ? ctr.toFixed(1) : Math.round(ctr)}%)` : ""}</> : "clicks not tracked"}
-          <span className="mx-1.5 text-faint" aria-hidden>→</span>
+          <span className="mx-1.5 text-muted" aria-hidden>→</span>
           <b className="font-semibold text-strong">{num(f.leads)}</b> became leads
         </p>
       )}
@@ -119,7 +119,7 @@ function Step({ label, n, of, tip, first, extra }) {
         <motion.span className={cx("block h-full rounded-full", first ? "bg-strong/70" : "bg-brand")} initial={{ width: 0 }} animate={{ width: `${w}%` }}
           transition={{ type: "spring", stiffness: 140, damping: 24 }} />
       </span>
-      <span className="text-right tabular-nums"><b className="font-semibold text-strong">{num(n)}</b>{!first && of ? <span className="text-faint"> of {num(of)}</span> : null}</span>
+      <span className="text-right tabular-nums"><b className="font-semibold text-strong">{num(n)}</b>{!first && of ? <span className="text-muted"> of {num(of)}</span> : null}</span>
       {extra && <span className="col-span-3 -mt-2">{extra}</span>}
     </li>
   );
@@ -152,7 +152,7 @@ export function Detail({ id, title, summary, open, onToggle, children }) {
         className="flex w-full items-center gap-3 py-3.5 text-left">
         <span className="flex-1 font-semibold text-strong">{title}</span>
         {summary && <span className="hidden truncate text-sm text-muted sm:block">{summary}</span>}
-        <ChevronDown className={cx("size-4 shrink-0 text-faint transition-transform", open && "rotate-180")} aria-hidden />
+        <ChevronDown className={cx("size-4 shrink-0 text-muted transition-transform", open && "rotate-180")} aria-hidden />
       </button>
       {summary && !open && <p className="-mt-2 pb-3 text-xs text-muted sm:hidden">{summary}</p>}
       <AnimatePresence initial={false}>

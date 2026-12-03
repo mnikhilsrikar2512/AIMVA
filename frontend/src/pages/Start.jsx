@@ -23,7 +23,7 @@ function Pill({ on, children, onClick, disabled }) {
   return (
     <button type="button" aria-pressed={on} onClick={onClick} disabled={disabled}
       className={cx("inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-sm transition-colors disabled:opacity-40",
-        on ? "bg-lavender font-medium text-brand ring-1 ring-brand" : "bg-surface text-ink ring-1 ring-line-strong hover:ring-strong/30")}>
+        on ? "bg-accent-soft font-medium text-brand ring-1 ring-brand" : "bg-surface text-ink ring-1 ring-line-strong hover:ring-strong/30")}>
       {on && <Check className="size-3.5" strokeWidth={2.5} />}{children}
     </button>
   );

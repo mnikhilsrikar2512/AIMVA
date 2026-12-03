@@ -64,7 +64,7 @@ export default function PublishDialog({ site, open, onClose, onPublished, before
     <Modal open={open} onClose={onClose} title={done ? "Your page is live" : "Publish your page"} wide>
       {done ? (
         <div className="space-y-5 text-center">
-          <div className="mx-auto grid size-14 place-items-center rounded-2xl bg-lavender text-brand"><PartyPopper className="size-7" /></div>
+          <div className="mx-auto grid size-14 place-items-center rounded-2xl bg-accent-soft text-brand"><PartyPopper className="size-7" /></div>
           <div>
             <p className="font-semibold text-strong">{done.name} is published</p>
             <p className="mt-1 text-sm text-muted">Share this link anywhere: WhatsApp, Instagram bio, Google profile.</p>
@@ -93,7 +93,7 @@ export default function PublishDialog({ site, open, onClose, onPublished, before
                 return (
                   <button key={v} type="button" role="radio" aria-checked={f.target === v} disabled={!ok} onClick={() => setF((x) => ({ ...x, target: v }))}
                     className={cx("rounded-2xl px-4 py-3 text-left transition disabled:cursor-not-allowed disabled:opacity-50",
-                      f.target === v ? "bg-lavender ring-2 ring-brand/60" : "bg-surface-2/70 hover:bg-surface-2")}>
+                      f.target === v ? "bg-accent-soft ring-2 ring-brand/60" : "bg-surface-2/70 hover:bg-surface-2")}>
                     <span className="block text-sm font-semibold text-strong">{l}</span>
                     <span className="block text-xs text-muted">{ok ? note : "Connect in Settings first"}</span>
                   </button>
@@ -115,8 +115,8 @@ export default function PublishDialog({ site, open, onClose, onPublished, before
                   <li key={c.key} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                     {c.ok ? <CheckCircle2 className="size-4 text-brand" /> : c.level === "blocker" ? <XCircle className="size-4 text-danger" /> : <AlertTriangle className="size-4 text-warm" />}
                     <span className={cx(c.ok ? "text-ink" : c.level === "blocker" ? "font-medium text-danger" : "text-warm")}>{c.message}</span>
-                    {!c.ok && c.key === "title" && f.seo_title && <span className="text-xs text-faint">(fixed by the SEO title above)</span>}
-                    {!c.ok && c.key === "description" && f.seo_description && <span className="text-xs text-faint">(fixed by the description above)</span>}
+                    {!c.ok && c.key === "title" && f.seo_title && <span className="text-xs text-muted">(fixed by the SEO title above)</span>}
+                    {!c.ok && c.key === "description" && f.seo_description && <span className="text-xs text-muted">(fixed by the description above)</span>}
                     {!c.ok && c.level === "blocker" && (c.detail || c.fix) && (
                       <span className="basis-full pl-6 text-xs text-danger">{[c.detail, c.fix].filter(Boolean).join(" ")}</span>
                     )}

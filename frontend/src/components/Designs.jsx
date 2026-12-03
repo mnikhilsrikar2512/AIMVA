@@ -36,7 +36,7 @@ export function LayoutPicker({ value, onChange }) {
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
       {LAYOUTS.map(([v, label, note]) => (
         <button key={v} type="button" onClick={() => onChange(v)} aria-pressed={value === v}
-          className={cx("rounded-2xl p-3 text-left transition", value === v ? "bg-lavender text-brand ring-2 ring-brand/60" : "bg-surface-2/70 text-faint hover:bg-surface-2")}>
+          className={cx("rounded-2xl p-3 text-left transition", value === v ? "bg-accent-soft text-brand ring-2 ring-brand/60" : "bg-surface-2/70 text-muted hover:bg-surface-2")}>
           <Schematic layout={v} />
           <span className="mt-2 block text-sm font-semibold text-strong">{label}</span>
           <span className="block text-xs text-muted">{note}</span>

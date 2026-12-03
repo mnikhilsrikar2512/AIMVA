@@ -74,7 +74,7 @@ export function PlanPicker({ open, onClose, billing, onPaid }) {
         {plans.map((p) => {
           const on = current === p.id;
           return (
-            <li key={p.id} className={cx("flex flex-col rounded-2xl border p-4", on ? "border-brand bg-lavender/40" : "border-line")}>
+            <li key={p.id} className={cx("flex flex-col rounded-2xl border p-4", on ? "border-brand bg-accent-soft/40" : "border-line")}>
               <p className="font-semibold text-strong">{p.name}</p>
               <p className="mt-1 text-2xl font-semibold tabular-nums text-strong">{rupees(p.price_inr)}<span className="text-sm font-normal text-muted"> / month</span></p>
               <ul className="mt-3 flex-1 space-y-1.5 text-sm text-ink">
@@ -86,7 +86,7 @@ export function PlanPicker({ open, onClose, billing, onPaid }) {
           );
         })}
       </ul>
-      <p className="mt-4 text-xs text-faint">Payments are handled by Razorpay (cards, UPI, net banking). AIMVA never sees your card details.</p>
+      <p className="mt-4 text-xs text-muted">Payments are handled by Razorpay (cards, UPI, net banking). AIMVA never sees your card details.</p>
     </Modal>
   );
 }

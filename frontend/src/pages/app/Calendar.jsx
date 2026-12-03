@@ -24,7 +24,7 @@ const addDays = (k, n) => keyOf(new Date(dayAt(k).getTime() + n * DAY_MS));
 const mondayOf = (k) => addDays(k, -((dayAt(k).getUTCDay() + 6) % 7));
 const firstOfMonth = (k) => `${k.slice(0, 7)}-01`;
 const minutesOf = (iso, offset) => { const d = local(iso, offset); return d.getUTCHours() * 60 + d.getUTCMinutes(); };
-const KIND_TONE = { visit: "bg-lavender text-brand", callback: "bg-accent-soft text-strong" };
+const KIND_TONE = { visit: "bg-accent-soft text-brand", callback: "bg-accent-soft text-strong" };
 
 /** The range a view shows, as business-local day keys: [first, number of days]. */
 export function viewRange(mode, anchor) {
@@ -58,7 +58,7 @@ function MonthGrid({ anchor, todayKey, byDay, offset, onOpen, onDay }) {
           return (
             <div key={k} className={cx("min-h-[6.5rem] border-t border-line p-1.5 [&:not(:nth-child(7n+1))]:border-l", k.slice(0, 7) !== month && "bg-surface-2/40")}>
               <button type="button" onClick={() => onDay(k)} aria-label={`Show the week of ${k}`}
-                className={cx("mb-1 grid size-6 place-items-center rounded-full text-xs tabular-nums", k === todayKey ? "bg-strong font-semibold text-white" : k.slice(0, 7) === month ? "text-strong hover:bg-surface-2" : "text-faint")}>
+                className={cx("mb-1 grid size-6 place-items-center rounded-full text-xs tabular-nums", k === todayKey ? "bg-strong font-semibold text-white" : k.slice(0, 7) === month ? "text-strong hover:bg-surface-2" : "text-muted")}>
                 {Number(k.slice(8))}
               </button>
               <div className="space-y-0.5">
@@ -90,7 +90,7 @@ function WeekGrid({ anchor, todayKey, byDay, offset, onOpen }) {
           </div>
         ))}
         <div className="relative" style={{ height: (to - from) * ROW }}>
-          {Array.from({ length: to - from }, (_, i) => <span key={i} className="absolute right-2 text-[11px] tabular-nums text-faint" style={{ top: i * ROW - 7 }}>{i ? `${String(from + i).padStart(2, "0")}:00` : ""}</span>)}
+          {Array.from({ length: to - from }, (_, i) => <span key={i} className="absolute right-2 text-[11px] tabular-nums text-muted" style={{ top: i * ROW - 7 }}>{i ? `${String(from + i).padStart(2, "0")}:00` : ""}</span>)}
         </div>
         {keys.map((k) => (
           <div key={k} className="relative border-l border-line" style={{ height: (to - from) * ROW, backgroundImage: `repeating-linear-gradient(to bottom, transparent 0 ${ROW - 1}px, var(--color-line) ${ROW - 1}px ${ROW}px)` }}>
@@ -387,7 +387,7 @@ export default function Calendar() {
         <div className="space-y-6">
           {days.map(([k, items]) => (
             <section key={k}>
-              <h3 className={cx("text-xs font-semibold uppercase tracking-wider", k === todayKey ? "text-brand" : "text-faint")}>{dayTitle(k)}</h3>
+              <h3 className={cx("text-xs font-semibold uppercase tracking-wider", k === todayKey ? "text-brand" : "text-muted")}>{dayTitle(k)}</h3>
               <ul className="divide-y divide-line">
                 {items.map((b) => <Item key={b.id} b={b} offset={offset} onAct={act} busy={busy} readOnly={isClient}
                   what={settings.label_shown.charAt(0).toUpperCase() + settings.label_shown.slice(1)} solo={settings.team.length <= 1} />)}
@@ -397,7 +397,7 @@ export default function Calendar() {
         </div>
       )}
       {cancelledCount > 0 && (
-        <button className="mt-6 text-xs text-faint underline hover:text-ink" onClick={() => setShowCancelled((v) => !v)}>
+        <button className="mt-6 text-xs text-muted underline hover:text-ink" onClick={() => setShowCancelled((v) => !v)}>
           {showCancelled ? "Hide cancelled" : `Show ${cancelledCount} cancelled`}
         </button>
       )}

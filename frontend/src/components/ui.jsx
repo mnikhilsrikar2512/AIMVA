@@ -121,7 +121,7 @@ export function Field({ label, hint, children, className }) {
     <label className={cx("block", className)}>
       {label && <span className="label">{label}</span>}
       {children}
-      {hint && <span className="mt-1 block text-xs text-faint">{hint}</span>}
+      {hint && <span className="mt-1 block text-xs text-muted">{hint}</span>}
     </label>
   );
 }
@@ -169,15 +169,17 @@ export function PageHeader({ icon: Icon, title, subtitle, actions, tone = "viole
   );
 }
 
+const TONE_BRAND = { tile: "bg-accent-soft text-brand", chip: "border-transparent bg-accent-soft text-brand", dot: "bg-brand", text: "text-brand" };
+const TONE_SUCCESS = { tile: "bg-success-soft text-success", chip: "border-transparent bg-success-soft text-success", dot: "bg-success", text: "text-success" };
+const TONE_ATTENTION = { tile: "bg-warm-soft text-warm", chip: "border-transparent bg-warm-soft text-warm", dot: "bg-warm", text: "text-warm" };
+const TONE_NEUTRAL = { tile: "bg-surface-2 text-muted", chip: "border-transparent bg-surface-2 text-muted", dot: "bg-surface-2", text: "text-muted" };
+const TONE_DANGER = { tile: "bg-danger/10 text-danger", chip: "border-transparent bg-danger/10 text-danger", dot: "bg-danger/100", text: "text-danger" };
+
+// Semantic tones. The old colour names stay as aliases so existing callers keep working.
 export const TONES = {
-  cyan: { tile: "bg-lavender text-brand", chip: "border-transparent bg-lavender text-brand", dot: "bg-brand", text: "text-brand" },
-  violet: { tile: "bg-lavender text-brand", chip: "border-transparent bg-lavender text-brand", dot: "bg-brand", text: "text-brand" },  // the brand tone (teal since 2026-11-08); name kept for callers
-  green: { tile: "bg-success-soft text-success", chip: "border-transparent bg-success-soft text-success", dot: "bg-success", text: "text-success" },
-  pink: { tile: "bg-lavender text-brand", chip: "border-transparent bg-lavender text-brand", dot: "bg-brand", text: "text-brand" },
-  amber: { tile: "bg-warm-soft text-warm", chip: "border-transparent bg-warm-soft text-warm", dot: "bg-warm", text: "text-warm" },
-  blue: { tile: "bg-lavender text-brand", chip: "border-transparent bg-lavender text-brand", dot: "bg-brand", text: "text-brand" },
-  slate: { tile: "bg-surface-2 text-muted", chip: "border-transparent bg-surface-2 text-muted", dot: "bg-surface-2", text: "text-muted" },
-  rose: { tile: "bg-danger/10 text-danger", chip: "border-transparent bg-danger/10 text-danger", dot: "bg-danger/100", text: "text-danger" },
+  brand: TONE_BRAND, success: TONE_SUCCESS, attention: TONE_ATTENTION, neutral: TONE_NEUTRAL, danger: TONE_DANGER,
+  violet: TONE_BRAND, cyan: TONE_BRAND, blue: TONE_BRAND, pink: TONE_BRAND,
+  green: TONE_SUCCESS, amber: TONE_ATTENTION, rose: TONE_DANGER, slate: TONE_NEUTRAL,
 };
 
 export function Chip({ tone = "slate", children, className }) {

@@ -63,9 +63,9 @@ function TemplateCard({ t, module, onUse, onKeep, onDismiss, onDelete, compact }
       <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-3">
         <Button type="button" size="sm" onClick={() => onUse(t)}><Wand2 className="size-3.5" /> Use</Button>
         {t.source === "suggested" && onKeep && <Button type="button" size="sm" variant="ghost" onClick={() => onKeep(t)}><Bookmark className="size-3.5" /> Keep</Button>}
-        {t.source === "suggested" && onDismiss && <button type="button" className="grid size-8 place-items-center rounded-full text-faint hover:bg-ink/[0.05] hover:text-strong" onClick={() => onDismiss(t)} aria-label="Dismiss"><X className="size-3.5" /></button>}
-        {t.source === "mine" && onDelete && <button type="button" className="ml-auto grid size-8 place-items-center rounded-full text-faint opacity-0 transition hover:bg-danger/10 hover:text-danger group-hover:opacity-100" onClick={() => onDelete(t)} aria-label={`Delete ${t.name}`}><Trash2 className="size-3.5" /></button>}
-        {t.uses > 0 && <span className="ml-auto text-xs text-faint">used {t.uses}×</span>}
+        {t.source === "suggested" && onDismiss && <button type="button" className="grid size-8 place-items-center rounded-full text-muted hover:bg-ink/[0.05] hover:text-strong" onClick={() => onDismiss(t)} aria-label="Dismiss"><X className="size-3.5" /></button>}
+        {t.source === "mine" && onDelete && <button type="button" className="ml-auto grid size-8 place-items-center rounded-full text-muted opacity-0 transition hover:bg-danger/10 hover:text-danger group-hover:opacity-100" onClick={() => onDelete(t)} aria-label={`Delete ${t.name}`}><Trash2 className="size-3.5" /></button>}
+        {t.uses > 0 && <span className="ml-auto text-xs text-muted">used {t.uses}×</span>}
       </div>
     </motion.div>
   );
@@ -106,7 +106,7 @@ export function TemplateGallery({ module, open, onClose, onApply, data }) {
           ))}
         </div>
         <label className="relative ml-auto min-w-[180px] flex-1 sm:max-w-xs">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
           <input className="input h-9 pl-9 text-sm" placeholder="Search templates" value={q} onChange={(e) => setQ(e.target.value)} />
         </label>
         <Button type="button" size="sm" variant="ghost" busy={busy} onClick={suggest}><Sparkles className="size-3.5" /> Suggest templates for me</Button>
@@ -124,7 +124,7 @@ export function TemplateGallery({ module, open, onClose, onApply, data }) {
           </AnimatePresence>
         </motion.div>
       )}
-      <p className="mt-4 text-xs text-faint">Picking a template fills the form. Everything stays editable, and the template itself never changes.</p>
+      <p className="mt-4 text-xs text-muted">Picking a template fills the form. Everything stays editable, and the template itself never changes.</p>
     </Modal>
   );
 }
@@ -140,12 +140,12 @@ export function TemplateStrip({ module, onApply, title = "Start from a template"
   return (
     <div className={cx("min-w-0", className)}>
       <div className="mb-2 flex items-center justify-between gap-2">
-        <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-faint"><LayoutTemplate className="size-3.5" /> {title}</p>
+        <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted"><LayoutTemplate className="size-3.5" /> {title}</p>
         <button type="button" className="text-xs font-semibold text-brand hover:underline" onClick={() => setOpen(true)}>
           Browse all{suggested ? ` · ${suggested} suggested` : ""}
         </button>
       </div>
-      {data.loading ? <div className="flex h-16 items-center"><Spinner className="size-4 text-faint" /></div> : data.error && !data.templates.length ? (
+      {data.loading ? <div className="flex h-16 items-center"><Spinner className="size-4 text-muted" /></div> : data.error && !data.templates.length ? (
         <p className="py-3 text-sm text-muted">Templates didn't load. <button type="button" className="font-medium text-brand hover:underline" onClick={data.reload}>Try again</button></p>
       ) : (
         <motion.div variants={stagger} initial="hidden" animate="show" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1.5">
@@ -154,12 +154,12 @@ export function TemplateStrip({ module, onApply, title = "Start from a template"
             return (
               <motion.button key={t.ref} variants={rise} type="button" onClick={() => use(t)} title={line}
                 className={cx("relative flex w-48 shrink-0 flex-col items-start justify-start rounded-2xl p-3 text-left ring-1 transition",
-                  picked === t.ref ? "bg-lavender ring-brand/60" : "bg-surface ring-line hover:ring-brand/40")}>
+                  picked === t.ref ? "bg-accent-soft ring-brand/60" : "bg-surface ring-line hover:ring-brand/40")}>
                 {picked === t.ref && <Check className="absolute right-2.5 top-2.5 size-3.5 text-brand" />}
                 <span className="block pr-4 text-sm font-semibold leading-snug text-strong">{t.name}</span>
                 <span className="mt-0.5 line-clamp-2 block text-xs leading-snug text-muted">{t.reason || t.description}</span>
                 {(t.recommended || t.source !== "builtin") && <span className={cx("mt-1.5 inline-block rounded-full px-1.5 py-0.5 text-xs font-semibold",
-                  t.source === "suggested" ? "bg-warm-soft text-warm" : t.source === "mine" ? "bg-lavender text-brand" : "bg-lavender text-brand")}>
+                  t.source === "suggested" ? "bg-warm-soft text-warm" : t.source === "mine" ? "bg-accent-soft text-brand" : "bg-accent-soft text-brand")}>
                   {t.source === "suggested" ? "Suggested" : t.source === "mine" ? "Yours" : "For you"}</span>}
               </motion.button>
             );
@@ -194,7 +194,7 @@ export function SaveTemplateButton({ module, getPayload, className, label = "Sav
         <form onSubmit={save} className="space-y-4">
           <Field label="Name"><input className="input" required minLength={2} maxLength={120} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoFocus placeholder="e.g. Weekend site visit" /></Field>
           <Field label="Description (optional)"><input className="input" maxLength={400} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
-          <p className="text-xs text-faint">Saves the current settings. Your business name is kept as written; use {"{business}"} to fill it in automatically.</p>
+          <p className="text-xs text-muted">Saves the current settings. Your business name is kept as written; use {"{business}"} to fill it in automatically.</p>
           <div className="flex justify-end"><Button type="submit" busy={busy}>Save template</Button></div>
         </form>
       </Modal>

@@ -19,7 +19,7 @@ A business owner signs up because they want **leads**. Everything AIMVA makes (p
 | **Nothing is said twice** | Next steps live only in the bell panel ("For you"). Recent activity lives only on Home. Charts live only in Analytics. | The same "Connect Meta" prompt on Home, Ads and Settings. |
 | **Lists, not boxes** | Rows with hairline dividers. Numbers as plain type. Cards only for things you can pick up and move (an image, a campaign). | Grids of stat tiles, cards inside cards. |
 | **Undo over confirm** | Delete and "Not now" act at once and show an Undo toast. Confirm dialogs only for money or anything public that cannot be pulled back. | "Are you sure?" on every delete. |
-| **Calm and warm** | Warm paper background, one terracotta accent only for urgent things (hot lead, overdue reply), serif only for greetings and celebrations. 12px text floor, 4.5:1 contrast. | Gradients on working UI, red badges on everything. |
+| **Calm and warm** | White canvas, Storm Green (#0F282F) text, Deep Cyan (#00696B) for links and focus, Vivid Cyan (#02EFF0) only as a fill on light backgrounds, warm #A15C00 only for things needing attention (hot lead, overdue reply), success #067647, danger #B42318. Geist for text, Fraunces serif only for greetings and celebrations. 12px text floor, 4.5:1 contrast. | Gradients on working UI, red badges on everything. |
 
 ## 3. Two kinds of people, one app
 
@@ -200,15 +200,15 @@ Every format is a real file that lands in Downloads, named like "AIMVA Leads 202
 - Leads: by stage and by source as bars, the hot leads to call first, then every lead on screen (filters respected).
 - Results: spend, leads, cost per lead, sales won and return; best campaign and the one that needs attention; spend by campaign; every campaign sorted by spend; the next 7 days; what to do next.
 - Analytics: leads per day as a line, top sources and the pipeline as bars, visits → leads per page, where the money went.
-- Footer on every page: AIMVA, business, report name, page X of Y. Terracotta accents, warm panels, 9–11pt body, Indian number format, and an embedded Noto Sans subset so ₹ prints correctly.
+- Footer on every page: AIMVA, business, report name, page X of Y. Storm Green and Deep Cyan accents, light panels, 9–11pt body, Indian number format, and an embedded Noto Sans subset so ₹ prints correctly.
 Nothing ever opens the print window. If a file can't be made, an error toast says so.
 
 ## 9b. Marketing site (public pages)
 
 Pages: Home `/`, Product tour `/tour`, Use cases `/use-cases` and `/use-cases/:slug` (local businesses, solo founders and freelancers, agencies), 404. All share `components/marketing/Site.jsx` (top bar, footer, `useSeo`, `Heading`, `FinalCta`); use-case content lives in `components/marketing/useCases.js`.
-- **Top bar.** Sticky, always with a background (warm paper at 80–90% with blur), a hairline once scrolled, so the page never shows through unreadably. Links: Product tour, Use cases, Features, FAQ, then Log in and Start free; signed-in visitors see "Open app". Phones get a menu sheet (Esc closes it).
+- **Top bar.** Sticky, always with a background (white at 80–90% with blur), a hairline once scrolled, so the page never shows through unreadably. Links: Product tour, Use cases, Features, FAQ, then Log in and Start free; signed-in visitors see "Open app". Phones get a menu sheet (Esc closes it).
 - **Each section says something new.** Home: promise, three steps, what's inside (a list, not a card grid), who it's for (a teaser), questions, one closing call to action. The detail lives on the tour and use-case pages, never repeated on Home.
-- **Lists over boxes.** Hairline-divided rows, numbers in plain type, single column with room. Fraunces only for big headlines; one terracotta accent.
+- **Lists over boxes.** Hairline-divided rows, numbers in plain type, single column with room. Fraunces only for big headlines; one Deep Cyan accent.
 - **Honest.** No invented logos, testimonials, user counts or prices. Pricing reads "Free while in early access". Mock-ups in the tour are built from the app's own styles and marked "Example"; use-case examples quote the real industry templates.
 - **Integrated.** Sign-up links carry `?from=<page>`; use-case links also carry `for=` and `industry=`, so onboarding starts with that answer picked (`lib/signupHint.js`). The app's ⌘K palette has "Product tour".
 - **Fast.** Every route is lazy-loaded, so `/` doesn't download the app (≈150 kB gzipped of JavaScript on first load, no three.js). Content never depends on a scroll animation to become visible.

@@ -30,20 +30,15 @@
   --color-ink: #1e363d;
   /* 6.1:1 on white, 5.6:1 on surface-2. */
   --color-muted: #52656a;
-  --color-faint: #52656a;
   /* Deep cyan (same hue as Vivid Cyan): links, focus rings, selected states on white (6.5:1). */
   --color-brand: #00696b;
-  --color-brand-2: #00696b;
   /* Vivid Cyan on Storm Green: active rail icon and marker, rail focus rings (10.7:1). */
   --color-brand-on-dark: #02eff0;
   /* Names kept so existing classes follow: peach = the rail's active marker, lavender = selected-row tint. */
-  --color-peach: #02eff0;
-  --color-lavender: #dafafa;
   /* The primary action: Vivid Cyan fill with Storm Green text (10.7:1). One per screen. */
   --color-accent: #02eff0;
   --color-accent-strong: #00d2d3;
   --color-accent-soft: #dafafa;
-  --color-accent-on-dark: #02eff0;
   --color-accent-ink: #0f282f;
   /* Attention: only when a person is needed (5.2:1 on white). */
   --color-warm: #a15c00;
@@ -96,7 +91,7 @@
 @utility input {
   /* 16px on phones: iPhone Safari zooms the page into any field smaller than that. */
   @apply w-full rounded-md bg-surface px-4 text-base sm:text-sm text-strong ring-1 ring-line-strong
-    placeholder:text-faint focus:ring-2 focus:ring-brand/50 focus:outline-none transition;
+    placeholder:text-muted focus:ring-2 focus:ring-brand/50 focus:outline-none transition;
   /* Fixed height for single-line controls only, so textareas keep their rows / h-* utilities. */
   &:where(:not(textarea)) { height: 2.5rem; }
   &:where(textarea) { padding-top: 0.7rem; padding-bottom: 0.7rem; line-height: 1.6; }

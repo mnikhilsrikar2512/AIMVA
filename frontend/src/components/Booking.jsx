@@ -123,7 +123,7 @@ export function BookDialog({ open, onClose, lead, booking, team = [], onDone }) 
         </div>
       )}
       {error && <p className="mt-3 text-sm text-danger">{error}</p>}
-      {lead?.phone && <p className="mt-3 text-xs text-faint">{forWho.split(" ")[0] || "They"} get the confirmation on WhatsApp, or it waits on the lead for you to send.</p>}
+      {lead?.phone && <p className="mt-3 text-xs text-muted">{forWho.split(" ")[0] || "They"} get the confirmation on WhatsApp, or it waits on the lead for you to send.</p>}
       <div className="mt-5 flex justify-end gap-2">
         <Button variant="subtle" onClick={onClose}>Cancel</Button>
         <Button disabled={!at || (!moving && !lead && !name.trim() && !phone.trim())} busy={busy} onClick={save}>{moving ? "Move" : "Book"}</Button>
@@ -147,13 +147,13 @@ export function HoursEditor({ hours, onChange }) {
                 onChange={(e) => set(d, e.target.checked ? [["10:00", "19:00"]] : [])} />
               <span className={open ? "text-strong" : "text-muted"}>{DAY_NAMES[d]}</span>
             </label>
-            {!open && <span className="text-sm text-faint">Closed</span>}
+            {!open && <span className="text-sm text-muted">Closed</span>}
             <div className="flex flex-wrap items-center gap-2">
               {wins.map((w, i) => (
                 <span key={i} className="inline-flex items-center gap-1 text-sm">
                   <input type="time" aria-label={`${DAY_NAMES[d]} opens`} className="input h-8 w-[7.75rem] px-2" value={w[0]}
                     onChange={(e) => set(d, wins.map((x, j) => (j === i ? [e.target.value, x[1]] : x)))} />
-                  <span className="text-faint">to</span>
+                  <span className="text-muted">to</span>
                   <input type="time" aria-label={`${DAY_NAMES[d]} closes`} className="input h-8 w-[7.75rem] px-2" value={w[1]}
                     onChange={(e) => set(d, wins.map((x, j) => (j === i ? [x[0], e.target.value] : x)))} />
                   {wins.length > 1 && <button className="btn-subtle btn-sm px-1" aria-label="Remove these hours" title="Remove"

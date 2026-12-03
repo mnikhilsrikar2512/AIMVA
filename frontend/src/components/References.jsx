@@ -54,10 +54,10 @@ export function ReferenceDropzone({ accept = ACCEPT_ALL, onUploaded, hint }) {
       onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
       onDrop={(e) => { e.preventDefault(); setOver(false); upload([...e.dataTransfer.files]); }}
       className={cx("flex w-full flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed px-4 py-5 text-center transition",
-        over ? "border-brand bg-lavender" : "border-line-strong bg-surface-2/40 hover:border-brand/50")}>
+        over ? "border-brand bg-accent-soft" : "border-line-strong bg-surface-2/40 hover:border-brand/50")}>
       {busy ? <Spinner className="size-5 text-brand" /> : <Paperclip className="size-5 text-brand" />}
       <span className="text-sm font-semibold text-strong">Drop reference files or click to upload</span>
-      <span className="text-xs text-faint">{hint || `Images, PDF, Word (.docx), .txt, .md, .csv · up to ${MAX_MB} MB each`}</span>
+      <span className="text-xs text-muted">{hint || `Images, PDF, Word (.docx), .txt, .md, .csv · up to ${MAX_MB} MB each`}</span>
       <input ref={input} type="file" hidden multiple accept={accept} onChange={(e) => { upload([...e.target.files]); e.target.value = ""; }} />
     </button>
   );
@@ -71,10 +71,10 @@ export function DocumentPicker({ docs, value, onChange, onDeleted }) {
       {docs.map((d) => {
         const on = value.includes(d.id);
         return (
-          <li key={d.id} className={cx("flex items-center gap-3 rounded-xl px-3 py-2 text-sm", on ? "bg-lavender/70" : "bg-surface-2/60")}>
+          <li key={d.id} className={cx("flex items-center gap-3 rounded-xl px-3 py-2 text-sm", on ? "bg-accent-soft/70" : "bg-surface-2/60")}>
             <input type="checkbox" className="size-4 accent-brand" checked={on} aria-label={`Use ${d.filename}`}
               onChange={() => onChange(on ? value.filter((x) => x !== d.id) : value.length < 10 ? [...value, d.id] : value)} />
-            <FileText className="size-4 shrink-0 text-faint" />
+            <FileText className="size-4 shrink-0 text-muted" />
             <span className="min-w-0 flex-1">
               <span className="block truncate font-medium text-strong">{d.filename}</span>
               <span className="block truncate text-xs text-muted">{d.excerpt}</span>

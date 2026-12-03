@@ -23,7 +23,7 @@ export function CommandDialog({ open, onOpenChange, placeholder = "Search or jum
         <C className="flex flex-col" loop filter={filter}>
           <div className="flex items-center gap-2 border-b border-line px-3">
             <Search className="size-4 text-muted" />
-            <C.Input value={search} onValueChange={onSearch} placeholder={placeholder} className="h-11 flex-1 bg-transparent text-sm text-strong outline-none placeholder:text-faint" />
+            <C.Input value={search} onValueChange={onSearch} placeholder={placeholder} className="h-11 flex-1 bg-transparent text-sm text-strong outline-none placeholder:text-muted" />
           </div>
           <C.List className="max-h-80 overflow-y-auto p-1">
             <C.Empty className="px-3 py-6 text-center text-sm text-muted">Nothing found.</C.Empty>

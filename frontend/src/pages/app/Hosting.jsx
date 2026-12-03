@@ -51,9 +51,9 @@ export default function Hosting() {
                 <div className="min-w-0">
                   <p className="font-semibold text-strong">{s.name}</p>
                   {s.published ? (
-                    <a href={liveUrl(s)} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-sm text-brand-2 hover:underline">
+                    <a href={liveUrl(s)} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-sm text-brand hover:underline">
                       <span className="truncate">{liveUrl(s).replace(/^https?:\/\//, "")}</span><ExternalLink className="size-3 shrink-0" /></a>
-                  ) : <p className="text-sm text-muted">Not online yet. <Link to="/app/pages" className="text-brand-2 hover:underline">Publish it from Pages</Link></p>}
+                  ) : <p className="text-sm text-muted">Not online yet. <Link to="/app/pages" className="text-brand hover:underline">Publish it from Pages</Link></p>}
                   {s.custom_domain && (
                     <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">{s.custom_domain}
                       {s.domain_verified ? <Chip tone="green">Working</Chip> : <Chip tone="amber">Not working yet</Chip>}</p>
@@ -173,11 +173,11 @@ function DomainDialog({ site, onClose, onChange }) {
             <RecordTable records={[{ type: "CNAME", name: saved.split(".")[0], value: PROVIDER_CNAME[provider] }]} />
           </div>
         ) : info.verified ? (
-          <div className="flex items-start gap-2.5 rounded-2xl bg-lavender p-4 text-sm text-brand">
+          <div className="flex items-start gap-2.5 rounded-2xl bg-accent-soft p-4 text-sm text-brand">
             <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-brand" />
             <div>
               <p className="font-semibold">{saved} is working.</p>
-              {info.published ? <a href={info.url} target="_blank" rel="noreferrer" className="text-brand-2 hover:underline">Open {saved}</a>
+              {info.published ? <a href={info.url} target="_blank" rel="noreferrer" className="text-brand hover:underline">Open {saved}</a>
                 : <p>Publish this page from Pages and it will show at this web address.</p>}
               <p className="mt-1 text-xs">The first visit can take a minute while the padlock (https) is set up.</p>
             </div>

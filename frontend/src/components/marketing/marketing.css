@@ -34,7 +34,7 @@
 .mk-nav { position: relative; }
 .mk-nav::after {
   content: ""; position: absolute; left: 12px; right: 12px; bottom: 2px; height: 2px; border-radius: 2px;
-  background: var(--color-peach); transform: scaleX(0); transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+  background: var(--color-brand-on-dark); transform: scaleX(0); transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .mk-nav:hover::after, .mk-nav[aria-current="page"]::after { transform: scaleX(1); }
 
@@ -71,12 +71,11 @@
   --color-strong: #ffffff;
   --color-ink: #e6eef0;
   --color-muted: rgb(230 238 240 / 0.66);
-  --color-faint: rgb(230 238 240 / 0.5);
   --color-brand: #5fe3f0;
   --color-warm: #f4b44a;
   --color-warm-soft: rgb(244 180 74 / 0.12);
   --color-accent-soft: rgb(95 227 240 / 0.12);
-  --color-peach: #5fe3f0;
+  --color-brand-on-dark: #5fe3f0;
   --shadow-soft: 0 0 0 1px rgb(255 255 255 / 0.1);
 }
 /* Sans, tight and bright instead of the editorial serif. */

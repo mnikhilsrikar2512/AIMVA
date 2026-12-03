@@ -31,10 +31,10 @@ function Tile({ active, icon: Icon, label, onClick }) {
       aria-pressed={active}
       className={cx(
         "flex items-center gap-3 rounded-2xl p-3 text-left text-sm font-medium transition cursor-pointer",
-        active ? "bg-lavender text-strong ring-2 ring-brand/60" : "bg-surface-2/70 text-ink hover:bg-surface-2"
+        active ? "bg-accent-soft text-strong ring-2 ring-brand/60" : "bg-surface-2/70 text-ink hover:bg-surface-2"
       )}
     >
-      <Icon className={cx("size-5 shrink-0", active ? "text-brand-2" : "text-faint")} />
+      <Icon className={cx("size-5 shrink-0", active ? "text-brand" : "text-muted")} />
       {label}
     </button>
   );
@@ -270,7 +270,7 @@ export function BrandBasicsForm({ company, onSaved, onSkip }) {
   return (
     <form onSubmit={save} className="max-w-xl space-y-6">
       <div>
-        <span className="label">Logo <span className="font-normal text-faint">(optional)</span></span>
+        <span className="label">Logo <span className="font-normal text-muted">(optional)</span></span>
         <label className={cx("flex cursor-pointer items-center gap-4 rounded-xl border border-dashed border-line-strong p-3 transition hover:bg-surface-2/60", uploading && "pointer-events-none opacity-70")}>
           <span className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-lg bg-surface-2">
             {uploading ? <Loader2 className="size-5 animate-spin text-muted" /> : logo ? <img src={logo.url} alt="" className="size-full object-contain" /> : <ImageUp className="size-5 text-muted" />}

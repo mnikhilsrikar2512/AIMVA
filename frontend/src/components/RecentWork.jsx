@@ -76,7 +76,7 @@ export function RecentWork({ limit: initialLimit = 8 }) {
                       </span>
                       <span className="min-w-0">
                         <span className="block truncate text-sm font-medium text-strong">{r.title}</span>
-                        <span className="block truncate text-xs text-muted"><span className="text-faint">{LABEL[r.kind]} · </span>{r.hot ? <span className="text-warm">{r.meta}</span> : r.meta}</span>
+                        <span className="block truncate text-xs text-muted"><span className="text-muted">{LABEL[r.kind]} · </span>{r.hot ? <span className="text-warm">{r.meta}</span> : r.meta}</span>
                       </span>
                       <span className="flex items-center gap-2 whitespace-nowrap text-xs text-muted">
                         <span className="hidden sm:inline">{timeAgo(r.at)}</span>

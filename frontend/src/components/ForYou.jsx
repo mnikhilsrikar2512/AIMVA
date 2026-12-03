@@ -166,8 +166,8 @@ export function ForYou({ className }) {
         <Tabs value={tab} onValueChange={(v) => { setTab(v); if (v !== "updates") { const now = new Date().toISOString(); writeSeen(seenKey, now); setSeenAt(now); } }} className="flex min-h-0 flex-1 flex-col">
           <div className="px-4 pt-3">
             <TabsList className="w-full">
-              <TabsTrigger value="next" className="flex-1">Next steps{nNext ? <span className="ml-1 text-faint">{nNext}</span> : null}</TabsTrigger>
-              <TabsTrigger value="updates" className="flex-1">Updates{nNew ? <span className="ml-1 text-faint">{nNew}</span> : null}</TabsTrigger>
+              <TabsTrigger value="next" className="flex-1">Next steps{nNext ? <span className="ml-1 text-muted">{nNext}</span> : null}</TabsTrigger>
+              <TabsTrigger value="updates" className="flex-1">Updates{nNew ? <span className="ml-1 text-muted">{nNew}</span> : null}</TabsTrigger>
             </TabsList>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-2">

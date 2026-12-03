@@ -51,7 +51,7 @@ export default function BookPage() {
             <CalendarCheck2 className="mx-auto size-10 text-brand" />
             <h1 className="serif-moment mt-3 text-2xl text-strong">You're booked</h1>
             <p className="mt-2 text-muted">Your {done.what} at {done.business} is on <b className="text-strong">{done.label}</b>.</p>
-            <p className="mt-1 text-sm text-faint">We'll remind you on WhatsApp before.</p>
+            <p className="mt-1 text-sm text-muted">We'll remind you on WhatsApp before.</p>
           </div>
         )}
         {page && !done && <>
@@ -83,7 +83,7 @@ export default function BookPage() {
                 <Captcha onToken={setCaptcha} resetKey={tries} />
                 <Button type="submit" busy={busy} className="h-11 w-full">Book {chosen?.time}</Button>
                 {/* The same words are saved as what they agreed to (backend app/consent.py BOOKING_NOTICE). */}
-                <p className="text-center text-xs text-faint">By booking, you agree that {page.business} may contact you about this booking on this number. Reply STOP on WhatsApp any time.</p>
+                <p className="text-center text-xs text-muted">By booking, you agree that {page.business} may contact you about this booking on this number. Reply STOP on WhatsApp any time.</p>
               </form>
             )}
           </>}

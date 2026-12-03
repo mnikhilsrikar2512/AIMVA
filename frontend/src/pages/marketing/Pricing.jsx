@@ -91,13 +91,13 @@ function AddOns({ addons }) {
                 {addons.filter((a) => a.kind === kind).map((a) => (
                   <li key={a.id} className="flex items-baseline justify-between gap-4 py-3.5 text-[16px]">
                     <span className="text-ink">{a.name}</span>
-                    <span className="whitespace-nowrap font-semibold tabular-nums text-strong">{inr(a.price_inr)}{kind === "monthly" && <span className="font-normal text-faint"> / month</span>}</span>
+                    <span className="whitespace-nowrap font-semibold tabular-nums text-strong">{inr(a.price_inr)}{kind === "monthly" && <span className="font-normal text-muted"> / month</span>}</span>
                   </li>
                 ))}
               </ul>
             </div>
           ))}
-          <p className="text-xs text-faint">Plus GST. Available after early access.</p>
+          <p className="text-xs text-muted">Plus GST. Available after early access.</p>
         </div>
       </div>
     </section>
@@ -119,12 +119,12 @@ function Plan({ plan, user }) {
         <span className="font-display text-[44px] font-semibold leading-none tracking-tight text-strong tabular-nums">{inr(plan.price_inr)}</span>
         <span className="text-sm text-muted">a month + GST</span>
       </p>
-      <p className="mt-2 text-xs text-faint">After early access. Free until then.</p>
+      <p className="mt-2 text-xs text-muted">After early access. Free until then.</p>
       <ul className="mt-7 space-y-3 text-[15px]">
         {ROWS.filter(([k]) => k in plan.limits).map(([k, label, monthly]) => (
           <li key={k} className="flex items-baseline gap-2.5">
             <span className="min-w-[4.5rem] text-right font-semibold tabular-nums text-strong">{plan.limits[k] == null ? "Unlimited" : num(plan.limits[k])}</span>
-            <span className="text-ink">{Array.isArray(label) ? label[plan.limits[k] === 1 ? 0 : 1] : label}{monthly && <span className="text-faint"> / month</span>}</span>
+            <span className="text-ink">{Array.isArray(label) ? label[plan.limits[k] === 1 ? 0 : 1] : label}{monthly && <span className="text-muted"> / month</span>}</span>
           </li>
         ))}
       </ul>
@@ -192,7 +192,7 @@ export default function Pricing() {
             {FAQ.map(([q, a]) => (
               <details key={q} className="mk-faq group py-1">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 text-[17px] font-medium text-strong [&::-webkit-details-marker]:hidden">
-                  {q}<ChevronDown className="size-5 shrink-0 text-faint transition group-open:rotate-180" />
+                  {q}<ChevronDown className="size-5 shrink-0 text-muted transition group-open:rotate-180" />
                 </summary>
                 <p className="max-w-2xl pb-5 text-[15px] leading-relaxed text-muted">{a}</p>
               </details>

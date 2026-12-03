@@ -63,9 +63,9 @@ function LogRow({ a, onOpen }) {
   const [what, target] = describe(a);
   return (
     <li className="flex gap-3 py-3">
-      <span className="w-11 shrink-0 pt-0.5 text-xs text-faint">{ago(a.at)}</span>
+      <span className="w-11 shrink-0 pt-0.5 text-xs text-muted">{ago(a.at)}</span>
       <span className="min-w-0 flex-1 text-sm">
-        <b className="font-semibold text-strong">{a.actor}</b> <span className="text-xs text-faint">{ROLE_LABEL[a.actor_role] || a.actor_role}</span>{" "}
+        <b className="font-semibold text-strong">{a.actor}</b> <span className="text-xs text-muted">{ROLE_LABEL[a.actor_role] || a.actor_role}</span>{" "}
         {what}{" "}
         {target && (a.target_id && onOpen
           ? <button type="button" className="font-medium text-brand hover:underline" onClick={() => onOpen(a.target_id)}>{target}</button>
@@ -128,7 +128,7 @@ function ActionDialog({ kind, customer, me, onClose, onDone }) {
               <Field label="How many"><input className="input" type="number" min={1} max={capped ? me.support_credit_limit : 100000} value={quantity} onChange={(e) => setQuantity(e.target.value)} /></Field>
               <Field label="Days"><input className="input" type="number" min={1} max={capped ? me.support_credit_days : 365} value={days} onChange={(e) => setDays(e.target.value)} /></Field>
             </div>
-            {capped && <p className="text-xs text-faint">Your role can grant up to {me.support_credit_limit}, for up to {me.support_credit_days} days.</p>}
+            {capped && <p className="text-xs text-muted">Your role can grant up to {me.support_credit_limit}, for up to {me.support_credit_days} days.</p>}
           </>
         )}
         {kind === "plan" && (
@@ -159,7 +159,7 @@ function CustomerPane({ id, me, onBack, onOpen }) {
   const { data: c, setData, loading, error, reload } = useApi(id ? `/api/console/customers/${id}` : null);
   const [dialog, setDialog] = useState(null);
   const can = (perm) => me.permissions.includes(perm);
-  if (!id) return <p className="py-24 text-center text-sm text-faint">Pick someone on the left.</p>;
+  if (!id) return <p className="py-24 text-center text-sm text-muted">Pick someone on the left.</p>;
   if (error) return <Notice tone="rose" icon={AlertTriangle} action={<Button size="sm" variant="ghost" onClick={reload}>Retry</Button>}>{error.message}</Notice>;
   if (loading || !c) return <ListSkeleton rows={6} />;
 
@@ -200,7 +200,7 @@ function CustomerPane({ id, me, onBack, onOpen }) {
           <p className="mt-1 text-[13px] text-muted">{person ? p.email : "Client workspace"}{p.company && p.company !== p.name ? ` · ${p.company}` : ""} · joined {day(p.created_at)} · #{p.id}</p>
         </div>
         <p className="text-right text-[13px]"><b className="text-strong">{b.plan_name}</b><br />
-          <span className="text-faint">{b.trial_days_left !== null ? `${b.trial_days_left} days left` : b.processor === "manual" ? `Invoiced · renews ${day(b.period_end)}` : `Renews ${day(b.period_end)}`}</span></p>
+          <span className="text-muted">{b.trial_days_left !== null ? `${b.trial_days_left} days left` : b.processor === "manual" ? `Invoiced · renews ${day(b.period_end)}` : `Renews ${day(b.period_end)}`}</span></p>
       </div>
 
       {alerts.length > 0 && (
@@ -214,7 +214,7 @@ function CustomerPane({ id, me, onBack, onOpen }) {
           {actions.map(([k, label, variant]) => <Button key={k} size="sm" variant={variant} onClick={() => setDialog(k)}>{label}</Button>)}
         </div>
       )}
-      {ownerOnly && <p className="mt-3 text-xs text-faint">This is a teammate's account. Only an owner can change it.</p>}
+      {ownerOnly && <p className="mt-3 text-xs text-muted">This is a teammate's account. Only an owner can change it.</p>}
 
       <div className="mt-6 grid gap-x-8 gap-y-6 md:grid-cols-2">
         <Section title="Usage this period">
@@ -234,30 +234,30 @@ function CustomerPane({ id, me, onBack, onOpen }) {
           <ul className="divide-y divide-line">
             {recent.map(([label, n, note]) => (
               <li key={label} className="flex justify-between gap-2 py-2 text-[13px]"><span>{label}</span>
-                <span className="text-right"><b className="text-strong">{n}</b>{note && <span className={cx("ml-1.5", /failed/.test(note) ? "text-warm" : "text-faint")}>{note}</span>}</span></li>
+                <span className="text-right"><b className="text-strong">{n}</b>{note && <span className={cx("ml-1.5", /failed/.test(note) ? "text-warm" : "text-muted")}>{note}</span>}</span></li>
             ))}
           </ul>
         </Section>
         <Section title={person ? "Workspaces" : "Members"}>
-          {(person ? c.workspaces : c.members).length === 0 && c.invites.length === 0 ? <p className="text-[13px] text-faint">{person ? "Only their own account." : "No members."}</p> : (
+          {(person ? c.workspaces : c.members).length === 0 && c.invites.length === 0 ? <p className="text-[13px] text-muted">{person ? "Only their own account." : "No members."}</p> : (
             <ul className="divide-y divide-line">
               {person
-                ? c.workspaces.map((w) => <li key={w.id} className="flex justify-between gap-2 py-2 text-[13px]"><button type="button" className="truncate text-brand hover:underline" onClick={() => onOpen(w.id)}>{w.name}</button><span className="text-faint">{w.role}</span></li>)
-                : c.members.map((m) => <li key={m.email} className="flex justify-between gap-2 py-2 text-[13px]"><span className="truncate">{m.email}</span><span className="text-faint">{m.role}</span></li>)}
-              {c.invites.map((i) => <li key={i.email} className="flex justify-between gap-2 py-2 text-[13px] text-faint"><span className="truncate">{i.email}</span><span>{i.role} · invited</span></li>)}
+                ? c.workspaces.map((w) => <li key={w.id} className="flex justify-between gap-2 py-2 text-[13px]"><button type="button" className="truncate text-brand hover:underline" onClick={() => onOpen(w.id)}>{w.name}</button><span className="text-muted">{w.role}</span></li>)
+                : c.members.map((m) => <li key={m.email} className="flex justify-between gap-2 py-2 text-[13px]"><span className="truncate">{m.email}</span><span className="text-muted">{m.role}</span></li>)}
+              {c.invites.map((i) => <li key={i.email} className="flex justify-between gap-2 py-2 text-[13px] text-muted"><span className="truncate">{i.email}</span><span>{i.role} · invited</span></li>)}
             </ul>
           )}
           <h3 className="mb-2 mt-5 text-[13px] font-semibold text-strong">Connected</h3>
-          {c.connected.length ? <div className="flex flex-wrap gap-1.5">{c.connected.map((k) => <Chip key={k}>{k}</Chip>)}</div> : <p className="text-[13px] text-faint">Nothing connected.</p>}
+          {c.connected.length ? <div className="flex flex-wrap gap-1.5">{c.connected.map((k) => <Chip key={k}>{k}</Chip>)}</div> : <p className="text-[13px] text-muted">Nothing connected.</p>}
           {c.credits.length > 0 && (<>
             <h3 className="mb-2 mt-5 text-[13px] font-semibold text-strong">Extra credits</h3>
             <ul className="divide-y divide-line">
-              {c.credits.map((g, i) => <li key={i} className="py-2 text-[13px]"><span className="text-strong">{g.quantity} {METER_LABEL[g.meter] || g.meter}</span> <span className="text-faint">until {day(g.expires_at)}</span>{g.note && <span className="block text-xs text-faint">{g.note}</span>}</li>)}
+              {c.credits.map((g, i) => <li key={i} className="py-2 text-[13px]"><span className="text-strong">{g.quantity} {METER_LABEL[g.meter] || g.meter}</span> <span className="text-muted">until {day(g.expires_at)}</span>{g.note && <span className="block text-xs text-muted">{g.note}</span>}</li>)}
             </ul>
           </>)}
         </Section>
         <Section title="History">
-          {c.history.length === 0 ? <p className="text-[13px] text-faint">Nobody on the team has changed anything here.</p> : (
+          {c.history.length === 0 ? <p className="text-[13px] text-muted">Nobody on the team has changed anything here.</p> : (
             <ul className="divide-y divide-line">{c.history.map((a) => <LogRow key={a.id} a={a} />)}</ul>
           )}
         </Section>
@@ -289,7 +289,7 @@ function Customers({ me }) {
         <div className="space-y-2.5 p-3.5 pb-2.5">
           <label className="relative block">
             <span className="sr-only">Search customers</span>
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
             <input className="input pl-9" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search email, name, company or id" />
           </label>
           <div className="flex flex-wrap items-center gap-2">
@@ -318,18 +318,18 @@ function Customers({ me }) {
                       className={cx("flex w-full items-center gap-3 px-3.5 py-2.5 text-left hover:bg-surface-2/60", selected === r.id && "bg-surface-2")}>
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1.5 truncate text-sm font-semibold text-strong">{r.name || r.email}{r.staff_role && <Chip tone="violet" className="!px-1.5 !py-0">Team</Chip>}</span>
-                        <span className="block truncate text-xs text-faint">{r.kind === "workspace" ? `Client workspace${r.agency ? ` · run by ${r.agency}` : ""}` : r.email}</span>
+                        <span className="block truncate text-xs text-muted">{r.kind === "workspace" ? `Client workspace${r.agency ? ` · run by ${r.agency}` : ""}` : r.email}</span>
                       </span>
                       <span className="shrink-0 text-right">
                         <span className={cx("block text-xs font-semibold", tone)}>{label}</span>
-                        <span className="block text-xs text-faint">{r.leads} lead{r.leads === 1 ? "" : "s"} · {ago(r.last_activity)}</span>
+                        <span className="block text-xs text-muted">{r.leads} lead{r.leads === 1 ? "" : "s"} · {ago(r.last_activity)}</span>
                       </span>
                     </button>
                   </li>
                 );
               })}
             </ul>
-            <p className="px-3.5 py-3 text-xs text-faint">
+            <p className="px-3.5 py-3 text-xs text-muted">
               {data.items.length} of {data.total}
               {data.items.length < data.total && <> · <button type="button" className="text-brand hover:underline" onClick={() => setLimit((l) => Math.min(200, l + 50))}>Show more</button></>}
             </p>
@@ -375,7 +375,7 @@ function Activity({ me, onOpen }) {
         <label><span className="sr-only">Teammate email</span>
           <input className="input !h-9 !w-56" value={actor} onChange={(e) => setActor(e.target.value)} placeholder="Teammate email" type="email" />
         </label>
-        <span className="text-xs text-faint">{all ? "Every change the team makes, with the reason they gave." : "What the team did on customer accounts."}</span>
+        <span className="text-xs text-muted">{all ? "Every change the team makes, with the reason they gave." : "What the team did on customer accounts."}</span>
       </div>
       {error ? <Notice tone="rose" icon={AlertTriangle} action={<Button size="sm" variant="ghost" onClick={reload}>Retry</Button>}>{error.message}</Notice>
         : loading || !data ? <ListSkeleton rows={8} /> : data.items.length === 0 ? (
@@ -430,11 +430,11 @@ function Team() {
         </label>
         <Button type="submit" busy={busy === "add"}><UserPlus className="size-4" /> Add teammate</Button>
       </form>
-      <p className="-mt-3 text-xs text-faint">Their role counts once they sign up and verify this email.</p>
+      <p className="-mt-3 text-xs text-muted">Their role counts once they sign up and verify this email.</p>
 
       <div>
         <h2 className="mb-1 text-[13px] font-semibold text-strong">Owners</h2>
-        <p className="mb-2 text-xs text-faint">Set on the server (ADMIN_EMAILS). The app can't add or remove owners.</p>
+        <p className="mb-2 text-xs text-muted">Set on the server (ADMIN_EMAILS). The app can't add or remove owners.</p>
         <ul className="card divide-y divide-line px-4 sm:px-5">
           {data.owners.map((o) => (
             <li key={o.email} className="flex flex-wrap items-center gap-2 py-3 text-sm">
@@ -447,7 +447,7 @@ function Team() {
 
       <div>
         <h2 className="mb-2 text-[13px] font-semibold text-strong">Teammates</h2>
-        {data.members.length === 0 ? <p className="text-sm text-faint">No one yet. Add your management, development and support people above.</p> : (
+        {data.members.length === 0 ? <p className="text-sm text-muted">No one yet. Add your management, development and support people above.</p> : (
           <ul className="card divide-y divide-line px-4 sm:px-5">
             {data.members.map((m) => (
               <li key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5 text-sm">
@@ -477,7 +477,7 @@ function Team() {
             <tbody className="divide-y divide-line">
               {PERM_ROWS.map(([label, perm]) => (
                 <tr key={perm}><td className="py-1.5 pr-3 text-strong">{label}</td>
-                  {data.roles.map((r) => <td key={r.id} className={cx("px-2 py-1.5", r.can.includes(perm) ? "text-strong" : "text-faint")}>{r.can.includes(perm) ? (perm === "credits.grant" && !r.can.includes("credits.grant_any") ? "Small" : "Yes") : "No"}</td>)}
+                  {data.roles.map((r) => <td key={r.id} className={cx("px-2 py-1.5", r.can.includes(perm) ? "text-strong" : "text-muted")}>{r.can.includes(perm) ? (perm === "credits.grant" && !r.can.includes("credits.grant_any") ? "Small" : "Yes") : "No"}</td>)}
                 </tr>
               ))}
             </tbody>
@@ -509,7 +509,7 @@ function PeoplePicker({ me, value, onChange }) {
         <label key={t.email} className="flex cursor-pointer items-center gap-2.5 px-3 py-2 text-sm hover:bg-sunken">
           <input type="checkbox" className="size-4 accent-[var(--color-strong)]" checked={value.includes(t.email)} onChange={() => toggle(t.email)} />
           <span className="min-w-0 flex-1 truncate text-strong">{t.name || t.email}{t.email === me.email ? " (you)" : ""}</span>
-          <span className="text-xs text-faint">{ROLE_LABEL[t.role]}</span>
+          <span className="text-xs text-muted">{ROLE_LABEL[t.role]}</span>
         </label>
       ))}
     </div>
@@ -559,7 +559,7 @@ function PeopleDialog({ me, t, onClose, save }) {
     <Modal open onClose={onClose} title={`Who is on “${t.title}”`}>
       <div className="space-y-3">
         <PeoplePicker me={me} value={people} onChange={setPeople} />
-        <p className="text-xs text-faint">People you untick stop seeing it on their list. The change goes in the log.</p>
+        <p className="text-xs text-muted">People you untick stop seeing it on their list. The change goes in the log.</p>
         <div className="flex justify-end gap-2">
           <Button type="button" variant="subtle" onClick={onClose}>Cancel</Button>
           <Button busy={busy} disabled={people.length === 0} onClick={async () => { setBusy(true); if (await save({ assignees: people }, "Saved who's on it.")) onClose(); setBusy(false); }}>Save</Button>
@@ -582,14 +582,14 @@ function TaskUpdates({ t, onChange }) {
   const hidden = t.updates_count - t.updates.length;
   return (
     <div className="mt-2 space-y-2 border-l-2 border-line pl-3">
-      {t.updates.length === 0 && <p className="text-xs text-faint">No updates yet. Say what you did so the others don't repeat it.</p>}
+      {t.updates.length === 0 && <p className="text-xs text-muted">No updates yet. Say what you did so the others don't repeat it.</p>}
       {[...t.updates].reverse().map((u) => (
         <p key={u.id} className="text-[13px]">
-          <span className="font-medium text-strong">{u.by_name || u.by}</span> <span className="text-xs text-faint">{ago(u.at)}</span>
+          <span className="font-medium text-strong">{u.by_name || u.by}</span> <span className="text-xs text-muted">{ago(u.at)}</span>
           <span className="block whitespace-pre-line text-muted">{u.body}</span>
         </p>
       ))}
-      {hidden > 0 && <p className="text-xs text-faint">{hidden} older {hidden === 1 ? "update" : "updates"} not shown.</p>}
+      {hidden > 0 && <p className="text-xs text-muted">{hidden} older {hidden === 1 ? "update" : "updates"} not shown.</p>}
       <form onSubmit={send} className="flex gap-2">
         <input className="input h-8 flex-1 text-[13px]" value={text} onChange={(e) => setText(e.target.value)} placeholder="Add an update" maxLength={2000} aria-label="Add an update" />
         <Button size="sm" type="submit" busy={busy} disabled={!text.trim()}>Post</Button>
@@ -623,9 +623,9 @@ function TaskRow({ t, me, onChange, onOpen }) {
       <input type="checkbox" aria-label={`Mark “${t.title}” done`} className="mt-1 size-4 accent-[var(--color-strong)]" checked={t.status === "done"} disabled={busy || t.status === "cancelled"}
         onChange={(e) => set({ status: e.target.checked ? "done" : "open" }, e.target.checked ? "Done." : null)} />
       <span className="min-w-0 flex-1 basis-64 text-sm">
-        <span className={cx("font-medium", t.status === "done" ? "text-faint line-through" : "text-strong")}>{t.title}</span>
+        <span className={cx("font-medium", t.status === "done" ? "text-muted line-through" : "text-strong")}>{t.title}</span>
         {t.priority === "high" && active && <span className="ml-2 text-xs font-semibold text-warm">Urgent</span>}
-        <span className="mt-0.5 block text-xs text-faint">
+        <span className="mt-0.5 block text-xs text-muted">
           <span title={t.assignees.map(personName).join(", ")}>
             {onIt ? (others.length ? `you with ${peopleLine(others)}` : "you") : peopleLine(t.assignees)}
           </span>{" · "}
@@ -753,7 +753,7 @@ function Overview({ me, onTab }) {
       )}
       <div>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-[13px] font-semibold text-strong">What the team is doing <span className="font-normal text-faint">· last {o.days} days{overdue ? ` · ${overdue} overdue` : ""}</span></h2>
+          <h2 className="text-[13px] font-semibold text-strong">What the team is doing <span className="font-normal text-muted">· last {o.days} days{overdue ? ` · ${overdue} overdue` : ""}</span></h2>
           <Button size="sm" variant="ghost" onClick={() => onTab("tasks", "all")}><ListChecks className="size-4" /> All tasks</Button>
         </div>
         <div className="card overflow-x-auto px-4 sm:px-5">
@@ -765,10 +765,10 @@ function Overview({ me, onTab }) {
             <tbody className="divide-y divide-line">
               {o.team.map((r) => (
                 <tr key={r.email}>
-                  <td className="py-2.5 pr-3"><span className="block font-semibold text-strong">{r.name || r.email}</span><span className="text-xs text-faint">{r.role_label}</span></td>
-                  <td className="px-2">{r.tasks.open + r.tasks.doing}{r.tasks.doing ? <span className="text-faint"> · {r.tasks.doing} doing</span> : null}{r.tasks.overdue ? <span className="font-semibold text-warm"> · {r.tasks.overdue} overdue</span> : null}</td>
+                  <td className="py-2.5 pr-3"><span className="block font-semibold text-strong">{r.name || r.email}</span><span className="text-xs text-muted">{r.role_label}</span></td>
+                  <td className="px-2">{r.tasks.open + r.tasks.doing}{r.tasks.doing ? <span className="text-muted"> · {r.tasks.doing} doing</span> : null}{r.tasks.overdue ? <span className="font-semibold text-warm"> · {r.tasks.overdue} overdue</span> : null}</td>
                   <td className="px-2">{r.tasks.done}</td>
-                  <td className="px-2">{r.actions}{r.top.length > 0 && <span className="block text-xs text-faint">{r.top.map(([k, n]) => `${n} ${ACTION_WORD[k] || k}`).join(", ")}</span>}</td>
+                  <td className="px-2">{r.actions}{r.top.length > 0 && <span className="block text-xs text-muted">{r.top.map(([k, n]) => `${n} ${ACTION_WORD[k] || k}`).join(", ")}</span>}</td>
                   <td className="px-2">{r.customers_opened}</td>
                   <td className="px-2 text-muted">{r.last_active ? ago(r.last_active) : "—"}</td>
                 </tr>
@@ -776,7 +776,7 @@ function Overview({ me, onTab }) {
             </tbody>
           </table>
         </div>
-        <p className="mt-2 text-xs text-faint">Counts what people do in this console. Work done elsewhere (code, calls, email) shows only through the tasks they close.</p>
+        <p className="mt-2 text-xs text-muted">Counts what people do in this console. Work done elsewhere (code, calls, email) shows only through the tasks they close.</p>
       </div>
     </div>
   );
@@ -827,9 +827,9 @@ function Billing({ onOpen }) {
               {Object.entries(STATUS).filter(([k]) => k !== "new").map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}
             </select>
           </label>
-          <span className="text-xs text-faint">{subs.length} account{subs.length === 1 ? "" : "s"}</span>
+          <span className="text-xs text-muted">{subs.length} account{subs.length === 1 ? "" : "s"}</span>
         </div>
-        {subs.length === 0 ? <p className="text-sm text-faint">No accounts with that status.</p> : (
+        {subs.length === 0 ? <p className="text-sm text-muted">No accounts with that status.</p> : (
           <div className="card overflow-x-auto px-4 sm:px-5">
             <table className="w-full min-w-[640px] text-[13px]">
               <thead><tr className="text-left text-xs text-muted">
@@ -842,7 +842,7 @@ function Billing({ onOpen }) {
                   return (
                     <tr key={s.id}>
                       <td className="py-2.5 pr-3"><button type="button" className="text-left font-medium text-strong hover:underline" onClick={() => onOpen(s.id)}>{s.name || s.email}</button>
-                        <span className="block text-xs text-faint">{s.email || "Client workspace"}</span></td>
+                        <span className="block text-xs text-muted">{s.email || "Client workspace"}</span></td>
                       <td className="px-2">{s.plan_name}</td>
                       <td className="px-2 text-right tabular-nums">{s.price_inr ? inr(s.price_inr) : "—"}</td>
                       <td className={cx("px-2 font-semibold", tone)}>{label}</td>
@@ -858,14 +858,14 @@ function Billing({ onOpen }) {
       </div>
       <div>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-[13px] font-semibold text-strong">Credits given away <span className="font-normal text-faint">· last {b.days} days</span></h2>
+          <h2 className="text-[13px] font-semibold text-strong">Credits given away <span className="font-normal text-muted">· last {b.days} days</span></h2>
           <Tabs value={days} onChange={setDays} tabs={[{ value: "30", label: "30 days" }, { value: "90", label: "90 days" }, { value: "365", label: "Year" }]} />
         </div>
-        {b.credits.length === 0 ? <p className="text-sm text-faint">No goodwill credits in this period.</p> : (
+        {b.credits.length === 0 ? <p className="text-sm text-muted">No goodwill credits in this period.</p> : (
           <ul className="card divide-y divide-line px-4 sm:px-5">
             {b.credits.map((g, i) => (
               <li key={i} className="flex flex-wrap gap-x-3 py-2.5 text-[13px]">
-                <span className="w-16 shrink-0 text-faint">{ago(g.at)}</span>
+                <span className="w-16 shrink-0 text-muted">{ago(g.at)}</span>
                 <span className="min-w-0 flex-1"><b className="font-semibold text-strong">{g.quantity} {METER_LABEL[g.meter] || g.meter}</b> to{" "}
                   <button type="button" className="text-brand hover:underline" onClick={() => onOpen(g.customer_id)}>{g.customer}</button>
                   {g.note && <span className="block text-xs text-muted">{g.note}</span>}</span>
@@ -934,7 +934,7 @@ function Journey({ j, days }) {
   return (
     <div>
       <h3 className="mb-2 text-[13px] font-semibold text-strong">
-        New customers' journey <span className="font-normal text-faint">· signed up in the last {days} days
+        New customers' journey <span className="font-normal text-muted">· signed up in the last {days} days
         {j.median_hours_to_first_lead != null ? ` · first lead after ${j.median_hours_to_first_lead} h (median)` : ""}</span>
       </h3>
       <ul className="card space-y-2 p-4 text-[13px]">
@@ -944,7 +944,7 @@ function Journey({ j, days }) {
             <li key={k} className="grid grid-cols-[150px_1fr_70px] items-center gap-3">
               <span className="text-muted">{label}</span>
               <span className="h-2 overflow-hidden rounded-full bg-line"><span className="block h-full rounded-full bg-brand" style={{ width: `${pct}%` }} /></span>
-              <span className="text-right tabular-nums text-strong">{j[k]} <span className="text-faint">({pct}%)</span></span>
+              <span className="text-right tabular-nums text-strong">{j[k]} <span className="text-muted">({pct}%)</span></span>
             </li>
           );
         })}

@@ -56,7 +56,7 @@ function Pills({ options, value, onChange, multi }) {
     <div className="flex flex-wrap gap-1.5">
       {options.map(([v, l]) => (
         <button key={v} type="button" onClick={() => toggle(v)} aria-pressed={on(v)}
-          className={cx("rounded-full px-3 py-1.5 text-xs font-medium transition", on(v) ? "bg-strong text-white" : "bg-surface-2 text-ink hover:bg-lavender")}>
+          className={cx("rounded-full px-3 py-1.5 text-xs font-medium transition", on(v) ? "bg-strong text-white" : "bg-surface-2 text-ink hover:bg-accent-soft")}>
           {l}
         </button>
       ))}
@@ -102,7 +102,7 @@ const ADD_SECTION = { about: "about", pricing: "pricing", testimonials: "testimo
 function ProjectDetails({ b, set, val, docs }) {
   return (
     <div className="space-y-5">
-      <p className="rounded-2xl bg-lavender/60 px-4 py-3 text-sm text-ink">
+      <p className="rounded-2xl bg-accent-soft/60 px-4 py-3 text-sm text-ink">
         These fill the <b>Showcase</b> design: a premium page like the best project microsites. Leave anything blank and that block is simply left out.
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -118,7 +118,7 @@ function ProjectDetails({ b, set, val, docs }) {
         <Field label="Amenities" hint="One per line: icons are picked automatically"><textarea className="input" rows={3} value={b.amenities} onChange={set("amenities")} placeholder={"Swimming pool\nClubhouse\n24x7 security"} /></Field>
       </div>
       <div>
-        <p className="label">Key numbers <span className="font-normal text-faint">· shown as a strip under the hero</span></p>
+        <p className="label">Key numbers <span className="font-normal text-muted">· shown as a strip under the hero</span></p>
         <ListEditor items={b.stats} onChange={(v) => val("stats", v)} blank={{ value: "", label: "" }} max={5} addLabel="Add number"
           render={(x, up) => (<div className="grid gap-2 sm:grid-cols-[140px_1fr]">
             <input className="input h-9" placeholder="30" value={x.value} maxLength={20} onChange={(e) => up({ value: e.target.value })} />
@@ -174,7 +174,7 @@ function DesignMatch({ b, setB }) {
         {using ? "Matched to" : "Suggested for"} <b className="font-semibold text-strong">{m.category}</b>
         {m.font_heading && <span className="text-muted"> · {m.font_heading === m.font_body ? m.font_heading : `${m.font_heading} + ${m.font_body}`}</span>}
       </span>
-      {using ? <span className="text-xs text-faint">Pick your own colour or font to override</span>
+      {using ? <span className="text-xs text-muted">Pick your own colour or font to override</span>
         : <Button type="button" size="sm" variant="ghost" onClick={use}>Use this</Button>}
     </div>
   );
@@ -319,7 +319,7 @@ function BriefForm({ initial = BLANK, onSubmit, busy, submitLabel, coach = true 
           )}
           {b.sections.includes("testimonials") && (
             <div>
-              <p className="label">Testimonials <span className="font-normal text-faint">· only real ones you enter are shown</span></p>
+              <p className="label">Testimonials <span className="font-normal text-muted">· only real ones you enter are shown</span></p>
               <ListEditor items={b.testimonials} onChange={(v) => val("testimonials", v)} blank={{ name: "", quote: "" }} max={6} addLabel="Add testimonial"
                 render={(t, up) => (<div className="grid gap-2 sm:grid-cols-[160px_1fr]">
                   <input className="input h-9" placeholder="Name" value={t.name} maxLength={80} onChange={(e) => up({ name: e.target.value })} />
@@ -356,7 +356,7 @@ function BriefForm({ initial = BLANK, onSubmit, busy, submitLabel, coach = true 
 
       {tab === "form" && (
         <div className="space-y-4">
-          <div><p className="label">Lead form fields <span className="font-normal text-faint">· must include phone or email</span></p>
+          <div><p className="label">Lead form fields <span className="font-normal text-muted">· must include phone or email</span></p>
             <Pills multi options={FORM_FIELDS} value={b.form_fields} onChange={(v) => val("form_fields", v)} /></div>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Form title (optional)"><input className="input" value={b.form_title} onChange={set("form_title")} maxLength={80} placeholder={b.cta} /></Field>
@@ -402,7 +402,7 @@ function BriefForm({ initial = BLANK, onSubmit, busy, submitLabel, coach = true 
               }} hint="PDF, Word (.docx), .txt, .md, .csv for the writer · images go to your library for the hero/gallery" />
             </div>
           )}
-          <p className="text-xs text-faint">The AI never invents reviews, prices or awards: only the testimonials, plans and FAQs you enter are used.</p>
+          <p className="text-xs text-muted">The AI never invents reviews, prices or awards: only the testimonials, plans and FAQs you enter are used.</p>
         </div>
       )}
 
@@ -422,7 +422,7 @@ function BriefForm({ initial = BLANK, onSubmit, busy, submitLabel, coach = true 
       {coach && more && <BriefCoach review={review} brief={b} onAnswer={val} onGoTo={goTo} onApplyPlaybook={applyPlaybook} />}
 
       <div className="flex items-center justify-between gap-3 border-t border-line pt-4">
-        <p className="hidden text-xs text-faint sm:block">{more ? "Everything except the business name is optional." : "You can change any word or photo on the page after it's made."}</p>
+        <p className="hidden text-xs text-muted sm:block">{more ? "Everything except the business name is optional." : "You can change any word or photo on the page after it's made."}</p>
         <div className="ml-auto flex flex-wrap justify-end gap-2">
           {more && <SaveTemplateButton module="website" getPayload={templatePayload} label="Save layout as template" />}
           {b.business.trim().length >= 2 && <DirectionsButton getBrief={payload} onPick={(d) => { setB((x) => ({ ...x, ...d })); toast.success("Design picked. Generate when you're ready."); }} />}
@@ -635,7 +635,7 @@ function Editor({ site, onClose, onChange, feedback }) {
           <div className="flex flex-wrap gap-1.5">
             {["About us", "Pricing", "Gallery", "Contact", "FAQ", "Location"].map((t) => (
               <button key={t} type="button" onClick={() => setAdding((a) => ({ ...a, title: t }))}
-                className={cx("rounded-full px-3 py-1.5 text-xs font-medium", adding?.title === t ? "bg-strong text-white" : "bg-surface-2 text-ink hover:bg-lavender")}>{t}</button>
+                className={cx("rounded-full px-3 py-1.5 text-xs font-medium", adding?.title === t ? "bg-strong text-white" : "bg-surface-2 text-ink hover:bg-accent-soft")}>{t}</button>
             ))}
           </div>
           <Field label="Page name" hint="Shown in the menu at the top of every page.">

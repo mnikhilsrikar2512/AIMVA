@@ -276,10 +276,10 @@ function Composer({ composer, text, setText, style, setStyle, styles, pins, remo
     <div className="relative mt-3">
       {matches.length > 0 && (
         <div className="absolute bottom-full left-0 z-20 mb-2 w-full max-w-sm overflow-hidden rounded-2xl bg-surface shadow-2xl ring-1 ring-ink/10">
-          <p className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-faint">Styles</p>
+          <p className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-muted">Styles</p>
           {matches.map((s, i) => (
             <button key={s.id} type="button" onMouseEnter={() => setHi(i)} onMouseDown={(e) => { e.preventDefault(); pick(s); }}
-              className={cx("flex w-full items-baseline gap-2 px-3 py-1.5 text-left text-sm", i === hi && "bg-lavender/50")}>
+              className={cx("flex w-full items-baseline gap-2 px-3 py-1.5 text-left text-sm", i === hi && "bg-accent-soft/50")}>
               <b className="text-strong">/{s.id}</b><span className="truncate text-xs text-muted">{s.hint}</span>
             </button>
           ))}
@@ -290,9 +290,9 @@ function Composer({ composer, text, setText, style, setStyle, styles, pins, remo
         {(style || pins.length > 0) && (
           <div className="flex flex-wrap gap-1.5 px-1.5 pb-1.5 pt-0.5">
             {style && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-lavender py-0.5 pl-2.5 pr-1 text-xs font-semibold text-brand" title={style.prompt}>
+              <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft py-0.5 pl-2.5 pr-1 text-xs font-semibold text-brand" title={style.prompt}>
                 <Palette className="size-3.5" /> {style.name}
-                <button type="button" aria-label="Remove style" className="rounded-full p-0.5 hover:bg-lavender" onClick={() => setStyle(null)}><X className="size-3" /></button>
+                <button type="button" aria-label="Remove style" className="rounded-full p-0.5 hover:bg-accent-soft" onClick={() => setStyle(null)}><X className="size-3" /></button>
               </span>
             )}
             {pins.map((p, i) => (
@@ -305,7 +305,7 @@ function Composer({ composer, text, setText, style, setStyle, styles, pins, remo
         )}
         <textarea ref={composer} rows={1} maxLength={500} value={text} disabled={busy}
           placeholder={pins.length || style ? "Anything else? (optional) · Enter to apply" : "Describe a change to the whole image, or type / for styles"}
-          className="block max-h-40 w-full resize-none bg-transparent px-2 py-1.5 text-sm text-strong outline-none placeholder:text-faint"
+          className="block max-h-40 w-full resize-none bg-transparent px-2 py-1.5 text-sm text-strong outline-none placeholder:text-muted"
           onChange={(e) => { setText(e.target.value); grow(e.target); }}
           onKeyDown={(e) => {
             if (matches.length) {
@@ -318,7 +318,7 @@ function Composer({ composer, text, setText, style, setStyle, styles, pins, remo
           }} />
         <div className="flex items-center justify-between gap-2 px-1 pt-1">
           <button type="button" data-style-toggle onClick={() => setMenu((m) => !m)} disabled={busy}
-            className={cx("inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold", style ? "bg-lavender text-brand" : "bg-ink/[0.05] text-muted hover:text-strong")}>
+            className={cx("inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold", style ? "bg-accent-soft text-brand" : "bg-ink/[0.05] text-muted hover:text-strong")}>
             <Palette className="size-3.5" /> {style ? style.name : "Style"} <ChevronDown className="size-3" />
           </button>
           <SendBtn disabled={!ready} busy={busy} onClick={send} big />
@@ -344,7 +344,7 @@ function StyleMenu({ styles, current, onPick, onClose }) {
   return (
     <div ref={ref} className="absolute bottom-full left-0 z-20 mb-2 w-full max-w-lg rounded-2xl bg-surface p-3 shadow-2xl ring-1 ring-ink/10">
       <div className="mb-2 flex items-center gap-2 rounded-xl bg-ink/[0.04] px-3">
-        <Search className="size-4 text-faint" />
+        <Search className="size-4 text-muted" />
         <input autoFocus className="w-full bg-transparent py-2 text-sm outline-none" placeholder="Search styles… e.g. anime, skeleton, night"
           value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } if (e.key === "Enter" && shown[0]) onPick(shown[0]); }} />
       </div>
@@ -352,11 +352,11 @@ function StyleMenu({ styles, current, onPick, onClose }) {
       <div className="max-h-72 space-y-3 overflow-y-auto pr-1">
         {groups.map((g) => (
           <section key={g}>
-            <p className="mb-1 px-1 text-xs font-semibold uppercase tracking-wide text-faint">{g}</p>
+            <p className="mb-1 px-1 text-xs font-semibold uppercase tracking-wide text-muted">{g}</p>
             <div className="grid grid-cols-2 gap-1.5">
               {shown.filter((s) => s.group === g).map((s) => (
                 <button key={s.id} type="button" onClick={() => onPick(s)}
-                  className={cx("rounded-xl border px-2.5 py-1.5 text-left hover:border-brand", current?.id === s.id ? "border-brand bg-lavender/50" : "border-ink/10")}>
+                  className={cx("rounded-xl border px-2.5 py-1.5 text-left hover:border-brand", current?.id === s.id ? "border-brand bg-accent-soft/50" : "border-ink/10")}>
                   <span className="block text-sm font-semibold text-strong">{s.name}</span>
                   <span className="block text-xs leading-snug text-muted">{s.hint}</span>
                 </button>

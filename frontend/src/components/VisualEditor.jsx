@@ -231,7 +231,7 @@ function ImageChooser({ value, onChange }) {
   );
   return (
     <div className="space-y-4">
-      <form onSubmit={create} className="rounded-2xl bg-lavender/50 p-3">
+      <form onSubmit={create} className="rounded-2xl bg-accent-soft/50 p-3">
         <p className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-strong"><ImagePlus className="size-4 text-brand" /> Create a new image</p>
         <div className="flex gap-2">
           <input className="input h-10 flex-1" value={prompt} onChange={(e) => setPrompt(e.target.value)} maxLength={500} disabled={making}
@@ -458,11 +458,11 @@ const VisualEditor = forwardRef(function VisualEditor({ html, siteId, page, onSa
           <div className={cx("flex flex-col gap-2", !inPanel && "mx-auto max-w-3xl")}>
             <div className="flex items-center gap-2 text-xs text-muted">
               <button type="button" onClick={toggleComments} aria-pressed={commenting} title="Click any spot on the page and say what to change"
-                className={cx("inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 font-semibold", commenting ? "bg-brand text-white" : "bg-surface-2 text-strong hover:bg-lavender")}>
+                className={cx("inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 font-semibold", commenting ? "bg-brand text-white" : "bg-surface-2 text-strong hover:bg-accent-soft")}>
                 <MessageSquarePlus className="size-3.5" /> {commenting ? "Commenting · click the page" : "Comment"}
               </button>
               {commenting ? <span className="truncate">Click any spot, say what should change, press Enter.</span> : target ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-lavender px-2.5 py-1 font-medium text-strong">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-1 font-medium text-strong">
                   Changing: {target.label}
                   <button type="button" aria-label="Change the whole page instead" onClick={() => send({ type: "clear-target" })} className="text-muted hover:text-strong"><X className="size-3.5" /></button>
                 </span>
@@ -470,12 +470,12 @@ const VisualEditor = forwardRef(function VisualEditor({ html, siteId, page, onSa
                 <span className={cx("hidden items-center gap-1.5", !inPanel && "sm:flex")}><MousePointerClick className="size-3.5 text-brand" /> Click text to type · click an image to resize, move or swap it · click a section, then say what to change below</span>
               )}
               {!ask && !commenting && !inPanel && <span className="hidden min-w-0 flex-1 gap-1.5 overflow-hidden lg:flex">{AI_IDEAS.slice(0, target ? 3 : 2).map((x) => (
-                <button key={x} type="button" className="shrink-0 whitespace-nowrap rounded-full bg-surface-2 px-2.5 py-1 hover:bg-lavender" onClick={() => { setAsk(x); askBox.current?.focus(); }}>{x}</button>
+                <button key={x} type="button" className="shrink-0 whitespace-nowrap rounded-full bg-surface-2 px-2.5 py-1 hover:bg-accent-soft" onClick={() => { setAsk(x); askBox.current?.focus(); }}>{x}</button>
               ))}</span>}
             </div>
             <div className="flex items-center gap-2 rounded-2xl bg-surface-2 px-3 py-1.5 ring-1 ring-line focus-within:ring-2 focus-within:ring-brand/60">
               <Sparkles className="size-4 shrink-0 text-brand" />
-              <input ref={askBox} className="h-9 min-w-0 flex-1 bg-transparent text-sm text-strong outline-none placeholder:text-faint" value={ask} maxLength={600}
+              <input ref={askBox} className="h-9 min-w-0 flex-1 bg-transparent text-sm text-strong outline-none placeholder:text-muted" value={ask} maxLength={600}
                 onChange={(e) => setAsk(e.target.value)} disabled={asking} aria-label="Ask AI to change the page"
                 placeholder={target ? `Describe the change to “${target.label}”…` : "Say what to change…"} />
               <button type="submit" disabled={asking || ask.trim().length < 3} aria-label="Apply"
@@ -492,7 +492,7 @@ const VisualEditor = forwardRef(function VisualEditor({ html, siteId, page, onSa
       <header className="flex flex-wrap items-center gap-2 border-b border-line bg-surface px-3 py-2 sm:px-4">
         <div className="flex min-w-0 flex-1 items-center gap-2">{left}</div>
         <div className="flex items-center gap-1">
-          <span className={cx("mr-1 hidden items-center gap-1 text-xs sm:flex", status === "error" ? "text-danger" : "text-faint")} aria-live="polite">
+          <span className={cx("mr-1 hidden items-center gap-1 text-xs sm:flex", status === "error" ? "text-danger" : "text-muted")} aria-live="polite">
             <StatusIcon className={cx("size-3.5", (status === "saving" || status === "dirty") && "animate-spin")} /> {statusText}
           </span>
           <button type="button" className="btn-subtle btn-sm" onClick={() => send({ type: "undo" })} disabled={!hist.undo} aria-label="Undo" title="Undo (Ctrl/⌘ Z)"><Undo2 className="size-4" /></button>

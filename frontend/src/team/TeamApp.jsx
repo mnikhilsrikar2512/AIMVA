@@ -60,7 +60,7 @@ function SignIn() {
           <Field label="Password"><input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required /></Field>
           <Button type="submit" busy={busy} className="h-11 w-full">Sign in</Button>
         </form>
-        <p className="mt-6 text-xs text-faint">First time? An owner adds your email on the Team tab. Create your account with that email in the AIMVA app, verify it, then sign in here. Forgot your password? Reset it in the AIMVA app.</p>
+        <p className="mt-6 text-xs text-muted">First time? An owner adds your email on the Team tab. Create your account with that email in the AIMVA app, verify it, then sign in here. Forgot your password? Reset it in the AIMVA app.</p>
       </div>
     </div>
   );
@@ -94,7 +94,7 @@ function Shell() {
           </nav>
           <div className="ml-auto flex items-center gap-2 text-sm">
             <span className="hidden text-right leading-tight sm:block"><span className="block font-semibold text-strong">{user.name || user.email}</span>
-              <span className="text-xs text-faint">{ROLE_LABEL[user.staff_role]}</span></span>
+              <span className="text-xs text-muted">{ROLE_LABEL[user.staff_role]}</span></span>
             <Button size="sm" variant="subtle" onClick={logout} aria-label="Sign out"><LogOut className="size-4" /><span className="sm:hidden">Sign out</span></Button>
           </div>
         </div>

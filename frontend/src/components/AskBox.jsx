@@ -116,7 +116,7 @@ export function AskBox({ hasPage, waiting = 0, modules = [] }) {
           <div className="flex flex-wrap gap-2">
             {CHOICES.filter((c) => (c.module !== "videos" || videoOn === true) && (!modules?.length || modules.includes(c.module) || c.module === "pictures")).map((c) => (
               <button key={c.module} type="button" onClick={() => open(c.module, unsure)}
-                className="inline-flex h-9 items-center gap-2 rounded-full bg-surface-2 px-3.5 text-sm font-medium text-strong hover:bg-lavender">
+                className="inline-flex h-9 items-center gap-2 rounded-full bg-surface-2 px-3.5 text-sm font-medium text-strong hover:bg-accent-soft">
                 <c.icon className="size-4 text-muted" /> {c.label}
               </button>
             ))}
