@@ -30,7 +30,7 @@ function LeadCard({ s, still }) {
       <div className="flex items-center gap-2.5">
         <span className="grid size-9 shrink-0 place-items-center rounded-full text-sm font-bold text-white" style={{ background: s.lead.tint }}>{s.lead.initial}</span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-body-sm font-semibold text-strong">New lead · {s.lead.name}</p>
+          <p className="truncate text-[13px] font-semibold text-strong">New lead · {s.lead.name}</p>
           <p className="line-clamp-2 text-xs text-muted">{s.lead.note}</p>
         </div>
         <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs font-semibold text-brand">{s.lead.score}</span>

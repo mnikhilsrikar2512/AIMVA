@@ -116,7 +116,7 @@ function Plan({ plan, user }) {
       </div>
       <p className="mt-2 min-h-[2.75rem] text-body-lg leading-snug text-muted">{FOR[plan.id] || ""}</p>
       <p className="mt-6 flex items-baseline gap-1.5">
-        <span className="font-display text-[44px] font-semibold leading-none tracking-tight text-strong tabular-nums">{inr(plan.price_inr)}</span>
+        <span className="font-display text-display font-semibold leading-none tracking-tight text-strong tabular-nums">{inr(plan.price_inr)}</span>
         <span className="text-sm text-muted">a month + GST</span>
       </p>
       <p className="mt-2 text-xs text-muted">After early access. Free until then.</p>

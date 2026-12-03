@@ -40,11 +40,11 @@ export const useFullPower = () => useMedia("(min-width: 768px)");
 function Reply() {
   return (
     <div className="w-[230px] rounded-2xl bg-[#ECE5DD] p-2.5 shadow-[0_30px_60px_-20px_rgba(15,40,47,0.45)]">
-      <p className="max-w-[88%] rounded-xl rounded-tl-sm bg-white px-2.5 py-1.5 text-xs leading-snug text-[#111]">
-        <span className="block text-xs font-semibold text-[#075E54]">Lakshmi R.</span>Is the free check-up on Saturday?
+      <p className="max-w-[88%] rounded-xl rounded-tl-sm bg-white px-2.5 py-1.5 text-[12px] leading-snug text-[#111]">
+        <span className="block text-[11px] font-semibold text-[#075E54]">Lakshmi R.</span>Is the free check-up on Saturday?
       </p>
-      <p className="ml-auto mt-1.5 max-w-[90%] rounded-xl rounded-tr-sm bg-[#d9fdd3] px-2.5 py-1.5 text-xs leading-snug text-[#111]">
-        Yes! 11 am or 4 pm?<span className="mt-0.5 block text-right text-xs text-[#667781]">8 seconds ✓✓</span>
+      <p className="ml-auto mt-1.5 max-w-[90%] rounded-xl rounded-tr-sm bg-[#d9fdd3] px-2.5 py-1.5 text-[12px] leading-snug text-[#111]">
+        Yes! 11 am or 4 pm?<span className="mt-0.5 block text-right text-[11px] text-[#667781]">8 seconds ✓✓</span>
       </p>
     </div>
   );
@@ -53,13 +53,13 @@ function Ad() {
   return (
     <div className="w-[200px] overflow-hidden rounded-2xl bg-white shadow-[0_30px_60px_-20px_rgba(15,40,47,0.45)]">
       <div className="flex items-center gap-2 px-2.5 py-2">
-        <span className="grid size-6 place-items-center rounded-full bg-[#0b6b67] text-xs font-bold text-white">S</span>
-        <span className="text-xs font-semibold text-[#111]">Smile Studio<span className="block text-xs font-normal text-[#737373]">Sponsored</span></span>
+        <span className="grid size-6 place-items-center rounded-full bg-[#0b6b67] text-[11px] font-bold text-white">S</span>
+        <span className="text-[12px] font-semibold text-[#111]">Smile Studio<span className="block text-[11px] font-normal text-[#737373]">Sponsored</span></span>
       </div>
       <div className="grid aspect-[4/3] place-items-center bg-[linear-gradient(135deg,#0b6b67,#5EE6F0)] px-4 text-center">
         <span className="font-serif text-[20px] italic leading-tight text-white">Free check-up this Saturday</span>
       </div>
-      <div className="flex items-center justify-between px-2.5 py-2 text-xs"><span className="text-[#737373]">smile-studio.in</span><span className="rounded-md bg-[#eef1f3] px-2 py-1 font-semibold text-[#111]">Book now</span></div>
+      <div className="flex items-center justify-between px-2.5 py-2 text-[12px]"><span className="text-[#737373]">smile-studio.in</span><span className="rounded-md bg-[#eef1f3] px-2 py-1 font-semibold text-[#111]">Book now</span></div>
     </div>
   );
 }
@@ -67,14 +67,14 @@ function Lead() {
   return (
     <div className="flex w-[210px] items-center gap-3 rounded-2xl bg-white p-3 shadow-[0_30px_60px_-20px_rgba(15,40,47,0.45)]">
       <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#F2A33A]/20 text-[#9A5200]"><UserRound className="size-4" /></span>
-      <span className="min-w-0 text-xs leading-snug text-[#0f282f]"><b className="block font-semibold">New lead · Lakshmi R.</b><span className="text-[#5b6873]">From your ad · 2 min ago</span></span>
+      <span className="min-w-0 text-[12px] leading-snug text-[#0f282f]"><b className="block font-semibold">New lead · Lakshmi R.</b><span className="text-[#5b6873]">From your ad · 2 min ago</span></span>
     </div>
   );
 }
 function Call() {
   return (
     <div className="w-[190px] rounded-2xl bg-[#13262c] p-3 text-white shadow-[0_30px_60px_-20px_rgba(15,40,47,0.55)]">
-      <div className="flex items-center gap-2"><span className="grid size-7 place-items-center rounded-full bg-[#5EE6F0]/15 text-[#5EE6F0]"><Phone className="size-3.5" /></span><span className="text-xs font-semibold">Calling back · 0:14</span></div>
+      <div className="flex items-center gap-2"><span className="grid size-7 place-items-center rounded-full bg-[#5EE6F0]/15 text-[#5EE6F0]"><Phone className="size-3.5" /></span><span className="text-[12px] font-semibold">Calling back · 0:14</span></div>
       <div className="mt-2.5 flex h-6 items-center gap-[3px]" aria-hidden>
         {[0.5, 0.9, 0.6, 1, 0.7, 0.4, 0.85, 0.55, 0.75, 0.45, 0.95, 0.6, 0.8].map((h, i) => (
           <span key={i} className="w-1 rounded-full bg-[#5EE6F0]" style={{ height: `${h * 100}%` }} />
@@ -86,10 +86,10 @@ function Call() {
 function Page() {
   return (
     <div className="w-[220px] overflow-hidden rounded-xl bg-white shadow-[0_30px_60px_-20px_rgba(15,40,47,0.45)]">
-      <div className="flex items-center gap-1 border-b border-black/5 bg-[#f4f6f7] px-2 py-1.5">{[0, 1, 2].map((i) => <span key={i} className="size-1.5 rounded-full bg-black/15" />)}<span className="ml-1.5 rounded bg-white px-1.5 font-mono text-xs text-[#34424f]">smile-studio.in</span></div>
+      <div className="flex items-center gap-1 border-b border-black/5 bg-[#f4f6f7] px-2 py-1.5">{[0, 1, 2].map((i) => <span key={i} className="size-1.5 rounded-full bg-black/15" />)}<span className="ml-1.5 rounded bg-white px-1.5 font-mono text-[11px] text-[#34424f]">smile-studio.in</span></div>
       <div className="space-y-1.5 p-3">
         <span className="block h-2.5 w-3/4 rounded bg-[#0f282f]" /><span className="block h-1.5 w-full rounded bg-[#0f282f]/15" /><span className="block h-1.5 w-5/6 rounded bg-[#0f282f]/15" />
-        <span className="mt-2 flex items-center gap-1.5 rounded-md bg-[#eef6f6] p-1.5 text-xs text-[#0b6b67]"><Check className="size-3" /> Lead form · live</span>
+        <span className="mt-2 flex items-center gap-1.5 rounded-md bg-[#eef6f6] p-1.5 text-[11px] text-[#0b6b67]"><Check className="size-3" /> Lead form · live</span>
       </div>
     </div>
   );
@@ -106,7 +106,7 @@ function Sale() {
   return (
     <div className="flex items-center gap-2.5 rounded-full bg-white py-2 pl-2 pr-4 shadow-[0_30px_60px_-20px_rgba(15,40,47,0.45)]">
       <span className="grid size-8 place-items-center rounded-full bg-[#0b6b67] text-white"><BadgeIndianRupee className="size-4" /></span>
-      <span className="text-body-sm font-semibold tabular-nums text-[#0f282f]">₹4,500 sale</span>
+      <span className="text-[13px] font-semibold tabular-nums text-[#0f282f]">₹4,500 sale</span>
     </div>
   );
 }
@@ -226,15 +226,15 @@ export default function SkyHero({ user }) {
             <em aria-hidden className="block text-[#0b6b67]">{TAIL.map((w, i) => word(w, i, 0.4))}</em>
           </h1>
           <motion.p initial={reduce ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease, delay: 0.65 }}
-            className="mt-6 max-w-xl text-body-lg leading-relaxed text-[#21414a] sm:text-lg">
+            className="mt-6 max-w-xl text-[15px] leading-relaxed text-[#21414a] sm:text-lg">
             Tell AIMVA about your business in one sentence, in any language. It writes your page and ads, answers every lead in seconds and calls them back. You just close.
           </motion.p>
           <motion.div initial={reduce ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease, delay: 0.75 }}
             className="mt-8 flex flex-col items-center gap-3 sm:flex-row">
-            <Link to={user ? "/app" : signupHref("home")} className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#F2A33A] px-7 text-body-lg font-semibold text-[#2b1700] shadow-[0_14px_30px_-12px_rgba(201,122,18,0.8)] transition hover:bg-[#ffb751]">
+            <Link to={user ? "/app" : signupHref("home")} className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#F2A33A] px-7 text-[15px] font-semibold text-[#2b1700] shadow-[0_14px_30px_-12px_rgba(201,122,18,0.8)] transition hover:bg-[#ffb751]">
               {user ? "Open app" : "Start free"} <ArrowRight className="size-4" />
             </Link>
-            <a href="#story" className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-white/45 px-6 text-body-lg font-medium text-[#0f282f] ring-1 ring-white/80 backdrop-blur-md transition hover:bg-white/70">
+            <a href="#story" className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-white/45 px-6 text-[15px] font-medium text-[#0f282f] ring-1 ring-white/80 backdrop-blur-md transition hover:bg-white/70">
               See it work <ArrowDown className="size-4" />
             </a>
           </motion.div>
@@ -247,7 +247,7 @@ export default function SkyHero({ user }) {
         </motion.div>
       </div>
 
-      <span aria-hidden className="absolute bottom-6 right-8 z-20 hidden items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-[#0f282f]/60 lg:flex">
+      <span aria-hidden className="absolute bottom-6 right-8 z-20 hidden items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#0f282f]/60 lg:flex">
         <span className="h-8 w-px bg-[#0f282f]/30" /> Scroll <Sparkles className="size-3" />
       </span>
     </section>
@@ -293,13 +293,13 @@ export function SkyFinale({ user }) {
       ))}
       <div className="relative mx-auto flex max-w-3xl flex-col items-center px-4 py-20 text-center sm:px-6 sm:py-28">
         <Mascot mood="happy" size={120} watch label="AIMVA's helper" />
-        <h2 id="finale-h" className="serif-moment mt-4 text-display leading-tight sm:text-6xl">Your next lead could be <em className="text-[#0b6b67]">in today.</em></h2>
+        <h2 id="finale-h" className="serif-moment mt-4 text-[36px] leading-tight sm:text-6xl">Your next lead could be <em className="text-[#0b6b67]">in today.</em></h2>
         <p className="mx-auto mt-4 max-w-lg text-base text-[#21414a] sm:text-lg">Create a free account, tell AIMVA about your business in one sentence, and your first page is written for you.</p>
         <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-          <Link to={user ? "/app" : signupHref("home")} className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#F2A33A] px-7 text-body-lg font-semibold text-[#2b1700] shadow-[0_14px_30px_-12px_rgba(201,122,18,0.8)] transition hover:bg-[#ffb751]">
+          <Link to={user ? "/app" : signupHref("home")} className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#F2A33A] px-7 text-[15px] font-semibold text-[#2b1700] shadow-[0_14px_30px_-12px_rgba(201,122,18,0.8)] transition hover:bg-[#ffb751]">
             {user ? "Open app" : "Start free"} <ArrowRight className="size-4" />
           </Link>
-          <Link to="/tour" className="inline-flex h-12 items-center justify-center rounded-full bg-white/50 px-6 text-body-lg font-medium ring-1 ring-white/80 backdrop-blur-md hover:bg-white/75">Take the product tour</Link>
+          <Link to="/tour" className="inline-flex h-12 items-center justify-center rounded-full bg-white/50 px-6 text-[15px] font-medium ring-1 ring-white/80 backdrop-blur-md hover:bg-white/75">Take the product tour</Link>
         </div>
         <p className="mt-5 text-sm text-[#21414a]/80">Free while in early access. No card needed.</p>
       </div>

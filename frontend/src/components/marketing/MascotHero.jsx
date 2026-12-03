@@ -31,7 +31,7 @@ function PageCard() {
     <div className="w-[260px] overflow-hidden rounded-xl bg-white shadow-2xl ring-1 ring-white/10 sm:w-[300px]">
       <div className="flex items-center gap-1.5 border-b border-black/5 bg-[#f4f6f7] px-3 py-2">
         {[0, 1, 2].map((i) => <span key={i} className="size-2 rounded-full bg-black/15" />)}
-        <span className="ml-2 truncate rounded bg-white px-2 py-0.5 font-mono text-xs text-[#34424f]">smile-studio.aimva.in</span>
+        <span className="ml-2 truncate rounded bg-white px-2 py-0.5 font-mono text-[11px] text-[#34424f]">smile-studio.aimva.in</span>
       </div>
       <motion.div initial={{ clipPath: "inset(0 0 100% 0)" }} animate={{ clipPath: "inset(0 0 0% 0)" }} transition={{ duration: 1.1, ease }}>
         <img src={sampleImg("dental", "d")} alt="A dental clinic's landing page made by AIMVA" className="block aspect-[4/3] w-full object-cover object-top" />
@@ -44,14 +44,14 @@ function ChatCard() {
   return (
     <div className="w-[270px] rounded-2xl bg-[#ECE5DD] p-3 shadow-2xl sm:w-[310px]">
       <motion.p initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease }}
-        className="max-w-[85%] rounded-xl rounded-tl-sm bg-white px-3 py-2 text-body-sm leading-snug text-[#111]">
+        className="max-w-[85%] rounded-xl rounded-tl-sm bg-white px-3 py-2 text-[13px] leading-snug text-[#111]">
         <span className="block text-xs font-semibold text-[#075E54]">Lakshmi R.</span>
         నమస్తే, శనివారం ఉచిత చెకప్ దొరుకుతుందా?
       </motion.p>
       <motion.p initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.9, duration: 0.4, ease }}
-        className="ml-auto mt-2 max-w-[88%] rounded-xl rounded-tr-sm bg-[#d9fdd3] px-3 py-2 text-body-sm leading-snug text-[#111]">
+        className="ml-auto mt-2 max-w-[88%] rounded-xl rounded-tr-sm bg-[#d9fdd3] px-3 py-2 text-[13px] leading-snug text-[#111]">
         నమస్తే లక్ష్మి గారు! శనివారం కుదురుతుంది. ఉదయం 11 గంటలకా, సాయంత్రం 4 గంటలకా?
-        <span className="mt-0.5 block text-right text-xs text-[#667781]">sent in 8 seconds ✓✓</span>
+        <span className="mt-0.5 block text-right text-[11px] text-[#667781]">sent in 8 seconds ✓✓</span>
       </motion.p>
     </div>
   );
@@ -71,7 +71,7 @@ function CallCard() {
             animate={{ height: [6, h * 36, 8, h * 28, 6] }} transition={{ duration: 1.4, delay: i * 0.05, repeat: Infinity, ease: "easeInOut" }} />
         ))}
       </div>
-      <p className="mt-3 text-body-sm leading-snug text-white/80">“Saturday at 11 works. Shall I book it for you?”</p>
+      <p className="mt-3 text-[13px] leading-snug text-white/80">“Saturday at 11 works. Shall I book it for you?”</p>
     </div>
   );
 }
@@ -94,7 +94,7 @@ function SaleCard() {
           </div>
         ))}
       </div>
-      <div className="mt-1.5 flex justify-between text-xs text-[#5b6873]">{steps.map((s) => <span key={s}>{s}</span>)}</div>
+      <div className="mt-1.5 flex justify-between text-[11px] text-[#5b6873]">{steps.map((s) => <span key={s}>{s}</span>)}</div>
     </div>
   );
 }
@@ -164,20 +164,20 @@ export default function MascotHero({ user }) {
       <div className="relative mx-auto grid min-h-[calc(100svh-3.5rem)] max-w-6xl content-center items-center gap-4 px-4 pb-10 pt-6 sm:min-h-[calc(100svh-4rem)] sm:px-6 lg:grid-cols-[1.1fr_0.9fr] lg:gap-10 lg:py-0">
         <motion.div style={words} className="relative z-10 order-2 lg:order-1">
           {/* The words come into focus one by one, after he has arrived */}
-          <h1 className="serif-moment text-display leading-[1.02] text-white sm:text-6xl xl:text-[76px]" aria-label="From ad to sale, in one calm place.">
+          <h1 className="serif-moment text-[36px] leading-[1.02] text-white sm:text-6xl xl:text-[76px]" aria-label="From ad to sale, in one calm place.">
             <span aria-hidden>{HEAD.map((w, i) => word(w, i, 0.9))}</span>
             <em aria-hidden className="text-[#F2A33A]">{TAIL.map((w, i) => word(w, i, 1.25))}</em>
           </h1>
           <motion.p initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, ease, delay: 1.7 }}
-            className="mt-4 max-w-xl text-body-lg leading-relaxed text-white/70 sm:mt-5 sm:text-lg">
+            className="mt-4 max-w-xl text-[15px] leading-relaxed text-white/70 sm:mt-5 sm:text-lg">
             Tell AIMVA about your business in one sentence, in any language. It writes your page and ads, answers every lead in seconds and calls them back. You just close.
           </motion.p>
           <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, ease, delay: 1.9 }}
             className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:gap-3">
-            <Link to={user ? "/app" : signupHref("home")} className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#5EE6F0] px-7 text-body-lg font-semibold text-[#0b1b20] transition-colors hover:bg-white">
+            <Link to={user ? "/app" : signupHref("home")} className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#5EE6F0] px-7 text-[15px] font-semibold text-[#0b1b20] transition-colors hover:bg-white">
               {user ? "Open app" : "Start free"} <ArrowRight className="size-4" />
             </Link>
-            <a href="#story" className="inline-flex h-12 items-center justify-center gap-2 rounded-xl px-5 text-body-lg font-medium text-white/80 ring-1 ring-white/20 transition hover:text-white hover:ring-white/40">
+            <a href="#story" className="inline-flex h-12 items-center justify-center gap-2 rounded-xl px-5 text-[15px] font-medium text-white/80 ring-1 ring-white/20 transition hover:text-white hover:ring-white/40">
               See it work <ArrowDown className="size-4" />
             </a>
           </motion.div>
@@ -243,7 +243,7 @@ export function Story({ user }) {
           {atEnd && <Mascot mood="wink" size={90} arrive="hop" />}
           <div>
             <p className="text-lg font-semibold text-strong">Your first lead could be this week.</p>
-            <Link to={user ? "/app" : signupHref("home")} className="mt-3 inline-flex h-11 items-center gap-2 rounded-full bg-[#F2A33A] px-6 text-body-lg font-semibold text-[#2b1700] transition-colors hover:bg-[#ffb751]">
+            <Link to={user ? "/app" : signupHref("home")} className="mt-3 inline-flex h-11 items-center gap-2 rounded-full bg-[#F2A33A] px-6 text-[15px] font-semibold text-[#2b1700] transition-colors hover:bg-[#ffb751]">
               {user ? "Open app" : "Start free"} <ArrowRight className="size-4" />
             </Link>
           </div>
@@ -271,10 +271,10 @@ export function Finale({ user }) {
         <h2 id="finale-h" className="serif-moment mt-4 text-[32px] leading-tight text-white sm:text-5xl">Your next lead could be in today.</h2>
         <p className="mx-auto mt-4 max-w-lg text-base text-white/70 sm:text-lg">Create a free account, tell AIMVA about your business in one sentence, and your first page is written for you.</p>
         <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-          <Link to={user ? "/app" : signupHref("home")} className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#5EE6F0] px-7 text-body-lg font-semibold text-[#0b1b20] transition-colors hover:bg-white">
+          <Link to={user ? "/app" : signupHref("home")} className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#5EE6F0] px-7 text-[15px] font-semibold text-[#0b1b20] transition-colors hover:bg-white">
             {user ? "Open app" : "Start free"} <ArrowRight className="size-4" />
           </Link>
-          <Link to="/tour" className="inline-flex h-12 items-center justify-center rounded-xl px-5 text-body-lg font-medium text-white/80 ring-1 ring-white/20 hover:text-white hover:ring-white/40">Take the product tour</Link>
+          <Link to="/tour" className="inline-flex h-12 items-center justify-center rounded-xl px-5 text-[15px] font-medium text-white/80 ring-1 ring-white/20 hover:text-white hover:ring-white/40">Take the product tour</Link>
         </div>
         <p className="mt-5 text-sm text-white/50">Free while in early access. No card needed.</p>
       </div>
@@ -294,7 +294,7 @@ function FilmStep({ step, i, n, p }) {
     <motion.div style={{ opacity, y: textY }} className="absolute inset-x-0 top-0">
       <p className="text-sm font-semibold tracking-wide text-[#F2A33A]">{step.label}</p>
       <h3 className="serif-moment mt-3 text-[26px] leading-[1.08] text-strong sm:text-5xl">{step.title}</h3>
-      <p className="mt-3 max-w-md text-body-lg leading-relaxed text-muted sm:mt-4 sm:text-lg">{step.text}</p>
+      <p className="mt-3 max-w-md text-[15px] leading-relaxed text-muted sm:mt-4 sm:text-lg">{step.text}</p>
     </motion.div>
   );
 }

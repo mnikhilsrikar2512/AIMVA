@@ -91,7 +91,7 @@ function TopBar({ from, dark = false }) {
       {open && (
         <div id="site-menu" className="border-t border-line bg-bg px-4 pb-6 pt-2 md:hidden">
           <nav className="flex flex-col" aria-label="Main">
-            {LINKS.map((l) => <Link key={l.to} to={l.to} className="border-b border-line py-3.5 text-body-lg font-medium text-strong">{l.label}</Link>)}
+            {LINKS.map((l) => <Link key={l.to} to={l.to} className="border-b border-line py-3.5 text-[15px] font-medium text-strong">{l.label}</Link>)}
           </nav>
           <div className="mt-5 flex flex-col gap-2 [&>a]:h-11 [&>a]:justify-center">{actions}</div>
         </div>
@@ -163,7 +163,7 @@ export function Heading({ label, title, sub, center = false, as: H = "h2" }) {
   return (
     <div className={cx("max-w-2xl", center && "mx-auto text-center")}>
       {label && <p className="text-sm font-semibold text-warm">{label}</p>}
-      <H className="serif-moment mt-2 text-h1 leading-[1.1] text-strong sm:text-[44px]">{title}</H>
+      <H className="serif-moment mt-2 text-[30px] leading-[1.1] text-strong sm:text-[44px]">{title}</H>
       {sub && <p className="mt-3 text-base leading-relaxed text-muted sm:mt-4 sm:text-lg">{sub}</p>}
     </div>
   );
@@ -175,11 +175,11 @@ export function FinalCta({ from, title = "Your next lead could be in today.", te
   return (
     <section className="border-t border-line">
       <div className="mx-auto max-w-3xl px-4 py-16 text-center sm:px-6 sm:py-24">
-        <h2 className="serif-moment text-h1 leading-tight text-strong sm:text-5xl">{title}</h2>
+        <h2 className="serif-moment text-[30px] leading-tight text-strong sm:text-5xl">{title}</h2>
         <p className="mx-auto mt-4 max-w-lg text-base text-muted sm:text-lg">{text}</p>
         <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-          <Link to={user ? "/app" : signupHref(from)} className="mk-go btn-primary h-12 px-7 text-body-lg">{user ? "Open app" : "Start free"} <ArrowRight className="size-4" /></Link>
-          {from !== "tour" && <Link to="/tour" className="btn-subtle h-12 px-5 text-body-lg">Take the product tour</Link>}
+          <Link to={user ? "/app" : signupHref(from)} className="mk-go btn-primary h-12 px-7 text-[15px]">{user ? "Open app" : "Start free"} <ArrowRight className="size-4" /></Link>
+          {from !== "tour" && <Link to="/tour" className="btn-subtle h-12 px-5 text-[15px]">Take the product tour</Link>}
         </div>
         <p className="mt-5 text-sm text-muted">Free while in early access. No card needed.</p>
       </div>

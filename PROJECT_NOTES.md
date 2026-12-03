@@ -27,7 +27,7 @@ Run: `./start.sh` · Frontend: `cd frontend && npm run dev` / `npm run build` ·
 - Done 2026-12-03: ad pictures drawn at export size (`AD_GEN_SIZES`, via `for_ad` or ad words in the prompt); other pictures keep `SIZES`.
 - Done 2026-12-03: voice agent more natural: occasional fillers (hmm/oh nice/right) via SPOKEN prompt; silence -> "still there?" -> "no rush" -> kind goodbye (en/hi/te/ta); Gather waits 6s; browser test call end-of-answer pause 1.1s -> 1.6s.
 - Done 2026-12-03 (P1a, branch design-system-p1a): design.md colours fixed; alias tokens faint/brand-2/peach/lavender/accent-on-dark merged away; TONES has semantic keys (brand/neutral/success/attention/danger) with old names as aliases; check:design drift guard.
-- Done 2026-12-03 (P1b, branch design-system-p1b): type scale tokens body-sm/body-lg/title/h2/h1/display in index.css (registered in lib/utils.js twMerge); 128 arbitrary text-[Npx] swapped, 22 odd sizes left (baseline 22).
+- Done 2026-12-03 (P1b, branch design-system-p1b): type scale tokens body-sm/body-lg/title/h2/h1/display in index.css (registered in lib/utils.js twMerge); all arbitrary text-[Npx] in the app swapped (baseline 0); 2 tiny badges marked `design-check: allow`; AdPlacements.jsx (platform mock-ups) and components/marketing/ are exempt.
 
 ## Next steps
 0. P0 design fixes are in the Mac's AIMVA folder (2026-12-03), uncommitted on main alongside other uncommitted Gemini/provider work. Commit them on their own branch when asked (12 code files + docs/DESIGN_SYSTEM_AUDIT.md).

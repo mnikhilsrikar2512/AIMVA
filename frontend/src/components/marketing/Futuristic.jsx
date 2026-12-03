@@ -102,7 +102,7 @@ export function AuroraHero({ user }) {
     <section id="hero" ref={sec} className="fx-hero relative isolate -mt-14 overflow-hidden sm:-mt-16" style={{ "--p": 0 }}>
       <div className="relative mx-auto flex min-h-[100svh] max-w-6xl flex-col items-center px-4 pb-10 pt-28 text-center sm:px-6 sm:pt-36">
         <div className="fx-lift flex flex-col items-center">
-          <p className="fx-in rounded-full border border-white/10 bg-white/5 px-3 py-1 font-mono text-xs uppercase tracking-[0.2em] text-cyan-200/80" style={{ animationDelay: "60ms" }}>
+          <p className="fx-in rounded-full border border-white/10 bg-white/5 px-3 py-1 font-mono text-[11px] uppercase tracking-[0.2em] text-cyan-200/80" style={{ animationDelay: "60ms" }}>
             Free during early access<span className="hidden sm:inline"> · 10 Indian languages</span>
           </p>
           <h1 className="mt-6 max-w-5xl text-[clamp(40px,6.4vw,88px)] font-semibold leading-[0.95] tracking-[-0.045em] text-white">
@@ -112,14 +112,14 @@ export function AuroraHero({ user }) {
               </span>
             ))}
           </h1>
-          <p className="fx-in mt-6 max-w-xl text-base leading-relaxed text-white/65 sm:text-title" style={{ animationDelay: "850ms" }}>
+          <p className="fx-in mt-6 max-w-xl text-[16px] leading-relaxed text-white/65 sm:text-[17px]" style={{ animationDelay: "850ms" }}>
             AIMVA replies to every lead on WhatsApp within seconds, in the language they wrote in, then calls them back. Describe your business in one line and it builds your page and ads too. You close the sale.
           </p>
           <div className="fx-in mt-8 flex flex-col gap-3 sm:flex-row" style={{ animationDelay: "1000ms" }}>
-            <Link to={user ? "/app" : signupHref("home")} className="mk-go inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#F4A21C] px-7 text-body-lg font-semibold text-[#1d1100] shadow-[0_0_40px_-6px_rgba(244,162,28,.75)] transition-colors hover:bg-[#ffb751]">
+            <Link to={user ? "/app" : signupHref("home")} className="mk-go inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#F4A21C] px-7 text-[15px] font-semibold text-[#1d1100] shadow-[0_0_40px_-6px_rgba(244,162,28,.75)] transition-colors hover:bg-[#ffb751]">
               {user ? "Open app" : "Start free"} <ArrowRight className="size-4" />
             </Link>
-            <a href="#how" className="inline-flex h-12 items-center justify-center rounded-full border border-white/15 bg-white/[.07] px-6 text-body-lg text-white/85 transition-colors hover:bg-white/10">See it work</a>
+            <a href="#how" className="inline-flex h-12 items-center justify-center rounded-full border border-white/15 bg-white/[.07] px-6 text-[15px] text-white/85 transition-colors hover:bg-white/10">See it work</a>
           </div>
         </div>
         <div className="fx-mascot relative mt-4 sm:mt-6">
@@ -129,11 +129,11 @@ export function AuroraHero({ user }) {
       </div>
       <GlowCard className="left-[4%] top-[50%] w-64 lg:left-[6%]" drift={["-220px", "-260px", "-4deg"]}>
         <div className="font-mono text-[10px] uppercase tracking-widest text-white/40">WhatsApp · 9:02 pm</div>
-        <div className="mt-1 text-body-sm">నమస్తే లక్ష్మి గారు! శనివారం ఉదయం 11 గంటలకా, సాయంత్రం 4 గంటలకా?</div>
-        <div className="mt-1 text-xs text-cyan-300">Same language · 6 s</div>
+        <div className="mt-1 text-[13px]">నమస్తే లక్ష్మి గారు! శనివారం ఉదయం 11 గంటలకా, సాయంత్రం 4 గంటలకా?</div>
+        <div className="mt-1 text-[11px] text-cyan-300">Same language · 6 s</div>
       </GlowCard>
       <GlowCard className="right-[4%] top-[44%] w-60 lg:right-[7%]" drift={["240px", "-220px", "3deg"]}>
-        <div className="flex items-center justify-between"><span className="text-body-sm">Calling Lakshmi back</span><span className="font-mono text-xs text-white/40">0:14</span></div>
+        <div className="flex items-center justify-between"><span className="text-[13px]">Calling Lakshmi back</span><span className="font-mono text-[11px] text-white/40">0:14</span></div>
         <div className="mt-2"><Wave /></div>
       </GlowCard>
       <GlowCard className="right-[12%] top-[70%] w-48 lg:right-[15%]" drift={["180px", "-160px", "-2deg"]}>
@@ -312,11 +312,11 @@ export function SignalStory({ user }) {
             <ol className="relative min-h-[15rem] sm:min-h-[17rem]">
               {BEATS.map((b, i) => (
                 <li key={i} className="fx-beat absolute inset-x-0 top-0" data-on={i === beat} style={{ "--o": i - beat }} aria-current={i === beat ? "step" : undefined}>
-                  <p className="font-mono text-xs uppercase tracking-[0.2em] text-cyan-300/80">{b.k}</p>
+                  <p className="font-mono text-[12px] uppercase tracking-[0.2em] text-cyan-300/80">{b.k}</p>
                   <h2 className="mt-3 text-[clamp(36px,5.6vw,76px)] font-semibold leading-[0.98] tracking-[-0.045em] text-white">{b.h}</h2>
-                  <p className="mt-4 text-base leading-relaxed text-white/65 sm:text-title">{b.s}</p>
+                  <p className="mt-4 text-[16px] leading-relaxed text-white/65 sm:text-[17px]">{b.s}</p>
                   {i === 3 && (
-                    <Link to={user ? "/app" : signupHref("home")} tabIndex={i === beat ? 0 : -1} className="mk-go mt-6 inline-flex h-12 items-center gap-2 rounded-full bg-[#F4A21C] px-6 text-body-lg font-semibold text-[#1d1100] shadow-[0_0_40px_-6px_rgba(244,162,28,.75)]">
+                    <Link to={user ? "/app" : signupHref("home")} tabIndex={i === beat ? 0 : -1} className="mk-go mt-6 inline-flex h-12 items-center gap-2 rounded-full bg-[#F4A21C] px-6 text-[15px] font-semibold text-[#1d1100] shadow-[0_0_40px_-6px_rgba(244,162,28,.75)]">
                       {user ? "Open app" : "Start free"} <ArrowRight className="size-4" />
                     </Link>
                   )}
@@ -325,7 +325,7 @@ export function SignalStory({ user }) {
             </ol>
           </div>
         </div>
-        <p aria-hidden className="pointer-events-none absolute right-6 top-24 z-10 hidden font-mono text-xs uppercase tracking-[0.2em] text-white/35 min-[900px]:block motion-reduce:hidden">Move through the dots. Click to scatter.</p>
+        <p aria-hidden className="pointer-events-none absolute right-6 top-24 z-10 hidden font-mono text-[11px] uppercase tracking-[0.2em] text-white/35 min-[900px]:block motion-reduce:hidden">Move through the dots. Click to scatter.</p>
         <div className="absolute bottom-2 right-4 z-10 hidden sm:block min-[900px]:right-[24%]"><MascotSpot mood={BEATS[beat].mood} size={200} /></div>
       </div>
     </section>
@@ -339,12 +339,12 @@ export function AuroraFinale({ user }) {
       <div className="mx-auto flex max-w-3xl flex-col items-center px-4 pb-20 pt-10 text-center sm:px-6 sm:pb-28">
         <MascotSpot mood="happy" size={small() ? 170 : 220} />
         <h2 id="finale-h" className="mt-5 text-[clamp(36px,6vw,72px)] font-semibold leading-[1] tracking-[-0.045em] text-white">Your next customer is <span className="fx-grad">already typing.</span></h2>
-        <p className="mx-auto mt-5 max-w-lg text-base text-white/65 sm:text-lg">Create a free account, describe your business in one line, and AIMVA writes your first page.</p>
+        <p className="mx-auto mt-5 max-w-lg text-[16px] text-white/65 sm:text-lg">Create a free account, describe your business in one line, and AIMVA writes your first page.</p>
         <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-          <Link to={user ? "/app" : signupHref("home")} className="mk-go inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#F4A21C] px-7 text-body-lg font-semibold text-[#1d1100] shadow-[0_0_40px_-6px_rgba(244,162,28,.75)] transition-colors hover:bg-[#ffb751]">
+          <Link to={user ? "/app" : signupHref("home")} className="mk-go inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#F4A21C] px-7 text-[15px] font-semibold text-[#1d1100] shadow-[0_0_40px_-6px_rgba(244,162,28,.75)] transition-colors hover:bg-[#ffb751]">
             {user ? "Open app" : "Start free"} <ArrowRight className="size-4" />
           </Link>
-          <Link to="/tour" className="inline-flex h-12 items-center justify-center rounded-full border border-white/15 bg-white/[.07] px-6 text-body-lg text-white/85 transition-colors hover:bg-white/10">Take the product tour</Link>
+          <Link to="/tour" className="inline-flex h-12 items-center justify-center rounded-full border border-white/15 bg-white/[.07] px-6 text-[15px] text-white/85 transition-colors hover:bg-white/10">Take the product tour</Link>
         </div>
         <p className="mt-5 text-sm text-white/45">Free during early access. No card needed.</p>
       </div>
@@ -375,7 +375,7 @@ function HubTool({ t, side }) {
         <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-white/5 text-[#5FE3F0] ring-1 ring-white/10 transition-colors group-hover:bg-[#5FE3F0]/15"><t.icon className="size-[18px]" /></span>
         <span className="min-w-0">
           <span className="block font-semibold text-white">{t.name}</span>
-          <span className="mt-0.5 block text-sm leading-snug text-white/60">{t.text}</span>
+          <span className="mt-0.5 block text-[14px] leading-snug text-white/60">{t.text}</span>
         </span>
       </Link>
     </li>
@@ -387,9 +387,9 @@ export function FeatureHub() {
     <section id="features" className="scroll-mt-20">
       <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:py-20">
         <div className="mx-auto max-w-2xl text-center">
-          <p className="font-mono text-xs uppercase tracking-[0.2em] text-cyan-300/80">What's inside</p>
+          <p className="font-mono text-[12px] uppercase tracking-[0.2em] text-cyan-300/80">What's inside</p>
           <h2 className="mt-3 text-[clamp(32px,4.6vw,56px)] font-semibold leading-[1.02] tracking-[-0.04em] text-white">Seven tools. <span className="fx-grad">One lead list.</span></h2>
-          <p className="mt-4 text-base leading-relaxed text-white/60 sm:text-title">Whether a lead came from an ad, your page, WhatsApp or a call, it is one person with one history.</p>
+          <p className="mt-4 text-[16px] leading-relaxed text-white/60 sm:text-[17px]">Whether a lead came from an ad, your page, WhatsApp or a call, it is one person with one history.</p>
         </div>
         <div className="relative mt-10 grid items-center gap-2 md:mt-14 md:grid-cols-[1fr_minmax(280px,340px)_1fr] md:gap-0">
           {/* Phones: the single wire the tools hang from. */}
@@ -401,24 +401,24 @@ export function FeatureHub() {
             <div className="fx-glow rounded-2xl p-px">
               <div className="rounded-[15px] bg-[#0a1220] p-5">
                 <div className="flex items-center gap-3">
-                  <span className="grid size-10 place-items-center rounded-full bg-gradient-to-br from-[#5FE3F0] to-[#0FB5AE] text-body-lg font-bold text-[#03060b]">L</span>
+                  <span className="grid size-10 place-items-center rounded-full bg-gradient-to-br from-[#5FE3F0] to-[#0FB5AE] text-[15px] font-bold text-[#03060b]">L</span>
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold text-white">Lakshmi R.</p>
-                    <p className="text-xs text-white/50">Free check-up · WhatsApp</p>
+                    <p className="text-[12px] text-white/50">Free check-up · WhatsApp</p>
                   </div>
-                  <span className="rounded-full bg-emerald-400/15 px-2 py-0.5 text-xs font-semibold text-emerald-300 ring-1 ring-emerald-300/30">Real</span>
+                  <span className="rounded-full bg-emerald-400/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300 ring-1 ring-emerald-300/30">Real</span>
                 </div>
                 <ol className="relative mt-5 space-y-3 pl-5">
                   <span aria-hidden className="absolute bottom-1 left-[5px] top-1 w-px bg-gradient-to-b from-[#5FE3F0] via-[#5FE3F0]/60 to-[#F4A21C]" />
                   {TRAIL.map(([a, b], i) => (
-                    <li key={a} className="relative flex items-baseline justify-between gap-3 text-body-sm">
+                    <li key={a} className="relative flex items-baseline justify-between gap-3 text-[13px]">
                       <span aria-hidden className={`absolute -left-[19px] top-[5px] size-[9px] rounded-full ring-2 ring-[#0a1220] ${i === TRAIL.length - 1 ? "bg-[#F4A21C]" : "bg-[#5FE3F0]"}`} />
                       <span className="text-white/85">{a}</span>
-                      <span className={`font-mono text-xs ${i === TRAIL.length - 1 ? "font-semibold text-[#F4A21C]" : "text-white/45"}`}>{b}</span>
+                      <span className={`font-mono text-[11px] ${i === TRAIL.length - 1 ? "font-semibold text-[#F4A21C]" : "text-white/45"}`}>{b}</span>
                     </li>
                   ))}
                 </ol>
-                <p className="mt-5 border-t border-white/10 pt-3 text-xs text-white/50">Leads · one record, every tool</p>
+                <p className="mt-5 border-t border-white/10 pt-3 text-[12px] text-white/50">Leads · one record, every tool</p>
               </div>
             </div>
             </MascotDissolve>
@@ -426,7 +426,7 @@ export function FeatureHub() {
           <ul className="order-3 grid gap-1 md:gap-6">{HUB_RIGHT.map((t) => <HubTool key={t.name} t={t} side="right" />)}</ul>
         </div>
         <div className="mt-8 text-center md:mt-12">
-          <Link to="/tour" className="mk-go inline-flex items-center gap-1.5 text-body-lg font-semibold text-[#F4B44A] hover:underline">Walk through it in the product tour <ArrowRight className="size-4" /></Link>
+          <Link to="/tour" className="mk-go inline-flex items-center gap-1.5 text-[15px] font-semibold text-[#F4B44A] hover:underline">Walk through it in the product tour <ArrowRight className="size-4" /></Link>
         </div>
       </div>
     </section>
