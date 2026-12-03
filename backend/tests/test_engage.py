@@ -573,3 +573,12 @@ def test_busy_on_the_call_is_tried_again_later_without_a_missed_you_message(auth
     titles = [e.title for e in db.query(LeadEvent).filter(LeadEvent.lead_id == lid)]
     assert titles.count("Busy, asked us to call later (try 1 of 3)") == 1 and "Message ready to send" not in titles
     assert db.query(Job).filter(Job.kind == "call_retry").count() == 1
+
+
+def test_live_listening_needs_the_speech_engine_and_the_callers_own_call(auth_client, other_client):
+    a = new_agent(auth_client)
+    d = auth_client.post(f"/api/voice/agents/{a['id']}/calls").json()
+    assert d["live"] is False  # no streaming speech engine in tests: the browser records each answer instead
+    cid = d["call"]["id"]
+    assert auth_client.post(f"/api/voice/calls/{cid}/live-token").status_code == 409
+    assert other_client.post(f"/api/voice/calls/{cid}/live-token").status_code == 404

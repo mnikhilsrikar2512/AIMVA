@@ -157,6 +157,42 @@ const STATE_TEXT = { idle: "Tap the mic to talk", speaking: "Speaking… tap to 
 
 /** A practice call in the browser, hands-free like a real call: it listens after it speaks and replies when you pause.
  *  Works in every browser (the server hears the recording); typing still works. Nothing is dialled. */
+// Live listening (owner, 2026-12-03: "real-time calls"): the microphone streams to the server as 16 kHz PCM and the
+// speech engine's own voice detection decides when the caller has finished, so the reply starts about a second sooner.
+const CanLive = typeof window !== "undefined" && !!window.AudioWorkletNode && !!window.WebSocket && !!navigator.mediaDevices?.getUserMedia;
+const WORKLET = `class Tap extends AudioWorkletProcessor{process(i){const c=i[0]&&i[0][0];if(c)this.port.postMessage(c.slice(0));return true}}registerProcessor('tap',Tap)`;
+
+async function openLive(callId, { levelRef, onEvent }) {
+  const { token } = await post(`/api/voice/calls/${callId}/live-token`);
+  const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/public/voice/live/${token}`);
+  ws.binaryType = "arraybuffer";
+  await new Promise((ok, fail) => { ws.onopen = ok; ws.onerror = () => fail(new Error("live")); });
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
+  const ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+  await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: "application/javascript" })));
+  const tap = new AudioWorkletNode(ctx, "tap");
+  ctx.createMediaStreamSource(stream).connect(tap);
+  const ratio = ctx.sampleRate / 16000;  // a browser that ignored the 16 kHz request: resample on the way
+  let sending = false, buf = [];
+  tap.port.onmessage = (e) => {
+    const f = e.data;
+    let sum = 0;
+    for (let i = 0; i < f.length; i++) sum += f[i] * f[i];
+    if (sending) levelRef.current = Math.min(1, Math.sqrt(sum / f.length) * 6);
+    for (let i = 0; i < f.length / ratio; i++) buf.push(f[Math.floor(i * ratio)]);
+    if (buf.length >= 1600) {  // 100 ms
+      const out = new Int16Array(buf.length);
+      for (let i = 0; i < buf.length; i++) out[i] = Math.max(-1, Math.min(1, buf[i])) * 0x7fff;
+      buf = [];
+      if (sending && ws.readyState === 1) ws.send(out.buffer);
+    }
+  };
+  ws.onmessage = (e) => { try { onEvent(JSON.parse(e.data)); } catch { /* not JSON */ } };
+  ws.onclose = () => onEvent({ type: "closed" });
+  const close = () => { sending = false; try { ws.close(); } catch { /* closed */ } stream.getTracks().forEach((t) => t.stop()); ctx.close().catch(() => {}); };
+  return { setSending: (on) => { sending = on; if (!on) levelRef.current = 0; }, close };
+}
+
 function TestCall({ agent, onEnded }) {
   const [call, setCall] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -169,15 +205,17 @@ function TestCall({ agent, onEnded }) {
   const recRef = useRef(null);
   const callRef = useRef(null);
   const endRef = useRef(null);
+  const liveRef = useRef(null);  // the open live-listening session, if any
   const canTalk = CanRecord || !!SpeechRecognition;
   useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [messages, state]);
-  useEffect(() => () => { recRef.current?.cancel(); stopSpeech.current?.(); }, []);
+  useEffect(() => () => { recRef.current?.cancel(); stopSpeech.current?.(); liveRef.current?.close(); }, []);
   const active = call?.status === "active";
 
   const listen = () => {
     const c = callRef.current;
     if (!c || c.status !== "active" || !canTalk) return setState(c?.status === "active" ? "idle" : "ended");
     setError(""); setState("listening");
+    if (liveRef.current) { liveRef.current.setSending(true); return; }  // live: just open the microphone again
     if (c.listens && CanRecord) {
       const r = recordAnswer({ levelRef: level });
       recRef.current = r;
@@ -199,7 +237,7 @@ function TestCall({ agent, onEnded }) {
     rec.start();
   };
   const speak = (t, audioUrl, then) => {
-    stopSpeech.current?.(); setState("speaking");
+    stopSpeech.current?.(); setState("speaking"); liveRef.current?.setSending(false);  // never hear itself
     stopSpeech.current = speakWithPulse(t, { voiceOn: true, lang: agent.language, levelRef: level, audioUrl, onEnd: then });
   };
   const replied = (d) => {
@@ -218,11 +256,23 @@ function TestCall({ agent, onEnded }) {
       if (spoken && e?.status === 422) setError("I didn't catch that. Tap the mic and try again.");
     });
   };
+  const onLive = (m) => {
+    if (m.type === "thinking") { liveRef.current?.setSending(false); setState("thinking"); }
+    else if (m.type === "reply") replied(m);
+    else if (m.type === "error" || m.type === "closed") {
+      if (!liveRef.current) return;
+      liveRef.current.close(); liveRef.current = null;  // carry on by recording each answer instead
+      if (callRef.current?.status === "active" && m.type === "error") { setError(m.message || ""); setState("idle"); }
+    }
+  };
   const start = (incoming = false) => run(async () => {
     const d = await post(`/api/voice/agents/${agent.id}/calls`, { incoming });
     callRef.current = { ...d.call, listens: !!d.listens && CanRecord };
     setCall(callRef.current);
     setMessages([{ role: "agent", text: d.reply }]);
+    if (d.live && CanLive) {
+      try { liveRef.current = await openLive(d.call.id, { levelRef: level, onEvent: onLive }); } catch { liveRef.current = null; }
+    }
     speak(d.reply, d.audio_url, listen);
   });
   const send = (t) => {
@@ -233,11 +283,11 @@ function TestCall({ agent, onEnded }) {
   };
   const tapOrb = () => {
     if (state === "speaking") { stopSpeech.current?.(); return listen(); }
-    if (state === "listening") return recRef.current?.stop();
+    if (state === "listening") return liveRef.current ? undefined : recRef.current?.stop();
     if (state === "idle") return listen();
   };
   const end = () => run(async () => {
-    stopSpeech.current?.(); recRef.current?.cancel();
+    stopSpeech.current?.(); recRef.current?.cancel(); liveRef.current?.close(); liveRef.current = null;
     const c = await post(`/api/voice/calls/${call.id}/end`);
     callRef.current = c; setCall(c); setState("ended"); onEnded?.();
   });

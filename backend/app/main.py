@@ -16,7 +16,7 @@ from .security import current_user
 from .domains import CustomDomainMiddleware, router as domains_router
 from .team_host import TEAM_DIST, TeamHostMiddleware, is_team_host
 from .observability import RequestContextMiddleware, request_id_var, setup_logging, setup_sentry
-from .routers import agents, analytics, auth, brand, campaigns, command, templates, providers, references, content, events, feedback, integrations, leads, onboarding, sites, voice, whatsapp, story, today
+from .routers import agents, analytics, auth, brand, campaigns, command, templates, providers, references, content, events, feedback, integrations, leads, onboarding, sites, voice, voice_live, whatsapp, story, today
 
 setup_logging()
 log = logging.getLogger("aimva")
@@ -55,7 +55,7 @@ app.add_middleware(CustomDomainMiddleware)
 app.add_middleware(TeamHostMiddleware)  # outermost of the two: team-only APIs never reach the customer address
 app.add_middleware(RequestContextMiddleware)  # added last = runs first, so every response gets its id and headers
 
-for r in (auth, onboarding, events, brand, providers, references, integrations, content, sites, feedback, templates, leads, campaigns, command, whatsapp, voice, analytics, agents, story, today):
+for r in (auth, onboarding, events, brand, providers, references, integrations, content, sites, feedback, templates, leads, campaigns, command, whatsapp, voice, voice_live, analytics, agents, story, today):
     app.include_router(r.router)
 app.include_router(domains_router)
 from .alerts import router as alerts_router  # noqa: E402
