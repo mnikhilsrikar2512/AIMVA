@@ -65,7 +65,7 @@ function Today({ t, error, onRetry, isClient }) {
     t.later.calls && `ring ${plural(t.later.calls, "lead")} once it's 9am where they are`].filter(Boolean);
   return (
     <div className="max-w-3xl space-y-6">
-      <p className="text-[15px] leading-relaxed text-ink">
+      <p className="text-body-lg leading-relaxed text-ink">
         <span className="text-muted">{sinceWords(t.since + "Z", firstVisit)}: </span>
         {n ? <><b className="font-semibold tabular-nums text-strong">{n} new lead{n === 1 ? "" : "s"}</b>{sources.length > 1 || n > 1 ? ` (${sources.join(", ")})` : ` from ${SOURCE_WORD[Object.keys(t.new.by_source)[0]] || "somewhere"}`}.</> : "no new leads."}
         {t.won.count > 0 && <> <b className="font-semibold text-brand">{plural(t.won.count, "sale")}{t.won.value ? ` worth ${inr(t.won.value)}` : ""}</b>.</>}
@@ -179,7 +179,7 @@ function StartScreen({ first, onLaunch, onBrowse }) {
   return (
     <div className="mx-auto flex min-h-[calc(100dvh-9rem)] max-w-3xl flex-col justify-center py-6">
       <h1 className="text-center text-[32px] font-semibold leading-tight text-strong">What do you want to start, {first}?</h1>
-      <p className="mt-2 text-center text-[15px] text-muted">Pick one, or just describe it below. You can attach a picture or a document.</p>
+      <p className="mt-2 text-center text-body-lg text-muted">Pick one, or just describe it below. You can attach a picture or a document.</p>
       <div className="mt-8 flex justify-center">
         <Link to="/app/campaigns?view=prompt" className="btn-primary h-12 px-6 text-base"><Plus className="size-5" /> Create new campaign</Link>
       </div>

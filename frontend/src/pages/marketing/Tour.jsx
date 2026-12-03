@@ -229,7 +229,7 @@ export default function Tour() {
                   <div>
                     <p className="text-sm font-medium tabular-nums text-muted">Step {i + 1} of {STEPS.length}</p>
                     <h2 className="serif-moment mt-2 text-3xl leading-tight text-strong sm:text-4xl">{s.title}</h2>
-                    <p className="mt-4 text-[17px] leading-relaxed text-muted">{s.text}</p>
+                    <p className="mt-4 text-title leading-relaxed text-muted">{s.text}</p>
                     <div className="mt-8 flex items-center gap-2">
                       <button type="button" className="btn-subtle h-10 px-3" onClick={() => go(i - 1)} disabled={i === 0} aria-label="Previous step"><ArrowLeft className="size-4" /></button>
                       {i < STEPS.length - 1

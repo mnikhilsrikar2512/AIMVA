@@ -345,7 +345,7 @@ export function MascotFlat({ mood = "hello", size = 96, arrive = null, watch = f
         className={cx("relative inline-block shrink-0 select-none", className)}>
         {say && (
           <motion.p key={say} initial={{ opacity: 0, y: 6, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 0.25, delay: arrive ? 0.6 : 0 }}
-            className={cx("absolute bottom-[96%] z-10 w-max max-w-[220px] rounded-xl bg-surface px-3 py-2 text-[13px] leading-snug text-strong shadow-[var(--shadow-lift)] ring-1 ring-line",
+            className={cx("absolute bottom-[96%] z-10 w-max max-w-[220px] rounded-xl bg-surface px-3 py-2 text-body-sm leading-snug text-strong shadow-[var(--shadow-lift)] ring-1 ring-line",
               sayAlign === "side" ? "bottom-auto right-full top-[8%] mr-2 rounded-tr-sm" : sayAlign === "left" ? "right-[55%] rounded-br-sm" : "left-[55%] rounded-bl-sm")} role="status">
             {say}
           </motion.p>
@@ -409,7 +409,7 @@ export function Mascot(props) {
     <div className={cx("relative inline-block shrink-0 select-none", className)} style={{ width: stage ? size * 1.6 : size }}>
       {say && (
         <motion.p key={say} initial={{ opacity: 0, y: 6, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 0.25, delay: arrive ? 0.6 : 0 }}
-          className={cx("absolute bottom-[96%] z-10 w-max max-w-[220px] rounded-xl bg-surface px-3 py-2 text-[13px] leading-snug text-strong shadow-[var(--shadow-lift)] ring-1 ring-line",
+          className={cx("absolute bottom-[96%] z-10 w-max max-w-[220px] rounded-xl bg-surface px-3 py-2 text-body-sm leading-snug text-strong shadow-[var(--shadow-lift)] ring-1 ring-line",
             sayAlign === "side" ? "bottom-auto right-full top-[8%] mr-2 rounded-tr-sm" : sayAlign === "left" ? "right-[55%] rounded-br-sm" : "left-[55%] rounded-bl-sm")} role="status">
           {say}
         </motion.p>

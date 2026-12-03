@@ -19,7 +19,7 @@ export function UseCasesIndex() {
             <li key={u.slug}>
               <Link to={`/use-cases/${u.slug}`} className="group grid gap-3 py-8 md:grid-cols-[0.8fr_1.2fr_auto] md:items-center md:gap-10">
                 <p className="serif-moment text-2xl text-strong sm:text-3xl">{u.short}</p>
-                <p className="text-[15px] leading-relaxed text-muted">{u.lede}</p>
+                <p className="text-body-lg leading-relaxed text-muted">{u.lede}</p>
                 <ArrowRight className="hidden size-5 text-warm transition duration-300 group-hover:translate-x-1.5 group-hover:text-brand md:block" />
               </Link>
             </li>
@@ -49,16 +49,16 @@ export function UseCasePage() {
     <MarketingLayout from={from}>
       <section className="mx-auto max-w-6xl px-4 pb-16 pt-8 sm:px-6 sm:pt-14 lg:pt-20">
         <Link to="/use-cases" className="text-sm font-medium text-muted hover:text-strong">Use cases</Link>
-        <h1 className="serif-moment mt-3 max-w-3xl text-[36px] leading-[1.05] text-strong sm:text-6xl">{u.title}</h1>
+        <h1 className="serif-moment mt-3 max-w-3xl text-display leading-[1.05] text-strong sm:text-6xl">{u.title}</h1>
         <p className="mt-5 max-w-2xl text-lg leading-relaxed text-muted">{u.lede}</p>
-        <Link to={user ? "/app" : signupHref(from, u.signup)} className="mk-go btn-primary mt-8 h-12 px-7 text-[15px]">{user ? "Open app" : "Start free"} <ArrowRight className="size-4" /></Link>
+        <Link to={user ? "/app" : signupHref(from, u.signup)} className="mk-go btn-primary mt-8 h-12 px-7 text-body-lg">{user ? "Open app" : "Start free"} <ArrowRight className="size-4" /></Link>
       </section>
 
       <section className="border-t border-line">
         <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:px-6 sm:py-20 lg:grid-cols-[0.8fr_1.2fr]">
           <Heading label="The problem" title="What usually goes wrong" />
           <ul className="divide-y divide-line border-y border-line">
-            {u.problem.map((p) => <li key={p} className="py-5 text-[17px] leading-relaxed text-ink">{p}</li>)}
+            {u.problem.map((p) => <li key={p} className="py-5 text-title leading-relaxed text-ink">{p}</li>)}
           </ul>
         </div>
       </section>
@@ -67,13 +67,13 @@ export function UseCasePage() {
         <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:px-6 sm:py-20 lg:grid-cols-[0.8fr_1.2fr]">
           <div>
             <Heading label="How AIMVA handles it" title="The flow, start to finish" />
-            <Link to="/tour" className="mt-6 inline-flex items-center gap-1.5 text-[15px] font-semibold text-warm hover:underline">See it in the product tour <ArrowRight className="size-4" /></Link>
+            <Link to="/tour" className="mt-6 inline-flex items-center gap-1.5 text-body-lg font-semibold text-warm hover:underline">See it in the product tour <ArrowRight className="size-4" /></Link>
           </div>
           <ol className="space-y-9">
             {u.how.map(([t, d], k) => (
               <li key={t} className="grid grid-cols-[2.5rem_1fr] gap-3">
                 <span className="font-display text-2xl font-bold tabular-nums text-warm">{k + 1}</span>
-                <div><p className="text-lg font-semibold text-strong">{t}</p><p className="mt-1.5 text-[15px] leading-relaxed text-muted">{d}</p></div>
+                <div><p className="text-lg font-semibold text-strong">{t}</p><p className="mt-1.5 text-body-lg leading-relaxed text-muted">{d}</p></div>
               </li>
             ))}
           </ol>

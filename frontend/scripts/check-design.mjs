@@ -7,7 +7,7 @@ import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // Counts recorded 2026-12-03. Lower these when you remove literals; never raise them.
-const BASELINE = { hex: 209, px: 150 };
+const BASELINE = { hex: 209, px: 22 };
 const REMOVED = ["faint", "brand-2", "peach", "lavender", "accent-on-dark"];
 
 const root = fileURLToPath(new URL("../src", import.meta.url));

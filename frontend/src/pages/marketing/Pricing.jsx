@@ -79,8 +79,8 @@ function AddOns({ addons }) {
       <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-[0.8fr_1.2fr]">
         <div>
           <p className="text-sm font-semibold text-warm">Add-ons</p>
-          <h2 className="serif-moment mt-2 text-[30px] leading-[1.1] text-strong sm:text-[40px]">Need more of one thing? Add just that.</h2>
-          <p className="mt-4 max-w-sm text-[15px] leading-relaxed text-muted">On top of any paid plan. If you need several every month, the next plan up usually costs less.</p>
+          <h2 className="serif-moment mt-2 text-h1 leading-[1.1] text-strong sm:text-display">Need more of one thing? Add just that.</h2>
+          <p className="mt-4 max-w-sm text-body-lg leading-relaxed text-muted">On top of any paid plan. If you need several every month, the next plan up usually costs less.</p>
         </div>
         <div className="space-y-10">
           {ADDON_GROUPS.map(([kind, title, sub]) => (
@@ -89,7 +89,7 @@ function AddOns({ addons }) {
               <p className="mt-1 text-sm text-muted">{sub}</p>
               <ul className="mt-3 divide-y divide-line border-y border-line">
                 {addons.filter((a) => a.kind === kind).map((a) => (
-                  <li key={a.id} className="flex items-baseline justify-between gap-4 py-3.5 text-[16px]">
+                  <li key={a.id} className="flex items-baseline justify-between gap-4 py-3.5 text-base">
                     <span className="text-ink">{a.name}</span>
                     <span className="whitespace-nowrap font-semibold tabular-nums text-strong">{inr(a.price_inr)}{kind === "monthly" && <span className="font-normal text-muted"> / month</span>}</span>
                   </li>
@@ -114,13 +114,13 @@ function Plan({ plan, user }) {
         <h2 className="text-xl font-semibold text-strong">{plan.name}</h2>
         {hot && <span className="text-xs font-semibold uppercase tracking-wider text-brand">Recommended</span>}
       </div>
-      <p className="mt-2 min-h-[2.75rem] text-[15px] leading-snug text-muted">{FOR[plan.id] || ""}</p>
+      <p className="mt-2 min-h-[2.75rem] text-body-lg leading-snug text-muted">{FOR[plan.id] || ""}</p>
       <p className="mt-6 flex items-baseline gap-1.5">
         <span className="font-display text-[44px] font-semibold leading-none tracking-tight text-strong tabular-nums">{inr(plan.price_inr)}</span>
         <span className="text-sm text-muted">a month + GST</span>
       </p>
       <p className="mt-2 text-xs text-muted">After early access. Free until then.</p>
-      <ul className="mt-7 space-y-3 text-[15px]">
+      <ul className="mt-7 space-y-3 text-body-lg">
         {ROWS.filter(([k]) => k in plan.limits).map(([k, label, monthly]) => (
           <li key={k} className="flex items-baseline gap-2.5">
             <span className="min-w-[4.5rem] text-right font-semibold tabular-nums text-strong">{plan.limits[k] == null ? "Unlimited" : num(plan.limits[k])}</span>
@@ -130,7 +130,7 @@ function Plan({ plan, user }) {
       </ul>
       <div className="mt-9 flex flex-1 items-end">
         <Link to={user ? "/app" : signupHref("pricing", `&plan=${plan.id}`)}
-          className={cx("h-12 w-full justify-center text-[15px]", hot ? "mk-go btn-primary" : "btn-ghost")}>
+          className={cx("h-12 w-full justify-center text-body-lg", hot ? "mk-go btn-primary" : "btn-ghost")}>
           {user ? "Open app" : "Start free"} <ArrowRight className="size-4" />
         </Link>
       </div>
@@ -150,7 +150,7 @@ export default function Pricing() {
 
       <section className="mx-auto max-w-6xl px-4 pb-10 pt-10 text-center sm:px-6 sm:pt-16 lg:pt-24">
         <p className="text-sm font-semibold text-warm">Pricing</p>
-        <h1 className="serif-moment mx-auto mt-3 max-w-3xl text-[36px] leading-[1.05] text-strong sm:text-6xl">
+        <h1 className="serif-moment mx-auto mt-3 max-w-3xl text-display leading-[1.05] text-strong sm:text-6xl">
           Every lead answered, <span className="fx-grad">on every plan.</span>
         </h1>
         <p className="mx-auto mt-5 max-w-xl text-lg leading-relaxed text-muted">
@@ -171,11 +171,11 @@ export default function Pricing() {
         <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-[0.8fr_1.2fr]">
           <div>
             <p className="text-sm font-semibold text-warm">In every plan</p>
-            <h2 className="serif-moment mt-2 text-[30px] leading-[1.1] text-strong sm:text-[40px]">The part that wins the lead isn't extra.</h2>
+            <h2 className="serif-moment mt-2 text-h1 leading-[1.1] text-strong sm:text-display">The part that wins the lead isn't extra.</h2>
           </div>
           <ul className="divide-y divide-line border-y border-line">
             {EVERY_PLAN.map((t) => (
-              <li key={t} className="flex items-start gap-3 py-4 text-[16px] leading-relaxed text-ink">
+              <li key={t} className="flex items-start gap-3 py-4 text-base leading-relaxed text-ink">
                 <Check className="mt-1 size-4 shrink-0 text-brand" /> {t}
               </li>
             ))}
@@ -187,14 +187,14 @@ export default function Pricing() {
 
       <section id="faq" className="border-t border-line">
         <div className="mx-auto max-w-3xl px-4 py-14 sm:px-6 sm:py-20">
-          <h2 className="serif-moment text-[30px] leading-[1.1] text-strong sm:text-[40px]">Money questions</h2>
+          <h2 className="serif-moment text-h1 leading-[1.1] text-strong sm:text-display">Money questions</h2>
           <div className="mt-8 divide-y divide-line border-y border-line">
             {FAQ.map(([q, a]) => (
               <details key={q} className="mk-faq group py-1">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 text-[17px] font-medium text-strong [&::-webkit-details-marker]:hidden">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 text-title font-medium text-strong [&::-webkit-details-marker]:hidden">
                   {q}<ChevronDown className="size-5 shrink-0 text-muted transition group-open:rotate-180" />
                 </summary>
-                <p className="max-w-2xl pb-5 text-[15px] leading-relaxed text-muted">{a}</p>
+                <p className="max-w-2xl pb-5 text-body-lg leading-relaxed text-muted">{a}</p>
               </details>
             ))}
           </div>

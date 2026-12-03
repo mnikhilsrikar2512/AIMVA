@@ -553,7 +553,7 @@ const VisualEditor = forwardRef(function VisualEditor({ html, siteId, page, onSa
             const flip = note.x > fw - 300;
             return (
               <div className="absolute z-10" style={{ left: fx + note.x, top }}>
-                <span className={cx("absolute bottom-0 left-0 grid size-6 place-items-center rounded-[50%_50%_50%_2px] text-[11px] font-semibold text-white shadow-md ring-[1.5px] ring-white", note.busy ? "bg-strong" : "bg-brand")}>
+                <span className={cx("absolute bottom-0 left-0 grid size-6 place-items-center rounded-[50%_50%_50%_2px] text-xs font-semibold text-white shadow-md ring-[1.5px] ring-white", note.busy ? "bg-strong" : "bg-brand")}>
                   {note.busy ? <Loader2 className="size-3 animate-spin" /> : 1}
                 </span>
                 <form onSubmit={runNote} className={cx("absolute top-2 w-72 max-w-[80vw] rounded-xl bg-surface shadow-xl ring-1 ring-ink/10", flip ? "right-1" : "left-2")}>

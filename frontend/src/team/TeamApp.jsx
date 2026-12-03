@@ -20,7 +20,7 @@ function Loading() {
 
 function Mark() {
   return (
-    <span className="flex items-center gap-2 font-display text-[15px] font-bold text-strong">
+    <span className="flex items-center gap-2 font-display text-body-lg font-bold text-strong">
       <span className="grid size-7 place-items-center rounded-lg bg-strong text-xs text-surface">A</span>
       AIMVA <span className="font-medium text-muted">Team</span>
     </span>

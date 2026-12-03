@@ -58,7 +58,7 @@ function AdImage({ src, className, ad }) {
       <span>
         {ad?.logo ? <img src={ad.logo} alt="" className="mx-auto mb-2 size-10 rounded-md bg-white object-contain p-1" /> : null}
         <span className="block text-base font-semibold leading-tight">{ad?.headline || ad?.brand}</span>
-        {ad?.brand && ad?.headline && <span className="mt-1 block text-[11px] text-white/70">{ad.brand}</span>}
+        {ad?.brand && ad?.headline && <span className="mt-1 block text-xs text-white/70">{ad.brand}</span>}
       </span>
     </div>
   );
@@ -95,22 +95,22 @@ function Facebook({ ad }) {
         <div className="flex items-start gap-2 px-3 pt-3">
           <Avatar brand={ad.brand} logo={ad.logo} size={38} />
           <div className="min-w-0 flex-1 leading-tight">
-            <p className="truncate text-[14px] font-semibold">{ad.brand}</p>
-            <p className="mt-0.5 flex items-center gap-1 text-[12px] text-[#65676b]">Sponsored · <Globe /></p>
+            <p className="truncate text-sm font-semibold">{ad.brand}</p>
+            <p className="mt-0.5 flex items-center gap-1 text-xs text-[#65676b]">Sponsored · <Globe /></p>
           </div>
           <Dots className="text-[#65676b]" />
           <I d="M6 6l12 12M18 6 6 18" size={20} className="text-[#65676b]" />
         </div>
-        <Clamp text={ad.text} limit={120} more="See more" className="px-3 pb-2.5 pt-2 text-[14px] leading-[1.34]" />
+        <Clamp text={ad.text} limit={120} more="See more" className="px-3 pb-2.5 pt-2 text-sm leading-[1.34]" />
         <AdImage ad={ad} src={ad.image} className="aspect-square" />
         <div className="flex items-center gap-3 bg-[#f0f2f5] px-3 py-2.5">
           <div className="min-w-0 flex-1 leading-tight">
             <p className="truncate text-[11.5px] uppercase text-[#65676b]">{ad.domain}</p>
             <p className="mt-0.5 line-clamp-2 text-[14.5px] font-semibold">{ad.headline}</p>
           </div>
-          <span className="shrink-0 rounded-md bg-[#e2e5e9] px-3 py-2 text-[13px] font-semibold">{ad.cta}</span>
+          <span className="shrink-0 rounded-md bg-[#e2e5e9] px-3 py-2 text-body-sm font-semibold">{ad.cta}</span>
         </div>
-        <div className="mx-3 flex justify-around border-t border-[#ced0d4] pb-5 pt-1.5 text-[13px] font-semibold text-[#65676b]">
+        <div className="mx-3 flex justify-around border-t border-[#ced0d4] pb-5 pt-1.5 text-body-sm font-semibold text-[#65676b]">
           {[["Like", "M7 10v11M2 10h5v11H2zM7 10l4-8a2.5 2.5 0 0 1 2.5 3l-.7 4H19a2 2 0 0 1 2 2.3l-1.2 7A2 2 0 0 1 17.8 21H7"],
             ["Comment", "M12 3c5 0 9 3.4 9 7.8s-4 7.7-9 7.7c-1.2 0-2.3-.2-3.4-.5L4 20l1-3.8C3.7 14.8 3 13 3 10.8 3 6.4 7 3 12 3Z"],
             ["Share", "M14 4l7 7-7 7v-4c-6 0-9 2-11 6 1-6 4-10 11-11Z"]].map(([t, d]) => (
@@ -127,7 +127,7 @@ function Instagram({ ad }) {
   return (
     <div className="flex min-h-full flex-col bg-white text-[#000]">
       <div className="sticky top-0 z-10 flex items-center justify-between bg-white px-3.5 pb-1 pt-0.5">
-        <span className="text-[30px] leading-none" style={{ fontFamily: "'Grand Hotel', cursive" }}>Instagram</span>
+        <span className="text-h1 leading-none" style={{ fontFamily: "'Grand Hotel', cursive" }}>Instagram</span>
         <span className="flex items-center gap-4">
           <I d="M12 21s-8-4.9-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6.1-8 11-8 11Z" size={24} sw={1.9} />
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" aria-hidden>
@@ -138,8 +138,8 @@ function Instagram({ ad }) {
       <div className="flex items-center gap-2.5 px-3 py-2">
         <Avatar brand={ad.brand} logo={ad.logo} size={30} ring />
         <div className="min-w-0 flex-1 leading-tight">
-          <p className="truncate text-[13px] font-semibold">{ad.handle}</p>
-          <p className="text-[11px] text-[#000]">Sponsored</p>
+          <p className="truncate text-body-sm font-semibold">{ad.handle}</p>
+          <p className="text-xs text-[#000]">Sponsored</p>
         </div>
         <Dots />
       </div>
@@ -155,7 +155,7 @@ function Instagram({ ad }) {
         <I d="M22 3 9.2 10.1M22 3l-7 18-5.8-10.9L2 6.7Z" size={22} sw={1.9} />
         <span className="ml-auto"><I d="M19 21 12 16l-7 5V3h14Z" size={23} sw={1.9} /></span>
       </div>
-      <Clamp text={ad.text} limit={70} more="more" lead={<b className="font-semibold">{ad.handle} </b>} className="px-3 pt-0.5 text-[13px] leading-[1.35]" />
+      <Clamp text={ad.text} limit={70} more="more" lead={<b className="font-semibold">{ad.handle} </b>} className="px-3 pt-0.5 text-body-sm leading-[1.35]" />
       <div className="sticky bottom-0 z-10 mt-auto flex justify-around border-t border-[#dbdbdb] bg-white pb-4 pt-2.5">
         <I d="M3 10.5 12 3l9 7.5V21h-6v-6.5H9V21H3Z" size={24} fill="currentColor" />
         <I d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm10 17-5-5" size={24} />
@@ -183,8 +183,8 @@ function Story({ ad }) {
       <div className="absolute inset-x-3 top-5 flex items-center gap-2">
         <Avatar brand={ad.brand} logo={ad.logo} size={30} />
         <div className="min-w-0 flex-1 leading-tight drop-shadow">
-          <p className="truncate text-[13px] font-semibold">{ad.handle}</p>
-          <p className="text-[11px] text-white/85">Sponsored</p>
+          <p className="truncate text-body-sm font-semibold">{ad.handle}</p>
+          <p className="text-xs text-white/85">Sponsored</p>
         </div>
         <Dots />
         <I d="M6 6l12 12M18 6 6 18" size={24} />
@@ -200,7 +200,7 @@ function Story({ ad }) {
         </span>
       </div>
       <div className="absolute inset-x-3 bottom-5 flex items-center gap-3">
-        <span className="flex-1 rounded-full border border-white/60 px-4 py-2 text-[13px] text-white/85">Send message</span>
+        <span className="flex-1 rounded-full border border-white/60 px-4 py-2 text-body-sm text-white/85">Send message</span>
         <I d="M12 21s-8-4.9-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6.1-8 11-8 11Z" size={25} sw={1.9} />
         <I d="M22 3 9.2 10.1M22 3l-7 18-5.8-10.9L2 6.7Z" size={24} sw={1.9} />
       </div>
@@ -218,20 +218,20 @@ function GoogleSearch({ ad }) {
         <span className="text-[25px] font-medium tracking-[-0.03em]" style={{ fontFamily: "'Product Sans', Arial, sans-serif" }}>
           {"Google".split("").map((ch, i) => <span key={i} style={{ color: g[i] }}>{ch}</span>)}
         </span>
-        <span className="grid size-7 place-items-center rounded-full bg-[#7b1fa2] text-[12px] font-semibold text-white">A</span>
+        <span className="grid size-7 place-items-center rounded-full bg-[#7b1fa2] text-xs font-semibold text-white">A</span>
       </div>
       <div className="mx-3 mt-2.5 flex items-center gap-2.5 rounded-full px-4 py-2.5 shadow-[0_1px_6px_rgba(32,33,36,.28)]">
         <I d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm10 17-5-5" size={17} className="text-[#9aa0a6]" />
-        <span className="min-w-0 flex-1 truncate text-[14px]">{ad.query}</span>
+        <span className="min-w-0 flex-1 truncate text-sm">{ad.query}</span>
         <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden><path fill="#4285f4" d="M12 15a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v7a3 3 0 0 0 3 3Z" /><path fill="#34a853" d="M17 12a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V22h2v-3.1a7 7 0 0 0 6-6.9Z" /></svg>
       </div>
-      <div className="mt-2 flex gap-5 border-b border-[#ebebeb] px-4 text-[13px] text-[#5f6368]">
+      <div className="mt-2 flex gap-5 border-b border-[#ebebeb] px-4 text-body-sm text-[#5f6368]">
         {["All", "Images", "Maps", "News", "Videos"].map((t, i) => (
           <span key={t} className={cx("pb-2 pt-1.5", i === 0 && "border-b-[3px] border-[#1a73e8] font-medium text-[#1a73e8]")}>{t}</span>
         ))}
       </div></div>
       <div className="px-4 pt-3.5">
-        <p className="text-[13px] font-bold">Sponsored</p>
+        <p className="text-body-sm font-bold">Sponsored</p>
         <div className="mt-2 flex items-center gap-2.5">
           <span className="grid size-[26px] place-items-center rounded-full border border-[#dadce0] bg-[#f1f3f4]"><Avatar brand={ad.brand} logo={ad.logo} size={18} /></span>
           <div className="min-w-0 leading-tight">
@@ -242,7 +242,7 @@ function GoogleSearch({ ad }) {
         </div>
         <p className="mt-2 text-[17.5px] leading-[1.3] text-[#1a0dab]">{ad.headline} | {ad.brand}</p>
         <p className="mt-1 line-clamp-3 text-[13.5px] leading-[1.45] text-[#4d5156]">{ad.text}</p>
-        <div className="mt-2.5 divide-y divide-[#ebebeb] border-t border-[#ebebeb] text-[14px] text-[#1a0dab]">
+        <div className="mt-2.5 divide-y divide-[#ebebeb] border-t border-[#ebebeb] text-sm text-[#1a0dab]">
           {[ad.cta, "Pricing", "Contact us"].map((t) => <p key={t} className="flex justify-between py-2.5">{t}<I d="m9 6 6 6-6 6" size={16} className="text-[#70757a]" /></p>)}
         </div>
       </div>
@@ -261,7 +261,7 @@ function LinkedIn({ ad }) {
     <div className="flex min-h-full flex-col bg-[#f4f2ee] text-[rgba(0,0,0,.9)]">
       <div className="sticky top-0 z-10 flex items-center gap-2.5 bg-white px-3 py-2">
         <Avatar brand="Y" size={28} />
-        <span className="flex flex-1 items-center gap-2 rounded bg-[#edf3f8] px-2.5 py-1.5 text-[13px] text-[rgba(0,0,0,.6)]">
+        <span className="flex flex-1 items-center gap-2 rounded bg-[#edf3f8] px-2.5 py-1.5 text-body-sm text-[rgba(0,0,0,.6)]">
           <I d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm10 17-5-5" size={15} sw={2.4} /> Search
         </span>
         <I d="M4 5h16v11H8l-4 4Z" size={22} sw={1.9} className="text-[rgba(0,0,0,.6)]" />
@@ -270,21 +270,21 @@ function LinkedIn({ ad }) {
         <div className="flex items-start gap-2 px-3 pt-3">
           <Avatar brand={ad.brand} logo={ad.logo} size={44} square />
           <div className="min-w-0 flex-1 leading-tight">
-            <p className="truncate text-[14px] font-semibold">{ad.brand}</p>
-            <p className="text-[12px] text-[rgba(0,0,0,.6)]">Promoted</p>
+            <p className="truncate text-sm font-semibold">{ad.brand}</p>
+            <p className="text-xs text-[rgba(0,0,0,.6)]">Promoted</p>
           </div>
-          <span className="flex items-center gap-1 text-[14px] font-semibold text-[#0a66c2]"><I d="M12 5v14M5 12h14" size={16} sw={2.6} />Follow</span>
+          <span className="flex items-center gap-1 text-sm font-semibold text-[#0a66c2]"><I d="M12 5v14M5 12h14" size={16} sw={2.6} />Follow</span>
         </div>
-        <Clamp text={ad.text} limit={110} more="more" className="px-3 pb-2.5 pt-2 text-[14px] leading-[1.42]" />
+        <Clamp text={ad.text} limit={110} more="more" className="px-3 pb-2.5 pt-2 text-sm leading-[1.42]" />
         <AdImage ad={ad} src={ad.image} className="aspect-[1.91/1]" />
         <div className="flex items-center gap-3 bg-[#eef3f8] px-3 py-2.5">
           <div className="min-w-0 flex-1 leading-tight">
-            <p className="line-clamp-2 text-[14px] font-semibold">{ad.headline}</p>
-            <p className="mt-0.5 truncate text-[12px] text-[rgba(0,0,0,.6)]">{ad.domain}</p>
+            <p className="line-clamp-2 text-sm font-semibold">{ad.headline}</p>
+            <p className="mt-0.5 truncate text-xs text-[rgba(0,0,0,.6)]">{ad.domain}</p>
           </div>
-          <span className="shrink-0 rounded-full border border-[#0a66c2] px-3.5 py-1 text-[14px] font-semibold text-[#0a66c2]">{ad.cta}</span>
+          <span className="shrink-0 rounded-full border border-[#0a66c2] px-3.5 py-1 text-sm font-semibold text-[#0a66c2]">{ad.cta}</span>
         </div>
-        <div className="mx-2 flex justify-around border-t border-[#e8e8e8] py-1.5 text-[12px] font-semibold text-[rgba(0,0,0,.6)]">
+        <div className="mx-2 flex justify-around border-t border-[#e8e8e8] py-1.5 text-xs font-semibold text-[rgba(0,0,0,.6)]">
           {[["Like", "M7 10v11M2 10h5v11H2zM7 10l4-8a2.5 2.5 0 0 1 2.5 3l-.7 4H19a2 2 0 0 1 2 2.3l-1.2 7A2 2 0 0 1 17.8 21H7"],
             ["Comment", "M4 5h16v11H8l-4 4Z"], ["Repost", "M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"],
             ["Send", "M22 3 9.2 10.1M22 3l-7 18-5.8-10.9L2 6.7Z"]].map(([t, d]) => (

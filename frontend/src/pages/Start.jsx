@@ -154,7 +154,7 @@ function Reveal({ start, setStart }) {
         <p className="text-sm text-muted">{title}</p>
         <button type="button" className="text-sm font-medium text-brand hover:underline" onClick={() => setEditing(true)}>Edit details</button>
       </div>
-      <h1 className="serif-moment mt-6 text-[30px] leading-tight text-strong sm:text-[40px]">Your workspace</h1>
+      <h1 className="serif-moment mt-6 text-h1 leading-tight text-strong sm:text-display">Your workspace</h1>
       <ul className="mt-8 border-t border-line">
         {start.modules.map((m, i) => (
           <li key={m.key} className="border-b border-line">
@@ -162,7 +162,7 @@ function Reveal({ start, setStart }) {
               className="flex w-full flex-col gap-1 py-4 text-left hover:bg-surface-2/50 sm:flex-row sm:items-center sm:gap-6">
               <span className="flex items-center gap-3 sm:w-44 sm:shrink-0">
                 <span aria-hidden className={cx("size-2 rounded-full", i === 0 ? "bg-brand" : "ring-1 ring-line-strong")} />
-                <span className="text-[15px] font-medium text-strong">{MODULE_LABEL[m.key] || m.key}</span>
+                <span className="text-body-lg font-medium text-strong">{MODULE_LABEL[m.key] || m.key}</span>
               </span>
               <span className="min-w-0 flex-1 pl-5 text-sm text-ink sm:pl-0">{m.line}</span>
               <span className="pl-5 sm:shrink-0 sm:pl-0">{state(m, i)}</span>
@@ -273,7 +273,7 @@ function StartFlow() {
       <main className="mx-auto max-w-3xl px-4 pb-16 pt-[12vh] sm:px-8">
         {gapIndex < 0 && (
           <form onSubmit={submit}>
-            <h1 className="serif-moment text-[30px] leading-tight text-strong sm:text-[40px]">{t.idea}</h1>
+            <h1 className="serif-moment text-h1 leading-tight text-strong sm:text-display">{t.idea}</h1>
             <div className="mt-8 rounded-[10px] bg-surface ring-1 ring-line-strong focus-within:ring-2 focus-within:ring-brand/50">
               <textarea ref={field} className="block min-h-[120px] w-full resize-none rounded-t-[10px] bg-transparent px-4 py-3.5 text-base text-strong placeholder:text-muted focus:outline-none"
                 value={idea} onChange={(e) => setIdea(e.target.value)} maxLength={1000} autoFocus disabled={busy} aria-label="Your idea"
@@ -306,7 +306,7 @@ function StartFlow() {
 
         {start && !revealing && gapIndex >= 0 && (
           <div>
-            <h1 className="serif-moment text-[30px] leading-tight text-strong sm:text-[40px]">{t[gaps[gapIndex]]}</h1>
+            <h1 className="serif-moment text-h1 leading-tight text-strong sm:text-display">{t[gaps[gapIndex]]}</h1>
             <div className="mt-8"><GapStep key={gaps[gapIndex]} gap={gaps[gapIndex]} value={answers[gaps[gapIndex]]} onChange={(v) => setAnswers((a) => ({ ...a, [gaps[gapIndex]]: v }))} t={t} /></div>
             <div className="mt-10 flex items-center gap-3">
               {gapIndex > 0 && <button type="button" className="btn-subtle" onClick={() => setGapIndex((i) => i - 1)}><ArrowLeft className="size-4" /> {t.back}</button>}

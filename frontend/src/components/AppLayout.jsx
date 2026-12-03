@@ -121,7 +121,7 @@ function Sidebar({ onNavigate, expanded = true, pinned, onPin }) {
             {/* Named groups (owner, 2026-11-29): a new user reads where things are instead of guessing. */}
             {/* Open: the group's name. Closed: a quiet line, so icons get room to breathe. */}
             {g.group && expanded ? (
-              <span className={cx("block truncate whitespace-nowrap px-3.5 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-wider text-bg/45 [@media(max-height:780px)]:pb-0.5 [@media(max-height:780px)]:pt-1 [@media(max-height:780px)]:text-[10px]", gi > 0 && "mt-1 border-t border-white/10 [@media(max-height:780px)]:mt-0")}>{g.group}</span>
+              <span className={cx("block truncate whitespace-nowrap px-3.5 pb-1 pt-2.5 text-xs font-semibold uppercase tracking-wider text-bg/45 [@media(max-height:780px)]:pb-0.5 [@media(max-height:780px)]:pt-1 [@media(max-height:780px)]:text-[10px]", gi > 0 && "mt-1 border-t border-white/10 [@media(max-height:780px)]:mt-0")}>{g.group}</span>
             ) : gi > 0 ? <span className="mx-3 my-1.5 block h-px bg-white/10" aria-hidden="true" /> : null}
             {g.items.map((it) => <RailLink key={it.to} it={it} expanded={expanded} onNavigate={onNavigate} badge={it.to === "/app/leads" ? unseen : 0} />)}
           </div>
@@ -228,7 +228,7 @@ function MobileTabBar({ onMore }) {
   const groups = railGroups(user);
   const create = groups.filter((g) => g.group === "Create" || g.group === "Grow").flatMap((g) => g.items);
   const createActive = create.some((it) => pathname.startsWith(it.match || it.to));
-  const tab = "relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 pt-1.5 pb-1 text-[12px] font-medium leading-none";
+  const tab = "relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 pt-1.5 pb-1 text-xs font-medium leading-none";
   const Item = ({ to, end, icon: Icon, label, badge }) => (
     <NavLink to={to} end={end} state={{ rail: true }} className={({ isActive }) => cx(tab, isActive ? "text-strong" : "text-muted")}>
       {({ isActive }) => (<>
@@ -268,7 +268,7 @@ function MobileTabBar({ onMore }) {
                 <Link to={it.to} state={{ rail: true }} onClick={() => setCreating(false)} className="flex items-center gap-3.5 rounded-md px-3 py-2.5 active:bg-ink/[0.05]">
                   <it.icon className="size-5 shrink-0 text-muted" strokeWidth={1.8} />
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[15px] font-medium text-strong">{it.label}</span>
+                    <span className="block text-body-lg font-medium text-strong">{it.label}</span>
                     {it.desc && <span className="block truncate text-xs text-muted">{it.desc}</span>}
                   </span>
                 </Link>
@@ -384,7 +384,7 @@ export function ProjectSwitcher({ compact = false }) {
         <button type="button" disabled={busy} aria-label={`Project: ${active.name}. Switch project`}
           className={cx("inline-flex min-w-0 max-w-[14rem] items-center gap-1.5 rounded-md text-muted hover:bg-surface-2 hover:text-strong",
             compact ? "max-w-[45%] shrink px-1.5 py-1 text-sm font-medium" : "-ml-1.5 px-1.5 py-1 text-[20px] font-semibold leading-none")}>
-          <span className="grid size-5 shrink-0 place-items-center rounded bg-strong text-[11px] font-bold leading-none text-bg" aria-hidden>
+          <span className="grid size-5 shrink-0 place-items-center rounded bg-strong text-xs font-bold leading-none text-bg" aria-hidden>
             {(active.name || "?").trim()[0]?.toUpperCase() || "?"}
           </span>
           <span className="truncate">{active.name}</span>

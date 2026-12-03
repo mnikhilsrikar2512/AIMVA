@@ -71,7 +71,7 @@ function PathStep({ n, title, done, open, summary, children, onOpen }) {
           done ? "bg-strong text-white" : open ? "bg-warm-soft text-warm ring-1 ring-warm/30" : "bg-surface-2 text-muted")}>
           {done ? <Check className="size-3.5" strokeWidth={3} /> : n}
         </span>
-        <span className={cx("flex-1 text-[15px]", done ? "text-muted" : "font-medium text-strong")}>{title}</span>
+        <span className={cx("flex-1 text-body-lg", done ? "text-muted" : "font-medium text-strong")}>{title}</span>
         {done && summary && <span className="hidden truncate text-xs text-muted sm:block">{summary}</span>}
       </button>
       {open && <div className="pb-6 pl-9 animate-[rise_.35s_cubic-bezier(.22,1,.36,1)]">{children}</div>}

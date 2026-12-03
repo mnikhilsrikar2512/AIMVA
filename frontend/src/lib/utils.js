@@ -1,5 +1,10 @@
 import { clsx } from "clsx";
-import { twMerge } from "tailwind-merge";
+import { extendTailwindMerge } from "tailwind-merge";
+
+// Our type-scale tokens (index.css --text-*) are sizes, not colours: tell tailwind-merge so it keeps them.
+const twMerge = extendTailwindMerge({
+  extend: { theme: { text: ["body-sm", "body-lg", "title", "h2", "h1", "display"] } },
+});
 
 /** Merge class names; later Tailwind classes win over earlier ones (shadcn convention). */
 export function cn(...inputs) {
