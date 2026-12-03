@@ -7,6 +7,7 @@ import { Link, Navigate, NavLink, useNavigate, useParams, useSearchParams } from
 import { toast } from "sonner";
 import { MoreHorizontal, Pause, Play, Plus, RefreshCw, Trash2, X, BarChart3 } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../components/shadcn/dropdown-menu";
+import { LanguageVersion } from "../../components/LanguageVersion";
 import { Tooltip } from "../../components/shadcn/tooltip";
 import { Button, IconButton, ListSkeleton, Modal, PageHeader, cx } from "../../components/ui";
 import { LoadError } from "../../components/LoadError";
@@ -64,6 +65,7 @@ export default function Ads() {
   const [launching, setLaunching] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [accounts, setAccounts] = useState(null);
+  const [langCopy, setLangCopy] = useState(false);
   const [fbPages, setFbPages] = useState(null);
   const [acting, act] = useAction();
   const integ = integrations.find((i) => i.provider === platform);
@@ -229,6 +231,7 @@ export default function Ads() {
         <Tooltip content="More"><DropdownMenuTrigger asChild><button type="button" className="btn-subtle btn-sm w-8 px-0" aria-label="More"><MoreHorizontal className="size-4" /></button></DropdownMenuTrigger></Tooltip>
         <DropdownMenuContent align="end">
           <DropdownMenuItem onSelect={() => setView("all")}>All campaigns</DropdownMenuItem>
+          {sel && <DropdownMenuItem onSelect={() => setLangCopy(true)}>Make a language version</DropdownMenuItem>}
           {connected && platform === "meta" && <DropdownMenuItem onSelect={() => act(async () => setAccounts(await get("/api/campaigns/meta/ad-accounts")))}>Choose the ad account</DropdownMenuItem>}
           {connected && platform === "meta" && <DropdownMenuItem onSelect={() => act(async () => setFbPages(await get("/api/campaigns/meta/pages")))}>Choose the Facebook page</DropdownMenuItem>}
         </DropdownMenuContent>
@@ -305,6 +308,8 @@ export default function Ads() {
       </ModuleFrame>
       <CompareText open={!!comparing} onClose={() => setComparing(null)} title={comparing ? `v${comparing.v.number} and now` : ""}
         before={plain(comparing?.before)} after={plain(sel)} />
+      {sel && <LanguageVersion open={langCopy} onClose={() => setLangCopy(false)} endpoint={`/api/campaigns/${sel.id}/translate`} what="ad"
+        onDone={(c) => replace(c)} />}
       <Modal open={launching} onClose={() => setLaunching(false)} title={`${sel?.status === "paused" ? "Resume" : "Launch"} on ${PLATFORMS[platform]}?`}>
         {sel && (
           <>

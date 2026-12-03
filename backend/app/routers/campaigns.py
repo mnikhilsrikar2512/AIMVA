@@ -305,3 +305,37 @@ def sync_insights(cid: int, bg: BackgroundTasks, user: User = Depends(current_us
     new = import_form(db, c, token, bg)  # only leads not imported before (by webhook, poll or an earlier sync)
     db.commit()
     return {**campaign_out(c), "new_leads": new}
+
+
+class TranslateIn(BaseModel):
+    language: str = Field(min_length=2, max_length=8)
+
+
+@router.post("/{cid}/translate")
+def translate_campaign(cid: int, body: TranslateIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """A draft copy of the ad in another language (owner, 2026-12-03): same audience, budget and picture, the words in
+    Telugu, Hindi, Tamil... Nothing is spent until it is launched; the original is untouched."""
+    from .. import translate as T
+    from ..security import rate_limit
+    from .providers import writer
+    rate_limit(f"camp-translate:{user.id}", 10, 600)
+    if body.language not in T.LANGUAGES:
+        raise HTTPException(400, "Pick one of the listed languages.")
+    src = db.get(Campaign, cid)
+    if not src or src.user_id != user.id:
+        raise HTTPException(404, "Campaign not found.")
+    cr = dict(src.creative or {})
+    keys = [k for k in ("headline", "text", "description") if isinstance(cr.get(k), str) and cr[k].strip()]
+    if not keys:
+        raise HTTPException(400, "This ad has no words to translate yet. Write the headline or text first.")
+    done = T.translate_texts(writer(db, user.id, "auto", agent="copywriter"), [cr[k] for k in keys], body.language)
+    if not done:
+        raise HTTPException(502, "The translation didn't come out right. Please try again.")
+    cr.update(dict(zip(keys, done)))
+    lang = T.LANGUAGES[body.language]
+    c = Campaign(user_id=user.id, platform=src.platform, name=f"{src.name} ({lang})"[:200], objective=src.objective,
+                 daily_budget=src.daily_budget, creative=cr, targeting=dict(src.targeting or {}), lead_form=dict(src.lead_form or {}),
+                 product_id=src.product_id)
+    db.add(c)
+    db.commit()
+    return campaign_out(c)
