@@ -70,6 +70,20 @@ const SOURCE_NAME = { meta: "Meta ads", google: "Google ads", linkedin: "LinkedI
 const STAGES = [["new", "New"], ["contacted", "Contacted"], ["qualified", "Qualified"], ["won", "Won"]];
 const STAGE_FILL = ["bg-brand/25", "bg-brand/50", "bg-brand/75", "bg-success"];
 
+/** How many rows of `rowPx` fit in the element's height right now, so a panel shows more on taller screens and never
+ *  half a row (owner 2026-12-04: one screen, no scroll, and use the whole screen). */
+function useFit(rowPx, min = 1) {
+  const [el, ref] = useState(null);  // a callback ref: the list mounts only once its data has loaded
+  const [n, setN] = useState(min);
+  useEffect(() => {
+    if (!el || typeof ResizeObserver === "undefined") return undefined;
+    const ro = new ResizeObserver(() => setN(Math.max(min, Math.floor(el.clientHeight / rowPx))));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [el, rowPx, min]);
+  return [ref, n];
+}
+
 /** A tiny 7-day line in the brand colour (no chart library). */
 function Spark({ values, label }) {
   const v = (values || []).map((x) => x || 0);
@@ -95,6 +109,8 @@ function Today({ t, error, onRetry, isClient, greeting }) {
   const all = useApi(isClient ? null : "/api/leads?sort=newest", []);
   const [paused, setPaused] = useState({});
   const [taps, setTaps] = useState(0);
+  const [leadsRef, leadFit] = useFit(53);
+  const [runRef, runFit] = useFit(57);
   if (error && !t) return <LoadErrorBar what="today" onRetry={onRetry} className="max-w-3xl" />;
   if (!t) return <div className="space-y-3" aria-label="Loading">{[0, 1].map((i) => <div key={i} className="h-6 max-w-xl animate-pulse rounded-full bg-surface-2" />)}</div>;
   const k = ov.data?.kpis || {};
@@ -182,7 +198,13 @@ function Today({ t, error, onRetry, isClient, greeting }) {
   const line = !w.count && adsWaiting
     ? { mood: "pointing", say: adsWaiting === 1 ? "One ad needs a look. It's under Decide now." : `${adsWaiting} ads need a look. They're under Decide now.` }
     : homeLine({ waiting: w.count, live: running.length, leads: k.leads || 0, taps });
-  const leadRows = shown.length >= 3 ? 2 : 3;
+  const wide = typeof window !== "undefined" && window.innerWidth >= 1024;  // phones stack and scroll: fixed counts there
+  const leadRows = wide ? Math.min(leadFit, 8) : 3;
+  const runRows = wide ? Math.min(runFit, 8) : 4;
+  // Leads by day, last 14 days, from the leads already loaded.
+  const days14 = [...Array(14)].map((_, i) => new Date(Date.now() - (13 - i) * 864e5).toISOString().slice(0, 10));
+  const byDay14 = days14.map((d) => (all.data || []).filter((l) => (l.created_at || "").slice(0, 10) === d).length);
+  const max14 = Math.max(1, ...byDay14);
   const card = "flex min-h-0 flex-col overflow-hidden rounded-xl bg-surface p-4 ring-1 ring-line";
 
   return (
@@ -198,8 +220,8 @@ function Today({ t, error, onRetry, isClient, greeting }) {
           <p className="mt-1 truncate text-body-sm text-muted">{sinceWords(t.since + "Z", firstVisit)}: <span className="text-ink">{day.join(", ")}.</span>{!shown.length && " Nobody is waiting and nothing needs fixing."}</p>
         </div>
         <div className="hidden shrink-0 items-center gap-2 sm:flex">
-          <p role="status" className="max-w-56 rounded-xl rounded-tr-sm bg-surface px-3 py-2 text-body-sm leading-snug text-strong shadow-[var(--shadow-lift)] ring-1 ring-line">{line.say}</p>
-          <Mascot mood={line.mood} size={60} arrive="pop" label="AIMVA mascot" onTap={() => setTaps((x) => x + 1)} />
+          <p role="status" className="max-w-64 self-center rounded-xl rounded-br-sm bg-surface px-3 py-2 text-body-sm leading-snug text-strong shadow-[var(--shadow-lift)] ring-1 ring-line">{line.say}</p>
+          <Mascot mood={line.mood} size={80} arrive="pop" label="AIMVA mascot" onTap={() => setTaps((x) => x + 1)} />
         </div>
       </section>
 
@@ -223,12 +245,12 @@ function Today({ t, error, onRetry, isClient, greeting }) {
         <section aria-labelledby="decide-h" className={card}>
           <H id="decide-h">Decide now</H>
           {!shown.length ? <p className="py-2 text-sm text-muted">Nothing needs you right now. New leads and ads that need a look land here first.</p> : (
-            <div className="min-h-0 space-y-4">
+            <div className="flex min-h-0 flex-1 flex-col gap-4">
               {shown.map((d) => d.key === "reply" ? (
-                <div key="reply">
+                <div key="reply" className="flex min-h-0 flex-1 flex-col">
                   <p className="flex items-center gap-2 text-sm font-semibold text-strong"><span className="size-2 rounded-full bg-danger" aria-hidden />
                     {plural(w.count, "person is", "people are")} waiting{k.hot ? <span className="chip border-transparent bg-danger/10 text-danger">{k.hot} hot</span> : null}</p>
-                  <ul className="mt-1 divide-y divide-line">
+                  <ul ref={leadsRef} className="mt-1 min-h-0 flex-1 divide-y divide-line overflow-hidden lg:min-h-28">
                     {w.leads.slice(0, leadRows).map((l) => { const Ico = SOURCE_ICON[l.source] || User; return (
                       <li key={l.id} className="flex items-center gap-2.5 py-2">
                         <Link to={`/app/leads?lead=${l.id}`} className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -245,10 +267,10 @@ function Today({ t, error, onRetry, isClient, greeting }) {
                       </li>
                     ); })}
                   </ul>
-                  {w.count > leadRows && <Link to="/app/leads" className="text-sm font-medium text-brand hover:underline">See all {w.count} waiting</Link>}
+                  {w.count > leadRows && <Link to="/app/leads" className="shrink-0 text-sm font-medium text-brand hover:underline">See all {w.count} waiting</Link>}
                 </div>
               ) : d.c ? (
-                <div key={d.key}>
+                <div key={d.key} className="shrink-0">
                   <p className="flex items-center gap-2 text-sm font-semibold text-strong"><span className="size-2 rounded-full bg-warm" aria-hidden />{d.c.verdict === "pause" ? "An ad is spending without leads" : d.c.verdict === "fix" ? "An ad's leads cost too much" : "An ad needs a look"}</p>
                   <p className="mt-1 truncate text-sm font-semibold text-strong">{d.c.name} <span className="font-normal text-muted">· {PLATFORM[d.c.platform] || "Ad"}</span></p>
                   <p className="line-clamp-2 text-xs text-muted">{d.c.health_why}</p>
@@ -259,7 +281,7 @@ function Today({ t, error, onRetry, isClient, greeting }) {
                   </div>
                 </div>
               ) : (
-                <div key="welcome">
+                <div key="welcome" className="shrink-0">
                   <p className="flex items-center gap-2 text-sm font-semibold text-strong"><span className="size-2 rounded-full bg-warm" aria-hidden />{t.welcome_not_sent.count === 1 ? "A welcome didn't go out" : `${t.welcome_not_sent.count} welcomes didn't go out`}</p>
                   <div className="mt-1 flex items-center gap-2">
                     <p className="line-clamp-2 min-w-0 flex-1 text-xs text-muted">{t.welcome_not_sent.why || "The first message to a new lead failed."}</p>
@@ -275,11 +297,11 @@ function Today({ t, error, onRetry, isClient, greeting }) {
 
         {!isClient && (
           <div className="flex min-h-0 flex-col gap-3">
-            <section aria-labelledby="src-h" className={card}>
+            <section aria-labelledby="src-h" className={cx(card, "shrink-0")}>
               <H id="src-h">Where leads came from</H>
               {mix.length ? (
                 <ul className="mt-1 space-y-2">
-                  {mix.slice(0, 4).map((m) => (
+                  {mix.slice(0, 5).map((m) => (
                     <li key={m.src} className="grid grid-cols-[6.5rem_minmax(0,1fr)_auto] items-center gap-2.5 text-sm">
                       <span className="truncate text-ink">{SOURCE_NAME[m.src] || m.src}</span>
                       <span className="h-2 overflow-hidden rounded-full bg-surface-2"><span className="block h-full rounded-full bg-brand" style={{ width: `${(m.n / mixMax) * 100}%` }} /></span>
@@ -289,11 +311,11 @@ function Today({ t, error, onRetry, isClient, greeting }) {
                 </ul>
               ) : <p className="py-1 text-sm text-muted">No leads this week yet.</p>}
             </section>
-            <section aria-labelledby="pipe-h" className={card}>
+            <section aria-labelledby="pipe-h" className={cx(card, "shrink-0")}>
               <H id="pipe-h" right={<Link to="/app/leads" className="text-xs font-medium text-brand hover:underline">All leads</Link>}>Pipeline</H>
               {total > 0 ? (
                 <>
-                  <div className="mt-1 flex h-7 overflow-hidden rounded-lg">
+                  <div className="mt-1 flex h-8 overflow-hidden rounded-lg">
                     {STAGES.map(([s, label], i) => at[i] > 0 && (
                       <Link key={s} to={`/app/leads?stage=${s}`} style={{ flexGrow: at[i] }} title={`${label}: ${at[i]}`}
                         className={cx("flex min-w-8 basis-0 items-center justify-center text-xs font-semibold tabular-nums hover:opacity-80", STAGE_FILL[i], i >= 2 ? "text-white" : "text-strong")}>{at[i]}</Link>
@@ -307,6 +329,17 @@ function Today({ t, error, onRetry, isClient, greeting }) {
                 </>
               ) : <p className="py-1 text-sm text-muted">No leads yet.</p>}
             </section>
+            <section aria-labelledby="day-h" className={cx(card, "min-h-0 flex-1 [@media(max-height:860px)]:lg:hidden")}>
+              <H id="day-h" right={<span className="text-xs text-muted">last 14 days</span>}>Leads by day</H>
+              <div className="mt-2 flex min-h-16 flex-1 items-end gap-1" role="img" aria-label={`Leads by day, last 14 days: ${byDay14.join(", ")}`}>
+                {byDay14.map((v, i) => (
+                  <div key={days14[i]} className="flex h-full min-w-0 flex-1 flex-col justify-end" title={`${new Date(days14[i]).toLocaleDateString(undefined, { day: "numeric", month: "short" })}: ${plural(v, "lead")}`}>
+                    <div className={cx("rounded-t", i >= 7 ? "bg-brand" : "bg-brand/35")} style={{ height: `${Math.max(v ? 6 : 2, (v / max14) * 100)}%` }} />
+                  </div>
+                ))}
+              </div>
+              <div className="mt-1 flex justify-between text-xs text-muted"><span>Last week</span><span>This week</span></div>
+            </section>
           </div>
         )}
 
@@ -314,8 +347,8 @@ function Today({ t, error, onRetry, isClient, greeting }) {
           <section aria-labelledby="run-h" className={card}>
             <H id="run-h" right={<Link to="/app/results" className="text-xs font-medium text-brand hover:underline">See all</Link>}>What's running</H>
             {!ov.data ? <div className="h-32 animate-pulse rounded-lg bg-surface-2" aria-label="Loading" /> : running.length ? (
-              <ul className="min-h-0 divide-y divide-line">
-                {running.slice(0, 4).map((r) => { const [hl, dot] = r.health ? HEALTH[r.health] || HEALTH.no_data : ["Live", "bg-success"]; return (
+              <ul ref={runRef} className="min-h-0 flex-1 divide-y divide-line overflow-hidden lg:min-h-28">
+                {running.slice(0, runRows).map((r) => { const [hl, dot] = r.health ? HEALTH[r.health] || HEALTH.no_data : ["Live", "bg-success"]; return (
                   <li key={r.key}>
                     <Link to={r.to} className="group flex items-center gap-2 py-2" title={r.why || undefined}>
                       <span className="min-w-0 flex-1">
@@ -329,8 +362,8 @@ function Today({ t, error, onRetry, isClient, greeting }) {
                 ); })}
               </ul>
             ) : <p className="py-2 text-sm text-muted">Nothing is live yet. Pages and ads show here the moment they go live.</p>}
-            {running.length > 4 && <Link to="/app/results" className="text-sm font-medium text-brand hover:underline">See all {running.length} on Results</Link>}
-            <p className="mt-auto flex items-center gap-1.5 border-t border-line pt-2 text-xs text-muted">
+            {running.length > runRows && <Link to="/app/results" className="shrink-0 text-sm font-medium text-brand hover:underline">See all {running.length} on Results</Link>}
+            <p className="mt-2 flex shrink-0 items-center gap-1.5 border-t border-line pt-2 text-xs text-muted">
               {later.length ? <>Later today, AIMVA will {later.map(([, text]) => text.charAt(0).toLowerCase() + text.slice(1)).join(" and ")}.</> : "Nothing scheduled for later today."}
             </p>
           </section>
@@ -427,7 +460,7 @@ function Dashboard() {
     );
   }
   return (
-    <div className="max-w-7xl">
+    <div className={data && !starting ? "" : "max-w-6xl"}>
     <div className="min-w-0">
       {(starting || !ob || projectsLoading) && <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>

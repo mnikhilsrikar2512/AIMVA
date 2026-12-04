@@ -107,7 +107,7 @@ def today(since: Optional[str] = None, user: User = Depends(current_user), db: S
         "new": {"count": len(new), "leads": [_brief(l, act) for l in new[:5]],
                 "by_source": dict(sorted(((s, sum(1 for l in new if l.source == s)) for s in {l.source for l in new}),
                                          key=lambda kv: -kv[1]))},
-        "waiting": {"count": len(waiting), "leads": [_brief(l, act) for l in waiting[:5]]},
+        "waiting": {"count": len(waiting), "leads": [_brief(l, act) for l in waiting[:8]]},
         "welcome_not_sent": {"count": len(unsent), "lead_id": unsent[0].id if unsent else None,
                              "why": (wel.get(unsent[0].id) or {}).get("note", "") if unsent else ""},
         "won": {"count": len(won), "value": round(sum(l.value or 0 for l in won), 2)},
