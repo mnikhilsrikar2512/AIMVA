@@ -30,7 +30,7 @@ from .security import current_user, rate_limit
 
 router = APIRouter(tags=["made"])
 Kind = Literal["call_script", "campaign"]
-SCRIPT_KEYS = ("name", "language", "greeting", "instructions", "questions", "handoff_number")
+SCRIPT_KEYS = ("name", "language", "greeting", "instructions", "questions", "handoff_number", "call_types")
 CAMPAIGN_KEYS = ("name", "objective", "daily_budget", "creative", "targeting", "lead_form")
 
 # Language names an owner may write, in English or romanised, to the voice codes the call assistant speaks.

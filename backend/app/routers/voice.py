@@ -34,6 +34,113 @@ LANGS = {"en-US": "English", "en-IN": "English (India)", "hi-IN": "Hindi", "te-I
 DEFAULT_QUESTIONS = ["May I have your full name?", "What's the best phone number or email to reach you?",
                      "What are you looking for, and what's your budget?", "When would be a good time for a visit or demo?"]
 
+# ---- call types (owner, 2026-12-03): one assistant, four kinds of call, picked by itself for each call ----------------
+# Defaults live here; what the owner saves only overrides them. A new lead callback's first words and questions are the
+# assistant's greeting and questions, so an assistant made before call types talks exactly as it did.
+# {business}, {name} (the lead's first name) and {assistant} in first words are filled in on the call.
+CALL_TYPES = {
+    "new_lead": {"label": "New lead callback", "when": "Someone just left their number or asked about you.",
+                 "goal": "Say a quick hello, ask the questions, and book a time.", "opener": "", "questions": []},
+    "inbound": {"label": "Someone calls you", "when": "A lead or customer rings your business number.",
+                "goal": ("Be a helpful receptionist: answer their question first from the business facts, then get their "
+                         "name, best number and what they need, and offer to book a time."),
+                "opener": "Hi, thank you for calling {business}!",
+                "questions": ["How can I help you today?", "May I have your name?", "What's the best number to reach you on?",
+                              "Would you like to book a time to visit or talk?"]},
+    "reminder": {"label": "Appointment reminder", "when": "They have a visit booked in the next two days.",
+                 "goal": ("Keep it short: check they can still make the booked time. If yes, confirm and say bye. If not, "
+                          "find another time that suits them."),
+                 "opener": "Hi {name}, this is {assistant} from {business}.",
+                 "questions": ["Can you still make it?", "What day and time would suit you better?"]},
+    "winback": {"label": "Old lead check-in", "when": "They asked about you a month or more ago, or were marked lost.",
+                "goal": ("Light and friendly, no pressure: are they still looking, has anything changed, and offer a time "
+                         "if they're interested. If they say no, thank them warmly and end the call."),
+                "opener": "Hi {name}, this is {assistant} from {business}.",
+                "questions": ["Are you still looking, or have your plans changed?",
+                              "If you're interested, when would be a good time to visit or talk?"]},
+}
+REMINDER_WITHIN = timedelta(hours=48)  # a visit booked this soon gets a reminder call instead of the usual call
+WINBACK_AFTER = timedelta(days=30)     # nothing heard from them for this long: a light check-in
+
+
+def call_type(agent: VoiceAgent, kind: Optional[str]) -> dict:
+    """One call type of this assistant: the defaults above with the owner's saved changes on top."""
+    kind = kind if kind in CALL_TYPES else "new_lead"
+    base = CALL_TYPES[kind]
+    saved = ((getattr(agent, "call_types", None) or {}).get(kind) or {})
+    out = {"key": kind, "label": base["label"], "when": base["when"], "goal": (saved.get("goal") or "").strip() or base["goal"],
+           "on": kind == "new_lead" or saved.get("on") is not False, "custom_goal": bool((saved.get("goal") or "").strip())}
+    if kind == "new_lead":
+        out["opener"], out["questions"] = agent.greeting or "", list(agent.questions or [])
+    else:
+        out["opener"] = (saved.get("opener") or "").strip() or base["opener"]
+        qs = [q.strip() for q in (saved.get("questions") or []) if isinstance(q, str) and q.strip()]
+        out["questions"] = qs or list(base["questions"])
+    return out
+
+
+def call_kind(call: Call) -> str:
+    return getattr(call, "kind", None) if getattr(call, "kind", None) in CALL_TYPES else "new_lead"
+
+
+def _questions(agent: VoiceAgent, call: Call) -> list:
+    """The questions this call asks: its type's (a new lead callback's are the assistant's own questions)."""
+    return call_type(agent, call_kind(call))["questions"]
+
+
+def _clean_types(raw) -> Optional[dict]:
+    """What the owner sent for the call types, kept only where it is one of the four keys and a known field."""
+    if not isinstance(raw, dict):
+        return None
+    out = {}
+    for k, v in raw.items():
+        if k not in CALL_TYPES or not isinstance(v, dict):
+            continue
+        keep = {f: v[f] for f in ("opener", "goal") if isinstance(v.get(f), str)}
+        if isinstance(v.get("questions"), list):
+            keep["questions"] = [q.strip()[:300] for q in v["questions"] if isinstance(q, str) and q.strip()][:12]
+        if isinstance(v.get("on"), bool):
+            keep["on"] = v["on"]
+        out[k] = keep
+    return out
+
+
+def _upcoming_visit(db: Session, user_id: int, lead):
+    """Their next booked visit, if it is within the reminder window (a booked call back is the call itself)."""
+    from .. import booking as B
+    b = B.upcoming_for(db, user_id, lead)
+    now = B.now()
+    return b if b and b.kind != "callback" and now < b.starts_at <= now + REMINDER_WITHIN else None
+
+
+def _last_contact(db: Session, lead):
+    """When we last heard from or spoke to them: their enquiry, a call, a booking or a WhatsApp message."""
+    from ..models import Booking, WaMessage
+    times = [lead.created_at, db.scalar(select(Call.created_at).where(Call.lead_id == lead.id).order_by(Call.created_at.desc())),
+             db.scalar(select(Booking.created_at).where(Booking.lead_id == lead.id).order_by(Booking.created_at.desc()))]
+    digits = re.sub(r"\D", "", lead.phone or "")[-10:]
+    if len(digits) >= 8:
+        times.append(db.scalar(select(WaMessage.created_at).where(WaMessage.user_id == lead.user_id, WaMessage.contact.like(f"%{digits}"))
+                               .order_by(WaMessage.created_at.desc())))
+    return max(t for t in times if t)
+
+
+def pick_kind(db: Session, agent: VoiceAgent, lead=None, inbound: bool = False) -> str:
+    """Which call this is: they rang us; a visit is coming up; they went quiet a month ago or were lost; else a new lead.
+    A type the owner switched off falls back to the new lead callback."""
+    from .. import booking as B
+    if inbound:
+        kind = "inbound"
+    elif lead is None:
+        kind = "new_lead"
+    elif _upcoming_visit(db, agent.user_id, lead):
+        kind = "reminder"
+    elif lead.stage == "lost" or (lead.created_at and _last_contact(db, lead) <= B.now() - WINBACK_AFTER):
+        kind = "winback"
+    else:
+        kind = "new_lead"
+    return kind if call_type(agent, kind)["on"] else "new_lead"
+
 
 class AgentIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
@@ -42,16 +149,40 @@ class AgentIn(BaseModel):
     instructions: str = "You are a friendly, concise sales assistant. Keep replies under 2 sentences."
     questions: List[str] = DEFAULT_QUESTIONS
     handoff_number: str = ""
+    call_types: Optional[dict] = None  # {kind: {opener, goal, questions, on}}; left out = unchanged
 
 
 def agent_out(a: VoiceAgent) -> dict:
+    types = {k: {f: v for f, v in call_type(a, k).items() if f != "custom_goal"} for k in CALL_TYPES}
     return {"id": a.id, "name": a.name, "language": a.language, "greeting": a.greeting,
             "instructions": a.instructions, "questions": a.questions, "handoff_number": a.handoff_number,
-            "enabled": a.enabled is not False, "voice": speech.voice_or_default(a.voice or ""), "created_at": a.created_at.isoformat()}
+            "enabled": a.enabled is not False, "voice": speech.voice_or_default(a.voice or ""), "created_at": a.created_at.isoformat(),
+            "call_types": types}
+
+
+def _apply(a: VoiceAgent, body: AgentIn) -> None:
+    """Save the script. A new lead callback's first words and questions are the assistant's greeting and questions."""
+    data = body.model_dump()
+    types = _clean_types(data.pop("call_types", None))
+    for k, v in data.items():
+        setattr(a, k, v)
+    if types is None:
+        return
+    # a new lead callback is always on, and its first words and questions are edited as greeting and questions
+    nl = types.get("new_lead") or {}
+    for f in ("opener", "questions", "on"):
+        nl.pop(f, None)
+    for k, v in types.items():  # what equals the default isn't stored, so a better default later still reaches it
+        for f in [f for f in v if f in ("opener", "goal", "questions") and (v[f] == CALL_TYPES[k][f] or not v[f])]:
+            del v[f]
+        if v.get("on") is True:
+            del v["on"]
+    merged = {k: v for k, v in {**(a.call_types or {}), **types}.items() if v}
+    a.call_types = merged or None
 
 
 def call_out(c: Call) -> dict:
-    return {"id": c.id, "agent_id": c.agent_id, "lead_id": c.lead_id, "channel": c.channel, "to_number": c.to_number,
+    return {"id": c.id, "agent_id": c.agent_id, "kind": call_kind(c), "lead_id": c.lead_id, "channel": c.channel, "to_number": c.to_number,
             "transcript": c.transcript, "sentiment": c.sentiment, "answers": c.answers, "status": c.status,
             "created_at": c.created_at.isoformat(), "incoming": bool(c.transcript and c.transcript[0].get("incoming")),
             "notes": call_notes.notes(c),  # what was said, in the owner's language; the transcript stays as it was said
@@ -83,7 +214,8 @@ def list_agents(user: User = Depends(current_user), db: Session = Depends(get_db
 
 @router.post("/api/voice/agents")
 def create_agent(body: AgentIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    a = VoiceAgent(user_id=user.id, **body.model_dump())
+    a = VoiceAgent(user_id=user.id)
+    _apply(a, body)
     db.add(a)
     db.commit()
     return agent_out(a)
@@ -94,8 +226,7 @@ def update_agent(aid: int, body: AgentIn, user: User = Depends(current_user), db
     from .. import made
     a = _agent(db, user, aid)
     before = made.snapshot("call_script", a)
-    for k, v in body.model_dump().items():
-        setattr(a, k, v)
+    _apply(a, body)
     if made.snapshot("call_script", a) != before:  # a hand edit is a version in the changes panel too
         made.record(db, "call_script", a, getattr(getattr(getattr(req, "state", None), "person", None), "id", None), note="Edited by hand")
     db.commit()
@@ -238,15 +369,51 @@ def quiet_line(code: str, quiet: int) -> str:
     return lines[min(quiet, len(lines)) - 1] if quiet <= MAX_SILENCE else lines[-1]
 
 
-def outbound_opening(db: Session, agent: VoiceAgent, lead=None) -> str:
-    """Who is calling, from where, that it's an AI assistant and why, then permission to carry on."""
+def _fill(text: str, **vals) -> str:
+    """First words with {business}, {name} and {assistant} filled in; an unknown name is simply left out."""
+    for k, v in vals.items():
+        text = text.replace("{" + k + "}", v) if v else re.sub(r"\s*\{" + k + r"\}", "", text)
+    return text.strip()
+
+
+def outbound_opening(db: Session, agent: VoiceAgent, lead=None, kind: str = "new_lead", booking=None) -> str:
+    """Who is calling, from where, that it's an AI assistant and why, then permission to carry on (a reminder asks
+    straight away whether they can still make it)."""
     from ..made import _business
     user = db.get(User, agent.user_id)
     business = (_business(user) if user else "") or "the business"
     name = ((getattr(lead, "name", "") or "").split() or [""])[0]
-    hello = (agent.greeting or "").strip() or f"Hi{' ' + name if name else ''}, this is {agent.name or 'the assistant'} from {business}."
+    t = call_type(agent, kind)
+    who = agent.name or "the assistant"
+    hello = _fill(t["opener"], business=business, name=name, assistant=who) or \
+        f"Hi{' ' + name if name else ''}, this is {who} from {business}."
+    if t["key"] == "reminder":
+        from .. import booking as B
+        when = ""
+        if booking is not None:
+            lab = B.label(booking.starts_at)
+            when = f" booked for {lab[0].lower() + lab[1:] if lab.startswith(('Today', 'Tomorrow')) else lab}"
+        first = t["questions"][0] if t["questions"] else "Can you still make it?"
+        return f"{hello} I'm {business}'s AI assistant, calling about your visit{when}. {first}"
+    if t["key"] == "winback":
+        return (f"{hello} I'm {business}'s AI assistant, just checking in since you asked about us a while back. "
+                "Is now a good time for a quick chat?")
     return (f"{hello} I'm {business}'s AI assistant, calling about your enquiry. "
             "Is now a good time for a quick two-minute chat?")
+
+
+def _first_turn(db: Session, agent: VoiceAgent, kind: str, lead=None, inbound: bool = False, lang: Optional[str] = None) -> dict:
+    """The call's opening line and what it waits for: permission to talk, an answer to the reminder, or (when they
+    rang us) what they need."""
+    if inbound:
+        t = {"role": "agent", "text": incoming_greeting(db, agent, kind), "incoming": True}
+    elif kind == "reminder":
+        b = _upcoming_visit(db, agent.user_id, lead) if lead is not None else None
+        t = {"role": "agent", "text": outbound_opening(db, agent, lead, kind, b),
+             **({"booking": {"id": b.id, "at": b.starts_at.isoformat()}} if b else {})}
+    else:
+        t = {"role": "agent", "text": outbound_opening(db, agent, lead, kind), "permission": "asked"}
+    return {**t, **({"lang": lang} if lang else {})}
 
 
 def _end(call: Call, status: str, reply: str) -> str:
@@ -280,12 +447,33 @@ def _rule_reply(db: Session, agent: VoiceAgent, call: Call, text: str) -> Option
     return None
 
 
+# A reminder's "yes" must not be "no problem, but I can't come"; a check-in's "no" must not be "not decided yet".
+CANT_COME = re.compile(r"^\s*(no|nope|nah)\b|can'?t|cannot|won'?t|not able|unable|reschedul|another (day|time)|change|"
+                       r"nahi|nahin|kudaradu|mudiyadu|aagalla", re.I)
+NOT_LOOKING = re.compile(r"^\s*(no|nope|nah)\b|not (looking|anymore|any more|now)|no longer|already (bought|found|got|booked|took)|"
+                         r"found (one|something|another|a)|bought|went with", re.I)
+
+
+def _type_reply(agent: VoiceAgent, call: Call, q: Optional[str], text: str) -> Optional[str]:
+    """What a reminder or a check-in says straight after the answer to its first question, or None to carry on."""
+    kind, qs = call_kind(call), _questions(agent, call)
+    if not q or not qs or q != qs[0]:
+        return None
+    if kind == "reminder" and YES.search(text or "") and not CANT_COME.search(text or ""):
+        return _end(call, "completed", "Great, we'll see you then. Thanks, and have a good day. Goodbye!")
+    if kind == "winback" and (NOT_LOOKING.search(text or "") or NOT_INTERESTED.search(text or "")):
+        return _end(call, "declined", "No problem at all, thanks for letting me know. If anything changes, we're just a call "
+                                      "away. Have a good day. Goodbye!")
+    return None
+
+
 def _record(agent: VoiceAgent, call: Call, user_text: str) -> Optional[str]:
     """Save their words as the answer to the current question; the question, or None (a question back isn't one)."""
     asked = [t for t in call.transcript if t["role"] == "agent"]
     q_idx = len(call.answers)
-    if q_idx < len(agent.questions) and asked and not _asks(user_text):
-        q = agent.questions[q_idx]
+    questions = _questions(agent, call)
+    if q_idx < len(questions) and asked and not _asks(user_text):
+        q = questions[q_idx]
         call.answers = {**call.answers, q: user_text}
         return q
     return None
@@ -296,7 +484,8 @@ def _next_reply(agent: VoiceAgent, call: Call, user_text: str, write=None, facts
         _record(agent, call, user_text)
     asked = [t for t in call.transcript if t["role"] == "agent"]
     q_idx = len(call.answers)
-    remaining = agent.questions[q_idx:]
+    t = call_type(agent, call_kind(call))
+    remaining = t["questions"][q_idx:]
     history = "\n".join(f"{t['role']}: {t['text']}" for t in call.transcript[-12:])
     lang = ai_registry.voice_languages().get(call_lang(agent, call), LANGS.get(agent.language, "English"))
     if remaining:
@@ -317,6 +506,8 @@ def _next_reply(agent: VoiceAgent, call: Call, user_text: str, write=None, facts
     name = next((a.split()[0] for q, a in (call.answers or {}).items() if re.search(r"\bname\b", q, re.I) and a.strip()), "")
     if name and said and re.search(rf"\b{re.escape(name)}\b", said[0], re.I):
         task += f" Don't say {name}'s name in this reply."
+    if t["key"] != "new_lead" or t["custom_goal"]:  # an assistant from before call types gets the same prompt as before
+        task = f"This call is a {t['label'].lower()}. Its goal: {t['goal']}\n{task}"
     ai = write and write(f"Conversation so far:\n{history}\nuser: {user_text}\n\n"
              + (f"Facts about the business (the only things you may state): {facts}\n" if facts else "")
              + f"{task}\n{OFF_SCRIPT}\nReply in {lang} as the agent. {SAME_TONE.format(lang=lang, spoken=SPOKEN)}",
@@ -383,18 +574,22 @@ def _process_turn(db: Session, agent: VoiceAgent, call: Call, text: str, written
             q, offer = None, offered  # neither yes, no nor another time: ask once more
         else:
             q = _record(agent, call, text)
-        if q and TIME_QUESTION.search(q):
-            offer = _check_time(db, agent, call, q, text)
-        if offer:
-            reply = offer["say"]
+        typed = _type_reply(agent, call, q, text)
+        if typed:
+            reply = typed
         else:
-            reply = _next_reply(agent, call, text, writer(db, agent.user_id, agent="call_assistant"), business_facts(db, agent.user_id),
-                                record=False)
-        if len(call.answers) >= len(agent.questions):
-            if _asks(reply) and not wrapping:
-                wrap = True  # it asked them something: hear the answer before hanging up
+            if q and TIME_QUESTION.search(q):
+                offer = _check_time(db, agent, call, q, text)
+            if offer:
+                reply = offer["say"]
             else:
-                call.status = "completed"
+                reply = _next_reply(agent, call, text, writer(db, agent.user_id, agent="call_assistant"),
+                                    business_facts(db, agent.user_id), record=False)
+            if len(call.answers) >= len(_questions(agent, call)):
+                if _asks(reply) and not wrapping:
+                    wrap = True  # it asked them something: hear the answer before hanging up
+                else:
+                    call.status = "completed"
     extra = {**({"wrap": True} if wrap else {}), **({"offer": offer} if offer and not wrap else {})}
     call.transcript = call.transcript + [{"role": "agent", "text": reply, **extra}]
     db.commit()
@@ -505,9 +700,15 @@ def _book_from_call(db: Session, user_id: int, call: Call) -> None:
         return
     at, kind = datetime.fromisoformat(agreed["at"]), agreed.get("kind") or _kind(question)
     phone = (lead.phone if lead else "") or call.to_number or ""
+    from ..models import Booking
+    reminded = (call.transcript[0].get("booking") or {}) if call.transcript else {}
+    old = db.get(Booking, reminded["id"]) if reminded.get("id") else None
     try:
-        b = B.book(db, user, at, kind=kind, lead=lead, source="call", name=(lead.name if lead else ""), phone=phone,
-                   note=f"Agreed on a call: {text[:200]}")
+        if old and old.user_id == user_id and old.status in B.ACTIVE:  # a reminder call: their visit moves, no second booking
+            b = B.move(db, user, old, at, by="call")
+        else:
+            b = B.book(db, user, at, kind=kind, lead=lead, source="call", name=(lead.name if lead else ""), phone=phone,
+                       note=f"Agreed on a call: {text[:200]}")
     except B.SlotTaken:  # someone took it in the minutes since
         if lead:
             add_event(db, lead, "call", "Agreed time was taken meanwhile", f"They agreed to {B.label(at)}. Offer them another time.")
@@ -558,17 +759,22 @@ def _browser_audio(agent: VoiceAgent, call: Call, text: str) -> Optional[str]:
     return speech.stream_url(text, code, getattr(agent, "voice", "") or "") if speech.speaks(code) else None
 
 
-def incoming_greeting(db: Session, agent: VoiceAgent) -> str:
+def incoming_greeting(db: Session, agent: VoiceAgent, kind: str = "inbound") -> str:
     """Someone rang the business: the assistant answers as the business, not as a caller ("...calling from...")."""
     from ..made import _business
     user = db.get(User, agent.user_id)
-    first = agent.questions[0] if agent.questions else "How can I help you today?"
+    t = call_type(agent, kind)
+    first = t["questions"][0] if t["questions"] else "How can I help you today?"
     business = _business(user) if user else "us"
+    if t["key"] == "inbound":
+        hello = _fill(t["opener"], business=business, name="", assistant=agent.name or "")
+        return f"{hello} I'm {business}'s AI assistant. {first}".strip()
     return f"Hello, thank you for calling {business}. I'm {business}'s AI assistant, and I can help you right away. {first}".strip()
 
 
 class StartIn(BaseModel):
     incoming: bool = False  # practise a call where the lead rings you
+    kind: Optional[str] = None  # try one call type: new_lead | inbound | reminder | winback
 
 
 @router.post("/api/voice/agents/{aid}/calls")
@@ -576,11 +782,10 @@ def start_call(aid: int, body: Optional[StartIn] = None, user: User = Depends(cu
     a = _agent(db, user, aid)
     from .. import usage
     usage.check_call(db, user)  # practice calls use the same voice and AI as real ones
-    first = a.questions[0] if a.questions else "How can I help you today?"
-    incoming = bool(body and body.incoming)
-    greeting = incoming_greeting(db, a) if incoming else outbound_opening(db, a)
-    c = Call(user_id=user.id, agent_id=a.id, channel="browser",
-             transcript=[{"role": "agent", "text": greeting, **({"incoming": True} if incoming else {"permission": "asked"})}])
+    kind = body.kind if body and body.kind in CALL_TYPES else ("inbound" if body and body.incoming else "new_lead")
+    first = _first_turn(db, a, kind, inbound=kind == "inbound")  # a practice call tries the type even when it's switched off
+    greeting = first["text"]
+    c = Call(user_id=user.id, agent_id=a.id, channel="browser", kind=kind, transcript=[first])
     db.add(c)
     db.commit()
     return {"reply": greeting, "audio_url": _browser_audio(a, c, greeting), "listens": speech.listens(), "call": call_out(c)}
@@ -694,7 +899,8 @@ def _dial(db: Session, c: Call) -> None:
         raise refused("Your phone line (Twilio)", r, "the call")
 
 
-def place_phone_call(db: Session, user: User, agent: VoiceAgent, to: str, lead_id: Optional[int] = None) -> Call:
+def place_phone_call(db: Session, user: User, agent: VoiceAgent, to: str, lead_id: Optional[int] = None,
+                     kind: Optional[str] = None) -> Call:
     """Phone `to` with this agent now, or, outside 9 am to 9 pm in the lead's time, save it as "scheduled"
     so the scheduler places it when their calling hours open (call_hours.py). Never dropped."""
     from .. import opt_out
@@ -708,15 +914,15 @@ def place_phone_call(db: Session, user: User, agent: VoiceAgent, to: str, lead_i
         waiting = db.scalar(select(Call).where(Call.user_id == user.id, Call.status == "scheduled", Call.to_number == to))
         if waiting:  # pressing "AI call" twice at night still makes one call in the morning
             return waiting
-    first = agent.questions[0] if agent.questions else ""
     from ..models import Lead
     lead = db.get(Lead, lead_id) if lead_id else None
     if lead and lead.user_id != user.id:  # never tie a call to (or greet with the name of) another project's lead
         lead, lead_id = None, None
     lang = speech.call_language(agent.language, (lead.message if lead else "") or "", written=True)
-    c = Call(user_id=user.id, agent_id=agent.id, channel="phone", to_number=to, lead_id=lead_id,
+    kind = kind if kind in CALL_TYPES and kind != "inbound" else pick_kind(db, agent, lead)
+    c = Call(user_id=user.id, agent_id=agent.id, channel="phone", to_number=to, lead_id=lead_id, kind=kind,
              status="active" if call_hours.is_open(to) else "scheduled", created_at=call_hours.now(),
-             transcript=[{"role": "agent", "text": outbound_opening(db, agent, lead), "lang": lang, "permission": "asked"}])
+             transcript=[_first_turn(db, agent, kind, lead, lang=lang)])
     db.add(c)
     db.commit()
     if c.status == "active":
@@ -864,8 +1070,9 @@ def twilio_incoming(token: str, From: str = Form(""), tw: TwilioRequest = Depend
     digits = re.sub(r"\D", "", From)[-10:]
     lead = db.scalar(select(Lead).where(Lead.user_id == uid, Lead.phone.like(f"%{digits}")).order_by(Lead.id.desc())) if len(digits) >= 8 else None
     lang = speech.call_language(agent.language, (lead.message if lead else "") or "", written=True)
+    kind = pick_kind(db, agent, lead, inbound=True)
     c = Call(user_id=uid, agent_id=agent.id, channel="phone", to_number=From[:40], lead_id=lead.id if lead else None, status="active",
-             transcript=[{"role": "agent", "text": incoming_greeting(db, agent), "lang": lang, "incoming": True}])
+             kind=kind, transcript=[_first_turn(db, agent, kind, lead, inbound=True, lang=lang)])
     db.add(c)
     db.commit()
     return _twiml(agent, c, c.transcript[0]["text"], True)
