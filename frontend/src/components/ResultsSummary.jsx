@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ArrowDownRight, ArrowUpRight, ChevronDown, Lightbulb } from "lucide-react";
 import { cx } from "./ui";
 import { Tooltip } from "./shadcn/tooltip";
+import { TONE, deltaTone } from "../lib/tone";
 
 /**
  * Results, read top to bottom (owner 2026-11-29: "it is not systematic and is not showing itself as a result"):
@@ -43,15 +44,15 @@ export function Headline({ f, project }) {
   );
 }
 
-function Delta({ now, before, invert, days }) {
+export function Delta({ now, before, invert, days }) {
   const v = change(now, before);
+  const t = TONE[deltaTone(v, invert ? "down" : "up")];  // green better, red worse, yellow about the same or nothing before
   if (v === null) return <span className="text-xs text-muted">none before</span>;
   if (v === 0) return <span className="text-xs text-muted">same as before</span>;
   const up = v > 0;
-  const good = invert ? !up : up;
   const I = up ? ArrowUpRight : ArrowDownRight;
   return (
-    <span className={cx("inline-flex items-center gap-0.5 text-xs font-semibold tabular-nums", good ? "text-brand" : "text-danger")}>
+    <span className={cx("inline-flex items-center gap-0.5 text-xs font-semibold tabular-nums", t.text)}>
       <I className="size-3.5" aria-hidden />{Math.abs(v)}%<span className="ml-1 hidden font-normal text-muted sm:inline">vs the {days} days before</span>
     </span>
   );

@@ -90,7 +90,7 @@ function WeekGrid({ anchor, todayKey, byDay, offset, onOpen }) {
           </div>
         ))}
         <div className="relative" style={{ height: (to - from) * ROW }}>
-          {Array.from({ length: to - from }, (_, i) => <span key={i} className="absolute right-2 text-[11px] tabular-nums text-muted" style={{ top: i * ROW - 7 }}>{i ? `${String(from + i).padStart(2, "0")}:00` : ""}</span>)}
+          {Array.from({ length: to - from }, (_, i) => <span key={i} className="absolute right-2 text-xs tabular-nums text-muted" style={{ top: i * ROW - 7 }}>{i ? `${String(from + i).padStart(2, "0")}:00` : ""}</span>)}
         </div>
         {keys.map((k) => (
           <div key={k} className="relative border-l border-line" style={{ height: (to - from) * ROW, backgroundImage: `repeating-linear-gradient(to bottom, transparent 0 ${ROW - 1}px, var(--color-line) ${ROW - 1}px ${ROW}px)` }}>

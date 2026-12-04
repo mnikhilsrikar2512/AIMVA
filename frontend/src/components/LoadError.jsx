@@ -17,7 +17,7 @@ export function LoadError({ error, what = "this", onRetry, compact, className })
   if (compact) return (
     <div role="alert" className={cx("flex flex-col items-center justify-center px-4 py-10 text-center", className)}>
       <div className="mb-3 grid size-10 place-items-center rounded-xl bg-surface-2 text-muted"><CloudOff className="size-5" /></div>
-      <p className="text-[15px] font-semibold text-strong">Couldn't load {what}</p>
+      <p className="text-body-lg font-semibold text-strong">Couldn't load {what}</p>
       <p className="mt-1 max-w-sm text-sm text-muted">{reason(error)}</p>
       {retry && <Button size="sm" variant="ghost" className="mt-4" onClick={onRetry}><RotateCw className="size-4" /> Try again</Button>}
     </div>
@@ -26,7 +26,7 @@ export function LoadError({ error, what = "this", onRetry, compact, className })
   return (
     <div role="alert" className={cx("flex flex-col items-center px-1 py-10 text-center", className)}>
       <Mascot stage mood="sorry" size={stageSize(150, 110)} />
-      <p className="mt-3 text-[15px] font-semibold text-strong">Couldn't load {what}</p>
+      <p className="mt-3 text-body-lg font-semibold text-strong">Couldn't load {what}</p>
       <p className="mt-1 max-w-sm text-sm text-muted">{reason(error)}</p>
       {retry && <Button size="sm" variant="ghost" className="mt-3" onClick={onRetry}><RotateCw className="size-4" /> Try again</Button>}
     </div>

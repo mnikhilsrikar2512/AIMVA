@@ -84,7 +84,7 @@ function CallTypes({ agent, save }) {
           <dt className="pt-1 text-muted">Goal</dt>
           <dd><EditLine label={`${t.label} goal`} value={t.goal} multiline onSave={(v) => saveType({ goal: v })} className="text-ink" /></dd>
         </dl>
-        <ol className="mt-3 space-y-1 border-l-2 border-line pl-3 text-[15px] leading-relaxed">
+        <ol className="mt-3 space-y-1 border-l-2 border-line pl-3 text-body-lg leading-relaxed">
           <li><EditLine label="First words" value={t.opener} multiline onSave={(v) => saveType({ opener: v })} className="text-strong" /></li>
           {t.questions.map((q, i) => (
             <li key={`${kind}-${i}-${q}`} className="flex items-start gap-1">
@@ -329,7 +329,7 @@ function TestCall({ agent, onEnded }) {
       <div className="mt-4 min-h-0 flex-1 space-y-1.5 overflow-y-auto rounded-md bg-surface-2/60 p-3">
         {messages.map((m, i) => (
           <div key={i} className={cx("flex", m.role === "user" ? "justify-end" : "justify-start")}>
-            <p className={cx("max-w-[80%] rounded-2xl px-3.5 py-2 text-[15px] leading-relaxed", m.role === "agent" ? "rounded-bl-sm bg-surface text-ink" : "rounded-br-sm bg-accent-soft text-strong")}>{m.text}</p>
+            <p className={cx("max-w-[80%] rounded-2xl px-3.5 py-2 text-body-lg leading-relaxed", m.role === "agent" ? "rounded-bl-sm bg-surface text-ink" : "rounded-br-sm bg-accent-soft text-strong")}>{m.text}</p>
           </div>
         ))}
         {!active && <p className="text-center text-xs text-muted">Practice only: nothing was saved as a lead or booking. Real calls do that.</p>}

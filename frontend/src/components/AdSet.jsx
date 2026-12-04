@@ -56,7 +56,7 @@ export default function AdSetDialog({ asset, open, onClose, onMade }) {
               <img src={asset.url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
               {(f.headline || f.cta) && (
                 <div className={cx("absolute inset-x-0 p-3 text-white", f.position === "top" ? "top-0 bg-gradient-to-b" : "bottom-0 bg-gradient-to-t", "from-black/70 to-transparent")}>
-                  <p className="text-[13px] font-extrabold leading-tight">{f.headline}</p>
+                  <p className="text-body-sm font-extrabold leading-tight">{f.headline}</p>
                   {f.subline && <p className="mt-0.5 text-xs opacity-90">{f.subline}</p>}
                   {f.cta && <span className="mt-1.5 inline-block rounded-full px-2.5 py-1 text-xs font-bold" style={{ background: brand?.colors?.[0] || "#6d5dfc" }}>{f.cta}</span>}
                 </div>

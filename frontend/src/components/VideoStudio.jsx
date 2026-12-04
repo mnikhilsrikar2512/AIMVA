@@ -94,7 +94,7 @@ export default function VideoStudio({ video, versions = [], open, onClose, onCre
                     aria-label="Position in the video" className="absolute inset-x-0 top-1/2 w-full -translate-y-1/2 accent-brand" />
                   {dur > 0 && notes.map((n, i) => (
                     <button key={n.id} type="button" title={`${clock(n.t)} · ${n.text || "comment"}`} onClick={() => { seek(n.t); setActive(n.id); }}
-                      className="absolute top-0 grid size-4 -translate-x-1/2 place-items-center rounded-[50%_50%_50%_2px] bg-brand text-[9px] font-semibold text-white"
+                      /* design-check: allow (badge) */ className="absolute top-0 grid size-4 -translate-x-1/2 place-items-center rounded-[50%_50%_50%_2px] bg-brand text-[9px] font-semibold text-white"
                       style={{ left: `${(n.t / dur) * 100}%` }}>{i + 1}</button>
                   ))}
                 </div>
@@ -147,7 +147,7 @@ function Pin({ n, num, open, onOpen, onClose, onText, onRemove, onSend, canSend 
   return (
     <div className="group absolute" style={{ left: `${n.x * 100}%`, top: `${n.y * 100}%` }} onClick={(e) => e.stopPropagation()}>
       <button type="button" onClick={open ? onClose : onOpen} aria-label={`Comment ${num}${n.text ? `: ${n.text}` : ""}`}
-        className={cx("absolute bottom-0 left-0 grid size-6 place-items-center rounded-[50%_50%_50%_2px] text-[11px] font-semibold text-white shadow-md ring-[1.5px] ring-white",
+        className={cx("absolute bottom-0 left-0 grid size-6 place-items-center rounded-[50%_50%_50%_2px] text-xs font-semibold text-white shadow-md ring-[1.5px] ring-white",
           open ? "bg-brand" : n.text ? "bg-strong" : "bg-strong/60")}>{num}</button>
       {!open && n.text && <span className="pointer-events-none absolute bottom-7 left-0 hidden max-w-56 truncate rounded-md bg-strong px-2 py-1 text-xs text-white shadow-md group-hover:block">{n.text}</span>}
       {open && (

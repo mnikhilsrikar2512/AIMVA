@@ -50,7 +50,7 @@ export function starters({ hasPage, waiting, modules, videoOn = false }) {
   return out.slice(0, 4);
 }
 
-export function AskBox({ hasPage, waiting = 0, modules = [] }) {
+export function AskBox({ hasPage, waiting = 0, modules = [], chips: showChips = true }) {
   const navigate = useNavigate();
   const lang = readUiLang();
   const w = WORDS[lang] || WORDS.en;
@@ -125,7 +125,7 @@ export function AskBox({ hasPage, waiting = 0, modules = [] }) {
       ) : (
         <>
           <p className="mt-2 px-1 text-xs text-muted">{w.hint}</p>
-          <div className="mt-3 flex flex-wrap gap-2">
+          {showChips && <div className="mt-3 flex flex-wrap gap-2">
             {chips.map((c) => (
               <button key={c.text} type="button" disabled={busy}
                 onClick={() => (c.to ? navigate(c.to) : ask(c.text))}
@@ -133,7 +133,7 @@ export function AskBox({ hasPage, waiting = 0, modules = [] }) {
                 {c.text}
               </button>
             ))}
-          </div>
+          </div>}
         </>
       )}
     </section>

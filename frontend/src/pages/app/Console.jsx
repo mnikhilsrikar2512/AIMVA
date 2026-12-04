@@ -70,7 +70,7 @@ function LogRow({ a, onOpen }) {
         {target && (a.target_id && onOpen
           ? <button type="button" className="font-medium text-brand hover:underline" onClick={() => onOpen(a.target_id)}>{target}</button>
           : <span className="font-medium text-strong">{target}</span>)}
-        {a.reason && <span className="mt-0.5 block text-[13px] text-muted">“{a.reason}”</span>}
+        {a.reason && <span className="mt-0.5 block text-body-sm text-muted">“{a.reason}”</span>}
       </span>
     </li>
   );
@@ -152,7 +152,7 @@ function ActionDialog({ kind, customer, me, onClose, onDone }) {
 
 // ---- one customer --------------------------------------------------------------------------------------------------
 function Section({ title, children }) {
-  return <div className="min-w-0"><h3 className="mb-2 text-[13px] font-semibold text-strong">{title}</h3>{children}</div>;
+  return <div className="min-w-0"><h3 className="mb-2 text-body-sm font-semibold text-strong">{title}</h3>{children}</div>;
 }
 
 function CustomerPane({ id, me, onBack, onOpen }) {
@@ -196,16 +196,16 @@ function CustomerPane({ id, me, onBack, onOpen }) {
       <button type="button" onClick={onBack} className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted hover:text-strong lg:hidden"><ArrowLeft className="size-4" /> All customers</button>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="flex flex-wrap items-center gap-2 text-[22px] font-bold leading-tight">{p.name || p.email}{isTeam && <Chip tone="violet">Team · {ROLE_LABEL[p.staff_role]}</Chip>}</h2>
-          <p className="mt-1 text-[13px] text-muted">{person ? p.email : "Client workspace"}{p.company && p.company !== p.name ? ` · ${p.company}` : ""} · joined {day(p.created_at)} · #{p.id}</p>
+          <h2 className="flex flex-wrap items-center gap-2 text-h2 font-bold leading-tight">{p.name || p.email}{isTeam && <Chip tone="violet">Team · {ROLE_LABEL[p.staff_role]}</Chip>}</h2>
+          <p className="mt-1 text-body-sm text-muted">{person ? p.email : "Client workspace"}{p.company && p.company !== p.name ? ` · ${p.company}` : ""} · joined {day(p.created_at)} · #{p.id}</p>
         </div>
-        <p className="text-right text-[13px]"><b className="text-strong">{b.plan_name}</b><br />
+        <p className="text-right text-body-sm"><b className="text-strong">{b.plan_name}</b><br />
           <span className="text-muted">{b.trial_days_left !== null ? `${b.trial_days_left} days left` : b.processor === "manual" ? `Invoiced · renews ${day(b.period_end)}` : `Renews ${day(b.period_end)}`}</span></p>
       </div>
 
       {alerts.length > 0 && (
         <ul className="mt-4 space-y-1.5">
-          {alerts.map((a) => <li key={a} className="flex items-center gap-2 rounded-xl bg-warm-soft px-3 py-2 text-[13px] text-warm"><AlertTriangle className="size-3.5 shrink-0" />{a}</li>)}
+          {alerts.map((a) => <li key={a} className="flex items-center gap-2 rounded-xl bg-warm-soft px-3 py-2 text-body-sm text-warm"><AlertTriangle className="size-3.5 shrink-0" />{a}</li>)}
         </ul>
       )}
 
@@ -223,7 +223,7 @@ function CustomerPane({ id, me, onBack, onOpen }) {
               const pct = m.limit ? Math.min(100, Math.round((100 * m.used) / m.limit)) : 0;
               return (
                 <li key={m.meter} className="py-2">
-                  <div className="flex justify-between gap-2 text-[13px]"><span className="truncate">{m.label}</span><span className="shrink-0 font-semibold text-strong">{m.used} / {m.limit ?? "no limit"}</span></div>
+                  <div className="flex justify-between gap-2 text-body-sm"><span className="truncate">{m.label}</span><span className="shrink-0 font-semibold text-strong">{m.used} / {m.limit ?? "no limit"}</span></div>
                   {m.limit ? <div className="mt-1.5 h-[3px] rounded-full bg-surface-2"><div className={cx("h-full rounded-full", pct > 85 ? "bg-warm" : "bg-brand")} style={{ width: `${pct}%` }} /></div> : null}
                 </li>
               );
@@ -233,31 +233,31 @@ function CustomerPane({ id, me, onBack, onOpen }) {
         <Section title="Last 30 days">
           <ul className="divide-y divide-line">
             {recent.map(([label, n, note]) => (
-              <li key={label} className="flex justify-between gap-2 py-2 text-[13px]"><span>{label}</span>
+              <li key={label} className="flex justify-between gap-2 py-2 text-body-sm"><span>{label}</span>
                 <span className="text-right"><b className="text-strong">{n}</b>{note && <span className={cx("ml-1.5", /failed/.test(note) ? "text-warm" : "text-muted")}>{note}</span>}</span></li>
             ))}
           </ul>
         </Section>
         <Section title={person ? "Workspaces" : "Members"}>
-          {(person ? c.workspaces : c.members).length === 0 && c.invites.length === 0 ? <p className="text-[13px] text-muted">{person ? "Only their own account." : "No members."}</p> : (
+          {(person ? c.workspaces : c.members).length === 0 && c.invites.length === 0 ? <p className="text-body-sm text-muted">{person ? "Only their own account." : "No members."}</p> : (
             <ul className="divide-y divide-line">
               {person
-                ? c.workspaces.map((w) => <li key={w.id} className="flex justify-between gap-2 py-2 text-[13px]"><button type="button" className="truncate text-brand hover:underline" onClick={() => onOpen(w.id)}>{w.name}</button><span className="text-muted">{w.role}</span></li>)
-                : c.members.map((m) => <li key={m.email} className="flex justify-between gap-2 py-2 text-[13px]"><span className="truncate">{m.email}</span><span className="text-muted">{m.role}</span></li>)}
-              {c.invites.map((i) => <li key={i.email} className="flex justify-between gap-2 py-2 text-[13px] text-muted"><span className="truncate">{i.email}</span><span>{i.role} · invited</span></li>)}
+                ? c.workspaces.map((w) => <li key={w.id} className="flex justify-between gap-2 py-2 text-body-sm"><button type="button" className="truncate text-brand hover:underline" onClick={() => onOpen(w.id)}>{w.name}</button><span className="text-muted">{w.role}</span></li>)
+                : c.members.map((m) => <li key={m.email} className="flex justify-between gap-2 py-2 text-body-sm"><span className="truncate">{m.email}</span><span className="text-muted">{m.role}</span></li>)}
+              {c.invites.map((i) => <li key={i.email} className="flex justify-between gap-2 py-2 text-body-sm text-muted"><span className="truncate">{i.email}</span><span>{i.role} · invited</span></li>)}
             </ul>
           )}
-          <h3 className="mb-2 mt-5 text-[13px] font-semibold text-strong">Connected</h3>
-          {c.connected.length ? <div className="flex flex-wrap gap-1.5">{c.connected.map((k) => <Chip key={k}>{k}</Chip>)}</div> : <p className="text-[13px] text-muted">Nothing connected.</p>}
+          <h3 className="mb-2 mt-5 text-body-sm font-semibold text-strong">Connected</h3>
+          {c.connected.length ? <div className="flex flex-wrap gap-1.5">{c.connected.map((k) => <Chip key={k}>{k}</Chip>)}</div> : <p className="text-body-sm text-muted">Nothing connected.</p>}
           {c.credits.length > 0 && (<>
-            <h3 className="mb-2 mt-5 text-[13px] font-semibold text-strong">Extra credits</h3>
+            <h3 className="mb-2 mt-5 text-body-sm font-semibold text-strong">Extra credits</h3>
             <ul className="divide-y divide-line">
-              {c.credits.map((g, i) => <li key={i} className="py-2 text-[13px]"><span className="text-strong">{g.quantity} {METER_LABEL[g.meter] || g.meter}</span> <span className="text-muted">until {day(g.expires_at)}</span>{g.note && <span className="block text-xs text-muted">{g.note}</span>}</li>)}
+              {c.credits.map((g, i) => <li key={i} className="py-2 text-body-sm"><span className="text-strong">{g.quantity} {METER_LABEL[g.meter] || g.meter}</span> <span className="text-muted">until {day(g.expires_at)}</span>{g.note && <span className="block text-xs text-muted">{g.note}</span>}</li>)}
             </ul>
           </>)}
         </Section>
         <Section title="History">
-          {c.history.length === 0 ? <p className="text-[13px] text-muted">Nobody on the team has changed anything here.</p> : (
+          {c.history.length === 0 ? <p className="text-body-sm text-muted">Nobody on the team has changed anything here.</p> : (
             <ul className="divide-y divide-line">{c.history.map((a) => <LogRow key={a.id} a={a} />)}</ul>
           )}
         </Section>
@@ -433,7 +433,7 @@ function Team() {
       <p className="-mt-3 text-xs text-muted">Their role counts once they sign up and verify this email.</p>
 
       <div>
-        <h2 className="mb-1 text-[13px] font-semibold text-strong">Owners</h2>
+        <h2 className="mb-1 text-body-sm font-semibold text-strong">Owners</h2>
         <p className="mb-2 text-xs text-muted">Set on the server (ADMIN_EMAILS). The app can't add or remove owners.</p>
         <ul className="card divide-y divide-line px-4 sm:px-5">
           {data.owners.map((o) => (
@@ -446,7 +446,7 @@ function Team() {
       </div>
 
       <div>
-        <h2 className="mb-2 text-[13px] font-semibold text-strong">Teammates</h2>
+        <h2 className="mb-2 text-body-sm font-semibold text-strong">Teammates</h2>
         {data.members.length === 0 ? <p className="text-sm text-muted">No one yet. Add your management, development and support people above.</p> : (
           <ul className="card divide-y divide-line px-4 sm:px-5">
             {data.members.map((m) => (
@@ -454,7 +454,7 @@ function Team() {
                 <span className="min-w-0 flex-1 basis-56 truncate">{m.name && <b className="font-semibold text-strong">{m.name} </b>}<span className="text-muted">{m.email}</span></span>
                 <span className={cx("text-xs", stateTone(m.state))}>{stateLabel[m.state]}</span>
                 <label><span className="sr-only">Role for {m.email}</span>
-                  <select className="h-8 rounded-lg bg-surface px-2 text-[13px] ring-1 ring-line-strong" value={m.role} disabled={busy === m.id}
+                  <select className="h-8 rounded-lg bg-surface px-2 text-body-sm ring-1 ring-line-strong" value={m.role} disabled={busy === m.id}
                     onChange={(e) => act(m.id, () => post(`/api/console/team/${m.id}/role`, { role: e.target.value }), `${m.email} is now ${ROLE_LABEL[e.target.value]}.`)}>
                     {assignable.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
                   </select>
@@ -470,9 +470,9 @@ function Team() {
       </div>
 
       <details className="group">
-        <summary className="cursor-pointer text-[13px] font-semibold text-strong">What each role can do</summary>
+        <summary className="cursor-pointer text-body-sm font-semibold text-strong">What each role can do</summary>
         <div className="mt-3 overflow-x-auto">
-          <table className="w-full min-w-[560px] text-[13px]">
+          <table className="w-full min-w-[560px] text-body-sm">
             <thead><tr className="text-left text-muted"><th className="py-1.5 pr-3 font-semibold">Can do</th>{data.roles.map((r) => <th key={r.id} className="px-2 py-1.5 font-semibold">{r.label}</th>)}</tr></thead>
             <tbody className="divide-y divide-line">
               {PERM_ROWS.map(([label, perm]) => (
@@ -584,14 +584,14 @@ function TaskUpdates({ t, onChange }) {
     <div className="mt-2 space-y-2 border-l-2 border-line pl-3">
       {t.updates.length === 0 && <p className="text-xs text-muted">No updates yet. Say what you did so the others don't repeat it.</p>}
       {[...t.updates].reverse().map((u) => (
-        <p key={u.id} className="text-[13px]">
+        <p key={u.id} className="text-body-sm">
           <span className="font-medium text-strong">{u.by_name || u.by}</span> <span className="text-xs text-muted">{ago(u.at)}</span>
           <span className="block whitespace-pre-line text-muted">{u.body}</span>
         </p>
       ))}
       {hidden > 0 && <p className="text-xs text-muted">{hidden} older {hidden === 1 ? "update" : "updates"} not shown.</p>}
       <form onSubmit={send} className="flex gap-2">
-        <input className="input h-8 flex-1 text-[13px]" value={text} onChange={(e) => setText(e.target.value)} placeholder="Add an update" maxLength={2000} aria-label="Add an update" />
+        <input className="input h-8 flex-1 text-body-sm" value={text} onChange={(e) => setText(e.target.value)} placeholder="Add an update" maxLength={2000} aria-label="Add an update" />
         <Button size="sm" type="submit" busy={busy} disabled={!text.trim()}>Post</Button>
       </form>
     </div>
@@ -633,7 +633,7 @@ function TaskRow({ t, me, onChange, onOpen }) {
           {t.due_on && <span className={cx(t.overdue && "font-semibold text-warm")}>{t.overdue ? "overdue, " : ""}due {dueLabel(t.due_on)} · </span>}
           from {t.created_by_name || t.created_by}
         </span>
-        {t.note && <span className="mt-1 block whitespace-pre-line text-[13px] text-muted">{t.note}</span>}
+        {t.note && <span className="mt-1 block whitespace-pre-line text-body-sm text-muted">{t.note}</span>}
         <button type="button" className="mt-1 text-xs text-brand hover:underline" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
           {open ? "Hide updates" : t.updates_count ? `${t.updates_count} ${t.updates_count === 1 ? "update" : "updates"}${t.updates[0] ? `, last from ${t.updates[0].by_name || t.updates[0].by} ${ago(t.updates[0].at)}` : ""}` : "Add an update"}
         </button>
@@ -641,7 +641,7 @@ function TaskRow({ t, me, onChange, onOpen }) {
       </span>
       <span className="flex items-center gap-1.5">
         <label><span className="sr-only">Status</span>
-          <select className="h-8 rounded-lg bg-surface px-2 text-[13px] ring-1 ring-line-strong" value={t.status} disabled={busy}
+          <select className="h-8 rounded-lg bg-surface px-2 text-body-sm ring-1 ring-line-strong" value={t.status} disabled={busy}
             onChange={(e) => set({ status: e.target.value })}>
             {Object.entries(TASK_STATUS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </select>
@@ -728,7 +728,7 @@ function Overview({ me, onTab }) {
   return (
     <div className="max-w-5xl space-y-7">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-[13px] font-semibold text-strong">How the platform is doing</h2>
+        <h2 className="text-body-sm font-semibold text-strong">How the platform is doing</h2>
         <Tabs value={days} onChange={setDays} tabs={[{ value: "7", label: "7 days" }, { value: "30", label: "30 days" }]} />
       </div>
       <StatStrip className="-mt-4">
@@ -740,10 +740,10 @@ function Overview({ me, onTab }) {
       {p.journey?.signed_up > 0 && <Journey j={p.journey} days={o.days} />}
       {needs.length > 0 && (
         <div>
-          <h3 className="mb-2 text-[13px] font-semibold text-strong">Needs someone</h3>
+          <h3 className="mb-2 text-body-sm font-semibold text-strong">Needs someone</h3>
           <ul className="space-y-1.5">
             {needs.map(([text, tab]) => (
-              <li key={text} className="flex items-center gap-2 rounded-xl bg-warm-soft px-3 py-2 text-[13px] text-warm">
+              <li key={text} className="flex items-center gap-2 rounded-xl bg-warm-soft px-3 py-2 text-body-sm text-warm">
                 <AlertTriangle className="size-3.5 shrink-0" /><span className="flex-1">{text}</span>
                 {tab && <button type="button" className="text-xs font-semibold underline-offset-2 hover:underline" onClick={() => onTab(tab)}>Look</button>}
               </li>
@@ -753,11 +753,11 @@ function Overview({ me, onTab }) {
       )}
       <div>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-[13px] font-semibold text-strong">What the team is doing <span className="font-normal text-muted">· last {o.days} days{overdue ? ` · ${overdue} overdue` : ""}</span></h2>
+          <h2 className="text-body-sm font-semibold text-strong">What the team is doing <span className="font-normal text-muted">· last {o.days} days{overdue ? ` · ${overdue} overdue` : ""}</span></h2>
           <Button size="sm" variant="ghost" onClick={() => onTab("tasks", "all")}><ListChecks className="size-4" /> All tasks</Button>
         </div>
         <div className="card overflow-x-auto px-4 sm:px-5">
-          <table className="w-full min-w-[640px] text-[13px]">
+          <table className="w-full min-w-[640px] text-body-sm">
             <thead><tr className="text-left text-xs text-muted">
               <th className="py-2.5 pr-3 font-semibold">Person</th><th className="px-2 font-semibold">Open tasks</th><th className="px-2 font-semibold">Done</th>
               <th className="px-2 font-semibold">Changes made</th><th className="px-2 font-semibold">Customers opened</th><th className="px-2 font-semibold">Last active</th>
@@ -810,7 +810,7 @@ function Billing({ onOpen }) {
         <Notice tone="amber" icon={AlertTriangle}>Payments aren't live yet. These are list prices from each account's plan, not money received. There are no GST invoices in AIMVA yet.</Notice>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-[13px] font-semibold text-strong">Plans and revenue</h2>
+        <h2 className="text-body-sm font-semibold text-strong">Plans and revenue</h2>
         <Button size="sm" variant="ghost" onClick={download} disabled={!b.subscriptions.length}><Download className="size-4" /> Excel</Button>
       </div>
       <StatStrip className="-mt-3">
@@ -831,7 +831,7 @@ function Billing({ onOpen }) {
         </div>
         {subs.length === 0 ? <p className="text-sm text-muted">No accounts with that status.</p> : (
           <div className="card overflow-x-auto px-4 sm:px-5">
-            <table className="w-full min-w-[640px] text-[13px]">
+            <table className="w-full min-w-[640px] text-body-sm">
               <thead><tr className="text-left text-xs text-muted">
                 <th className="py-2.5 pr-3 font-semibold">Customer</th><th className="px-2 font-semibold">Plan</th><th className="px-2 text-right font-semibold">Monthly</th>
                 <th className="px-2 font-semibold">Status</th><th className="px-2 font-semibold">Billed by</th><th className="px-2 font-semibold">Period ends</th>
@@ -858,13 +858,13 @@ function Billing({ onOpen }) {
       </div>
       <div>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-[13px] font-semibold text-strong">Credits given away <span className="font-normal text-muted">· last {b.days} days</span></h2>
+          <h2 className="text-body-sm font-semibold text-strong">Credits given away <span className="font-normal text-muted">· last {b.days} days</span></h2>
           <Tabs value={days} onChange={setDays} tabs={[{ value: "30", label: "30 days" }, { value: "90", label: "90 days" }, { value: "365", label: "Year" }]} />
         </div>
         {b.credits.length === 0 ? <p className="text-sm text-muted">No goodwill credits in this period.</p> : (
           <ul className="card divide-y divide-line px-4 sm:px-5">
             {b.credits.map((g, i) => (
-              <li key={i} className="flex flex-wrap gap-x-3 py-2.5 text-[13px]">
+              <li key={i} className="flex flex-wrap gap-x-3 py-2.5 text-body-sm">
                 <span className="w-16 shrink-0 text-muted">{ago(g.at)}</span>
                 <span className="min-w-0 flex-1"><b className="font-semibold text-strong">{g.quantity} {METER_LABEL[g.meter] || g.meter}</b> to{" "}
                   <button type="button" className="text-brand hover:underline" onClick={() => onOpen(g.customer_id)}>{g.customer}</button>
@@ -933,11 +933,11 @@ function Journey({ j, days }) {
     ["first_lead", "Got a first lead"], ["followed_up", "Followed a lead up"], ["won", "Won a lead"]];
   return (
     <div>
-      <h3 className="mb-2 text-[13px] font-semibold text-strong">
+      <h3 className="mb-2 text-body-sm font-semibold text-strong">
         New customers' journey <span className="font-normal text-muted">· signed up in the last {days} days
         {j.median_hours_to_first_lead != null ? ` · first lead after ${j.median_hours_to_first_lead} h (median)` : ""}</span>
       </h3>
-      <ul className="card space-y-2 p-4 text-[13px]">
+      <ul className="card space-y-2 p-4 text-body-sm">
         {steps.map(([k, label]) => {
           const pct = Math.round((100 * j[k]) / j.signed_up);
           return (

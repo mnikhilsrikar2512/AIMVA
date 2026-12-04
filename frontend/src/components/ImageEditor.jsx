@@ -224,7 +224,7 @@ function PinMark({ pin: p, n, open, canSelect, busy, onOpen, onClose, update, on
   return (
     <div className="group absolute" style={{ left: `${p.x * 100}%`, top: `${p.y * 100}%` }} onClick={(e) => e.stopPropagation()}>
       <button type="button" aria-label={p.text ? `Comment ${n}: ${p.text}` : `Comment ${n}`} onClick={open ? onClose : onOpen}
-        className={cx("absolute bottom-0 left-0 grid size-6 place-items-center rounded-[50%_50%_50%_2px] text-[11px] font-semibold text-white shadow-md ring-[1.5px] ring-white transition",
+        className={cx("absolute bottom-0 left-0 grid size-6 place-items-center rounded-[50%_50%_50%_2px] text-xs font-semibold text-white shadow-md ring-[1.5px] ring-white transition",
           open ? "bg-brand" : hasText(p) ? "bg-strong" : "bg-strong/60")}>
         {n}
       </button>

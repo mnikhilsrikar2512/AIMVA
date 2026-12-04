@@ -41,7 +41,7 @@ export function SlotPicker({ kind = "visit", skip, phone = "", value, onChange }
           <button key={d.date} role="tab" aria-selected={current?.date === d.date} onClick={() => setDay(d.date)}
             className={cx("shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium ring-1 transition",
               current?.date === d.date ? "bg-strong text-surface ring-strong" : "text-ink ring-line-strong hover:bg-surface-2")}>
-            {d.label}<span className="ml-1 text-[11px] opacity-70">{d.times.length}</span>
+            {d.label}<span className="ml-1 text-xs opacity-70">{d.times.length}</span>
           </button>
         ))}
       </div>

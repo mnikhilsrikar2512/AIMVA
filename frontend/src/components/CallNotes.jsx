@@ -13,7 +13,7 @@ export function CallNotes({ notes, transcript = [], compact = false }) {
   const details = n.details || [];
   const said = transcript.filter((t) => t && t.text);
   return (
-    <div className={cx("space-y-2", compact ? "text-sm" : "text-[15px]")}>
+    <div className={cx("space-y-2", compact ? "text-sm" : "text-body-lg")}>
       {n.wanted && <p className="font-medium text-strong">{n.wanted}</p>}
       {details.length > 0 && (
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">

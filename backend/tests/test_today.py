@@ -44,3 +44,21 @@ def test_a_lead_whose_welcome_is_only_a_draft_is_still_waiting(auth_client, db):
     db.commit()
     t = auth_client.get("/api/today").json()
     assert [w["name"] for w in t["waiting"]["leads"]] == ["Sravani"] and t["waiting"]["count"] == 1
+
+
+def test_today_speed_to_lead_counts_minutes_to_the_first_message_out(auth_client, db):
+    from app.models import WaMessage
+    uid = db.query(User).filter_by(email="owner@example.com").one().id
+    t0 = datetime.utcnow() - timedelta(days=2)
+    fast = _lead(db, uid, name="Fast", phone="+919800000011", created_at=t0)
+    _lead(db, uid, name="Slow", phone="+919800000012", created_at=t0)
+    _lead(db, uid, name="Never", phone="+919800000013", created_at=t0)
+    _lead(db, uid, name="Last week", phone="+919800000014", created_at=datetime.utcnow() - timedelta(days=10))
+    db.add_all([WaMessage(user_id=uid, contact="919800000011", direction="out", body="Hi", created_at=t0 + timedelta(minutes=2)),
+                WaMessage(user_id=uid, contact="919800000012", direction="out", body="Hi", created_at=t0 + timedelta(minutes=40)),
+                WaMessage(user_id=uid, contact="919800000011", direction="out", body="Hi", created_at=t0 - timedelta(days=1))])
+    db.commit()
+    s = auth_client.get("/api/today").json()["speed"]
+    assert s["this_week"] == {"leads": 3, "answered": 2, "median_min": 21.0, "within_5_pct": 33}
+    assert s["last_week"]["leads"] == 1 and s["last_week"]["answered"] == 0 and s["last_week"]["median_min"] is None
+    assert fast.id

@@ -2,12 +2,14 @@
 // Fails on typo'd tone classes (e.g. bg-lavender0), removed alias tokens,
 // or more hex literals / text-[Npx] sizes than the recorded baseline.
 // components/marketing/ is skipped: the marketing site has its own palette.
+// A file whose text contains "design-check: allow-file" is skipped (e.g. mock-ups of other apps' screens),
+// and so is any line containing "design-check: allow" (e.g. a tiny fixed-size badge).
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // Counts recorded 2026-12-03. Lower these when you remove literals; never raise them.
-const BASELINE = { hex: 209, px: 150 };
+const BASELINE = { hex: 138, px: 0 };
 const REMOVED = ["faint", "brand-2", "peach", "lavender", "accent-on-dark"];
 
 const root = fileURLToPath(new URL("../src", import.meta.url));
@@ -27,7 +29,9 @@ const removed = new RegExp(`(?<=[a-z])-(?:${REMOVED.join("|")})(?![\\w-])`, "g")
 const errors = [];
 let hex = 0, px = 0;
 for (const f of files) {
-  const src = readFileSync(f, "utf8");
+  const raw = readFileSync(f, "utf8");
+  if (raw.includes("design-check: allow-file")) continue;
+  const src = raw.split("\n").filter((l) => !l.includes("design-check: allow")).join("\n");
   const rel = relative(root, f).split(sep).join("/");
   hex += (src.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length;
   px += (src.match(/text-\[[0-9.]+px\]/g) || []).length;

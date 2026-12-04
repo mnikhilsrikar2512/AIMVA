@@ -705,7 +705,7 @@ function SiteRow({ s, onOpen, onDelete, viewOnly }) {
       </button>
       <button type="button" className="min-w-0 flex-1 text-left" onClick={onOpen}>
         <span className="flex items-center gap-2">
-          <span className="truncate text-[15px] font-medium text-strong">{s.name}</span>
+          <span className="truncate text-body-lg font-medium text-strong">{s.name}</span>
           {s.published ? <span className="rounded bg-accent-soft px-1.5 text-xs font-medium leading-5 text-strong">Live</span> : <span className="text-xs text-muted">Draft</span>}
         </span>
         <span className="mt-0.5 block text-xs text-muted">Updated {timeAgo(s.updated_at)} · {s.visits} visits{s.published ? " · " : ""}{s.published && <Outcome kind="page" id={s.id} />}</span>
