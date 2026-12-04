@@ -177,7 +177,6 @@ function Today({ t, error, onRetry, isClient, greeting }) {
     { label: "Spent", value: inr(k.spend || 0), sub: vsLastWeek(k.spend_change), spark: spendByDay, pct: k.spend_change, better: "down" },
     sp && sp.this_week.leads > 0
       ? { label: "Typical first reply", value: mins(sp.this_week.median_min), pct: replyChange, better: "down",
-          tone: sp.this_week.within_5_pct >= 80 ? "text-success" : sp.this_week.within_5_pct >= 50 ? "text-strong" : "text-warm",
           sub: `${sp.this_week.within_5_pct}% within 5 min${sp.last_week.within_5_pct != null && sp.last_week.leads ? ` · last week ${sp.last_week.within_5_pct}%` : ""}` }
       : { label: "Typical first reply", value: "—", sub: "no leads this week yet" },
   ];
@@ -219,7 +218,7 @@ function Today({ t, error, onRetry, isClient, greeting }) {
             <div key={s.label} className="flex min-w-0 items-end justify-between gap-2 rounded-xl bg-surface px-4 py-3 ring-1 ring-line">
               <div className="min-w-0">
                 <p className="text-xs font-medium text-muted">{s.label}<span className="font-normal"> · {s.note || "this week"}</span></p>
-                {ov.data ? <p className={cx("mt-0.5 text-h2 font-semibold tabular-nums leading-tight", s.tone || "text-strong")}>{s.value}</p>
+                {ov.data ? <p className={cx("mt-0.5 text-h2 font-semibold tabular-nums leading-tight", s.tone || (s.pct !== undefined ? toneOf(s).text : "text-strong"))}>{s.value}</p>
                   : <div className="mt-1 h-7 w-20 animate-pulse rounded bg-surface-2" />}
                 <p className="mt-0.5 truncate text-xs text-muted">{!ov.data ? " " : (() => {
                   // Only the change itself is coloured (owner: "not the KPI texts just the numbers in them").
