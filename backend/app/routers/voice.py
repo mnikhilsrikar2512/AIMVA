@@ -788,7 +788,7 @@ def start_call(aid: int, body: Optional[StartIn] = None, user: User = Depends(cu
     c = Call(user_id=user.id, agent_id=a.id, channel="browser", kind=kind, transcript=[first])
     db.add(c)
     db.commit()
-    return {"reply": greeting, "audio_url": _browser_audio(a, c, greeting), "listens": speech.listens(), "call": call_out(c)}
+    return {"reply": greeting, "audio_url": _browser_audio(a, c, greeting), "listens": speech.listens(), "live": __import__("app.routers.voice_live", fromlist=["x"]).live_available(), "call": call_out(c)}
 
 
 class TurnIn(BaseModel):

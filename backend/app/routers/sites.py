@@ -903,6 +903,37 @@ def _own(db: Session, user: User, site_id: int) -> Site:
     return s
 
 
+class TranslateIn(BaseModel):
+    language: str = Field(min_length=2, max_length=8)
+
+
+@router.post("/api/sites/{site_id}/translate")
+def translate_site(site_id: int, body: TranslateIn, req: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """A copy of the page in another language (owner, 2026-12-03). The original is untouched; the copy is a draft with
+    its own address and lead form, so leads from it are kept apart."""
+    from .. import translate as T
+    rate_limit(f"site-translate:{user.id}", 10, 600)
+    if body.language not in T.LANGUAGES:
+        raise HTTPException(400, "Pick one of the listed languages.")
+    src = _own(db, user, site_id)
+    write = writer(db, user.id, "auto", agent="page_writer")
+    if not write:
+        raise HTTPException(503, "The writer is busy. Please try again in a minute.")
+    slug = _slugify(src.name)
+    page = (src.html or "").replace(src.slug, slug)  # the copy's form sends leads to its own address
+    out = T.translate_html(write, page, body.language)
+    if not out:
+        raise HTTPException(502, "The translation didn't come out right. Please try again.")
+    name = f"{src.name} ({T.LANGUAGES[body.language]})"[:160]
+    s = Site(user_id=user.id, name=name, slug=slug, brief={**(src.brief or {}), "language": T.LANGUAGES[body.language],
+             "translated_from": src.id}, html=out, product_id=src.product_id)
+    db.add(s)
+    db.flush()
+    add_version(db, s, f"{T.LANGUAGES[body.language]} version of “{src.name}”", "ai", person_id(req))
+    db.commit()
+    return site_out(s, True)
+
+
 @router.get("/api/sites")
 def list_sites(user: User = Depends(current_user), db: Session = Depends(get_db)):
     return [site_out(s) for s in db.scalars(select(Site).where(Site.user_id == user.id).order_by(Site.updated_at.desc()))]

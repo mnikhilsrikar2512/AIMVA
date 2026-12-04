@@ -197,6 +197,8 @@ const PALETTES = [["#6366f1", "#22d3ee"], ["#0f3d2e", "#c8a24a"], ["#13294b", "#
   ["#0f766e", "#facc15"], ["#be123c", "#fb7185"], ["#111827", "#38bdf8"]];
 const AUTOSAVE_MS = 1200;
 const AI_IDEAS = ["Make this section shorter and punchier", "Add 3 FAQs about booking a visit", "Make it feel more premium", "Translate this section to Hindi"];
+// One-tap ideas for the section that's picked (owner, 2026-12-03: the easiest way, not one prompt for everything).
+const SECTION_IDEAS = ["Shorter and punchier", "Friendlier, simpler words", "Try a different layout", "Swap the photo for a better one"];
 
 /** Your generated images first (they're what you made for this), then uploads and Brand Kit, plus "create a new one". */
 function ImageChooser({ value, onChange }) {
@@ -473,6 +475,13 @@ const VisualEditor = forwardRef(function VisualEditor({ html, siteId, page, onSa
                 <button key={x} type="button" className="shrink-0 whitespace-nowrap rounded-full bg-surface-2 px-2.5 py-1 hover:bg-accent-soft" onClick={() => { setAsk(x); askBox.current?.focus(); }}>{x}</button>
               ))}</span>}
             </div>
+            {inPanel && !ask && !commenting && (
+              <div className="flex flex-wrap gap-1.5 text-xs" aria-label="Ideas">
+                {(target ? SECTION_IDEAS : AI_IDEAS.slice(0, 3)).map((x) => (
+                  <button key={x} type="button" className="rounded-full bg-surface-2 px-2.5 py-1 text-ink hover:bg-accent-soft" onClick={() => { setAsk(x); askBox.current?.focus(); }}>{x}</button>
+                ))}
+              </div>
+            )}
             <div className="flex items-center gap-2 rounded-2xl bg-surface-2 px-3 py-1.5 ring-1 ring-line focus-within:ring-2 focus-within:ring-brand/60">
               <Sparkles className="size-4 shrink-0 text-brand" />
               <input ref={askBox} className="h-9 min-w-0 flex-1 bg-transparent text-sm text-strong outline-none placeholder:text-muted" value={ask} maxLength={600}

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useUrlState } from "../../lib/nav";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { ArrowLeft, ChevronDown, Megaphone, Code2, ExternalLink, Eye, FileText, Globe, MoreHorizontal, Palette, Plus, RefreshCw, Rocket, ShieldCheck, Trash2 } from "lucide-react";
+import { ArrowLeft, ChevronDown, Megaphone, Code2, ExternalLink, Eye, FileText, Globe, Languages, MoreHorizontal, Palette, Plus, RefreshCw, Rocket, ShieldCheck, Trash2 } from "lucide-react";
 import { Button, Card, Chip, Empty, Field, IconButton, Modal, PageHeader, Spinner, Tabs, cx, ListSkeleton, JobProgress } from "../../components/ui";
 import { Mascot, stageSize } from "../../components/Mascot";
 import { ChangesList } from "../../components/ChangesPanel";
@@ -19,6 +19,7 @@ import { ACCEPT_IMAGES, DocumentPicker, ReferenceDropzone, UploadTile } from "..
 import { BriefCoach, ImportBar, Rate, ReadinessPanel, useBriefReview } from "../../components/Quality";
 import { DECORS, DirectionsButton, LayoutPicker } from "../../components/Designs";
 import VisualEditor from "../../components/VisualEditor";
+import { LanguageVersion } from "../../components/LanguageVersion";
 import { BuildStage, FinishMotionDialog } from "../../components/PageBuild";
 import { SaveTemplateButton, TemplateStrip, useTemplateTracker } from "../../components/Templates";
 import { StoryLine, Outcome } from "../../components/Story";
@@ -523,6 +524,7 @@ function Editor({ site, onClose, onChange, feedback }) {
   const [showBrief, setShowBrief] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [langCopy, setLangCopy] = useState(false);
   const [styling, setStyling] = useState(false);
   const [code, setCode] = useState(null);  // HTML being edited by hand
   const [busy, run] = useAction();
@@ -607,6 +609,7 @@ function Editor({ site, onClose, onChange, feedback }) {
         {menu && (
           <div className="card absolute right-0 top-11 z-10 w-56 p-1.5 text-sm" onMouseLeave={() => setMenu(false)}>
             {[
+              [Languages, "Make a language version", async () => { await flush(); setLangCopy(true); }],
               [Palette, "Finish and motion", async () => { await flush(); setStyling(true); }],
               [RefreshCw, "Start over from brief", async () => { await flush(); setShowBrief(true); }],
               [Code2, "Edit HTML code", async () => { await flush(); setCode(htmlOf(site, pageSlug)); }],
@@ -626,6 +629,8 @@ function Editor({ site, onClose, onChange, feedback }) {
 
   return (
     <>
+      <LanguageVersion open={langCopy} onClose={() => setLangCopy(false)} endpoint={`/api/sites/${site.id}/translate`} what="page"
+        onDone={(s) => navigate(`/app/pages?site=${s.id}`)} />
       <VisualEditor key={rev} ref={ed} html={base} siteId={site.id} page={pageSlug} onSave={autosave} onPageReplaced={replaced} left={left} right={right}
         changes={<ChangesList site={site} page={pageSlug} onRestore={replaced} />}
         checks={<div className="p-3"><ReadinessPanel siteId={site.id} version={site.html} onFixed={replaced} inPanel
