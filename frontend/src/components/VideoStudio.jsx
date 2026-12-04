@@ -94,7 +94,7 @@ export default function VideoStudio({ video, versions = [], open, onClose, onCre
                     aria-label="Position in the video" className="absolute inset-x-0 top-1/2 w-full -translate-y-1/2 accent-brand" />
                   {dur > 0 && notes.map((n, i) => (
                     <button key={n.id} type="button" title={`${clock(n.t)} · ${n.text || "comment"}`} onClick={() => { seek(n.t); setActive(n.id); }}
-                      className="absolute top-0 grid size-4 -translate-x-1/2 place-items-center rounded-[50%_50%_50%_2px] bg-brand text-[9px] font-semibold text-white"
+                      /* design-check: allow (badge) */ className="absolute top-0 grid size-4 -translate-x-1/2 place-items-center rounded-[50%_50%_50%_2px] bg-brand text-[9px] font-semibold text-white"
                       style={{ left: `${(n.t / dur) * 100}%` }}>{i + 1}</button>
                   ))}
                 </div>

@@ -1,3 +1,4 @@
+// design-check: allow-file (mock-ups of Facebook, Instagram and Google screens at their real sizes and colours)
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Lock, Pause, Play } from "lucide-react";

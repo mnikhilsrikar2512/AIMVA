@@ -58,6 +58,7 @@ def test_overview_rolls_up_and_scores_campaigns(auth_client):
     by = {c["name"]: c for c in prod["campaigns"]}
     assert by["Good"]["cpl"] == 300 and by["Good"]["health"] == "great"
     assert by["Bad"]["cpl"] == 4000 and by["Bad"]["health"] == "attention"
+    assert by["Good"]["verdict"] in ("scale", None) and by["Bad"]["verdict"] in ("fix", "pause")
     assert by["Good"]["ctr"] == 2.0 and o["kpis"]["active_campaigns"] == 2
     keys = {r["key"].split(":")[0] for r in o["recommendations"]}
     assert {"fix", "scale"} <= keys

@@ -250,6 +250,7 @@ def compute(db: Session, user: User, days: int) -> dict:
         x["target_own"] = bool(next((p.target_cpl for p in products if p.id == x["product_id"]), None))
         x["health"] = _health(x)
         x["health_why"] = _health_why(x)
+        x["verdict"] = judge(x["period_spend"], x["leads"], x["period_clicks"], x["target_cpl"])["verdict"]  # Home: scale / fix / pause
         x["product_name"] = names.get(x["product_id"])
 
     out_products = []
