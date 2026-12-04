@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { Mic, MoreHorizontal, Phone, PhoneIncoming, PhoneOff, Play, Square, Plus, Send, X } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../components/shadcn/dropdown-menu";
 import { Tooltip } from "../../components/shadcn/tooltip";
-import { Button, Field, ListSkeleton, Modal, PageHeader, cx } from "../../components/ui";
+import { Button, Field, ListSkeleton, Modal, PageHeader, Tabs, cx } from "../../components/ui";
 import { LoadError } from "../../components/LoadError";
 import { ModulePrompt } from "../../components/ModulePrompt";
 import { ChangesPanel, CompareText, ModuleFrame, ToolbarTitle, usePanelOpen } from "../../components/ModuleChanges";
@@ -46,6 +46,59 @@ function EditLine({ value, onSave, label, multiline, className, onRemove }) {
           className="mt-1 grid size-6 shrink-0 place-items-center rounded text-muted opacity-0 hover:text-danger focus:opacity-100 group-hover:opacity-100"><X className="size-3.5" /></button></Tooltip>
       )}
     </span>
+  );
+}
+
+const KINDS = ["new_lead", "inbound", "reminder", "winback"];
+
+/** The four kinds of call (owner, 2026-12-03: not one script for every call). The assistant picks one for each call by
+ *  itself; each has its own first words, goal and questions. A new lead callback's are the assistant's own. */
+function CallTypes({ agent, save }) {
+  const [kind, setKind] = useState("new_lead");
+  const types = agent.call_types || {};
+  const t = types[kind];
+  if (!t) return null;
+  const isNew = kind === "new_lead";
+  const saveType = (fields) => {
+    if (isNew && ("opener" in fields || "questions" in fields)) {
+      return save({ ...("opener" in fields ? { greeting: fields.opener } : {}), ...("questions" in fields ? { questions: fields.questions } : {}) });
+    }
+    const { opener, goal, questions, on } = { ...t, ...fields };
+    return save({ call_types: { [kind]: { opener, goal, questions, on } } });
+  };
+  return (
+    <div>
+      <Tabs value={kind} onChange={setKind} tabs={KINDS.filter((k) => types[k]).map((k) => ({ value: k, label: types[k].label + (types[k].on ? "" : " (off)") }))} />
+      <div className="mt-3 rounded-xl bg-surface-2/60 p-4">
+        <div className="flex items-start gap-3">
+          <p className="min-w-0 flex-1 text-sm text-muted"><span className="font-medium text-strong">When it's used: </span>{t.when}</p>
+          {!isNew && (
+            <button type="button" role="switch" aria-checked={t.on} aria-label={`Use ${t.label} calls`} onClick={() => saveType({ on: !t.on })}
+              className={cx("relative h-6 w-10 shrink-0 rounded-full transition", t.on ? "bg-strong" : "bg-ink/15")}>
+              <span className={cx("absolute top-0.5 size-5 rounded-full bg-white shadow transition-all", t.on ? "left-[18px]" : "left-0.5")} />
+            </button>
+          )}
+        </div>
+        {!isNew && !t.on && <p className="mt-2 text-xs text-muted">Off: these calls use the new lead callback instead.</p>}
+        <dl className="mt-3 grid grid-cols-[6rem_1fr] items-start gap-y-1 text-sm">
+          <dt className="pt-1 text-muted">Goal</dt>
+          <dd><EditLine label={`${t.label} goal`} value={t.goal} multiline onSave={(v) => saveType({ goal: v })} className="text-ink" /></dd>
+        </dl>
+        <ol className="mt-3 space-y-1 border-l-2 border-line pl-3 text-body-lg leading-relaxed">
+          <li><EditLine label="First words" value={t.opener} multiline onSave={(v) => saveType({ opener: v })} className="text-strong" /></li>
+          {t.questions.map((q, i) => (
+            <li key={`${kind}-${i}-${q}`} className="flex items-start gap-1">
+              <span className="w-5 shrink-0 pt-1 text-right text-xs tabular-nums text-muted">{i + 1}</span>
+              <span className="min-w-0 flex-1"><EditLine label={`Question ${i + 1}`} value={q}
+                onSave={(v) => saveType({ questions: t.questions.map((x, j) => (j === i ? v : x)) })}
+                onRemove={t.questions.length > 1 ? () => saveType({ questions: t.questions.filter((_, j) => j !== i) }) : undefined} /></span>
+            </li>
+          ))}
+        </ol>
+        <button type="button" className="mt-2 pl-9 text-sm font-medium text-brand hover:underline"
+          onClick={() => saveType({ questions: [...t.questions, "Is there anything else we should know?"] })}>Add a question</button>
+      </div>
+    </div>
   );
 }
 
@@ -265,8 +318,10 @@ function TestCall({ agent, onEnded }) {
       if (callRef.current?.status === "active" && m.type === "error") { setError(m.message || ""); setState("idle"); }
     }
   };
-  const start = (incoming = false) => run(async () => {
-    const d = await post(`/api/voice/agents/${agent.id}/calls`, { incoming });
+  const [kind, setKind] = useState("new_lead");
+  const types = agent.call_types || {};
+  const start = () => run(async () => {
+    const d = await post(`/api/voice/agents/${agent.id}/calls`, { kind, incoming: kind === "inbound" });
     callRef.current = { ...d.call, listens: !!d.listens && CanRecord };
     setCall(callRef.current);
     setMessages([{ role: "agent", text: d.reply }]);
@@ -299,9 +354,11 @@ function TestCall({ agent, onEnded }) {
         <p className="mt-5 max-w-sm text-sm text-muted">
           {canTalk ? "It talks first, then listens. Just answer out loud and pause when you're done, like a real call. Any language it speaks works." : "This browser can't use the microphone, so you'll type your answers."} Nothing is dialled.
         </p>
-        <div className="mt-5 flex flex-wrap justify-center gap-2">
-          <Button busy={busy} onClick={() => start(false)}><Phone className="size-4" /> It calls the lead</Button>
-          <Button variant="ghost" busy={busy} onClick={() => start(true)}><PhoneIncoming className="size-4" /> The lead calls you</Button>
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+          <select className="input w-auto" value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Kind of call to practise">
+            {KINDS.filter((k) => types[k]).map((k) => <option key={k} value={k}>{types[k].label}</option>)}
+          </select>
+          <Button busy={busy} onClick={start}>{kind === "inbound" ? <PhoneIncoming className="size-4" /> : <Phone className="size-4" />} Start the call</Button>
         </div>
       </div>
     );
@@ -463,19 +520,9 @@ export default function VoiceAgent() {
               <dd><EditLine label="Phone number to hand over to" value={agent.handoff_number} onSave={(v) => save({ handoff_number: v })} /></dd>
             </dl>
 
-            <h2 className="mb-2 text-xs font-medium text-muted">The call</h2>
-            <ol className="space-y-1 border-l-2 border-line pl-3 text-body-lg leading-relaxed">
-              <li><EditLine label="What it says first" value={agent.greeting} multiline onSave={(v) => save({ greeting: v })} className="text-strong" /></li>
-              {agent.questions.map((q, i) => (
-                <li key={`${i}-${q}`} className="flex items-start gap-1">
-                  <span className="w-5 shrink-0 pt-1 text-right text-xs tabular-nums text-muted">{i + 1}</span>
-                  <span className="min-w-0 flex-1"><EditLine label={`Question ${i + 1}`} value={q}
-                    onSave={(v) => save({ questions: agent.questions.map((x, j) => (j === i ? v : x)) })}
-                    onRemove={agent.questions.length > 1 ? () => save({ questions: agent.questions.filter((_, j) => j !== i) }) : undefined} /></span>
-                </li>
-              ))}
-            </ol>
-            <button type="button" className="mt-2 pl-9 text-sm font-medium text-brand hover:underline" onClick={() => save({ questions: [...agent.questions, "Is there anything else we should know?"] })}>Add a question</button>
+            <h2 className="mb-1 text-xs font-medium text-muted">The calls</h2>
+            <p className="mb-3 text-sm text-muted">The assistant picks the right one for each call by itself.</p>
+            <CallTypes agent={agent} save={save} />
 
             <h2 className="mb-2 mt-8 text-xs font-medium text-muted">How it talks</h2>
             <EditLine label="How it talks" value={agent.instructions} multiline onSave={(v) => save({ instructions: v })} className="text-sm text-ink" />

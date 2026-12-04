@@ -173,6 +173,8 @@ class VoiceAgent(Base):
     handoff_number: Mapped[str] = mapped_column(String(40), default="")
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")  # off: nobody is called back
     voice: Mapped[str] = mapped_column(String(20), default="", server_default="")  # app/speech.py VOICES; "" = the default
+    # {kind: {opener, goal, questions, on}} overrides for the four call types (routers/voice.py CALL_TYPES); None = defaults
+    call_types: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
@@ -188,6 +190,7 @@ class Call(Base):
     sentiment: Mapped[float] = mapped_column(Float, default=0)
     answers: Mapped[dict] = mapped_column(JSON, default=dict)
     status: Mapped[str] = mapped_column(String(20), default="active")  # active | completed | handoff | failed
+    kind: Mapped[Optional[str]] = mapped_column(String(20), nullable=True, default="new_lead")  # new_lead | inbound | reminder | winback
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
