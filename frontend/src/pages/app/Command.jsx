@@ -4,7 +4,7 @@ import { useUrlState } from "../../lib/nav";
 import { CampaignFocus } from "../../components/CampaignFocus";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  ArrowDownRight, ArrowUpRight, Check, ChevronDown, Copy, ExternalLink, Globe,
+  ArrowDownRight, ArrowUpRight, Check, ChevronDown, ChevronRight, Copy, ExternalLink, Globe,
   Megaphone, MoreHorizontal, Package, Pause, Pencil, Play, Plus, Search, Trash2,
 } from "lucide-react";
 import { AnalyticsCharts } from "./Analytics";
@@ -17,9 +17,9 @@ import { DownloadMenu } from "../../components/DownloadMenu";
 import { useAuth } from "../../lib/auth";
 import { adPlatformOn } from "../../lib/modules";
 import { del, patch, post, put } from "../../lib/api";
-import { timeAgo, useAction, useApi } from "../../lib/hooks";
+import { timeAgo, useAction, useApi, useFit, useMedia } from "../../lib/hooks";
 import { CountUp, Meter, Sparkline, rise, stagger } from "../../components/Motion";
-import { Detail, Headline, Journey, KeyNumbers, Reading, useDetails } from "../../components/ResultsSummary";
+import { Delta as RDelta, Detail, Headline, Journey, KeyNumbers, Reading, useDetails } from "../../components/ResultsSummary";
 
 /* ---- formatting & vocabulary --------------------------------------------------------------------------- */
 const inr = (v, d = 0) => (v === null || v === undefined ? "—" : `₹${Number(v).toLocaleString("en-IN", { maximumFractionDigits: d })}`);
@@ -488,6 +488,148 @@ function CampaignModal({ open, products, defaultProduct, onClose, onSaved }) {
   );
 }
 
+/* ---- one-screen board (owner 2026-12-04: "do the same for the results page": whole screen, no scroll) ---------- */
+const SRC_NAME = { meta: "Meta ads", google: "Google ads", linkedin: "LinkedIn ads", whatsapp: "WhatsApp", website: "Website form", voice: "Calls", manual: "Added by you" };
+const sumBy = (campaigns, key) => {
+  const n = Math.max(0, ...campaigns.map((c) => c.trend?.length || 0));
+  return [...Array(n)].map((_, i) => campaigns.reduce((s, c) => s + (c.trend?.[i]?.[key] || 0), 0));
+};
+
+function Tile({ label, value, delta, spark, tip }) {
+  return (
+    <div className="flex min-w-0 items-end justify-between gap-3 rounded-xl bg-surface px-4 py-3 ring-1 ring-line" title={tip}>
+      <div className="min-w-0">
+        <p className="text-xs font-semibold text-muted">{label}</p>
+        <p className="mt-0.5 truncate font-display text-h2 font-semibold leading-tight tabular-nums text-strong">{value}</p>
+        <div className="mt-0.5 min-h-4 truncate">{delta}</div>
+      </div>
+      {spark && spark.some(Boolean) && <div className="w-24 shrink-0"><Sparkline points={spark} height={28} fill={false} /></div>}
+    </div>
+  );
+}
+
+function Board({ f, data, days, actions, business, campaigns, onDetail, details }) {
+  const charts = useApi(`/api/analytics/overview?days=${days}`);
+  const [campRef, campFit] = useFit(52);
+  const [readRef, readFit] = useFit(54);
+  const plan = data.plan;
+  const p = f.prev;
+  const prevPerLead = p.spend && p.leads ? p.spend / p.leads : null;
+  const tiles = [
+    { label: "Spent on ads", value: f.has_ads ? (f.spend_tracked ? inr(f.spend) : "Not tracked") : "—", tip: "Ad money spent in these days.",
+      delta: f.spend_tracked ? <RDelta now={f.spend} before={p.spend} invert days={f.days} /> : <span className="text-xs text-muted">{f.has_ads ? "connect ads" : "no ads yet"}</span>, spark: sumBy(campaigns, "spend") },
+    { label: "Cost per lead", value: f.per_lead ? inr(f.per_lead) : "—", tip: "Ad spend divided by leads.",
+      delta: f.per_lead && prevPerLead ? <RDelta now={f.per_lead} before={prevPerLead} invert days={f.days} /> : <span className="text-xs text-muted">{f.leads ? "none before" : "no leads yet"}</span> },
+    { label: "Cost per customer", value: f.per_booking ? inr(f.per_booking) : "—", tip: "Ad spend divided by leads who booked or bought.",
+      delta: f.per_booking && p.per_booking ? <RDelta now={f.per_booking} before={p.per_booking} invert days={f.days} /> : <span className="text-xs text-muted">{f.booked ? "none before" : "no bookings yet"}</span> },
+    { label: "Leads", value: f.leads.toLocaleString("en-IN"), tip: "Everyone who sent their details in these days.",
+      delta: <RDelta now={f.leads} before={p.leads} days={f.days} />, spark: sumBy(campaigns, "leads") },
+  ];
+  const rows = [...campaigns].sort((a, b) => (a.status === "active") === (b.status === "active") ? (b.period_spend || 0) - (a.period_spend || 0) : a.status === "active" ? -1 : 1);
+  const shown = rows.slice(0, Math.min(campFit, 12));
+  const series = charts.data?.series || [];
+  const maxS = Math.max(1, ...series.map((x) => x.leads));
+  const src = charts.data?.by_source || [];
+  const maxSrc = Math.max(1, ...src.map((x) => x.count));
+  const card = "flex min-h-0 flex-col overflow-hidden rounded-xl bg-surface p-4 ring-1 ring-line";
+
+  return (
+    <div className="flex h-[calc(100dvh-8.5rem)] min-h-[34rem] flex-col gap-4">
+      <div className="flex shrink-0 items-end justify-between gap-4">
+        <Headline f={f} project={business} />
+        {actions}
+      </div>
+      <div className="grid shrink-0 grid-cols-4 gap-3">{tiles.map((t) => <Tile key={t.label} {...t} />)}</div>
+
+      <div className="grid min-h-0 flex-1 grid-cols-3 gap-3">
+        <div className={cx(card, "gap-5")}>
+          {f.leads > 0 ? <Journey f={f} /> : <p className="text-sm text-muted">No leads in these {f.days} days.</p>}
+          <div ref={readRef} className="min-h-0 flex-1 overflow-hidden">
+            <Reading items={f.reading.slice(0, Math.max(1, readFit - 1))} recs={data.recommendations.length + Math.max(0, f.reading.length - Math.max(1, readFit - 1))} onForYou={() => window.dispatchEvent(new CustomEvent("aimva:foryou"))} />
+          </div>
+          {plan.leads_next_7 != null && (
+            <button type="button" onClick={() => onDetail("budget")} className="shrink-0 border-t border-line pt-3 text-left [@media(max-height:960px)]:hidden">
+              <span className="text-xs font-semibold text-muted">Next 7 days, at this pace</span>
+              <span className="mt-1 grid grid-cols-3 gap-2">
+                {[["Leads", plan.leads_next_7 < 1 && plan.leads_next_7 > 0 ? "Under 1" : String(Math.round(plan.leads_next_7 || 0))], ["Spend", inr(plan.spend_next_7 || 0)], ["Per lead", plan.cpl_next_7 && plan.leads_next_7 ? inr(plan.cpl_next_7) : "—"]].map(([l, v]) => (
+                  <span key={l} className="min-w-0"><span className="block text-xs text-muted">{l}</span><span className="block truncate font-display text-title font-semibold tabular-nums text-strong">{v}</span></span>
+                ))}
+              </span>
+            </button>
+          )}
+        </div>
+
+        <section aria-labelledby="bc-h" className={card}>
+          <div className="mb-1 flex items-baseline justify-between gap-3">
+            <h3 id="bc-h" className="text-sm font-semibold text-strong">Campaigns</h3>
+            <button type="button" onClick={() => onDetail("campaigns")} className="text-xs font-medium text-brand hover:underline">Manage all {campaigns.length}</button>
+          </div>
+          {rows.length ? (
+            <ul ref={campRef} className="min-h-0 flex-1 divide-y divide-line overflow-hidden">
+              {shown.map((c) => {
+                const [P, plabel] = PLATFORM[c.platform] || PLATFORM.other;
+                const [tone, hlabel] = HEALTH[c.health] || HEALTH.no_data;
+                return (
+                  <li key={c.id}>
+                    <Link to={`/app/results?campaign=${c.id}`} className="group flex items-center gap-2.5 py-2" title={c.health_why || undefined}>
+                      <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-surface-2 text-ink" title={plabel}><P className="size-3.5" /></span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold text-strong group-hover:underline">{c.name}</span>
+                        <span className="flex items-center gap-1.5 text-xs text-muted"><Chip tone={tone} className="shrink-0 !px-2 !py-0 text-xs">{hlabel}</Chip><span className="truncate">{inr(c.period_spend)} spent</span></span>
+                      </span>
+                      <span className="shrink-0 text-right text-xs tabular-nums text-muted"><b className="block text-sm font-semibold text-strong">{c.leads} lead{c.leads === 1 ? "" : "s"}</b>{c.cpl ? `${inr(c.cpl)} each` : "—"}</span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : <p className="py-2 text-sm text-muted">No campaigns yet.</p>}
+          {rows.length > shown.length && <button type="button" onClick={() => onDetail("campaigns")} className="mt-1 shrink-0 text-left text-sm font-medium text-brand hover:underline">See all {rows.length} campaigns</button>}
+        </section>
+
+        <section aria-labelledby="bd-h" className={card}>
+          <div className="mb-1 flex items-baseline justify-between gap-3">
+            <h3 id="bd-h" className="text-sm font-semibold text-strong">Leads per day</h3>
+            <button type="button" onClick={() => onDetail("charts")} className="text-xs font-medium text-brand hover:underline">All charts</button>
+          </div>
+          {!charts.data ? <div className="flex-1 animate-pulse rounded-lg bg-surface-2" /> : (
+            <>
+              <div className="mt-2 flex min-h-16 flex-1 items-end gap-px" role="img" aria-label={`Leads per day, last ${days} days`}>
+                {series.map((x) => (
+                  <div key={x.date} className="flex h-full min-w-0 flex-1 flex-col justify-end" title={`${x.date}: ${x.leads} lead${x.leads === 1 ? "" : "s"}`}>
+                    <div className="rounded-t-sm bg-brand" style={{ height: `${Math.max(x.leads ? 4 : 1, (x.leads / maxS) * 100)}%` }} />
+                  </div>
+                ))}
+              </div>
+              <div className="mt-1 flex justify-between text-xs text-muted"><span>{series[0]?.date.slice(5)}</span><span>{series.at(-1)?.date.slice(5)}</span></div>
+              <h4 className="mt-4 text-xs font-semibold text-muted">Where they came from</h4>
+              <ul className="mt-1.5 shrink-0 space-y-1.5">
+                {src.slice(0, 4).map((s) => (
+                  <li key={s.source} className="grid grid-cols-[6.5rem_minmax(0,1fr)_2.5rem] items-center gap-2.5 text-sm">
+                    <span className="truncate text-ink">{SRC_NAME[s.source] || s.source}</span>
+                    <span className="h-2 overflow-hidden rounded-full bg-surface-2"><span className="block h-full rounded-full bg-brand" style={{ width: `${(s.count / maxSrc) * 100}%` }} /></span>
+                    <span className="text-right text-xs font-semibold tabular-nums text-strong">{s.count}</span>
+                  </li>
+                ))}
+                {!src.length && <li className="text-sm text-muted">No leads in these days.</li>}
+              </ul>
+            </>
+          )}
+        </section>
+      </div>
+
+      <nav aria-label="Details" className="grid shrink-0 grid-cols-5 gap-3">
+        {details.map((d) => (
+          <button key={d.id} type="button" onClick={() => onDetail(d.id)} className="min-w-0 rounded-xl bg-surface px-4 py-2.5 text-left ring-1 ring-line hover:ring-line-strong">
+            <span className="flex items-center justify-between gap-2 text-sm font-semibold text-strong">{d.title}<ChevronRight className="size-4 shrink-0 text-muted" aria-hidden /></span>
+            <span className="block truncate text-xs text-muted">{d.summary}</span>
+          </button>
+        ))}
+      </nav>
+    </div>
+  );
+}
+
 /* ---- page -------------------------------------------------------------------------------------------- */
 const CAMP_COLS = [
   { key: "name", label: "Campaign" }, { key: "platform", label: "Platform" }, { key: "product_name", label: "Product" }, { key: "status", label: "Status" },
@@ -507,18 +649,23 @@ export default function Command() {
   const [adding, setAdding] = useState(false);
   const [filter, setFilter] = useState("all");
   const details = useDetails();
+  const wide = useMedia("(min-width: 1024px)");
+  const [sheet, setSheet] = useState(null);  // the board opens a Details part in a window instead of unfolding it
 
   // Arriving from For you with #campaigns, #product-3 or #charts: open that part of Details and scroll there.
   const { hash } = useLocation();
   useEffect(() => {
     if (!data || !hash) return undefined;
-    details.show(hash.startsWith("#product") ? "products" : hash.slice(1));
+    const part = hash.startsWith("#product") ? "products" : hash.slice(1);
+    details.show(part);
+    if (wide) { setSheet(part); return undefined; }
     const t = setTimeout(() => document.querySelector(hash)?.scrollIntoView({ behavior: "smooth", block: "start" }), 260);
     return () => clearTimeout(t);
   }, [data, hash]); // eslint-disable-line react-hooks/exhaustive-deps
   const selectProduct = (pid) => {
     setFilter((f) => (f === pid ? "all" : pid));
     details.show("campaigns");
+    if (wide) { setSheet("campaigns"); return; }
     setTimeout(() => document.getElementById("campaigns")?.scrollIntoView({ behavior: "smooth" }), 260);
   };
 
@@ -536,15 +683,62 @@ export default function Command() {
   const attention = campaigns.filter((c) => ["attention", "untracked"].includes(c.health)).length;
   const live = pages.filter((p) => p.published).length;
 
+  const parts = !data ? [] : [
+    { id: "campaigns", title: "Campaigns",
+      summary: campaigns.length ? `${campaigns.length} campaign${campaigns.length === 1 ? "" : "s"}${attention ? ` · ${attention} need${attention === 1 ? "s" : ""} attention` : " · all on track"}` : "None yet",
+      body: (<>
+        <div className="mb-5">
+          <AgentSwitch kind="autopilot" title="Daily ad check" modes={{ suggest: "Tell me", auto: "Fix it for me" }}
+            text="Looks at your ads every morning. Tell me: it puts what to fix under the bell. Fix it for me: it pauses ads that waste money and trims overspending by itself. It never raises a budget." />
+        </div>
+        <Campaigns campaigns={campaigns} products={products} pages={pages} filter={filter} setFilter={setFilter}
+          onChanged={reload} onResults={setResults} onAdd={() => setAdding(true)} />
+        {data.decisions.length > 0 && <div className="mt-6 max-w-xl"><Decisions items={data.decisions} /></div>}
+      </>) },
+    { id: "products", title: "What you sell",
+      summary: products.length ? `${products.length} item${products.length === 1 ? "" : "s"}, each with its own spend and leads` : "Nothing added yet",
+      body: (<>
+        <div className="mb-3 flex justify-end"><Button size="sm" onClick={() => setProductModal({ open: true, product: null })}><Plus className="size-3.5" /> Add</Button></div>
+        {products.length ? (
+          <motion.div variants={stagger} initial="hidden" animate="show" className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {products.map((p) => <ProductCard key={p.id} p={p} selected={filter === p.id} onSelect={selectProduct} onEdit={(prod) => setProductModal({ open: true, product: prod })} />)}
+          </motion.div>
+        ) : <p className="text-sm text-muted">Add a product, service or offer to see its spend, leads and cost per lead on its own.</p>}
+      </>) },
+    { id: "budget", title: "Budget and the week ahead",
+      summary: data.plan.leads_next_7 ? `At this pace: about ${Math.round(data.plan.leads_next_7) || "under 1"} lead${Math.round(data.plan.leads_next_7) === 1 ? "" : "s"} next week` : "No pace yet",
+      body: (
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-5 sm:grid-cols-2">
+          <WeekAhead plan={data.plan} typical={data.account_cpl} />
+          <Pacing products={products} />
+        </div>) },
+    { id: "charts", title: "Charts", summary: "Leads per day, where they came from, spend per campaign", body: <AnalyticsCharts days={days} campaigns={campaigns} /> },
+    ...(pages.length ? [{ id: "pages", title: "Landing pages", summary: `${live} live of ${pages.length}`, body: <Pages pages={pages} products={products} onChanged={reload} /> }] : []),
+  ];
+  const actions = (
+    <div className="flex flex-wrap items-center gap-2">
+      <DownloadMenu name="Results" disabled={!data || empty}
+        excel={() => [{ name: "Campaigns", columns: CAMP_COLS, rows: campaigns }, { name: "Products", columns: PROD_COLS, rows: products }]}
+        pdf={async (filename) => (await import("../../lib/reports/results")).resultsReport({ data, days, business, filename })} />
+      <Tabs value={days} onChange={setDays} tabs={[{ value: "7", label: "7 days" }, { value: "30", label: "30 days" }, { value: "90", label: "90 days" }]} />
+    </div>
+  );
+  const board = wide && data && !empty && !quiet && !focus;
+  const open = parts.find((d) => d.id === sheet);
+
+  if (board) return (
+    <>
+      <Board f={f} data={data} days={days} actions={actions} business={business} campaigns={campaigns} onDetail={setSheet} details={parts} />
+      <Modal open={!!open} onClose={() => setSheet(null)} title={open?.title || ""} wide="xl">{open?.body}</Modal>
+      <ProductModal open={productModal.open} product={productModal.product} onClose={() => setProductModal({ open: false, product: null })} onSaved={reload} />
+      <ResultsModal campaign={results} onClose={() => setResults(null)} onSaved={reload} />
+      <CampaignModal open={adding} products={products} defaultProduct={typeof filter === "number" ? filter : null} onClose={() => setAdding(false)} onSaved={reload} />
+    </>
+  );
+
   return (
     <div className="mx-auto max-w-5xl">
-      <PageHeader title="Results"
-        actions={<div className="flex flex-wrap items-center gap-2">
-          <DownloadMenu name="Results" disabled={!data || empty}
-            excel={() => [{ name: "Campaigns", columns: CAMP_COLS, rows: campaigns }, { name: "Products", columns: PROD_COLS, rows: products }]}
-            pdf={async (filename) => (await import("../../lib/reports/results")).resultsReport({ data, days, business, filename })} />
-          <Tabs value={days} onChange={setDays} tabs={[{ value: "7", label: "7 days" }, { value: "30", label: "30 days" }, { value: "90", label: "90 days" }]} />
-        </div>} />
+      <PageHeader title="Results" actions={actions} />
       {focus && <div className="mb-10"><CampaignFocus c={focus} days={days} onAll={() => setUrl({ campaign: null })} /></div>}
 
       {!data && error ? <LoadError error={error} what="your results" onRetry={reload} />
@@ -572,41 +766,9 @@ export default function Command() {
 
           <div>
             <h2 className="border-b border-line pb-2 text-xs font-semibold uppercase tracking-wider text-muted">Details</h2>
-            <Detail id="campaigns" title="Campaigns" open={details.open.has("campaigns")} onToggle={() => details.toggle("campaigns")}
-              summary={campaigns.length ? `${campaigns.length} campaign${campaigns.length === 1 ? "" : "s"}${attention ? ` · ${attention} need${attention === 1 ? "s" : ""} attention` : " · all on track"}` : "None yet"}>
-              <div className="mb-5">
-                <AgentSwitch kind="autopilot" title="Daily ad check" modes={{ suggest: "Tell me", auto: "Fix it for me" }}
-                  text="Looks at your ads every morning. Tell me: it puts what to fix under the bell. Fix it for me: it pauses ads that waste money and trims overspending by itself. It never raises a budget." />
-              </div>
-              <Campaigns campaigns={campaigns} products={products} pages={pages} filter={filter} setFilter={setFilter}
-                onChanged={reload} onResults={setResults} onAdd={() => setAdding(true)} />
-              {data.decisions.length > 0 && <div className="mt-6 max-w-xl"><Decisions items={data.decisions} /></div>}
-            </Detail>
-            <Detail id="products" title="What you sell" open={details.open.has("products")} onToggle={() => details.toggle("products")}
-              summary={products.length ? `${products.length} item${products.length === 1 ? "" : "s"}, each with its own spend and leads` : "Nothing added yet"}>
-              <div className="mb-3 flex justify-end"><Button size="sm" onClick={() => setProductModal({ open: true, product: null })}><Plus className="size-3.5" /> Add</Button></div>
-              {products.length ? (
-                <motion.div variants={stagger} initial="hidden" animate="show" className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                  {products.map((p) => <ProductCard key={p.id} p={p} selected={filter === p.id} onSelect={selectProduct} onEdit={(prod) => setProductModal({ open: true, product: prod })} />)}
-                </motion.div>
-              ) : <p className="text-sm text-muted">Add a product, service or offer to see its spend, leads and cost per lead on its own.</p>}
-            </Detail>
-            <Detail id="budget" title="Budget and the week ahead" open={details.open.has("budget")} onToggle={() => details.toggle("budget")}
-              summary={data.plan.leads_next_7 ? `At this pace: about ${Math.round(data.plan.leads_next_7) || "under 1"} lead${Math.round(data.plan.leads_next_7) === 1 ? "" : "s"} next week` : "No pace yet"}>
-              <div className="grid grid-cols-[minmax(0,1fr)] gap-5 sm:grid-cols-2">
-                <WeekAhead plan={data.plan} typical={data.account_cpl} />
-                <Pacing products={products} />
-              </div>
-            </Detail>
-            <Detail id="charts" title="Charts" open={details.open.has("charts")} onToggle={() => details.toggle("charts")} summary="Leads per day, where they came from, spend per campaign">
-              <AnalyticsCharts days={days} campaigns={campaigns} />
-            </Detail>
-            {pages.length > 0 && (
-              <Detail id="pages" title="Landing pages" open={details.open.has("pages")} onToggle={() => details.toggle("pages")}
-                summary={`${live} live of ${pages.length}`}>
-                <Pages pages={pages} products={products} onChanged={reload} />
-              </Detail>
-            )}
+            {parts.map((d) => (
+              <Detail key={d.id} id={d.id} title={d.title} summary={d.summary} open={details.open.has(d.id)} onToggle={() => details.toggle(d.id)}>{d.body}</Detail>
+            ))}
           </div>
         </div>
       )}

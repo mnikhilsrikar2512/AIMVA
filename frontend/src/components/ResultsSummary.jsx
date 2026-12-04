@@ -43,7 +43,7 @@ export function Headline({ f, project }) {
   );
 }
 
-function Delta({ now, before, invert, days }) {
+export function Delta({ now, before, invert, days }) {
   const v = change(now, before);
   if (v === null) return <span className="text-xs text-muted">none before</span>;
   if (v === 0) return <span className="text-xs text-muted">same as before</span>;

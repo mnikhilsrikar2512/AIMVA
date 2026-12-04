@@ -78,3 +78,29 @@ export function useVideoOn() {
   if (loading) return null;
   return (data || []).some((o) => o.available);
 }
+
+/** How many rows of `rowPx` fit in the element's height right now, so a panel shows more on taller screens and never
+ *  half a row (owner 2026-12-04: one screen, no scroll, and use the whole screen). */
+export function useFit(rowPx, min = 1) {
+  const [el, ref] = useState(null);  // a callback ref: the list mounts only once its data has loaded
+  const [n, setN] = useState(min);
+  useEffect(() => {
+    if (!el || typeof ResizeObserver === "undefined") return undefined;
+    const ro = new ResizeObserver(() => setN(Math.max(min, Math.floor(el.clientHeight / rowPx))));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [el, rowPx, min]);
+  return [ref, n];
+}
+
+/** True while the media query matches (re-renders when it changes). */
+export function useMedia(query) {
+  const [on, setOn] = useState(() => typeof window !== "undefined" && window.matchMedia(query).matches);
+  useEffect(() => {
+    const m = window.matchMedia(query);
+    const fn = () => setOn(m.matches);
+    m.addEventListener("change", fn);
+    return () => m.removeEventListener("change", fn);
+  }, [query]);
+  return on;
+}

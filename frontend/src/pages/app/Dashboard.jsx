@@ -8,7 +8,7 @@ import { patch, post } from "../../lib/api";
 import { useLeadEvents } from "../../lib/live";
 import { useAuth } from "../../lib/auth";
 import { projectKey } from "../../lib/projects";
-import { timeAgo, useApi, useVideoOn } from "../../lib/hooks";
+import { timeAgo, useApi, useFit, useVideoOn } from "../../lib/hooks";
 import { LaunchCard } from "../../components/Agents";
 import { answersFrom } from "../../lib/onboardingAnswers";
 import { LoadErrorBar } from "../../components/LoadError";
@@ -69,20 +69,6 @@ const mins = (m) => (m == null ? "—" : m < 1 ? "under a minute" : m < 60 ? `${
 const SOURCE_NAME = { meta: "Meta ads", google: "Google ads", linkedin: "LinkedIn ads", whatsapp: "WhatsApp", website: "Website form", voice: "Calls", manual: "Added by you" };
 const STAGES = [["new", "New"], ["contacted", "Contacted"], ["qualified", "Qualified"], ["won", "Won"]];
 const STAGE_FILL = ["bg-brand/25", "bg-brand/50", "bg-brand/75", "bg-success"];
-
-/** How many rows of `rowPx` fit in the element's height right now, so a panel shows more on taller screens and never
- *  half a row (owner 2026-12-04: one screen, no scroll, and use the whole screen). */
-function useFit(rowPx, min = 1) {
-  const [el, ref] = useState(null);  // a callback ref: the list mounts only once its data has loaded
-  const [n, setN] = useState(min);
-  useEffect(() => {
-    if (!el || typeof ResizeObserver === "undefined") return undefined;
-    const ro = new ResizeObserver(() => setN(Math.max(min, Math.floor(el.clientHeight / rowPx))));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [el, rowPx, min]);
-  return [ref, n];
-}
 
 /** A tiny 7-day line in the brand colour (no chart library). */
 function Spark({ values, label }) {
