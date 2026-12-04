@@ -19,6 +19,7 @@ import { adPlatformOn } from "../../lib/modules";
 import { del, patch, post, put } from "../../lib/api";
 import { timeAgo, useAction, useApi, useFit, useMedia } from "../../lib/hooks";
 import { CountUp, Meter, Sparkline, rise, stagger } from "../../components/Motion";
+import { TONE, deltaTone, productTarget, targetTone } from "../../lib/tone";
 import { Delta as RDelta, Detail, Headline, Journey, KeyNumbers, Reading, useDetails } from "../../components/ResultsSummary";
 
 /* ---- formatting & vocabulary --------------------------------------------------------------------------- */
@@ -34,17 +35,17 @@ const times = (v) => (v === null || v === undefined ? "—" : `${v >= 10 ? Math.
 const pct = (v) => (v === null || v === undefined ? "—" : `${Number(v).toFixed(1)}%`);
 const PLATFORM = { meta: [Facebook, "Meta"], google: [Search, "Google"], linkedin: [Linkedin, "LinkedIn"], other: [Megaphone, "Offline / other"] };
 const HEALTH = {
-  great: ["green", "Cheap leads"], ok: ["blue", "On target"], attention: ["rose", "Needs attention"], learning: ["amber", "Learning"],
-  no_data: ["slate", "No results yet"], paused: ["slate", "Paused"], draft: ["slate", "Draft"], untracked: ["amber", "Leads not tracked"],
+  // Green = making money, red = losing it, yellow = neither (owner 2026-12-04; lib/tone.js).
+  great: ["green", "Cheap leads"], ok: ["amber", "On target"], attention: ["rose", "Needs attention"], learning: ["amber", "Learning"],
+  no_data: ["amber", "No results yet"], paused: ["amber", "Paused"], draft: ["amber", "Draft"], untracked: ["amber", "Leads not tracked"],
 };
 const SORTS = [["period_spend", "Spend"], ["leads", "Leads"], ["cpl", "Cost per lead"], ["ctr", "Click rate"], ["name", "Name"]];
 
 function Delta({ value, invert }) {
   if (value === null || value === undefined) return null;
   const up = value >= 0;
-  const good = invert ? !up : up;
   const I = up ? ArrowUpRight : ArrowDownRight;
-  return <span className={cx("inline-flex items-center gap-0.5 text-xs font-semibold tabular-nums", good ? "text-brand" : "text-danger")}><I className="size-3.5" />{Math.abs(value)}%</span>;
+  return <span className={cx("inline-flex items-center gap-0.5 text-xs font-semibold tabular-nums", TONE[deltaTone(value, invert ? "down" : "up")].text)}><I className="size-3.5" />{Math.abs(value)}%</span>;
 }
 
 function Section({ id, sub, actions, children, className }) {
@@ -495,15 +496,15 @@ const sumBy = (campaigns, key) => {
   return [...Array(n)].map((_, i) => campaigns.reduce((s, c) => s + (c.trend?.[i]?.[key] || 0), 0));
 };
 
-function Tile({ label, value, delta, spark, tip }) {
+function Tile({ label, value, delta, spark, tip, tone, stroke }) {
   return (
     <div className="flex min-w-0 items-end justify-between gap-3 rounded-xl bg-surface px-4 py-3 ring-1 ring-line" title={tip}>
       <div className="min-w-0">
         <p className="text-xs font-semibold text-muted">{label}</p>
-        <p className="mt-0.5 truncate font-display text-h2 font-semibold leading-tight tabular-nums text-strong">{value}</p>
+        <p className={cx("mt-0.5 truncate font-display text-h2 font-semibold leading-tight tabular-nums", tone || "text-strong")}>{value}</p>
         <div className="mt-0.5 min-h-4 truncate">{delta}</div>
       </div>
-      {spark && spark.some(Boolean) && <div className="w-24 shrink-0"><Sparkline points={spark} height={28} fill={false} /></div>}
+      {spark && spark.some(Boolean) && <div className="w-24 shrink-0"><Sparkline points={spark} height={28} fill={false} color={stroke} /></div>}
     </div>
   );
 }
@@ -515,15 +516,17 @@ function Board({ f, data, days, actions, business, campaigns, onDetail, details 
   const plan = data.plan;
   const p = f.prev;
   const prevPerLead = p.spend && p.leads ? p.spend / p.leads : null;
+  const pc = (a, b) => (a != null && b ? ((a - b) / b) * 100 : null);
+  const tgt = targetTone(f.per_lead, productTarget(data.products));
   const tiles = [
     { label: "Spent on ads", value: f.has_ads ? (f.spend_tracked ? inr(f.spend) : "Not tracked") : "—", tip: "Ad money spent in these days.",
-      delta: f.spend_tracked ? <RDelta now={f.spend} before={p.spend} invert days={f.days} /> : <span className="text-xs text-muted">{f.has_ads ? "connect ads" : "no ads yet"}</span>, spark: sumBy(campaigns, "spend") },
-    { label: "Cost per lead", value: f.per_lead ? inr(f.per_lead) : "—", tip: "Ad spend divided by leads.",
+      delta: f.spend_tracked ? <RDelta now={f.spend} before={p.spend} invert days={f.days} /> : <span className="text-xs text-muted">{f.has_ads ? "connect ads" : "no ads yet"}</span>, spark: sumBy(campaigns, "spend"), stroke: TONE[deltaTone(pc(f.spend, p.spend), "down")].stroke },
+    { label: "Cost per lead", value: f.per_lead ? inr(f.per_lead) : "—", tip: "Ad spend divided by leads. Green at or under your target, yellow up to 10% over, red beyond.", tone: tgt ? TONE[tgt].text : null,
       delta: f.per_lead && prevPerLead ? <RDelta now={f.per_lead} before={prevPerLead} invert days={f.days} /> : <span className="text-xs text-muted">{f.leads ? "none before" : "no leads yet"}</span> },
     { label: "Cost per customer", value: f.per_booking ? inr(f.per_booking) : "—", tip: "Ad spend divided by leads who booked or bought.",
       delta: f.per_booking && p.per_booking ? <RDelta now={f.per_booking} before={p.per_booking} invert days={f.days} /> : <span className="text-xs text-muted">{f.booked ? "none before" : "no bookings yet"}</span> },
     { label: "Leads", value: f.leads.toLocaleString("en-IN"), tip: "Everyone who sent their details in these days.",
-      delta: <RDelta now={f.leads} before={p.leads} days={f.days} />, spark: sumBy(campaigns, "leads") },
+      delta: <RDelta now={f.leads} before={p.leads} days={f.days} />, spark: sumBy(campaigns, "leads"), stroke: TONE[deltaTone(pc(f.leads, p.leads), "up")].stroke },
   ];
   const rows = [...campaigns].sort((a, b) => (a.status === "active") === (b.status === "active") ? (b.period_spend || 0) - (a.period_spend || 0) : a.status === "active" ? -1 : 1);
   const shown = rows.slice(0, Math.min(campFit, 12));

@@ -14,6 +14,7 @@ import { answersFrom } from "../../lib/onboardingAnswers";
 import { LoadErrorBar } from "../../components/LoadError";
 import { AskBox } from "../../components/AskBox";
 import { Mascot, homeLine } from "../../components/Mascot";
+import { TONE, campaignTone, deltaTone, productTarget, targetTone } from "../../lib/tone";
 import { readSetup } from "../../lib/setupResume";
 
 export const SOURCE_TONE = { website: "pink", meta: "blue", google: "green", linkedin: "cyan", whatsapp: "green", voice: "violet", manual: "slate" };
@@ -60,23 +61,24 @@ const daysSince = (iso) => (iso ? Math.max(0, Math.floor((Date.now() - Date.pars
 const SOURCE_ICON = { website: Globe, meta: Megaphone, google: Search, linkedin: Megaphone, whatsapp: MessageCircle, voice: Phone, manual: User };
 const PLATFORM = { meta: "Meta", google: "Google", linkedin: "LinkedIn" };
 const HEALTH = {
-  great: ["Doing well", "bg-success"], ok: ["OK", "bg-brand"], learning: ["Learning", "bg-muted"], attention: ["Needs a look", "bg-warm"],
+  great: ["Doing well", "bg-success"], ok: ["OK", "bg-warm"], learning: ["Learning", "bg-warm"], attention: ["Needs a look", "bg-danger"],
   paused: ["Paused", "bg-line-strong"], no_data: ["No data yet", "bg-line-strong"], untracked: ["Not tracked", "bg-line-strong"], draft: ["Draft", "bg-line-strong"],
 };
-const VERDICT = { scale: ["Spend more", "bg-success/10 text-success"], pause: ["Pause it", "bg-warm-soft text-warm"], fix: ["Fix it", "bg-warm-soft text-warm"] };
-const verdictOf = (c) => VERDICT[c.verdict] || (c.health === "attention" ? ["Needs a look", "bg-warm-soft text-warm"] : ["learning", "no_data", "untracked"].includes(c.health) ? ["Too early", "bg-surface-2 text-muted"] : ["Keep going", "bg-surface-2 text-muted"]);
+// Green = making money, red = losing it, yellow = neither yet (lib/tone.js).
+const VERDICT = { scale: "Spend more", pause: "Pause it", fix: "Fix it" };
+const verdictOf = (c) => [VERDICT[c.verdict] || (c.health === "attention" ? "Needs a look" : ["learning", "no_data", "untracked"].includes(c.health) ? "Too early" : "Keep going"), TONE[campaignTone(c.health, c.verdict)].chip];
 const mins = (m) => (m == null ? "—" : m < 1 ? "under a minute" : m < 60 ? `${Math.round(m)} min` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`);
 const SOURCE_NAME = { meta: "Meta ads", google: "Google ads", linkedin: "LinkedIn ads", whatsapp: "WhatsApp", website: "Website form", voice: "Calls", manual: "Added by you" };
 const STAGES = [["new", "New"], ["contacted", "Contacted"], ["qualified", "Qualified"], ["won", "Won"]];
 const STAGE_FILL = ["bg-brand/25", "bg-brand/50", "bg-brand/75", "bg-success"];
 
 /** A tiny 7-day line in the brand colour (no chart library). */
-function Spark({ values, label }) {
+function Spark({ values, label, stroke = "var(--color-brand)" }) {
   const v = (values || []).map((x) => x || 0);
   if (v.length < 2 || !v.some(Boolean)) return null;
   const max = Math.max(...v), w = 64, h = 20;
   const pts = v.map((x, i) => `${(i / (v.length - 1)) * w},${h - 2 - (x / max) * (h - 4)}`).join(" ");
-  return <svg viewBox={`0 0 ${w} ${h}`} className="mt-2 h-5 w-16 text-brand" role="img" aria-label={label}><polyline points={pts} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" /></svg>;
+  return <svg viewBox={`0 0 ${w} ${h}`} className="mt-2 h-5 w-16" role="img" aria-label={label}><polyline points={pts} fill="none" stroke={stroke} strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" /></svg>;
 }
 
 function Act({ x }) {
@@ -129,12 +131,11 @@ function Today({ t, error, onRetry, isClient, greeting }) {
   const prevLeads = k.leads_change != null && k.leads ? k.leads / (1 + k.leads_change / 100) : null;
   const prevCpl = prevLeads && prevSpend ? prevSpend / prevLeads : null;
   const cplChange = k.cpl && prevCpl ? Math.round((k.cpl - prevCpl) / prevCpl * 100) : null;
-  const targets = (ov.data?.products || []).map((p) => p.target_cpl).filter(Boolean);
-  const target = targets.length ? targets.reduce((a, b) => a + b, 0) / targets.length : null;
+  const target = productTarget(ov.data?.products);
   const cplByDay = days7.map((d, i) => (leadsByDay[i] ? spendByDay[i] / leadsByDay[i] : 0));
   const cost = k.spend > 0
-    ? { label: "Cost per lead", value: k.cpl ? inr(k.cpl) : "—", spark: cplByDay, goodDown: true,
-        tone: target && k.cpl ? (k.cpl <= target ? "text-success" : "text-warm") : "text-strong",
+    ? { label: "Cost per lead", value: k.cpl ? inr(k.cpl) : "—", spark: cplByDay, pct: cplChange, better: "down",
+        tone: targetTone(k.cpl, target) ? TONE[targetTone(k.cpl, target)].text : "text-strong",
         note: target ? `target ${inr(target)}` : null, sub: k.cpl ? vsLastWeek(cplChange) : "no leads from ads yet" }
     : { label: "Sales", value: (k.won || 0).toLocaleString("en-IN"), sub: k.revenue ? `${inr(k.revenue)} earned` : "none yet" };
 
@@ -168,16 +169,17 @@ function Today({ t, error, onRetry, isClient, greeting }) {
   const later = [t.later.follow_ups && [MessageCircle, `Send ${plural(t.later.follow_ups, "follow-up")} on WhatsApp`],
     t.later.calls && [Phone, `Ring ${plural(t.later.calls, "lead")} once it's 9am where they are`]].filter(Boolean);
 
-  const subTone = (s) => (s.neutral || !/[↑↓]/.test(s.sub) ? "text-muted" : /↑/.test(s.sub) === !s.goodDown ? "text-success" : "text-danger");
+  const replyChange = sp?.this_week.median_min != null && sp?.last_week.median_min ? Math.round((sp.this_week.median_min - sp.last_week.median_min) / sp.last_week.median_min * 100) : null;
+  const toneOf = (s) => TONE[deltaTone(s.pct, s.better)];
   const tiles = [
-    { label: "Leads", value: (k.leads || 0).toLocaleString("en-IN"), sub: vsLastWeek(k.leads_change), spark: leadsByDay },
+    { label: "Leads", value: (k.leads || 0).toLocaleString("en-IN"), sub: vsLastWeek(k.leads_change), spark: leadsByDay, pct: k.leads_change, better: "up" },
     cost,
-    { label: "Spent", value: inr(k.spend || 0), sub: vsLastWeek(k.spend_change), spark: spendByDay, neutral: true },
+    { label: "Spent", value: inr(k.spend || 0), sub: vsLastWeek(k.spend_change), spark: spendByDay, pct: k.spend_change, better: "down" },
     sp && sp.this_week.leads > 0
-      ? { label: "Typical first reply", value: mins(sp.this_week.median_min), neutral: true,
+      ? { label: "Typical first reply", value: mins(sp.this_week.median_min), pct: replyChange, better: "down",
           tone: sp.this_week.within_5_pct >= 80 ? "text-success" : sp.this_week.within_5_pct >= 50 ? "text-strong" : "text-warm",
           sub: `${sp.this_week.within_5_pct}% within 5 min${sp.last_week.within_5_pct != null && sp.last_week.leads ? ` · last week ${sp.last_week.within_5_pct}%` : ""}` }
-      : { label: "Typical first reply", value: "—", sub: "no leads this week yet", neutral: true },
+      : { label: "Typical first reply", value: "—", sub: "no leads this week yet" },
   ];
   // The mascot greets with a line that fits the moment: a nudge when something waits, a cheer when all is well.
   const adsWaiting = shown.filter((d) => d.c).length;
@@ -219,9 +221,13 @@ function Today({ t, error, onRetry, isClient, greeting }) {
                 <p className="text-xs font-medium text-muted">{s.label}<span className="font-normal"> · {s.note || "this week"}</span></p>
                 {ov.data ? <p className={cx("mt-0.5 text-h2 font-semibold tabular-nums leading-tight", s.tone || "text-strong")}>{s.value}</p>
                   : <div className="mt-1 h-7 w-20 animate-pulse rounded bg-surface-2" />}
-                <p className={cx("mt-0.5 truncate text-xs", subTone(s))}>{ov.data ? s.sub : " "}</p>
+                <p className="mt-0.5 truncate text-xs text-muted">{!ov.data ? " " : (() => {
+                  // Only the change itself is coloured (owner: "not the KPI texts just the numbers in them").
+                  const m = /^([↑↓] \d+%)(.*)$/.exec(s.sub || "");
+                  return m ? <><span className={cx("font-semibold tabular-nums", toneOf(s).text)}>{m[1]}</span>{m[2]}</> : s.sub;
+                })()}</p>
               </div>
-              <Spark values={s.spark} label={`${s.label}, last 7 days`} />
+              <Spark values={s.spark} label={`${s.label}, last 7 days`} stroke={toneOf(s).stroke} />
             </div>
           ))}
         </section>
@@ -257,7 +263,7 @@ function Today({ t, error, onRetry, isClient, greeting }) {
                 </div>
               ) : d.c ? (
                 <div key={d.key} className="shrink-0">
-                  <p className="flex items-center gap-2 text-sm font-semibold text-strong"><span className="size-2 rounded-full bg-warm" aria-hidden />{d.c.verdict === "pause" ? "An ad is spending without leads" : d.c.verdict === "fix" ? "An ad's leads cost too much" : "An ad needs a look"}</p>
+                  <p className="flex items-center gap-2 text-sm font-semibold text-strong"><span className="size-2 rounded-full bg-danger" aria-hidden />{d.c.verdict === "pause" ? "An ad is spending without leads" : d.c.verdict === "fix" ? "An ad's leads cost too much" : "An ad needs a look"}</p>
                   <p className="mt-1 truncate text-sm font-semibold text-strong">{d.c.name} <span className="font-normal text-muted">· {PLATFORM[d.c.platform] || "Ad"}</span></p>
                   <p className="line-clamp-2 text-xs text-muted">{d.c.health_why}</p>
                   <div className="mt-2 flex flex-wrap items-center gap-2">
