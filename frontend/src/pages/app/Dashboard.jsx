@@ -13,6 +13,7 @@ import { LaunchCard } from "../../components/Agents";
 import { answersFrom } from "../../lib/onboardingAnswers";
 import { LoadErrorBar } from "../../components/LoadError";
 import { AskBox } from "../../components/AskBox";
+import { Mascot, homeLine } from "../../components/Mascot";
 import { readSetup } from "../../lib/setupResume";
 
 export const SOURCE_TONE = { website: "pink", meta: "blue", google: "green", linkedin: "cyan", whatsapp: "green", voice: "violet", manual: "slate" };
@@ -78,7 +79,6 @@ function Spark({ values, label }) {
   return <svg viewBox={`0 0 ${w} ${h}`} className="mt-2 h-5 w-16 text-brand" role="img" aria-label={label}><polyline points={pts} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" /></svg>;
 }
 
-function Row({ children }) { return <li className="flex flex-col gap-2.5 py-3 sm:flex-row sm:items-center">{children}</li>; }
 function Act({ x }) {
   return x.to
     ? <Link to={x.to} className={cx(x.primary ? "btn-primary" : "btn-subtle", "btn-sm shrink-0")}>{x.icon && <x.icon className="size-3.5" />}{x.label}</Link>
@@ -90,10 +90,11 @@ function H({ id, children, right }) {
 
 /** Home for a running owner (owner 2026-12-03: see where things stand and decide; v2 after "too vague and simple"):
  *  a specific status line, concrete decisions, this week with trends, the pipeline, and what is running. */
-function Today({ t, error, onRetry, isClient }) {
+function Today({ t, error, onRetry, isClient, greeting }) {
   const ov = useApi(isClient ? null : "/api/command/overview?days=7");
   const all = useApi(isClient ? null : "/api/leads?sort=newest", []);
   const [paused, setPaused] = useState({});
+  const [taps, setTaps] = useState(0);
   if (error && !t) return <LoadErrorBar what="today" onRetry={onRetry} className="max-w-3xl" />;
   if (!t) return <div className="space-y-3" aria-label="Loading">{[0, 1].map((i) => <div key={i} className="h-6 max-w-xl animate-pulse rounded-full bg-surface-2" />)}</div>;
   const k = ov.data?.kpis || {};
@@ -132,7 +133,7 @@ function Today({ t, error, onRetry, isClient }) {
   const cost = k.spend > 0
     ? { label: "Cost per lead", value: k.cpl ? inr(k.cpl) : "—", spark: cplByDay, goodDown: true,
         tone: target && k.cpl ? (k.cpl <= target ? "text-success" : "text-warm") : "text-strong",
-        sub: k.cpl ? `${vsLastWeek(cplChange)}${target ? ` · target ${inr(target)}` : ""}` : "no leads from ads yet" }
+        note: target ? `target ${inr(target)}` : null, sub: k.cpl ? vsLastWeek(cplChange) : "no leads from ads yet" }
     : { label: "Sales", value: (k.won || 0).toLocaleString("en-IN"), sub: k.revenue ? `${inr(k.revenue)} earned` : "none yet" };
 
   // Pipeline: how far leads have got (lost ones counted apart).
@@ -165,71 +166,107 @@ function Today({ t, error, onRetry, isClient }) {
   const later = [t.later.follow_ups && [MessageCircle, `Send ${plural(t.later.follow_ups, "follow-up")} on WhatsApp`],
     t.later.calls && [Phone, `Ring ${plural(t.later.calls, "lead")} once it's 9am where they are`]].filter(Boolean);
 
+  const subTone = (s) => (s.neutral || !/[↑↓]/.test(s.sub) ? "text-muted" : /↑/.test(s.sub) === !s.goodDown ? "text-success" : "text-danger");
+  const tiles = [
+    { label: "Leads", value: (k.leads || 0).toLocaleString("en-IN"), sub: vsLastWeek(k.leads_change), spark: leadsByDay },
+    cost,
+    { label: "Spent", value: inr(k.spend || 0), sub: vsLastWeek(k.spend_change), spark: spendByDay, neutral: true },
+    sp && sp.this_week.leads > 0
+      ? { label: "Typical first reply", value: mins(sp.this_week.median_min), neutral: true,
+          tone: sp.this_week.within_5_pct >= 80 ? "text-success" : sp.this_week.within_5_pct >= 50 ? "text-strong" : "text-warm",
+          sub: `${sp.this_week.within_5_pct}% within 5 min${sp.last_week.within_5_pct != null && sp.last_week.leads ? ` · last week ${sp.last_week.within_5_pct}%` : ""}` }
+      : { label: "Typical first reply", value: "—", sub: "no leads this week yet", neutral: true },
+  ];
+  // The mascot greets with a line that fits the moment: a nudge when something waits, a cheer when all is well.
+  const adsWaiting = shown.filter((d) => d.c).length;
+  const line = !w.count && adsWaiting
+    ? { mood: "pointing", say: adsWaiting === 1 ? "One ad needs a look. It's under Decide now." : `${adsWaiting} ads need a look. They're under Decide now.` }
+    : homeLine({ waiting: w.count, live: running.length, leads: k.leads || 0, taps });
+  const leadRows = shown.length >= 3 ? 2 : 3;
+  const card = "flex min-h-0 flex-col overflow-hidden rounded-xl bg-surface p-4 ring-1 ring-line";
+
   return (
-    <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] xl:gap-14">
-      <div className="min-w-0 space-y-9">
-        <section aria-labelledby="status-h">
-          <h2 id="status-h" className={cx("flex flex-wrap items-center gap-x-2.5 text-h2 font-semibold", { success: "text-success", danger: "text-danger", warm: "text-warm" }[tone])}>
+    <div className="flex flex-col gap-4 lg:h-[calc(100dvh-8.5rem)] lg:min-h-[34rem]">
+      <section aria-labelledby="status-h" className="flex shrink-0 items-center gap-4">
+        <div className="min-w-0 flex-1">
+          <p className="text-body-sm text-muted">{new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })} · {greeting}</p>
+          <h1 id="status-h" className={cx("mt-0.5 flex items-center gap-x-2.5 whitespace-nowrap text-h2 font-semibold leading-tight", { success: "text-success", danger: "text-danger", warm: "text-warm" }[tone])}>
             <span className={cx("size-2.5 shrink-0 rounded-full", { success: "bg-success", danger: "bg-danger", warm: "bg-warm" }[tone])} aria-hidden />
             {shown.length ? `${decisions.length === 1 ? "1 thing needs" : `${decisions.length} things need`} you` : "On track"}
-            {shown.length > 0 && <span className="font-normal text-strong">· {shown.map((d) => d.short).join(" · ")}</span>}
-          </h2>
-          <p className="mt-1.5 text-body-lg text-muted">{sinceWords(t.since + "Z", firstVisit)}: <span className="text-ink">{day.join(", ")}.</span>{!shown.length && " Nobody is waiting and nothing needs fixing."}</p>
-        </section>
+            {shown.length > 0 && <span className="min-w-0 truncate font-normal text-strong">· {shown.map((d) => d.short).join(" · ")}</span>}
+          </h1>
+          <p className="mt-1 truncate text-body-sm text-muted">{sinceWords(t.since + "Z", firstVisit)}: <span className="text-ink">{day.join(", ")}.</span>{!shown.length && " Nobody is waiting and nothing needs fixing."}</p>
+        </div>
+        <div className="hidden shrink-0 items-center gap-2 sm:flex">
+          <p role="status" className="max-w-56 rounded-xl rounded-tr-sm bg-surface px-3 py-2 text-body-sm leading-snug text-strong shadow-[var(--shadow-lift)] ring-1 ring-line">{line.say}</p>
+          <Mascot mood={line.mood} size={60} arrive="pop" label="AIMVA mascot" onTap={() => setTaps((x) => x + 1)} />
+        </div>
+      </section>
 
-        <section aria-labelledby="decide-h">
+      {!isClient && (
+        <section aria-label="This week" className="grid shrink-0 grid-cols-2 gap-3 lg:grid-cols-4">
+          {tiles.map((s) => (
+            <div key={s.label} className="flex min-w-0 items-end justify-between gap-2 rounded-xl bg-surface px-4 py-3 ring-1 ring-line">
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-muted">{s.label}<span className="font-normal"> · {s.note || "this week"}</span></p>
+                {ov.data ? <p className={cx("mt-0.5 text-h2 font-semibold tabular-nums leading-tight", s.tone || "text-strong")}>{s.value}</p>
+                  : <div className="mt-1 h-7 w-20 animate-pulse rounded bg-surface-2" />}
+                <p className={cx("mt-0.5 truncate text-xs", subTone(s))}>{ov.data ? s.sub : " "}</p>
+              </div>
+              <Spark values={s.spark} label={`${s.label}, last 7 days`} />
+            </div>
+          ))}
+        </section>
+      )}
+
+      <div className={cx("grid min-h-0 flex-1 grid-cols-1 gap-3", !isClient && "lg:grid-cols-3")}>
+        <section aria-labelledby="decide-h" className={card}>
           <H id="decide-h">Decide now</H>
-          {!shown.length ? <p className="border-y border-line py-3.5 text-sm text-muted">Nothing needs you right now. New leads and ads that need a look land here first.</p> : (
-            <div className="space-y-6">
+          {!shown.length ? <p className="py-2 text-sm text-muted">Nothing needs you right now. New leads and ads that need a look land here first.</p> : (
+            <div className="min-h-0 space-y-4">
               {shown.map((d) => d.key === "reply" ? (
                 <div key="reply">
                   <p className="flex items-center gap-2 text-sm font-semibold text-strong"><span className="size-2 rounded-full bg-danger" aria-hidden />
-                    {plural(w.count, "person is", "people are")} waiting for a reply{k.hot ? <span className="chip border-transparent bg-danger/10 text-danger">{k.hot} hot</span> : null}</p>
-                  <ul className="mt-1 divide-y divide-line border-y border-line">
-                    {w.leads.slice(0, 3).map((l) => { const Ico = SOURCE_ICON[l.source] || User; return (
-                      <Row key={l.id}>
-                        <Link to={`/app/leads?lead=${l.id}`} className="flex min-w-0 flex-1 items-start gap-3">
-                          <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-surface-2 text-muted" title={SOURCE_WORD[l.source] || l.source}><Ico className="size-3.5" /></span>
+                    {plural(w.count, "person is", "people are")} waiting{k.hot ? <span className="chip border-transparent bg-danger/10 text-danger">{k.hot} hot</span> : null}</p>
+                  <ul className="mt-1 divide-y divide-line">
+                    {w.leads.slice(0, leadRows).map((l) => { const Ico = SOURCE_ICON[l.source] || User; return (
+                      <li key={l.id} className="flex items-center gap-2.5 py-2">
+                        <Link to={`/app/leads?lead=${l.id}`} className="flex min-w-0 flex-1 items-center gap-2.5">
+                          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-surface-2 text-muted" title={SOURCE_WORD[l.source] || l.source}><Ico className="size-3.5" /></span>
                           <span className="min-w-0">
-                            <span className="flex flex-wrap items-center gap-x-2 text-sm">
-                              <span className="font-semibold text-strong hover:underline">{l.name}</span>
-                              {l.score >= 70 && <span className="chip border-transparent bg-danger/10 text-danger">Hot</span>}
-                              <span className="text-xs text-warm">waiting {plural(daysSince(l.waiting_since), "day")}</span>
-                              {l.language_name && <span className="text-xs text-muted">{l.language_name}</span>}
+                            <span className="flex items-center gap-x-2 text-sm">
+                              <span className="truncate font-semibold text-strong hover:underline">{l.name}</span>
+                              {l.score >= 70 && <span className="chip shrink-0 border-transparent bg-danger/10 text-danger">Hot</span>}
                             </span>
-                            {l.message && <span className="line-clamp-1 text-sm text-muted">{l.message}</span>}
+                            <span className="block truncate text-xs text-muted"><span className="text-warm">waiting {plural(daysSince(l.waiting_since), "day")}</span>{l.message ? ` · ${l.message}` : ""}</span>
                           </span>
                         </Link>
-                        {!isClient && l.phone && <div className="pl-10 sm:pl-0"><Act x={{ label: "Reply", to: `/app/leads?lead=${l.id}&reply=1`, primary: true, icon: MessageCircle }} /></div>}
-                      </Row>
+                        {!isClient && l.phone && <Act x={{ label: "Reply", to: `/app/leads?lead=${l.id}&reply=1`, primary: true, icon: MessageCircle }} />}
+                      </li>
                     ); })}
                   </ul>
-                  {w.count > 3 && <Link to="/app/leads" className="mt-2 inline-block text-sm font-medium text-brand hover:underline">See all {w.count} waiting</Link>}
+                  {w.count > leadRows && <Link to="/app/leads" className="text-sm font-medium text-brand hover:underline">See all {w.count} waiting</Link>}
                 </div>
               ) : d.c ? (
                 <div key={d.key}>
                   <p className="flex items-center gap-2 text-sm font-semibold text-strong"><span className="size-2 rounded-full bg-warm" aria-hidden />{d.c.verdict === "pause" ? "An ad is spending without leads" : d.c.verdict === "fix" ? "An ad's leads cost too much" : "An ad needs a look"}</p>
-                  <ul className="mt-1 border-y border-line"><Row>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-strong">{d.c.name} <span className="font-normal text-muted">· {PLATFORM[d.c.platform] || "Ad"}</span></p>
-                      <p className="text-sm text-muted">{d.c.health_why}</p>
-                      <p className="mt-0.5 text-xs tabular-nums text-muted">{inr(d.c.period_spend || 0)} spent this week · {plural(d.c.leads || 0, "lead")}{d.c.cpl ? ` · ${inr(d.c.cpl)} a lead` : ""}</p>
-                    </div>
-                    <div className="flex gap-2">
-                      <Act x={{ label: "Fix", to: `/app/results?campaign=${d.c.id}`, primary: true }} />
-                      <Act x={{ label: "Pause it", onClick: async () => { await patch(`/api/campaigns/${d.c.id}`, { status: "paused" }); setPaused((p) => ({ ...p, [d.c.id]: true })); } }} />
-                    </div>
-                  </Row></ul>
+                  <p className="mt-1 truncate text-sm font-semibold text-strong">{d.c.name} <span className="font-normal text-muted">· {PLATFORM[d.c.platform] || "Ad"}</span></p>
+                  <p className="line-clamp-2 text-xs text-muted">{d.c.health_why}</p>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <span className="mr-auto text-xs tabular-nums text-muted">{inr(d.c.period_spend || 0)} this week · {plural(d.c.leads || 0, "lead")}</span>
+                    <Act x={{ label: "Fix", to: `/app/results?campaign=${d.c.id}`, primary: true }} />
+                    <Act x={{ label: "Pause it", onClick: async () => { await patch(`/api/campaigns/${d.c.id}`, { status: "paused" }); setPaused((p) => ({ ...p, [d.c.id]: true })); } }} />
+                  </div>
                 </div>
               ) : (
                 <div key="welcome">
                   <p className="flex items-center gap-2 text-sm font-semibold text-strong"><span className="size-2 rounded-full bg-warm" aria-hidden />{t.welcome_not_sent.count === 1 ? "A welcome didn't go out" : `${t.welcome_not_sent.count} welcomes didn't go out`}</p>
-                  <ul className="mt-1 border-y border-line"><Row>
-                    <p className="min-w-0 flex-1 text-sm text-muted">{t.welcome_not_sent.why || "The first message to a new lead failed."}</p>
+                  <div className="mt-1 flex items-center gap-2">
+                    <p className="line-clamp-2 min-w-0 flex-1 text-xs text-muted">{t.welcome_not_sent.why || "The first message to a new lead failed."}</p>
                     {/connected/i.test(t.welcome_not_sent.why)
                       ? <Act x={{ label: "Connect WhatsApp", to: "/app/settings?tab=integrations", primary: true }} />
                       : <Act x={{ label: "Send it yourself", to: `/app/leads?lead=${t.welcome_not_sent.lead_id}`, primary: true }} />}
-                  </Row></ul>
+                  </div>
                 </div>
               ))}
             </div>
@@ -237,109 +274,75 @@ function Today({ t, error, onRetry, isClient }) {
         </section>
 
         {!isClient && (
-          <section aria-labelledby="week-h">
-            <H id="week-h" right={<Link to="/app/results#charts" className="text-xs font-medium text-brand hover:underline">Charts</Link>}>This week</H>
-            {ov.data ? (
-              <div className="grid grid-cols-3 divide-x divide-line border-y border-line">
-                {[{ label: "Leads", value: (k.leads || 0).toLocaleString("en-IN"), sub: vsLastWeek(k.leads_change), spark: leadsByDay }, cost,
-                  { label: "Spent", value: inr(k.spend || 0), sub: vsLastWeek(k.spend_change), spark: spendByDay, neutral: true }].map((s, i) => (
-                  <div key={s.label} className={cx("min-w-0 py-3", i ? "pl-4 sm:pl-6" : "pr-4")}>
-                    <p className="text-xs font-medium text-muted">{s.label}</p>
-                    <p className={cx("mt-1 text-h2 font-semibold tabular-nums", s.tone || "text-strong")}>{s.value}</p>
-                    <p className={cx("mt-0.5 text-xs", s.neutral || !/[↑↓]/.test(s.sub) ? "text-muted" : /↑/.test(s.sub) === !s.goodDown ? "text-success" : "text-danger")}>{s.sub}</p>
-                    <Spark values={s.spark} label={`${s.label}, last 7 days`} />
+          <div className="flex min-h-0 flex-col gap-3">
+            <section aria-labelledby="src-h" className={card}>
+              <H id="src-h">Where leads came from</H>
+              {mix.length ? (
+                <ul className="mt-1 space-y-2">
+                  {mix.slice(0, 4).map((m) => (
+                    <li key={m.src} className="grid grid-cols-[6.5rem_minmax(0,1fr)_auto] items-center gap-2.5 text-sm">
+                      <span className="truncate text-ink">{SOURCE_NAME[m.src] || m.src}</span>
+                      <span className="h-2 overflow-hidden rounded-full bg-surface-2"><span className="block h-full rounded-full bg-brand" style={{ width: `${(m.n / mixMax) * 100}%` }} /></span>
+                      <span className="text-right text-xs tabular-nums text-muted"><b className="font-semibold text-strong">{m.n}</b>{m.cpl ? ` · ${inr(m.cpl)}` : ""}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="py-1 text-sm text-muted">No leads this week yet.</p>}
+            </section>
+            <section aria-labelledby="pipe-h" className={card}>
+              <H id="pipe-h" right={<Link to="/app/leads" className="text-xs font-medium text-brand hover:underline">All leads</Link>}>Pipeline</H>
+              {total > 0 ? (
+                <>
+                  <div className="mt-1 flex h-7 overflow-hidden rounded-lg">
+                    {STAGES.map(([s, label], i) => at[i] > 0 && (
+                      <Link key={s} to={`/app/leads?stage=${s}`} style={{ flexGrow: at[i] }} title={`${label}: ${at[i]}`}
+                        className={cx("flex min-w-8 basis-0 items-center justify-center text-xs font-semibold tabular-nums hover:opacity-80", STAGE_FILL[i], i >= 2 ? "text-white" : "text-strong")}>{at[i]}</Link>
+                    ))}
                   </div>
-                ))}
-              </div>
-            ) : <div className="h-24 animate-pulse rounded-lg bg-surface-2" aria-label="Loading" />}
-          </section>
+                  <div className="mt-1 grid grid-cols-4 text-xs text-muted">{STAGES.map(([s, label], i) => <span key={s} className="truncate">{label}{i > 0 && conv[i - 1] != null && <span className="block tabular-nums">{conv[i - 1]}% on</span>}</span>)}</div>
+                  <p className="mt-1.5 line-clamp-2 text-xs text-muted">
+                    {drop >= 0 ? <>Biggest leak: <b className="font-semibold text-strong">{STAGES[drop][1]} → {STAGES[drop + 1][1]}</b> ({conv[drop]}% move on).</> : "Too few leads yet to see where they stop."}
+                    {lost > 0 && ` ${lost} lost.`}
+                  </p>
+                </>
+              ) : <p className="py-1 text-sm text-muted">No leads yet.</p>}
+            </section>
+          </div>
         )}
 
-        {!isClient && mix.length > 0 && (
-          <section aria-labelledby="src-h">
-            <H id="src-h">Where leads came from this week</H>
-            <ul className="space-y-2 border-y border-line py-3">
-              {mix.map((m) => (
-                <li key={m.src} className="grid grid-cols-[7.5rem_minmax(0,1fr)_auto] items-center gap-3 text-sm">
-                  <span className="truncate text-ink">{SOURCE_NAME[m.src] || m.src}</span>
-                  <span className="h-2 overflow-hidden rounded-full bg-surface-2"><span className="block h-full rounded-full bg-brand" style={{ width: `${(m.n / mixMax) * 100}%` }} /></span>
-                  <span className="text-right text-xs tabular-nums text-muted"><b className="font-semibold text-strong">{m.n}</b>{m.cpl ? ` · ${inr(m.cpl)} a lead` : ""}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-
-        {!isClient && sp && sp.this_week.leads > 0 && (
-          <section aria-labelledby="speed-h">
-            <H id="speed-h">How fast leads hear back</H>
-            <div className="grid grid-cols-2 divide-x divide-line border-y border-line">
-              <div className="py-3 pr-4">
-                <p className="text-xs font-medium text-muted">Typical first reply</p>
-                <p className="mt-1 text-h2 font-semibold tabular-nums text-strong">{mins(sp.this_week.median_min)}</p>
-                <p className="mt-0.5 text-xs text-muted">{sp.last_week.median_min != null ? `last week ${mins(sp.last_week.median_min)}` : "no replies last week to compare"}</p>
-              </div>
-              <div className="py-3 pl-4 sm:pl-6">
-                <p className="text-xs font-medium text-muted">Answered within 5 minutes</p>
-                <p className={cx("mt-1 text-h2 font-semibold tabular-nums", sp.this_week.within_5_pct >= 80 ? "text-success" : sp.this_week.within_5_pct >= 50 ? "text-strong" : "text-warm")}>{sp.this_week.within_5_pct}%</p>
-                <p className="mt-0.5 text-xs text-muted">{sp.this_week.answered} of {plural(sp.this_week.leads, "lead")} answered{sp.last_week.within_5_pct != null && sp.last_week.leads ? ` · last week ${sp.last_week.within_5_pct}%` : ""}</p>
-              </div>
-            </div>
-          </section>
-        )}
-
-        {!isClient && total > 0 && (
-          <section aria-labelledby="pipe-h">
-            <H id="pipe-h" right={<Link to="/app/leads" className="text-xs font-medium text-brand hover:underline">All leads</Link>}>Pipeline</H>
-            <div className="flex h-9 overflow-hidden rounded-lg">
-              {STAGES.map(([s, label], i) => at[i] > 0 && (
-                <Link key={s} to={`/app/leads?stage=${s}`} style={{ flexGrow: at[i] }} title={`${label}: ${at[i]}`}
-                  className={cx("flex min-w-10 basis-0 items-center justify-center text-xs font-semibold tabular-nums hover:opacity-80", STAGE_FILL[i], i >= 2 ? "text-white" : "text-strong")}>{at[i]}</Link>
-              ))}
-            </div>
-            <div className="mt-1.5 grid grid-cols-4 text-xs text-muted">{STAGES.map(([s, label], i) => <span key={s}><b className="font-semibold tabular-nums text-strong">{at[i]}</b> {label}{i > 0 && conv[i - 1] != null && <span className="block tabular-nums">{conv[i - 1]}% moved on</span>}</span>)}</div>
-            <p className="mt-2 text-sm text-muted">
-              {drop >= 0 ? <>Biggest leak: <b className="font-semibold text-strong">{STAGES[drop][1]} → {STAGES[drop + 1][1]}</b>. Only {conv[drop]}% move on ({reached[drop] - reached[drop + 1]} of {reached[drop]} stop there).</> : "Too few leads yet to see where they stop."}
-              {lost > 0 && ` ${lost} marked lost.`}
-            </p>
-          </section>
-        )}
-      </div>
-
-      {!isClient && (
-        <aside className="min-w-0 space-y-9 lg:pt-1" aria-label="What's running and coming up">
-          <section aria-labelledby="run-h">
-            <H id="run-h">What's running</H>
+        {!isClient && (
+          <section aria-labelledby="run-h" className={card}>
+            <H id="run-h" right={<Link to="/app/results" className="text-xs font-medium text-brand hover:underline">See all</Link>}>What's running</H>
             {!ov.data ? <div className="h-32 animate-pulse rounded-lg bg-surface-2" aria-label="Loading" /> : running.length ? (
-              <ul className="divide-y divide-line border-y border-line">
-                {running.slice(0, 5).map((r) => { const [hl, dot] = r.health ? HEALTH[r.health] || HEALTH.no_data : ["Live", "bg-success"]; return (
+              <ul className="min-h-0 divide-y divide-line">
+                {running.slice(0, 4).map((r) => { const [hl, dot] = r.health ? HEALTH[r.health] || HEALTH.no_data : ["Live", "bg-success"]; return (
                   <li key={r.key}>
-                    <Link to={r.to} className="group flex items-center gap-3 py-2.5">
+                    <Link to={r.to} className="group flex items-center gap-2 py-2" title={r.why || undefined}>
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-2"><span className="truncate text-sm font-medium text-strong group-hover:underline">{r.title}</span>
                           {r.verdict && <span className={cx("chip shrink-0 border-transparent", r.verdict[1])}>{r.verdict[0]}</span>}</span>
                         <span className="flex items-center gap-1.5 truncate text-xs text-muted"><span className={cx("size-1.5 shrink-0 rounded-full", dot)} aria-hidden />{hl} · {r.meta}</span>
-                        {r.why && <span className="block truncate text-xs text-muted" title={r.why}>{r.why}</span>}
                       </span>
                       <ChevronRight className="size-4 shrink-0 text-muted group-hover:text-strong" aria-hidden />
                     </Link>
                   </li>
                 ); })}
               </ul>
-            ) : <p className="border-y border-line py-3 text-sm text-muted">Nothing is live yet. Pages and ads show here the moment they go live.</p>}
-            <Link to="/app/results" className="mt-2 inline-block text-sm font-medium text-brand hover:underline">See all on Results</Link>
+            ) : <p className="py-2 text-sm text-muted">Nothing is live yet. Pages and ads show here the moment they go live.</p>}
+            {running.length > 4 && <Link to="/app/results" className="text-sm font-medium text-brand hover:underline">See all {running.length} on Results</Link>}
+            <p className="mt-auto flex items-center gap-1.5 border-t border-line pt-2 text-xs text-muted">
+              {later.length ? <>Later today, AIMVA will {later.map(([, text]) => text.charAt(0).toLowerCase() + text.slice(1)).join(" and ")}.</> : "Nothing scheduled for later today."}
+            </p>
           </section>
+        )}
+      </div>
 
-          <section aria-labelledby="next-h">
-            <H id="next-h">Coming up</H>
-            {later.length ? (
-              <ul className="divide-y divide-line border-y border-line">
-                {later.map(([Ico, text]) => <li key={text} className="flex items-center gap-2.5 py-2.5 text-sm text-ink"><Ico className="size-4 shrink-0 text-muted" aria-hidden />{text}</li>)}
-              </ul>
-            ) : <p className="border-y border-line py-3 text-sm text-muted">Nothing scheduled for later today.</p>}
-            <p className="mt-2 text-xs text-muted">AIMVA does these for you. Nothing to do.</p>
-          </section>
-        </aside>
+      {!isClient && (
+        <button type="button" onClick={() => window.dispatchEvent(new CustomEvent("aimva:palette"))}
+          className="flex h-10 shrink-0 items-center gap-2 rounded-xl bg-surface px-4 text-left text-sm text-muted ring-1 ring-line hover:ring-line-strong">
+          <Sparkles className="size-4 text-brand" aria-hidden />Ask in any language, the way you'd tell a friend
+          <kbd className="ml-auto text-xs">⌘K</kbd>
+        </button>
       )}
     </div>
   );
@@ -424,14 +427,14 @@ function Dashboard() {
     );
   }
   return (
-    <div className="max-w-6xl">
+    <div className="max-w-7xl">
     <div className="min-w-0">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+      {(starting || !ob || projectsLoading) && <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-sm text-muted">{new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</p>
           <h1 className="mt-1 text-h1 font-semibold leading-tight text-strong">{starting ? `Welcome, ${first}` : `${greet}, ${first}`}</h1>
         </div>
-      </div>
+      </div>}
 
       {!isClient && ob && !projectsLoading && starting && (
         <div className="mb-10">
@@ -455,8 +458,7 @@ function Dashboard() {
         </>
       ) : (
         <>
-          <Today t={data} error={error} onRetry={reload} isClient={isClient} />
-          {!isClient && <div className="mt-10 lg:w-2/3 lg:pr-10"><AskBox hasPage={(sites.data || []).length > 0} waiting={data?.waiting?.count || 0} modules={active?.modules || []} chips={false} /></div>}
+          <Today t={data} error={error} onRetry={reload} isClient={isClient} greeting={`${greet}, ${first}`} />
         </>
       )}
 
