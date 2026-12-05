@@ -1577,6 +1577,8 @@ def with_nav(html: str, s: Site, current: str = "", base: str = "") -> str:
         html = _CALLBACK_LABEL.sub("", html)  # no phone line yet: don't promise a call within a minute
     html = site_looks.add_look(add_style(html, style_of(s), settings.public_url), site_looks.look_of(s))  # the look, animations and the owner's motion style, added when served so every page gets the latest
     html = _with_notice(html, s)
+    from ..site_talk import button_html  # "Ask us": talk to the business by voice or text (owner, 2026-12-05)
+    html = re.sub(r"</body>", lambda m: button_html(s) + m.group(0), html, count=1, flags=re.I) if re.search(r"</body>", html, re.I) else html + button_html(s)
     nav = nav_html(s, current, base)
     if not nav:
         return html

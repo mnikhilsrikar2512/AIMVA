@@ -78,6 +78,8 @@ from .meta_leads import router as meta_leads_router  # noqa: E402
 app.include_router(meta_leads_router)
 from .routers.bookings import router as bookings_router  # noqa: E402
 app.include_router(bookings_router)
+from .site_talk import router as talk_router  # noqa: E402
+app.include_router(talk_router)
 
 
 @app.on_event("startup")

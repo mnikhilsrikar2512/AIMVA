@@ -430,8 +430,17 @@ class RouteIn(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
 
 
+_ASK = re.compile(r"\?\s*$|^\s*(?:how|what|why|which|when|is|are|am|did|does|do|should|tell me|explain|summari[sz]e)\b", re.I)
+_MAKE = re.compile(r"\b(?:make|create|build|write|design|generate|draft|launch|start|edit|change)\b", re.I)
+
+
 @router.post("/api/route")
-def route_prompt(body: RouteIn, user: User = Depends(current_user)):
+def route_prompt(body: RouteIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if _ASK.search(body.text) and not _MAKE.search(body.text):  # a question: answer it with their numbers, don't navigate
+        rate_limit(f"ask:{user.id}", 20, 600)
+        from .routers.command import answer
+        module, sure = idea_sense.route_sure(body.text, fallback="campaigns")
+        return {"answer": answer(db, user, body.text.strip()), "module": module if sure else None, "prompt": body.text.strip()}
     revealed = (user.onboarding_answers or {}).get("modules") or ["page"]
     module, sure = idea_sense.route_sure(body.text, fallback=revealed[0])
     return {"module": module, "prompt": body.text.strip(), "sure": sure}
