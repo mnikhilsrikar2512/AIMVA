@@ -99,6 +99,7 @@ function Today({ t, error, onRetry, isClient, greeting }) {
   const [taps, setTaps] = useState(0);
   const [leadsRef, leadFit] = useFit(53);
   const [runRef, runFit] = useFit(57);
+  const cue = useMascotCue();  // a cue (busy, cheer, sorry) wins over the usual line; above the early returns (hook order)
   if (error && !t) return <LoadErrorBar what="today" onRetry={onRetry} className="max-w-3xl" />;
   if (!t) return <div className="space-y-3" aria-label="Loading">{[0, 1].map((i) => <div key={i} className="h-6 max-w-xl animate-pulse rounded-full bg-surface-2" />)}</div>;
   const k = ov.data?.kpis || {};
@@ -182,7 +183,6 @@ function Today({ t, error, onRetry, isClient, greeting }) {
   ];
   // The mascot greets with a line that fits the moment: a nudge when something waits, a cheer when all is well.
   const adsWaiting = shown.filter((d) => d.c).length;
-  const cue = useMascotCue();  // a cue (busy, cheer, sorry) wins over the usual line for its few seconds
   const line = cue || (!w.count && adsWaiting
     ? { mood: "pointing", say: adsWaiting === 1 ? "One ad needs a look. It's under Decide now." : `${adsWaiting} ads need a look. They're under Decide now.` }
     : homeLine({ waiting: w.count, live: running.length, leads: k.leads || 0, taps }));
