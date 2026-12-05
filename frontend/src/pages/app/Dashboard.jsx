@@ -13,7 +13,7 @@ import { LaunchCard } from "../../components/Agents";
 import { answersFrom } from "../../lib/onboardingAnswers";
 import { LoadErrorBar } from "../../components/LoadError";
 import { AskBox } from "../../components/AskBox";
-import { Mascot, homeLine } from "../../components/Mascot";
+import { Mascot, homeLine, useMascotCue } from "../../components/Mascot";
 import { TONE, campaignTone, deltaTone, productTarget, targetTone } from "../../lib/tone";
 import { readSetup } from "../../lib/setupResume";
 
@@ -182,9 +182,10 @@ function Today({ t, error, onRetry, isClient, greeting }) {
   ];
   // The mascot greets with a line that fits the moment: a nudge when something waits, a cheer when all is well.
   const adsWaiting = shown.filter((d) => d.c).length;
-  const line = !w.count && adsWaiting
+  const cue = useMascotCue();  // a cue (busy, cheer, sorry) wins over the usual line for its few seconds
+  const line = cue || (!w.count && adsWaiting
     ? { mood: "pointing", say: adsWaiting === 1 ? "One ad needs a look. It's under Decide now." : `${adsWaiting} ads need a look. They're under Decide now.` }
-    : homeLine({ waiting: w.count, live: running.length, leads: k.leads || 0, taps });
+    : homeLine({ waiting: w.count, live: running.length, leads: k.leads || 0, taps }));
   const wide = typeof window !== "undefined" && window.innerWidth >= 1024;  // phones stack and scroll: fixed counts there
   const leadRows = wide ? Math.min(leadFit, 8) : 3;
   const runRows = wide ? Math.min(runFit, 8) : 4;

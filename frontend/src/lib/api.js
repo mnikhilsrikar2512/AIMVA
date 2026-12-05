@@ -1,3 +1,4 @@
+import { cueMascot } from "./cue";
 // Thin fetch wrapper: same-origin /api (Vite proxies to FastAPI in dev), cookie session.
 export class ApiError extends Error {
   constructor(message, status, data) {
@@ -29,12 +30,21 @@ const inflight = new Map();
 
 export function api(path, opts = {}) {
   const method = opts.method || "GET";
-  if (method === "GET" || opts.form) return request(path, opts);
+  if (method === "GET" || opts.form) return watched(request(path, opts), false);
   const key = `${method} ${path} ${opts.body === undefined ? "" : JSON.stringify(opts.body)}`;
   if (inflight.has(key)) return inflight.get(key);
-  const p = request(path, opts).finally(() => inflight.delete(key));
+  const p = watched(request(path, opts), true).finally(() => inflight.delete(key));
   inflight.set(key, p);
   return p;
+}
+
+// The mascot mirrors what the app is doing: busy while a change is saving, cheer when it lands, sorry when it fails.
+function watched(promise, change) {
+  if (change) cueMascot("busy", "Working on it…");
+  return promise.then(
+    (data) => { if (change) cueMascot("cheer", "Done!", 2500); return data; },
+    (e) => { cueMascot("sorry", String(e?.message || "That didn't work.").slice(0, 90), 5000); throw e; },
+  );
 }
 
 async function request(path, { method = "GET", body, form } = {}) {

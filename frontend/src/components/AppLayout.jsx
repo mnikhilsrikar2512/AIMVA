@@ -11,6 +11,7 @@ import { useAuth } from "../lib/auth";
 import { NAV, visibleNav } from "../lib/modules";
 import { CommandPalette } from "./CommandPalette";
 import { Celebrations } from "./Celebrate";
+import { MascotCorner } from "./Mascot";
 import { openProject, useProjectGuards, useProjects } from "../lib/projects";
 import { post } from "../lib/api";
 import { PageTitleContext, cx } from "./ui";
@@ -512,6 +513,7 @@ export default function AppLayout() {
             <StoryProvider>
               <ModuleBoundary path={location.pathname}>
                 <Outlet />
+                {location.pathname !== "/app" && <MascotCorner />}
               </ModuleBoundary>
             </StoryProvider>
             </PageTitleContext.Provider>
