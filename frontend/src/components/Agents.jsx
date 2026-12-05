@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, Bot, Check, CircleDashed, Clock, Globe, Minus, Rocket, X } from "lucide-react";
 import { toast } from "sonner";
-import { Button, Card, Chip, cx } from "./ui";
+import { Button, Card, Chip, cx, Select } from "./ui";
 import { get, post, put } from "../lib/api";
 import { LoadErrorBar } from "./LoadError";
 import { parseServerDate, timeAgo, useApi } from "../lib/hooks";
@@ -100,10 +100,10 @@ export function LaunchCard({ initialWhat = "" } = {}) {
               placeholder="yourwebsite.com, or “3 BHK flats in Kokapet from ₹1.2 Cr, ready by 2027”" />
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
-            <select className="input" value={f.reference_id} onChange={(e) => setF({ ...f, reference_id: e.target.value })} aria-label="Brochure">
+            <Select  value={f.reference_id} onChange={(e) => setF({ ...f, reference_id: e.target.value })} aria-label="Brochure">
               <option value="">No brochure</option>
               {docs.map((d) => <option key={d.id} value={d.id}>{d.filename}</option>)}
-            </select>
+            </Select>
             <input className="input" type="number" min="0" inputMode="numeric" placeholder="Monthly ad budget (₹)" value={f.monthly_budget}
               onChange={(e) => setF({ ...f, monthly_budget: e.target.value })} aria-label="Monthly ad budget" />
             <div className="flex flex-wrap items-center gap-1.5">

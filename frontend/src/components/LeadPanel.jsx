@@ -230,6 +230,22 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
     return () => window.removeEventListener("keydown", onKey);
   });
   useEffect(() => { if (!typing(document.activeElement)) panelRef.current?.focus(); }, [leadId]);
+  // Keep Tab inside the panel while it is open, and give focus back to whatever opened it on close.
+  useEffect(() => {
+    const opener = document.activeElement;
+    const trap = (e) => {
+      const el = panelRef.current;
+      if (e.key !== "Tab" || !el) return;
+      const f = [...el.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),textarea:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])')];
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1];
+      if (!el.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+      else if (e.shiftKey && (document.activeElement === first || document.activeElement === el)) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
+    document.addEventListener("keydown", trap);
+    return () => { document.removeEventListener("keydown", trap); if (opener instanceof HTMLElement && opener.isConnected) opener.focus(); };
+  }, []);
 
   const act = async (key, fn, success) => {
     setBusy(key);

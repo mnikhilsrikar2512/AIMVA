@@ -454,6 +454,7 @@ export default function AppLayout() {
   return (
     <MotionConfig reducedMotion="always">
     <LiveProvider>
+    <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[100] focus:rounded-md focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-strong focus:shadow-lg">Skip to content</a>
     <ProjectsContext.Provider value={{ list: projects.list, active: projects.active, reload: projects.reload, loading: projects.loading }}>
     <OnboardingContext.Provider value={onboarding}>
     <OnboardingLiveRefresh reload={reloadOnboarding} />
@@ -506,7 +507,7 @@ export default function AppLayout() {
         )}
         <ConnectionBar />
         <div id="app-scroll" className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain [scrollbar-gutter:stable]">
-          <main className={cx("relative px-4 pt-5 pb-8 sm:px-6 sm:py-6 lg:px-8 lg:pb-12 lg:pt-8", focus && "mx-auto max-w-[96rem]")}>
+          <main id="main" tabIndex={-1} className={cx("relative outline-none px-4 pt-5 pb-8 sm:px-6 sm:py-6 lg:px-8 lg:pb-12 lg:pt-8", focus && "mx-auto max-w-[96rem]")}>
             <PageTitleContext.Provider value={setPageTitle}>
             <StoryProvider>
               <ModuleBoundary path={location.pathname}>

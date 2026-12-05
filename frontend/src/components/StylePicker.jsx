@@ -36,7 +36,7 @@ export function matchStyles(list, query) {
 /** The open list. `active` is the highlighted row (arrow keys move it in the textarea). */
 export function StyleMenu({ items, active, onPick, onHover, id }) {
   return (
-    <ul id={id} role="listbox" aria-label="Styles" className="absolute inset-x-2 bottom-full z-20 mb-2 max-h-72 overflow-y-auto rounded-xl bg-surface p-1 shadow-xl ring-1 ring-line-strong [scrollbar-width:none]">
+    <ul id={id} role="listbox" aria-label="Styles" className="absolute inset-x-2 bottom-full z-20 mb-2 max-h-72 overflow-y-auto rounded-xl bg-surface p-1 shadow-xl ring-1 ring-field [scrollbar-width:none]">
       {items.length === 0 && <li className="px-3 py-2 text-sm text-muted">No style with that name.</li>}
       {items.map((s, i) => (
         <li key={s.id} id={`${id}-${s.id}`} role="option" aria-selected={i === active}

@@ -126,6 +126,36 @@ export function Field({ label, hint, children, className }) {
   );
 }
 
+/** On/off switch. Off track uses the 3:1 field colour so it can be seen (WCAG 1.4.11). */
+export function Switch({ checked, onChange, disabled, label, className }) {
+  return (
+    <button type="button" role="switch" aria-checked={!!checked} aria-label={label} disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={cx("relative h-6 w-10 shrink-0 rounded-full transition disabled:opacity-40", checked ? "bg-brand" : "bg-field", className)}>
+      <span aria-hidden className={cx("absolute top-0.5 size-5 rounded-full bg-white shadow transition-all", checked ? "left-[18px]" : "left-0.5")} />
+    </button>
+  );
+}
+
+/** Checkbox with its label as one tap target (min 44px tall on touch screens). */
+export function Checkbox({ checked, onChange, label, hint, disabled, className }) {
+  return (
+    <label className={cx("flex cursor-pointer items-start gap-2.5 py-1 text-sm text-strong [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:items-center", disabled && "cursor-not-allowed opacity-50", className)}>
+      <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-brand" checked={!!checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+      <span>{label}{hint && <span className="mt-0.5 block text-xs text-muted">{hint}</span>}</span>
+    </label>
+  );
+}
+
+/** Native select in the shared field style. options: [[value, label], ...] or strings. Pass `label` when there is no Field around it. */
+export const Select = forwardRef(function Select({ options = [], className, label, children, ...props }, ref) {
+  return (
+    <select ref={ref} aria-label={label} className={cx("input pr-8", className)} {...props}>
+      {children ?? options.map((o) => { const [v, t] = Array.isArray(o) ? o : [o, o]; return <option key={v} value={v}>{t}</option>; })}
+    </select>
+  );
+});
+
 export function Card({ className, children, ...props }) {
   return (
     <div className={cx("card card-pad", className)} {...props}>

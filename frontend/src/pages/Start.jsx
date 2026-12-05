@@ -23,7 +23,7 @@ function Pill({ on, children, onClick, disabled }) {
   return (
     <button type="button" aria-pressed={on} onClick={onClick} disabled={disabled}
       className={cx("inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-sm transition-colors disabled:opacity-40",
-        on ? "bg-accent-soft font-medium text-brand ring-1 ring-brand" : "bg-surface text-ink ring-1 ring-line-strong hover:ring-strong/30")}>
+        on ? "bg-accent-soft font-medium text-brand ring-1 ring-brand" : "bg-surface text-ink ring-1 ring-field hover:ring-strong/30")}>
       {on && <Check className="size-3.5" strokeWidth={2.5} />}{children}
     </button>
   );
@@ -161,7 +161,7 @@ function Reveal({ start, setStart }) {
             <button type="button" onClick={() => (i === 0 ? openFirst() : navigate(MODULE_ROUTES[m.key] || "/app", { replace: true }))}
               className="flex w-full flex-col gap-1 py-4 text-left hover:bg-surface-2/50 sm:flex-row sm:items-center sm:gap-6">
               <span className="flex items-center gap-3 sm:w-44 sm:shrink-0">
-                <span aria-hidden className={cx("size-2 rounded-full", i === 0 ? "bg-brand" : "ring-1 ring-line-strong")} />
+                <span aria-hidden className={cx("size-2 rounded-full", i === 0 ? "bg-brand" : "ring-1 ring-field")} />
                 <span className="text-body-lg font-medium text-strong">{MODULE_LABEL[m.key] || m.key}</span>
               </span>
               <span className="min-w-0 flex-1 pl-5 text-sm text-ink sm:pl-0">{m.line}</span>
@@ -274,7 +274,7 @@ function StartFlow() {
         {gapIndex < 0 && (
           <form onSubmit={submit}>
             <h1 className="serif-moment text-h1 leading-tight text-strong sm:text-display">{t.idea}</h1>
-            <div className="mt-8 rounded-[10px] bg-surface ring-1 ring-line-strong focus-within:ring-2 focus-within:ring-brand/50">
+            <div className="mt-8 rounded-[10px] bg-surface ring-1 ring-field focus-within:ring-2 focus-within:ring-brand/50">
               <textarea ref={field} className="block min-h-[120px] w-full resize-none rounded-t-[10px] bg-transparent px-4 py-3.5 text-base text-strong placeholder:text-muted focus:outline-none"
                 value={idea} onChange={(e) => setIdea(e.target.value)} maxLength={1000} autoFocus disabled={busy} aria-label="Your idea"
                 onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) submit(e); }}

@@ -283,7 +283,7 @@ export function BrandBasicsForm({ company, onSaved, onSkip }) {
         <span className="label">Brand colours</span>
         <div className="flex items-center gap-2">
           {colors.map((c, i) => (
-            <label key={i} className="relative size-10 cursor-pointer overflow-hidden rounded-lg ring-1 ring-line-strong" style={{ background: c }} title={c}>
+            <label key={i} className="relative size-10 cursor-pointer overflow-hidden rounded-lg ring-1 ring-field" style={{ background: c }} title={c}>
               <input type="color" value={c} aria-label={`Colour ${i + 1}`} className="absolute inset-0 cursor-pointer opacity-0"
                 onChange={(e) => setColors(colors.map((x, j) => (j === i ? e.target.value : x)))} />
             </label>

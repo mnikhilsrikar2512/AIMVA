@@ -3,7 +3,7 @@ import { useUrlState } from "../../lib/nav";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { ArrowLeft, ChevronDown, Megaphone, Code2, ExternalLink, Eye, FileText, Globe, Languages, MoreHorizontal, Palette, Plus, RefreshCw, Rocket, ShieldCheck, Trash2 } from "lucide-react";
-import { Button, Card, Chip, Empty, Field, IconButton, Modal, PageHeader, Spinner, Tabs, cx, ListSkeleton, JobProgress } from "../../components/ui";
+import { Button, Card, Chip, Empty, Field, IconButton, Modal, PageHeader, Spinner, Tabs, cx, ListSkeleton, JobProgress, Select } from "../../components/ui";
 import { Mascot, stageSize } from "../../components/Mascot";
 import { ChangesList } from "../../components/ChangesPanel";
 import { ModulePrompt } from "../../components/ModulePrompt";
@@ -122,35 +122,35 @@ function ProjectDetails({ b, set, val, docs }) {
         <p className="label">Key numbers <span className="font-normal text-muted">· shown as a strip under the hero</span></p>
         <ListEditor items={b.stats} onChange={(v) => val("stats", v)} blank={{ value: "", label: "" }} max={5} addLabel="Add number"
           render={(x, up) => (<div className="grid gap-2 sm:grid-cols-[140px_1fr]">
-            <input className="input h-9" placeholder="30" value={x.value} maxLength={20} onChange={(e) => up({ value: e.target.value })} />
-            <input className="input h-9" placeholder="Acres" value={x.label} maxLength={40} onChange={(e) => up({ label: e.target.value })} />
+            <input aria-label="Number" className="input h-9" placeholder="30" value={x.value} maxLength={20} onChange={(e) => up({ value: e.target.value })} />
+            <input aria-label="What the number means" className="input h-9" placeholder="Acres" value={x.label} maxLength={40} onChange={(e) => up({ label: e.target.value })} />
           </div>)} />
       </div>
       <div>
         <p className="label">Configurations / plans</p>
         <ListEditor items={b.configurations} onChange={(v) => val("configurations", v)} blank={{ name: "", area: "", details: "", price: "" }} max={6} addLabel="Add configuration"
           render={(x, up) => (<div className="grid gap-2 sm:grid-cols-3">
-            <input className="input h-9" placeholder="3 BHK" value={x.name} maxLength={60} onChange={(e) => up({ name: e.target.value })} />
-            <input className="input h-9" placeholder="1,650 sq ft" value={x.area} maxLength={60} onChange={(e) => up({ area: e.target.value })} />
-            <input className="input h-9" placeholder="Price (blank = on request)" value={x.price} maxLength={40} onChange={(e) => up({ price: e.target.value })} />
-            <input className="input h-9 sm:col-span-3" placeholder="Details: east facing, 2 car parks…" value={x.details} maxLength={240} onChange={(e) => up({ details: e.target.value })} />
+            <input aria-label="Plan name" className="input h-9" placeholder="3 BHK" value={x.name} maxLength={60} onChange={(e) => up({ name: e.target.value })} />
+            <input aria-label="Area" className="input h-9" placeholder="1,650 sq ft" value={x.area} maxLength={60} onChange={(e) => up({ area: e.target.value })} />
+            <input aria-label="Price" className="input h-9" placeholder="Price (blank = on request)" value={x.price} maxLength={40} onChange={(e) => up({ price: e.target.value })} />
+            <input aria-label="Details" className="input h-9 sm:col-span-3" placeholder="Details: east facing, 2 car parks…" value={x.details} maxLength={240} onChange={(e) => up({ details: e.target.value })} />
           </div>)} />
       </div>
       <div>
         <p className="label">Nearby places</p>
         <ListEditor items={b.distances} onChange={(v) => val("distances", v)} blank={{ place: "", time: "" }} max={12} addLabel="Add place"
           render={(x, up) => (<div className="grid gap-2 sm:grid-cols-[1fr_120px]">
-            <input className="input h-9" placeholder="Outer Ring Road" value={x.place} maxLength={80} onChange={(e) => up({ place: e.target.value })} />
-            <input className="input h-9" placeholder="8 min" value={x.time} maxLength={30} onChange={(e) => up({ time: e.target.value })} />
+            <input aria-label="Place" className="input h-9" placeholder="Outer Ring Road" value={x.place} maxLength={80} onChange={(e) => up({ place: e.target.value })} />
+            <input aria-label="Travel time" className="input h-9" placeholder="8 min" value={x.time} maxLength={30} onChange={(e) => up({ time: e.target.value })} />
           </div>)} />
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Google Maps link (optional)"><input className="input" value={b.map_url} onChange={set("map_url")} maxLength={500} placeholder="https://maps.app.goo.gl/…" /></Field>
         <Field label="Brochure" hint="Visitors get it after leaving their details. Upload PDFs under AI writer → reference files.">
-          <select className="input" value={b.brochure ?? ""} onChange={(e) => val("brochure", e.target.value ? Number(e.target.value) : null)}>
+          <Select  value={b.brochure ?? ""} onChange={(e) => val("brochure", e.target.value ? Number(e.target.value) : null)}>
             <option value="">No brochure (we'll send it on WhatsApp)</option>
             {docs.map((d) => <option key={d.id} value={d.id}>{d.filename}</option>)}
-          </select>
+          </Select>
         </Field>
       </div>
     </div>
@@ -290,15 +290,15 @@ function BriefForm({ initial = BLANK, onSubmit, busy, submitLabel, coach = true 
           <div><p className="label">Page type</p><Pills options={PAGE_TYPES} value={b.page_type} onChange={(v) => val("page_type", v)} /></div>
           <div><p className="label">Look</p><Pills options={LOOKS} value={b.look} onChange={(v) => val("look", v)} /></div>
           <div className="grid gap-4 sm:grid-cols-[1fr_1fr_auto_auto]">
-            <Field label="Theme"><select className="input" value={b.theme} onChange={set("theme")}><option value="light">Light</option><option value="dark">Dark</option></select></Field>
-            <Field label="Fonts"><select className="input" value={b.font} onChange={set("font")}>{FONTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
+            <Field label="Theme"><Select  value={b.theme} onChange={set("theme")}><option value="light">Light</option><option value="dark">Dark</option></Select></Field>
+            <Field label="Fonts"><Select  value={b.font} onChange={set("font")}>{FONTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></Field>
             <Field label="Primary"><input type="color" className="input w-16 p-1" value={b.primary} onChange={(e) => setB((x) => ({ ...x, primary: e.target.value, match_colors: false }))} /></Field>
             <Field label="Accent"><input type="color" className="input w-16 p-1" value={b.accent} onChange={(e) => setB((x) => ({ ...x, accent: e.target.value, match_colors: false }))} /></Field>
           </div>
           <DesignMatch b={b} setB={setB} />
           <LibraryImagePicker label="Hero image" value={libraryHero ? b.hero_image : ""} onChange={(v) => val("hero_image", v)}
             hint="Pick from your library (embedded into the page) or paste an https:// link below." />
-          <input className="input" value={libraryHero ? "" : b.hero_image} onChange={set("hero_image")} placeholder="https://… (optional)" maxLength={1000} />
+          <input aria-label="Link (optional)" className="input" value={libraryHero ? "" : b.hero_image} onChange={set("hero_image")} placeholder="https://… (optional)" maxLength={1000} />
           <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-ink">
             <label className="flex items-center gap-2"><input type="checkbox" className="size-4 accent-brand" checked={b.include_logo} onChange={set("include_logo")} /> Show my Brand Kit logo</label>
             <label className="flex items-center gap-2"><input type="checkbox" className="size-4 accent-brand" checked={b.whatsapp_button} onChange={set("whatsapp_button")} /> Floating WhatsApp button</label>
@@ -323,8 +323,8 @@ function BriefForm({ initial = BLANK, onSubmit, busy, submitLabel, coach = true 
               <p className="label">Testimonials <span className="font-normal text-muted">· only real ones you enter are shown</span></p>
               <ListEditor items={b.testimonials} onChange={(v) => val("testimonials", v)} blank={{ name: "", quote: "" }} max={6} addLabel="Add testimonial"
                 render={(t, up) => (<div className="grid gap-2 sm:grid-cols-[160px_1fr]">
-                  <input className="input h-9" placeholder="Name" value={t.name} maxLength={80} onChange={(e) => up({ name: e.target.value })} />
-                  <input className="input h-9" placeholder="What they said" value={t.quote} maxLength={400} onChange={(e) => up({ quote: e.target.value })} />
+                  <input aria-label="Name" className="input h-9" placeholder="Name" value={t.name} maxLength={80} onChange={(e) => up({ name: e.target.value })} />
+                  <input aria-label="What they said" className="input h-9" placeholder="What they said" value={t.quote} maxLength={400} onChange={(e) => up({ quote: e.target.value })} />
                 </div>)} />
             </div>
           )}
@@ -334,11 +334,11 @@ function BriefForm({ initial = BLANK, onSubmit, busy, submitLabel, coach = true 
               <ListEditor items={b.pricing} onChange={(v) => val("pricing", v)} blank={{ name: "", price: "", features: "", highlight: false }} max={4} addLabel="Add plan"
                 render={(pl, up) => (<div className="space-y-2">
                   <div className="grid gap-2 sm:grid-cols-[1fr_140px_auto]">
-                    <input className="input h-9" placeholder="Plan name" value={pl.name} maxLength={60} onChange={(e) => up({ name: e.target.value })} />
-                    <input className="input h-9" placeholder="Price" value={pl.price} maxLength={40} onChange={(e) => up({ price: e.target.value })} />
+                    <input aria-label="Plan name" className="input h-9" placeholder="Plan name" value={pl.name} maxLength={60} onChange={(e) => up({ name: e.target.value })} />
+                    <input aria-label="Price" className="input h-9" placeholder="Price" value={pl.price} maxLength={40} onChange={(e) => up({ price: e.target.value })} />
                     <label className="flex items-center gap-1.5 text-xs text-ink"><input type="checkbox" checked={pl.highlight} onChange={(e) => up({ highlight: e.target.checked })} /> Highlight</label>
                   </div>
-                  <textarea className="input" rows={2} placeholder="What's included (one per line)" value={pl.features} onChange={(e) => up({ features: e.target.value })} />
+                  <textarea aria-label="What's included" className="input" rows={2} placeholder="What's included (one per line)" value={pl.features} onChange={(e) => up({ features: e.target.value })} />
                 </div>)} />
             </div>
           )}
@@ -347,8 +347,8 @@ function BriefForm({ initial = BLANK, onSubmit, busy, submitLabel, coach = true 
               <p className="label">FAQ</p>
               <ListEditor items={b.faqs} onChange={(v) => val("faqs", v)} blank={{ q: "", a: "" }} max={10} addLabel="Add question"
                 render={(f, up) => (<div className="space-y-2">
-                  <input className="input h-9" placeholder="Question" value={f.q} maxLength={200} onChange={(e) => up({ q: e.target.value })} />
-                  <textarea className="input" rows={2} placeholder="Answer" value={f.a} maxLength={800} onChange={(e) => up({ a: e.target.value })} />
+                  <input aria-label="Question" className="input h-9" placeholder="Question" value={f.q} maxLength={200} onChange={(e) => up({ q: e.target.value })} />
+                  <textarea aria-label="Answer" className="input" rows={2} placeholder="Answer" value={f.a} maxLength={800} onChange={(e) => up({ a: e.target.value })} />
                 </div>)} />
             </div>
           )}
@@ -382,10 +382,10 @@ function BriefForm({ initial = BLANK, onSubmit, busy, submitLabel, coach = true 
           {b.use_ai && (
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="AI writer">
-                <select className="input" value={b.writer} onChange={set("writer")}>
+                <Select  value={b.writer} onChange={set("writer")}>
                   <option value="auto">Default</option>
                   {writers.filter((w) => w.available).map((w) => <option key={w.ref} value={w.ref}>{w.name}</option>)}
-                </select>
+                </Select>
               </Field>
               <Field label="Language" hint="The AI writes the page in this language."><input className="input" value={b.language} onChange={set("language")} maxLength={40} list="langs" />
                 <datalist id="langs">{["English", "Hindi", "Telugu", "Tamil", "Kannada", "Marathi", "Spanish", "Arabic", "French"].map((l) => <option key={l} value={l} />)}</datalist>
@@ -468,10 +468,10 @@ function ContactChoice({ b, val, set }) {
           <div className="grid gap-3 sm:grid-cols-[1fr_120px]">
             <Field label="Voice agent">
               {agents.length ? (
-                <select className="input" value={b.voice_agent_id ?? ""} onChange={(e) => val("voice_agent_id", e.target.value ? Number(e.target.value) : null)}>
+                <Select  value={b.voice_agent_id ?? ""} onChange={(e) => val("voice_agent_id", e.target.value ? Number(e.target.value) : null)}>
                   <option value="">{agents[0].name} (default)</option>
                   {agents.slice(1).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-                </select>
+                </Select>
               ) : <Link to="/app/calls" className="flex h-11 items-center text-sm font-semibold text-brand hover:underline">Create your voice agent →</Link>}
             </Field>
             <Field label="Country code" hint="For local numbers"><input className="input" value={b.country_code} onChange={set("country_code")} maxLength={5} pattern="\+\d{1,4}" /></Field>
@@ -866,7 +866,7 @@ export default function Websites() {
             action={<Button onClick={startNew}><Plus className="size-4" /> Make your first page</Button>} />
         ) : (
           <>
-            <input className="input mb-4 max-w-sm" placeholder="Search pages" value={q} onChange={(e) => setQ(e.target.value)} />
+            <input aria-label="Search pages" className="input mb-4 max-w-sm" placeholder="Search pages" value={q} onChange={(e) => setQ(e.target.value)} />
             <ul className="max-w-4xl border-t border-line">
               {filtered.map((s) => (
                 <SiteRow key={s.id} s={s} viewOnly={isClient} onOpen={() => open(s.id)} onDelete={() => {

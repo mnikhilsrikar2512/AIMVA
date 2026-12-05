@@ -49,7 +49,7 @@ function MockWelcome({ st }) {
     <Frame title="aimva · Start">
       <p className="text-xs text-muted">1 of 3</p>
       <p className="serif-moment mt-2 text-2xl leading-tight text-strong">What are you building or selling?</p>
-      <div className="mt-4 rounded-xl bg-surface px-3.5 py-3 text-sm text-strong ring-1 ring-line-strong">
+      <div className="mt-4 rounded-xl bg-surface px-3.5 py-3 text-sm text-strong ring-1 ring-field">
         {st.idea}
       </div>
       <p className="mt-4 text-xs text-muted">Write it the way you'd tell a friend. Any language is fine.</p>

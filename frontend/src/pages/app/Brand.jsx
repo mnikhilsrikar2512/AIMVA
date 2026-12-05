@@ -232,7 +232,7 @@ export default function Brand() {
                   {s}<button type="button" aria-label={`Remove ${s}`} onClick={() => set("style", kit.style.filter((x) => x !== s))} className="-my-1 -mr-2 grid size-6 place-items-center rounded-full hover:bg-black/5"><X className="size-3.5 text-muted" /></button>
                 </span>
               ))}
-              <input className="input h-9 w-48 rounded-full" value={styleText} placeholder="Add a style, press Enter" onChange={(e) => setStyleText(e.target.value)}
+              <input aria-label="Add a style" className="input h-9 w-48 rounded-full" value={styleText} placeholder="Add a style, press Enter" onChange={(e) => setStyleText(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addStyle(styleText); } }} onBlur={() => styleText && addStyle(styleText)} />
             </div>
             <div className="mt-3 flex flex-wrap gap-1.5">
