@@ -2013,6 +2013,7 @@ def publish(site_id: int, body: PublishIn, req: Request, user: User = Depends(cu
     rate_limit(f"publish:{user.id}", 20, 600)
     s = _own(db, user, site_id)
     require_approved(db, user, "site", s.id)
+    _live_page_room(db, user, s)  # before anything changes, so a refusal leaves the draft as it was
     if body.slug != s.slug and db.scalar(select(Site.id).where(Site.slug == body.slug, Site.id != s.id)):
         raise HTTPException(409, "That web address is taken. Try another one.")
     if body.slug != s.slug:  # the lead form and brochure links name the address: move them with it, or leads get lost
@@ -2063,8 +2064,16 @@ def deploy(site_id: int, body: DeployIn, user: User = Depends(current_user), db:
     return _deploy(site_id, body, user, db)
 
 
+def _live_page_room(db: Session, user: User, s: Site) -> None:
+    """A new live page needs room on the plan (402 when enforced and full); republishing a live one is free."""
+    if not s.published:
+        from .. import billing
+        billing.charge(db, user, "sites", 1, ref=f"site:{s.id}")
+
+
 def _deploy(site_id: int, body: DeployIn, user: User, db: Session):
     s = _own(db, user, site_id)
+    _live_page_room(db, user, s)
     if body.target == "aimva":
         s.published, s.deploy_target, s.deploy_url = True, "aimva", f"{settings.public_url}/s/{s.slug}"
     elif body.target == "netlify":

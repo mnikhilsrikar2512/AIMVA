@@ -45,7 +45,7 @@ NOT_YET = "This ad platform isn't available yet. Meta ads (Facebook and Instagra
 def _platform_on(platform: str) -> None:
     """Google Ads and LinkedIn stay switched off until they are tested live (settings.feature_*)."""
     if platform not in settings.ad_platforms():
-        raise HTTPException(400, NOT_YET)
+        raise HTTPException(409, NOT_YET)
 
 
 def campaign_out(c: Campaign) -> dict:

@@ -11,7 +11,7 @@ def test_flags_are_off_by_default(auth_client):
 def test_google_and_linkedin_campaigns_are_refused(auth_client):
     for platform in ("google", "linkedin"):
         r = auth_client.post("/api/campaigns", json={"platform": platform, "name": "Test ad"})
-        assert r.status_code == 400 and "isn't available yet" in r.json()["detail"]
+        assert r.status_code == 409 and "isn't available yet" in r.json()["detail"]
     assert auth_client.post("/api/campaigns", json={"platform": "meta", "name": "Test ad"}).status_code == 200
 
 
@@ -32,3 +32,17 @@ def test_flags_turn_on(auth_client, monkeypatch):
     monkeypatch.setattr(settings, "feature_linkedin_ads", True)
     assert auth_client.get("/api/auth/me").json()["user"]["features"]["linkedin_ads"] is True
     assert "linkedin" in {i["provider"] for i in auth_client.get("/api/integrations").json()}
+
+
+def test_one_switch_hides_untested_modules_in_production(monkeypatch):
+    from app.config import hide_untested_default
+    monkeypatch.delenv("PILOT_HIDE_UNTESTED", raising=False)
+    assert hide_untested_default("production") is True
+    assert hide_untested_default("development") is False
+    monkeypatch.setenv("PILOT_HIDE_UNTESTED", "false")
+    assert hide_untested_default("production") is False
+
+
+def test_hidden_checkout_is_refused(auth_client):
+    r = auth_client.post("/api/billing/checkout", json={"plan": "starter"})
+    assert r.status_code == 409 and "coming soon" in r.json()["detail"]

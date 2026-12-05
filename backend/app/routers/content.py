@@ -1081,13 +1081,16 @@ def make_adset(asset_id: int, body: AdSetIn, user: User = Depends(current_user),
     logo = primary_logo(db, user.id) if body.add_logo else None
     if body.add_logo and not logo:
         raise HTTPException(400, "Upload a logo in Brand Kit first, or turn off “Add my logo”.")
+    from .. import usage
+    sizes = list(dict.fromkeys(body.sizes))
+    usage.check(db, user, "images", len(sizes))  # each placement is one picture on the plan
     kit = effective_kit(db, user)
     accent = body.accent or (kit.colors[0] if kit and kit.colors else "#0f282f")
     data = _asset_bytes(src)
     batch = uuid.uuid4().hex[:12]
     made = []
     try:
-        for key in dict.fromkeys(body.sizes):
+        for key in sizes:
             (w, h), label = AD_SIZES[key]
             out = render_ad(data, (w, h), body.headline.strip(), body.subline.strip(), body.cta.strip(), body.position, accent, logo)
             a = Asset(user_id=user.id, kind="image", prompt=src.prompt, model=src.model,
@@ -1099,6 +1102,7 @@ def make_adset(asset_id: int, body: AdSetIn, user: User = Depends(current_user),
             made.append(a)
     except (OSError, ValueError, BadImage):
         raise HTTPException(400, "That image couldn't be opened to make the ad set. Try regenerating it.")
+    usage.record(db, user, "images", len(made), ref=f"adset:{batch}")
     db.commit()
     return [asset_out(a) for a in made]
 
