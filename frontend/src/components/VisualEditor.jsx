@@ -227,7 +227,7 @@ function ImageChooser({ value, onChange }) {
   };
   const Tile = ({ i }) => (
     <button type="button" onClick={() => onChange(i.ref)} title={i.title} aria-pressed={value === i.ref}
-      className={cx("aspect-[4/3] overflow-hidden rounded-xl bg-surface-2 ring-2 transition", value === i.ref ? "ring-brand" : "ring-transparent hover:ring-line-strong")}>
+      className={cx("aspect-[4/3] overflow-hidden rounded-xl bg-surface-2 ring-2 transition", value === i.ref ? "ring-brand" : "ring-transparent hover:ring-field")}>
       <img src={i.url} alt={i.title || ""} className="h-full w-full object-cover" loading="lazy" />
     </button>
   );
@@ -567,8 +567,8 @@ const VisualEditor = forwardRef(function VisualEditor({ html, siteId, page, onSa
                 </span>
                 <form onSubmit={runNote} className={cx("absolute top-2 w-72 max-w-[80vw] rounded-xl bg-surface shadow-xl ring-1 ring-ink/10", flip ? "right-1" : "left-2")}>
                   <div className="flex items-end gap-1 p-1.5">
-                    <textarea autoFocus rows={1} maxLength={600} value={note.text} disabled={note.busy} placeholder={`Comment on ${note.label.length > 30 ? "this spot" : note.label}…`}
-                      className="min-h-7 flex-1 resize-none bg-transparent px-1.5 py-1 text-sm leading-5 text-strong outline-none placeholder:text-muted"
+                    <textarea aria-label="Comment" autoFocus rows={1} maxLength={600} value={note.text} disabled={note.busy} placeholder={`Comment on ${note.label.length > 30 ? "this spot" : note.label}…`}
+                      className="min-h-7 flex-1 resize-none bg-transparent px-1.5 py-1 text-sm leading-5 text-strong rounded-md outline-none focus-visible:ring-2 focus-visible:ring-brand/60 placeholder:text-muted"
                       onChange={(e) => { setNote({ ...note, text: e.target.value }); e.target.style.height = "auto"; e.target.style.height = `${Math.min(e.target.scrollHeight, 120)}px`; }}
                       onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); runNote(); } if (e.key === "Escape") setNote(null); }} />
                     <button type="submit" aria-label="Apply" disabled={note.busy || note.text.trim().length < 3}

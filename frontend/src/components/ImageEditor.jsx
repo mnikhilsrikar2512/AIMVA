@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowUp, ChevronDown, Expand, Eye, FlipHorizontal2, Hand, ImageUp, Palette, Plus, Redo2, Search, SlidersHorizontal, Trash2, Type, Undo2, Wand2, X } from "lucide-react";
-import { Button, Field, Tabs, cx } from "./ui";
+import { Button, Field, Tabs, cx, Select } from "./ui";
 import { Dialog, DialogContent, DialogTitle } from "./shadcn/dialog";
 import { post } from "../lib/api";
 import { useAction, useApi } from "../lib/hooks";
@@ -235,8 +235,8 @@ function PinMark({ pin: p, n, open, canSelect, busy, onOpen, onClose, update, on
         <div className={cx("absolute z-10 cursor-default rounded-xl bg-surface shadow-xl ring-1 ring-ink/10", low ? "bottom-8" : "top-2")}
           style={{ width: POP_W, left: `max(calc(${-p.x} * var(--w) + 0.5rem), min(${right ? `calc(-1 * ${POP_W} - 0.25rem)` : "2rem"}, calc(${1 - p.x} * var(--w) - ${POP_W} - 0.5rem)))` }}>
           <div className="flex items-end gap-1 p-1.5">
-            <textarea autoFocus rows={1} maxLength={300} value={p.text} placeholder="Add a comment…" ref={grow}
-              className="min-h-7 flex-1 resize-none bg-transparent px-1.5 py-1 text-sm leading-5 text-strong outline-none placeholder:text-muted"
+            <textarea aria-label="Comment" autoFocus rows={1} maxLength={300} value={p.text} placeholder="Add a comment…" ref={grow}
+              className="min-h-7 flex-1 resize-none bg-transparent px-1.5 py-1 text-sm leading-5 text-strong rounded-md outline-none focus-visible:ring-2 focus-visible:ring-brand/60 placeholder:text-muted"
               onChange={(e) => { update({ text: e.target.value }); grow(e.target); }}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (ready) onSend(); }
@@ -303,9 +303,9 @@ function Composer({ composer, text, setText, style, setStyle, styles, pins, remo
             ))}
           </div>
         )}
-        <textarea ref={composer} rows={1} maxLength={500} value={text} disabled={busy}
+        <textarea aria-label="Describe a change" ref={composer} rows={1} maxLength={500} value={text} disabled={busy}
           placeholder={pins.length || style ? "Anything else? (optional) · Enter to apply" : "Describe a change to the whole image, or type / for styles"}
-          className="block max-h-40 w-full resize-none bg-transparent px-2 py-1.5 text-sm text-strong outline-none placeholder:text-muted"
+          className="block max-h-40 w-full resize-none bg-transparent px-2 py-1.5 text-sm text-strong rounded-md outline-none focus-visible:ring-2 focus-visible:ring-brand/60 placeholder:text-muted"
           onChange={(e) => { setText(e.target.value); grow(e.target); }}
           onKeyDown={(e) => {
             if (matches.length) {
@@ -345,7 +345,7 @@ function StyleMenu({ styles, current, onPick, onClose }) {
     <div ref={ref} className="absolute bottom-full left-0 z-20 mb-2 w-full max-w-lg rounded-2xl bg-surface p-3 shadow-2xl ring-1 ring-ink/10">
       <div className="mb-2 flex items-center gap-2 rounded-xl bg-ink/[0.04] px-3">
         <Search className="size-4 text-muted" />
-        <input autoFocus className="w-full bg-transparent py-2 text-sm outline-none" placeholder="Search styles… e.g. anime, skeleton, night"
+        <input autoFocus aria-label="Search styles" className="w-full bg-transparent py-2 text-sm rounded-md outline-none focus-visible:ring-2 focus-visible:ring-brand/60" placeholder="Search styles… e.g. anime, skeleton, night"
           value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } if (e.key === "Enter" && shown[0]) onPick(shown[0]); }} />
       </div>
       <p className="mb-2 px-1 text-xs text-muted">Changes the look of the whole picture and keeps the same people and layout. Tip: type <b>/</b> in the box to pick one faster.</p>
@@ -419,10 +419,10 @@ function EngineSelect({ engines, engine, setEngine, chosen }) {
   return (
     <>
       <Field label="Edit with">
-        <select className="input" value={engine} onChange={(e) => setEngine(e.target.value)}>
+        <Select  value={engine} onChange={(e) => setEngine(e.target.value)}>
           <option value="auto">Best available ({engines[0]?.name})</option>
           {engines.map((e) => <option key={e.ref} value={e.ref}>{e.name}</option>)}
-        </select>
+        </Select>
       </Field>
       {/* No talk of models or what isn't switched on (owner, 2026-11-29): one plain tip, only when it helps. */}
       {chosen && !chosen.precise && (
@@ -495,9 +495,17 @@ function TextMark({ layer: l, box, update }) {
     el.addEventListener("pointermove", move);
     el.addEventListener("pointerup", up);
   };
+  // Keyboard: arrow keys nudge 1% (Shift = 5%), so the layer can be placed without a mouse.
+  const nudge = (e) => {
+    const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (!d) return;
+    e.preventDefault(); e.stopPropagation();
+    const k = e.shiftKey ? 0.05 : 0.01, c = (n) => Math.min(1, Math.max(0, n));
+    update({ x: c((l.x ?? 0.5) + d[0] * k), y: c((l.y ?? 0.5) + d[1] * k) });
+  };
   const pill = l.bg === "pill";
   return (
-    <div onPointerDown={drag} onClick={(e) => e.stopPropagation()} role="button" aria-label={`Text: ${l.text || "empty"}. Drag to move`}
+    <div onPointerDown={drag} onClick={(e) => e.stopPropagation()} onKeyDown={nudge} tabIndex={0} role="button" aria-label={`Text: ${l.text || "empty"}. Drag or use arrow keys to move`}
       className={cx("absolute max-w-[88%] cursor-move touch-none whitespace-pre-wrap leading-tight outline-dashed outline-1 outline-white/70",
         l.align === "left" ? "text-left" : l.align === "right" ? "text-right" : "text-center",
         l.bg === "band" && "bg-black/55 px-3 py-1", pill && "rounded-full px-4 py-1")}
@@ -520,7 +528,7 @@ function TextPanel({ layers, setLayers, busy, onApply }) {
       {layers.map((l, i) => (
         <div key={l.id} className="space-y-2 rounded-xl border border-ink/10 p-2.5">
           <div className="flex items-start gap-1.5">
-            <textarea className="input min-h-[2.5rem] flex-1 text-sm" rows={1} maxLength={160} value={l.text} autoFocus={!l.text && i === layers.length - 1}
+            <textarea aria-label="Text on the picture" className="input min-h-[2.5rem] flex-1 text-sm" rows={1} maxLength={160} value={l.text} autoFocus={!l.text && i === layers.length - 1}
               placeholder="e.g. दिवाली सेल ₹999" onChange={(e) => patch(l.id, { text: e.target.value })} />
             <IconBtn label="Remove text" onClick={() => setLayers((all) => all.filter((x) => x.id !== l.id))}><Trash2 className="size-4" /></IconBtn>
           </div>

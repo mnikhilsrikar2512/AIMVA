@@ -105,7 +105,7 @@ export function TeamPanel() {
               <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2">
                 {manageable.map((p) => (
                   <label key={p.id} className="flex items-center gap-2 text-sm text-ink">
-                    <input type="checkbox" className="size-4 accent-[var(--color-strong)]" checked={chosen.includes(p.id)}
+                    <input type="checkbox" className="size-4 accent-brand" checked={chosen.includes(p.id)}
                       onChange={(e) => setPicked(e.target.checked ? [...chosen, p.id] : chosen.filter((x) => x !== p.id))} />
                     {p.name}
                   </label>

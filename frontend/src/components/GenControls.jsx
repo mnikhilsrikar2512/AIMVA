@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ChevronDown, Dices, Plus } from "lucide-react";
-import { Field, cx } from "./ui";
+import { Field, cx, Select } from "./ui";
 import { useApi } from "../lib/hooks";
 import { useAuth } from "../lib/auth";
 import { ACCEPT_IMAGES, UploadTile } from "./References";
@@ -28,13 +28,13 @@ export function ProviderPicker({ kind, value, onChange, models: forcedModels, mo
   return (
     <div className="space-y-3">
       <Field label="Provider">
-        <select className="input" value={current?.ref || ""} onChange={(e) => pick(e.target.value)}>
+        <Select  value={current?.ref || ""} onChange={(e) => pick(e.target.value)}>
           {options.map((o) => (
             <option key={o.ref} value={o.ref} disabled={!o.available}>
               {o.name}{o.free ? " · free" : ""}{!o.available ? " (connect first)" : ""}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
       {current?.adapter !== "comfyui" && (
         <Field label="Model" hint={modelHint || "Pick a suggestion or type any model name this provider offers."}>

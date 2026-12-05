@@ -30,6 +30,8 @@ Run: `./start.sh` · Frontend: `cd frontend && npm run dev` / `npm run build` ·
 - Done 2026-12-03 (P1b, branch design-system-p1b): type scale tokens body-sm/body-lg/title/h2/h1/display in index.css (registered in lib/utils.js twMerge); 128 arbitrary text-[Npx] swapped, 22 odd sizes left (baseline 22).
 
 ## Next steps
+- Primitives added 2026-12-05 (uncommitted): `Switch`, `Checkbox`, `Select` in ui.jsx (Badge = Chip, Toast = sonner). Only BrandControls uses Switch so far; migrate 42 <select> and 17 checkboxes next.
+- A11y fixes 2026-12-04 (uncommitted, branch claude/aimva-next-steps, 24 frontend files): `--color-field` token 3.1:1 replaces ring-line-strong on controls; keyboard for image text layers (arrows) + video comments (Enter); focus rings on editor comment boxes; aria-labels on ~25 placeholder-only fields; LeadPanel focus trap/return; skip link; 44px touch hit areas for icon buttons + menu items. JSX parse-checked only; needs `npm run build` + keyboard/VoiceOver pass. Audit: project-files audits/accessibility-audit-2026-12-04.md.
 0. P0 design fixes are in the Mac's AIMVA folder (2026-12-03), uncommitted on main alongside other uncommitted Gemini/provider work. Commit them on their own branch when asked (12 code files + docs/DESIGN_SYSTEM_AUDIT.md).
 1. P1 from docs/DESIGN_SYSTEM_AUDIT.md §6: update design.md colours, collapse token aliases, tone rename, type scale, missing primitives, CI drift check.
 3. P2: shared output token schema (audit §7).
@@ -41,5 +43,5 @@ Run: `./start.sh` · Frontend: `cd frontend && npm run dev` / `npm run build` ·
 ## Known issues
 - Voice tests: stage backend to the cloud container, run `pytest tests/test_engage.py` (device venv is macOS-only).
 - Non-ad pictures used in an ad set are still upscaled (sharpened).
-- Showcase gold accent used as text on light sections can be under 4.5:1 (built-in palettes too).
+- Fixed 2026-12-05 (uncommitted): showcase accent text on .light/.white/.card uses `--gdt` = `accent_ink()` (darkened to 4.5:1); dark sections and buttons keep `--gd`.
 - Backend tests: `cd backend && pytest -q` (needs requirements-dev.txt).

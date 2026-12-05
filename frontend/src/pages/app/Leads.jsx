@@ -106,7 +106,7 @@ function SyncPanel() {
     <div className="space-y-3">
       <Target integ={google} icon={FileSpreadsheet} title="Google Sheets" target="google">
         <div className="flex gap-2">
-          <input className="input" placeholder={google?.meta?.sheet_id || "Spreadsheet ID from the sheet URL"} value={sheet} onChange={(e) => setSheet(e.target.value)} />
+          <input aria-label="Google Sheet ID" className="input" placeholder={google?.meta?.sheet_id || "Spreadsheet ID from the sheet URL"} value={sheet} onChange={(e) => setSheet(e.target.value)} />
           <Button size="sm" variant="ghost" className="h-10" disabled={!sheet} onClick={() => run(async () => { await patch("/api/integrations/google/meta", { meta: { sheet_id: sheet.trim() } }); setSheet(""); reload(); }, "Sheet saved")}>Save</Button>
         </div>
       </Target>

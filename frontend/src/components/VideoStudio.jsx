@@ -36,7 +36,8 @@ export default function VideoStudio({ video, versions = [], open, onClose, onCre
     if (notes.length >= MAX) { toast.info(`Up to ${MAX} comments per version.`); return; }
     const r = e.currentTarget.getBoundingClientRect();
     const id = Date.now();
-    setNotes((all) => [...all, { id, t: el.currentTime, x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height, text: "" }]);
+    const kb = !e.clientX && !e.clientY; // keyboard: drop the comment in the centre
+    setNotes((all) => [...all, { id, t: el.currentTime, x: kb ? 0.5 : (e.clientX - r.left) / r.width, y: kb ? 0.5 : (e.clientY - r.top) / r.height, text: "" }]);
     setActive(id);
   };
   const ready = notes.filter((n) => n.text.trim().length >= 2);
@@ -73,7 +74,8 @@ export default function VideoStudio({ video, versions = [], open, onClose, onCre
             </div>
 
             <div className="grid flex-1 place-items-center overflow-auto p-4 lg:min-h-0">
-              <div className="relative w-fit select-none" onClick={drop} style={{ cursor: busy ? "default" : "crosshair" }}>
+              <div className="relative w-fit select-none" onClick={drop} role="button" tabIndex={0} aria-label="Video. Press Enter to pause, then Enter again to add a comment here"
+                onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); drop(e); } }} style={{ cursor: busy ? "default" : "crosshair" }}>
                 <video ref={v} src={video.url} playsInline className="block max-h-[55dvh] w-auto max-w-full rounded-lg bg-strong shadow-[0_8px_30px_-12px_rgb(40_20_10/0.35)] lg:max-h-[calc(100dvh-14rem)]"
                   onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onTimeUpdate={(e) => setT(e.currentTarget.currentTime)}
                   onLoadedMetadata={(e) => setDur(e.currentTarget.duration || 0)} />
@@ -153,8 +155,8 @@ function Pin({ n, num, open, onOpen, onClose, onText, onRemove, onSend, canSend 
       {open && (
         <div className={cx("absolute z-10 w-64 max-w-[70vw] rounded-xl bg-surface shadow-xl ring-1 ring-ink/10", low ? "bottom-8" : "top-2", right ? "right-0" : "left-0")}>
           <div className="flex items-end gap-1 p-1.5">
-            <textarea autoFocus rows={1} maxLength={300} value={n.text} placeholder={`Comment at ${clock(n.t)}…`}
-              className="min-h-7 flex-1 resize-none bg-transparent px-1.5 py-1 text-sm leading-5 text-strong outline-none placeholder:text-muted"
+            <textarea aria-label="Comment" autoFocus rows={1} maxLength={300} value={n.text} placeholder={`Comment at ${clock(n.t)}…`}
+              className="min-h-7 flex-1 resize-none bg-transparent px-1.5 py-1 text-sm leading-5 text-strong rounded-md outline-none focus-visible:ring-2 focus-visible:ring-brand/60 placeholder:text-muted"
               onChange={(e) => { onText(e.target.value); e.target.style.height = "auto"; e.target.style.height = `${Math.min(e.target.scrollHeight, 120)}px`; }}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); onClose(); }

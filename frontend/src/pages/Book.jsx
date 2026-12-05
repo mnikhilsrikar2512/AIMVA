@@ -62,14 +62,14 @@ export default function BookPage() {
               {page.days.map((d) => (
                 <button key={d.date} role="tab" aria-selected={current?.date === d.date} onClick={() => { setDay(d.date); setAt(null); }}
                   className={cx("shrink-0 rounded-lg px-3 py-1.5 text-sm ring-1 transition",
-                    current?.date === d.date ? "bg-strong text-surface ring-strong" : "text-ink ring-line-strong hover:bg-surface-2")}>{d.label}</button>
+                    current?.date === d.date ? "bg-strong text-surface ring-strong" : "text-ink ring-field hover:bg-surface-2")}>{d.label}</button>
               ))}
             </div>
             <div className="mt-2 grid grid-cols-3 gap-1.5 sm:grid-cols-4">
               {current?.times.map((t) => (
                 <button key={t.at} onClick={() => setAt(t.at)} aria-pressed={at === t.at}
                   className={cx("h-10 rounded-lg text-sm tabular-nums ring-1 transition",
-                    at === t.at ? "bg-brand text-white ring-brand" : "text-ink ring-line hover:ring-line-strong")}>{t.time}</button>
+                    at === t.at ? "bg-brand text-white ring-brand" : "text-ink ring-line hover:ring-field")}>{t.time}</button>
               ))}
             </div>
             {at && (
