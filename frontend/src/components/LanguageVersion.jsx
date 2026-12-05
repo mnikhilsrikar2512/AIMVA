@@ -2,7 +2,7 @@
 // is a draft in the chosen language, with the same design, audience and pictures.
 import { useState } from "react";
 import { toast } from "sonner";
-import { Button, Field, Modal } from "./ui";
+import { Button, Field, Modal, Select } from "./ui";
 import { post } from "../lib/api";
 
 export const LANGUAGE_CHOICES = [
@@ -31,9 +31,9 @@ export function LanguageVersion({ open, onClose, endpoint, what, onDone }) {
         same, and the original isn't changed. {what === "ad" ? "Nothing is spent until you launch it." : "It starts as a draft for you to check."}
       </p>
       <Field label="Language" className="mt-4">
-        <select className="input" value={lang} onChange={(e) => setLang(e.target.value)} disabled={busy}>
+        <Select  value={lang} onChange={(e) => setLang(e.target.value)} disabled={busy}>
           {LANGUAGE_CHOICES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-        </select>
+        </Select>
       </Field>
       <div className="mt-5 flex justify-end gap-2">
         <Button variant="subtle" onClick={onClose} disabled={busy}>Cancel</Button>

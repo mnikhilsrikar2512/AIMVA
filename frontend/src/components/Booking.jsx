@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Plus, X } from "lucide-react";
-import { Button, Field, Modal, Spinner, cx } from "./ui";
+import { Button, Field, Modal, Spinner, cx, Select } from "./ui";
 import { patch, post } from "../lib/api";
 import { useApi } from "../lib/hooks";
 
@@ -40,7 +40,7 @@ export function SlotPicker({ kind = "visit", skip, phone = "", value, onChange }
         {days.map((d) => (
           <button key={d.date} role="tab" aria-selected={current?.date === d.date} onClick={() => setDay(d.date)}
             className={cx("shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium ring-1 transition",
-              current?.date === d.date ? "bg-strong text-surface ring-strong" : "text-ink ring-line-strong hover:bg-surface-2")}>
+              current?.date === d.date ? "bg-strong text-surface ring-strong" : "text-ink ring-field hover:bg-surface-2")}>
             {d.label}<span className="ml-1 text-xs opacity-70">{d.times.length}</span>
           </button>
         ))}
@@ -49,7 +49,7 @@ export function SlotPicker({ kind = "visit", skip, phone = "", value, onChange }
         {current?.times.map((t) => (
           <button key={t.at} onClick={() => onChange(t.at)} aria-pressed={value === t.at}
             className={cx("h-9 rounded-lg text-sm tabular-nums ring-1 transition",
-              value === t.at ? "bg-brand text-white ring-brand" : "text-ink ring-line hover:ring-line-strong hover:bg-surface-2")}>
+              value === t.at ? "bg-brand text-white ring-brand" : "text-ink ring-line hover:ring-field hover:bg-surface-2")}>
             {t.time}
           </button>
         ))}
@@ -114,10 +114,10 @@ export function BookDialog({ open, onClose, lead, booking, team = [], onDone }) 
           <Field label="Note (optional)"><input className="input" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} /></Field>
           {team.length > 1 && (
             <Field label="Who takes it">
-              <select className="input" value={who} onChange={(e) => setWho(e.target.value)}>
+              <Select  value={who} onChange={(e) => setWho(e.target.value)}>
                 <option value="">Whoever is least busy</option>
                 {team.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
+              </Select>
             </Field>
           )}
         </div>

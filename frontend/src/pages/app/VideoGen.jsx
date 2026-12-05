@@ -52,10 +52,10 @@ function VideoEdits({ busy, tall, onChange, onPoint }) {
       <div className="mt-3 flex flex-wrap gap-2">
         {quick.map(([label, request, over]) => (
           <button key={label} type="button" disabled={busy} onClick={() => onChange(request, over)}
-            className="rounded-full bg-surface px-3 py-1.5 text-sm font-medium text-ink ring-1 ring-line hover:ring-line-strong disabled:opacity-50">{label}</button>
+            className="rounded-full bg-surface px-3 py-1.5 text-sm font-medium text-ink ring-1 ring-line hover:ring-field disabled:opacity-50">{label}</button>
         ))}
         <button type="button" disabled={busy} onClick={onPoint}
-          className="rounded-full bg-surface px-3 py-1.5 text-sm font-medium text-ink ring-1 ring-line hover:ring-line-strong disabled:opacity-50">Change one moment…</button>
+          className="rounded-full bg-surface px-3 py-1.5 text-sm font-medium text-ink ring-1 ring-line hover:ring-field disabled:opacity-50">Change one moment…</button>
       </div>
       <form onSubmit={send} className="mt-3 flex gap-2">
         <input className="input" value={text} onChange={(e) => setText(e.target.value)} maxLength={300} disabled={busy}

@@ -1,21 +1,13 @@
 import { Link } from "react-router-dom";
 import { Palette } from "lucide-react";
-import { cx } from "./ui";
+import { cx, Switch } from "./ui";
 
 const CORNERS = [
   ["top-left", "Top left"], ["top-right", "Top right"],
   ["bottom-left", "Bottom left"], ["bottom-right", "Bottom right"],
 ];
 
-function Toggle({ checked, onChange, disabled, label }) {
-  return (
-    <button type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className={cx("relative h-6 w-10 shrink-0 rounded-full transition disabled:opacity-40", checked ? "bg-strong" : "bg-ink/15")}>
-      <span className={cx("absolute top-0.5 size-5 rounded-full bg-white shadow transition-all", checked ? "left-[18px]" : "left-0.5")} />
-    </button>
-  );
-}
+const Toggle = Switch;
 
 /**
  * Brand Kit options shared by the image and video generators.

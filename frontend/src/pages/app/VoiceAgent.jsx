@@ -124,7 +124,7 @@ function VoicePicker({ agent, onPicked, readOnly }) {
   return (
     <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Voice">
       {voices.map((v) => (
-        <span key={v.key} className={cx("inline-flex items-center rounded-full ring-1", agent.voice === v.key ? "bg-accent-soft ring-brand" : "ring-line hover:ring-line-strong")}>
+        <span key={v.key} className={cx("inline-flex items-center rounded-full ring-1", agent.voice === v.key ? "bg-accent-soft ring-brand" : "ring-line hover:ring-field")}>
           <button type="button" role="radio" aria-checked={agent.voice === v.key} onClick={() => pick(v)} disabled={readOnly}
             className={cx("py-1 pl-3 pr-1 text-sm", agent.voice === v.key ? "font-medium text-brand" : "text-ink")}>{v.label}</button>
           {v.sample_url && (

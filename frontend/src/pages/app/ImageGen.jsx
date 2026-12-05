@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { Download, Image as ImageIcon, Send, LayoutGrid, MessageSquarePlus, MoreHorizontal, Pencil, Plus, SlidersHorizontal, Trash2, Upload } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../components/shadcn/dropdown-menu";
 import { Tooltip } from "../../components/shadcn/tooltip";
-import { Button, Empty, Field, IconButton, JobProgress, ListSkeleton, Modal, PageHeader, cx } from "../../components/ui";
+import { Button, Empty, Field, IconButton, JobProgress, ListSkeleton, Modal, PageHeader, cx, Select } from "../../components/ui";
 import { Mascot, stageSize } from "../../components/Mascot";
 import { LoadError } from "../../components/LoadError";
 import { ModulePrompt } from "../../components/ModulePrompt";
@@ -210,7 +210,7 @@ export default function ImageGen() {
           <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">
             {roots.map((a) => (
               <li key={a.id}>
-                <button type="button" onClick={() => { setSelId(a.id); setView("work"); }} className="block w-full overflow-hidden rounded-[10px] ring-1 ring-line hover:ring-line-strong">
+                <button type="button" onClick={() => { setSelId(a.id); setView("work"); }} className="block w-full overflow-hidden rounded-[10px] ring-1 ring-line hover:ring-field">
                   <img src={a.url} alt={a.prompt} loading="lazy" className="aspect-square w-full bg-surface-2 object-cover" />
                 </button>
                 <p className="mt-1.5 line-clamp-1 text-xs text-muted">{a.by ? `${a.by} · ` : ""}{a.prompt}</p>
@@ -251,8 +251,8 @@ export default function ImageGen() {
         <ChangesPanel kind="pictures" open={panelOpen} onToggle={togglePanel} versions={making ? [] : versions} onSend={sel && !making ? change : null} sending={changing}
           placeholder="Say any change: “warmer light”, “make it square”, “remove the car”" restoreLabel="Use this"
           tools={sel && !making && <>
-            <button type="button" onClick={() => setEditing(true)} className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-medium text-ink ring-1 ring-line hover:ring-line-strong"><MessageSquarePlus className="size-3.5" /> Point at one spot</button>
-            <button type="button" onClick={() => setAdSet(true)} className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-medium text-ink ring-1 ring-line hover:ring-line-strong"><LayoutGrid className="size-3.5" /> Every ad size</button>
+            <button type="button" onClick={() => setEditing(true)} className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-medium text-ink ring-1 ring-line hover:ring-field"><MessageSquarePlus className="size-3.5" /> Point at one spot</button>
+            <button type="button" onClick={() => setAdSet(true)} className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-medium text-ink ring-1 ring-line hover:ring-field"><LayoutGrid className="size-3.5" /> Every ad size</button>
           </>}
           onRestore={(v) => setSelId(v.id)} onCompare={(v) => setComparing(pictures.find((a) => a.id === v.id))} />
       }>
@@ -283,7 +283,7 @@ export default function ImageGen() {
               <div className="flex w-full max-w-full gap-2 overflow-x-auto pb-1" role="list" aria-label="Your pictures">
                 {[...batch, ...allRoots.filter((a) => !batch.some((b) => rootId(b) === rootId(a)))].map((a, i) => (
                   <button key={a.id} type="button" role="listitem" onClick={() => setSelId(a.id)} aria-label={`Picture ${i + 1}`} aria-current={rootId(a) === rootId(sel) || undefined}
-                    className={cx("size-24 shrink-0 overflow-hidden rounded-md ring-1", rootId(a) === rootId(sel) ? "ring-2 ring-strong" : "ring-line hover:ring-line-strong")}>
+                    className={cx("size-24 shrink-0 overflow-hidden rounded-md ring-1", rootId(a) === rootId(sel) ? "ring-2 ring-strong" : "ring-line hover:ring-field")}>
                     <img src={a.url} alt="" className="size-full object-cover" />
                   </button>
                 ))}
@@ -313,8 +313,8 @@ function AdvancedModal({ open, onClose, value, onChange }) {
       <div className="space-y-4">
         <ProviderPicker kind="image" value={prov} onChange={(p) => onChange((v) => ({ ...v, provider: p }))} />
         <div className="grid grid-cols-2 gap-3">
-          <Field label="How many"><select className="input" value={value.count} onChange={(e) => onChange((v) => ({ ...v, count: Number(e.target.value) }))}>{[1, 2, 3, 4].map((n) => <option key={n}>{n}</option>)}</select></Field>
-          <Field label="Style"><select className="input" value={value.style} onChange={set("style")}>{STYLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
+          <Field label="How many"><Select  value={value.count} onChange={(e) => onChange((v) => ({ ...v, count: Number(e.target.value) }))}>{[1, 2, 3, 4].map((n) => <option key={n}>{n}</option>)}</Select></Field>
+          <Field label="Style"><Select  value={value.style} onChange={set("style")}>{STYLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></Field>
         </div>
         <Field label="Avoid"><input className="input" value={value.negative_prompt} onChange={set("negative_prompt")} maxLength={1000} placeholder="text, watermark, blurry" /></Field>
         <SeedField value={value.seed} onChange={(s) => onChange((v) => ({ ...v, seed: s }))} />

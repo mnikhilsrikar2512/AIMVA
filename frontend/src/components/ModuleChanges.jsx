@@ -98,7 +98,7 @@ function MascotReview({ kind, versions, sending, onPick }) {
           <div className="mt-2 flex flex-wrap gap-1.5">
             {state.chips.map((c) => (
               <button key={c} type="button" onClick={() => onPick(c)}
-                className="rounded-full px-2.5 py-1 text-xs text-ink ring-1 ring-line-strong transition-colors hover:bg-surface-2 hover:text-strong">{c}</button>
+                className="rounded-full px-2.5 py-1 text-xs text-ink ring-1 ring-field transition-colors hover:bg-surface-2 hover:text-strong">{c}</button>
             ))}
           </div>
         )}
@@ -182,7 +182,7 @@ export function ChangesPanel({ open, onToggle, versions = [], loading, onRestore
           {kind && <MascotReview kind={kind} versions={versions} sending={sending} onPick={(c) => { setText(c); ref.current?.focus(); }} />}
           {/* One place to change things (owner, 2026-11-29): type anything below; the hands-on tools sit right here too. */}
           {tools && <div className="mb-2 flex flex-wrap items-center gap-1.5 text-xs text-muted">Or: {tools}</div>}
-          <div className="flex items-end gap-2 rounded-[10px] ring-1 ring-line-strong focus-within:ring-2 focus-within:ring-brand/50">
+          <div className="flex items-end gap-2 rounded-[10px] ring-1 ring-field focus-within:ring-2 focus-within:ring-brand/50">
             <textarea ref={ref} rows={2} value={text} onChange={(e) => setText(e.target.value)} maxLength={300} disabled={sending}
               aria-label="What should change?" placeholder={placeholder}
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) send(e); }}
@@ -223,7 +223,7 @@ export function CompareSplit({ open, onClose, title, before, after }) {
       </div>
       <label className="mt-3 flex items-center gap-3 text-xs text-muted">
         <span className="shrink-0">Before</span>
-        <input type="range" min={0} max={100} value={split} onChange={(e) => setSplit(+e.target.value)} className="w-full accent-[var(--color-strong)]" aria-label="Move the split" />
+        <input type="range" min={0} max={100} value={split} onChange={(e) => setSplit(+e.target.value)} className="w-full accent-brand" aria-label="Move the split" />
         <span className="shrink-0">Now</span>
       </label>
     </Modal>

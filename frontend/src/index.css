@@ -32,6 +32,7 @@
   --color-surface-2: #eef3f4;
   --color-line: rgb(15 40 47 / 0.1);
   --color-line-strong: rgb(15 40 47 / 0.2);
+  --color-field: rgb(15 40 47 / 0.5); /* control outlines: 3.1:1 on white (WCAG 1.4.11) */
   /* Storm Green: headings, primary text, the rail, secondary buttons (15.4:1 on white). */
   --color-strong: #0f282f;
   --color-ink: #1e363d;
@@ -91,13 +92,13 @@
   @apply btn text-accent-ink bg-accent font-semibold;
   &:hover:not(:disabled) { background: var(--color-accent-strong); }
 }
-@utility btn-ghost { @apply btn bg-surface text-strong ring-1 ring-line-strong hover:ring-strong/30 hover:bg-surface-2; }
+@utility btn-ghost { @apply btn bg-surface text-strong ring-1 ring-field hover:ring-strong/70 hover:bg-surface-2; }
 @utility btn-subtle { @apply btn text-muted hover:text-strong hover:bg-ink/[0.05]; }
 @utility btn-danger { @apply btn bg-danger text-white font-semibold hover:bg-danger/90; }
 @utility btn-sm { @apply h-8 px-3 text-xs; }
 @utility input {
   /* 16px on phones: iPhone Safari zooms the page into any field smaller than that. */
-  @apply w-full rounded-md bg-surface px-4 text-base sm:text-sm text-strong ring-1 ring-line-strong
+  @apply w-full rounded-md bg-surface px-4 text-base sm:text-sm text-strong ring-1 ring-field
     placeholder:text-muted focus:ring-2 focus:ring-brand/50 focus:outline-none transition;
   /* Fixed height for single-line controls only, so textareas keep their rows / h-* utilities. */
   &:where(:not(textarea)) { height: 2.5rem; }
@@ -190,11 +191,15 @@ html, body { overflow-x: clip; }
     #app-scroll :is(button:not([role="tab"]):not([role="radio"]), .btn-sm):not(.absolute, .fixed, .sticky) { position: relative; }
     #app-scroll :is(button:not(.btn):not([role="tab"]):not([role="radio"]))::after { content: ""; position: absolute; inset: -8px 0; }
     #app-scroll .btn-sm::after { content: ""; position: absolute; inset: -4px 0; }
+    /* Square icon buttons (IconButton is 32px): grow the hit area to 44x44. */
+    #app-scroll .btn-sm.px-0::after { inset: -6px; }
   }
 }
 @media (pointer: coarse) {
   #app-scroll select.chip { min-height: 2rem; }
   #app-scroll input[type="checkbox"] { width: 1.125rem; height: 1.125rem; }
+  /* Menus render outside #app-scroll (portals): give their rows a 44px tap height. */
+  [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"] { min-height: 2.75rem; }
 }
 
 /* No 300ms tap delay on touch screens for anything tappable (double-tap zoom stays available on text). */

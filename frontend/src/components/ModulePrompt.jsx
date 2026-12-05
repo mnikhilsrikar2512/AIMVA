@@ -113,7 +113,7 @@ export function ModulePrompt({ moduleKey, given, outcome, submitLabel, onSubmit,
         {note && <p role="status" className="text-sm text-warm">{note}</p>}
         {secondary && <div className="text-sm">{secondary}</div>}
       </div>
-      <div className="sticky bottom-2 z-10 rounded-[14px] bg-surface shadow-lg ring-1 ring-line-strong focus-within:ring-2 focus-within:ring-brand/50 md:bottom-4">
+      <div className="sticky bottom-2 z-10 rounded-[14px] bg-surface shadow-lg ring-1 ring-field focus-within:ring-2 focus-within:ring-brand/50 md:bottom-4">
         {menu.open && <StyleMenu id="look-menu" items={menu.items} active={menu.active} onPick={pickLook} onHover={menu.setActive} />}
         <textarea ref={ref} rows={2} className="block max-h-48 w-full resize-none rounded-t-[14px] bg-transparent px-4 py-3.5 text-base text-strong placeholder:text-muted focus:outline-none [field-sizing:content]"
           value={prompt} onChange={typed} maxLength={1000} disabled={busy || loading} aria-label="What should it make?"

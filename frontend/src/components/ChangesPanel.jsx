@@ -49,7 +49,7 @@ function Compare({ site, page, version, onClose }) {
       </div>
       <label className="mt-3 flex items-center gap-3 text-xs text-muted">
         <span className="shrink-0">Before</span>
-        <input type="range" min={0} max={100} value={split} onChange={(e) => setSplit(+e.target.value)} className="w-full accent-[var(--color-strong)]" aria-label="Move the split" />
+        <input type="range" min={0} max={100} value={split} onChange={(e) => setSplit(+e.target.value)} className="w-full accent-brand" aria-label="Move the split" />
         <span className="shrink-0">Now</span>
       </label>
     </Modal>

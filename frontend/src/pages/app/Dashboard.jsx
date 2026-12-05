@@ -393,7 +393,7 @@ function StartScreen({ first, onLaunch, onBrowse }) {
       </div>
       <div className={cx("mt-6 grid grid-cols-2 gap-3", starts.length === 4 ? "sm:grid-cols-4" : "sm:grid-cols-3")}>
         {starts.map((x) => (
-          <Link key={x.to} to={x.to} className="group rounded-xl bg-surface p-4 ring-1 ring-line hover:ring-line-strong">
+          <Link key={x.to} to={x.to} className="group rounded-xl bg-surface p-4 ring-1 ring-line hover:ring-field">
             <x.icon className="size-5 text-muted group-hover:text-strong" />
             <span className="mt-3 block text-sm font-semibold text-strong">{x.label}</span>
             <span className="mt-0.5 block text-xs text-muted">{x.hint}</span>

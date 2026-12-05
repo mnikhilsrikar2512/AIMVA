@@ -82,7 +82,7 @@ export function AskBox({ hasPage, waiting = 0, modules = [], chips: showChips = 
   return (
     <section aria-label="Ask AIMVA" className="max-w-3xl">
       <form onSubmit={(e) => { e.preventDefault(); ask(); }}
-        className="flex items-end gap-2 rounded-[14px] bg-surface p-2 pl-4 ring-1 ring-line-strong focus-within:ring-2 focus-within:ring-brand/50">
+        className="flex items-end gap-2 rounded-[14px] bg-surface p-2 pl-4 ring-1 ring-field focus-within:ring-2 focus-within:ring-brand/50">
         <textarea ref={ref} rows={1} value={text} maxLength={1000} disabled={busy} aria-label={w.placeholder} placeholder={w.placeholder}
           onChange={(e) => { setText(e.target.value); setUnsure(null); e.target.style.height = "auto"; e.target.style.height = `${Math.min(e.target.scrollHeight, 132)}px`; }}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(); } }}
@@ -129,7 +129,7 @@ export function AskBox({ hasPage, waiting = 0, modules = [], chips: showChips = 
             {chips.map((c) => (
               <button key={c.text} type="button" disabled={busy}
                 onClick={() => (c.to ? navigate(c.to) : ask(c.text))}
-                className="h-8 rounded-full px-3 text-sm text-ink ring-1 ring-line hover:bg-surface-2 hover:ring-line-strong">
+                className="h-8 rounded-full px-3 text-sm text-ink ring-1 ring-line hover:bg-surface-2 hover:ring-field">
                 {c.text}
               </button>
             ))}

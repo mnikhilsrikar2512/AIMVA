@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { CalendarDays, CalendarOff, CalendarPlus, Check, ChevronLeft, ChevronRight, Copy, MoveRight, Phone, Plus, Settings2, Trash2, UserX, X } from "lucide-react";
-import { Button, Chip, Empty, Field, IconButton, Modal, PageHeader, ListSkeleton, cx } from "../../components/ui";
+import { Button, Chip, Empty, Field, IconButton, Modal, PageHeader, ListSkeleton, cx, Select } from "../../components/ui";
 import { LoadError } from "../../components/LoadError";
 import { BookDialog, HoursEditor, KIND_LABEL, dayKey, hoursSummary, local, timeText } from "../../components/Booking";
 import { del, get, patch, post, put } from "../../lib/api";
@@ -148,9 +148,9 @@ function SetupHours({ settings, onSaved }) {
       <div className="mt-6"><HoursEditor hours={hours} onChange={setHours} /></div>
       <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
         <Field label={`Each ${settings.label_shown} takes`} className="w-48">
-          <select className="input" value={slot} onChange={(e) => setSlot(Number(e.target.value))}>
+          <Select  value={slot} onChange={(e) => setSlot(Number(e.target.value))}>
             {settings.slot_choices.map((m) => <option key={m} value={m}>{SLOT_TEXT(m)}</option>)}
-          </select>
+          </Select>
         </Field>
         <Button busy={busy} onClick={save}><Check className="size-4" /> These are my hours</Button>
       </div>
@@ -206,23 +206,23 @@ function SettingsDialog({ open, onClose, settings, onSaved, blocks, reload }) {
             <input className="input" value={s.label} maxLength={40} placeholder={settings.label_shown} onChange={(e) => set("label", e.target.value)} />
           </Field>
           <Field label="Each one takes">
-            <select className="input" value={s.slot_minutes} onChange={(e) => set("slot_minutes", Number(e.target.value))}>
+            <Select  value={s.slot_minutes} onChange={(e) => set("slot_minutes", Number(e.target.value))}>
               {settings.slot_choices.map((m) => <option key={m} value={m}>{SLOT_TEXT(m)}</option>)}
-            </select>
+            </Select>
           </Field>
           <Field label="People at the same time" hint="More than 1 for a clinic with several doctors, or tables.">
             <input type="number" min={1} max={50} className="input" value={s.capacity} onChange={(e) => set("capacity", Math.max(1, Number(e.target.value) || 1))} />
           </Field>
           <Field label="Earliest booking">
-            <select className="input" value={s.notice_minutes} onChange={(e) => set("notice_minutes", Number(e.target.value))}>
+            <Select  value={s.notice_minutes} onChange={(e) => set("notice_minutes", Number(e.target.value))}>
               {[[0, "Any time"], [60, "1 hour from now"], [120, "2 hours from now"], [240, "4 hours from now"], [1440, "Tomorrow onwards"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </select>
+            </Select>
           </Field>
           <Field label="Call backs are made by" hint={s.callback_by === "ai" ? "It calls at the time the lead picked, if your call assistant is on." : "Whoever takes it is reminded 10 minutes before."}>
-            <select className="input" value={s.callback_by} onChange={(e) => set("callback_by", e.target.value)}>
+            <Select  value={s.callback_by} onChange={(e) => set("callback_by", e.target.value)}>
               <option value="team">Your team</option>
               <option value="ai">Your AI call assistant</option>
-            </select>
+            </Select>
           </Field>
           {settings.team.length > 1 && (
             <div>

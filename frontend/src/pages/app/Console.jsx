@@ -295,7 +295,7 @@ function Customers({ me }) {
           <div className="flex flex-wrap items-center gap-2">
             <Tabs value={kind} onChange={setKind} tabs={[{ value: "all", label: "All" }, { value: "person", label: "People" }, { value: "workspace", label: "Workspaces" }]} />
             <label className="ml-auto"><span className="sr-only">Plan status</span>
-              <select className="h-8 rounded-lg bg-transparent px-2 text-xs text-muted ring-1 ring-line-strong" value={status} onChange={(e) => setStatus(e.target.value)}>
+              <select className="h-8 rounded-lg bg-transparent px-2 text-xs text-muted ring-1 ring-field" value={status} onChange={(e) => setStatus(e.target.value)}>
                 <option value="all">Any status</option>
                 {Object.entries(STATUS).map(([k, [label]]) => <option key={k} value={k}>{label}</option>)}
               </select>
@@ -368,7 +368,7 @@ function Activity({ me, onOpen }) {
     <div className="max-w-4xl">
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <label><span className="sr-only">Action</span>
-          <select className="h-9 rounded-lg bg-surface px-2.5 text-sm ring-1 ring-line-strong" value={action} onChange={(e) => setAction(e.target.value)}>
+          <select className="h-9 rounded-lg bg-surface px-2.5 text-sm ring-1 ring-field" value={action} onChange={(e) => setAction(e.target.value)}>
             {ACTIONS.filter(([k]) => all || !k.startsWith("team") && !k.startsWith("template")).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </select>
         </label>
@@ -454,7 +454,7 @@ function Team() {
                 <span className="min-w-0 flex-1 basis-56 truncate">{m.name && <b className="font-semibold text-strong">{m.name} </b>}<span className="text-muted">{m.email}</span></span>
                 <span className={cx("text-xs", stateTone(m.state))}>{stateLabel[m.state]}</span>
                 <label><span className="sr-only">Role for {m.email}</span>
-                  <select className="h-8 rounded-lg bg-surface px-2 text-body-sm ring-1 ring-line-strong" value={m.role} disabled={busy === m.id}
+                  <select className="h-8 rounded-lg bg-surface px-2 text-body-sm ring-1 ring-field" value={m.role} disabled={busy === m.id}
                     onChange={(e) => act(m.id, () => post(`/api/console/team/${m.id}/role`, { role: e.target.value }), `${m.email} is now ${ROLE_LABEL[e.target.value]}.`)}>
                     {assignable.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
                   </select>
@@ -504,10 +504,10 @@ const peopleLine = (list, max = 3) => {
 function PeoplePicker({ me, value, onChange }) {
   const toggle = (email) => onChange(value.includes(email) ? value.filter((e) => e !== email) : [...value, email]);
   return (
-    <div className="max-h-52 divide-y divide-line overflow-y-auto rounded-lg ring-1 ring-line-strong">
+    <div className="max-h-52 divide-y divide-line overflow-y-auto rounded-lg ring-1 ring-field">
       {me.team.map((t) => (
         <label key={t.email} className="flex cursor-pointer items-center gap-2.5 px-3 py-2 text-sm hover:bg-sunken">
-          <input type="checkbox" className="size-4 accent-[var(--color-strong)]" checked={value.includes(t.email)} onChange={() => toggle(t.email)} />
+          <input type="checkbox" className="size-4 accent-brand" checked={value.includes(t.email)} onChange={() => toggle(t.email)} />
           <span className="min-w-0 flex-1 truncate text-strong">{t.name || t.email}{t.email === me.email ? " (you)" : ""}</span>
           <span className="text-xs text-muted">{ROLE_LABEL[t.role]}</span>
         </label>
@@ -620,7 +620,7 @@ function TaskRow({ t, me, onChange, onOpen }) {
   const onIt = others.length < t.assignees.length;
   return (
     <li className="flex flex-wrap items-start gap-x-3 gap-y-2 py-3">
-      <input type="checkbox" aria-label={`Mark “${t.title}” done`} className="mt-1 size-4 accent-[var(--color-strong)]" checked={t.status === "done"} disabled={busy || t.status === "cancelled"}
+      <input type="checkbox" aria-label={`Mark “${t.title}” done`} className="mt-1 size-4 accent-brand" checked={t.status === "done"} disabled={busy || t.status === "cancelled"}
         onChange={(e) => set({ status: e.target.checked ? "done" : "open" }, e.target.checked ? "Done." : null)} />
       <span className="min-w-0 flex-1 basis-64 text-sm">
         <span className={cx("font-medium", t.status === "done" ? "text-muted line-through" : "text-strong")}>{t.title}</span>
@@ -641,7 +641,7 @@ function TaskRow({ t, me, onChange, onOpen }) {
       </span>
       <span className="flex items-center gap-1.5">
         <label><span className="sr-only">Status</span>
-          <select className="h-8 rounded-lg bg-surface px-2 text-body-sm ring-1 ring-line-strong" value={t.status} disabled={busy}
+          <select className="h-8 rounded-lg bg-surface px-2 text-body-sm ring-1 ring-field" value={t.status} disabled={busy}
             onChange={(e) => set({ status: e.target.value })}>
             {Object.entries(TASK_STATUS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </select>
@@ -677,13 +677,13 @@ function Tasks({ me, onOpen }) {
       <div className="mb-3 flex flex-wrap items-center gap-2">
         {manager && <Tabs value={scope} onChange={setScope} tabs={[{ value: "mine", label: "Mine" }, { value: "all", label: "Everyone's" }]} />}
         <label><span className="sr-only">Show</span>
-          <select className="h-9 rounded-lg bg-surface px-2.5 text-sm ring-1 ring-line-strong" value={status} onChange={(e) => setStatus(e.target.value)}>
+          <select className="h-9 rounded-lg bg-surface px-2.5 text-sm ring-1 ring-field" value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="active">To do and doing</option><option value="done">Done and cancelled</option><option value="all">All</option>
           </select>
         </label>
         {manager && scope === "all" && (
           <label><span className="sr-only">Person</span>
-            <select className="h-9 rounded-lg bg-surface px-2.5 text-sm ring-1 ring-line-strong" value={who} onChange={(e) => setWho(e.target.value)}>
+            <select className="h-9 rounded-lg bg-surface px-2.5 text-sm ring-1 ring-field" value={who} onChange={(e) => setWho(e.target.value)}>
               <option value="">Everyone</option>
               {me.team.map((m) => <option key={m.email} value={m.email}>{m.name || m.email}</option>)}
             </select>
@@ -822,7 +822,7 @@ function Billing({ onOpen }) {
       <div>
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <label><span className="sr-only">Status</span>
-            <select className="h-9 rounded-lg bg-surface px-2.5 text-sm ring-1 ring-line-strong" value={status} onChange={(e) => setStatus(e.target.value)}>
+            <select className="h-9 rounded-lg bg-surface px-2.5 text-sm ring-1 ring-field" value={status} onChange={(e) => setStatus(e.target.value)}>
               <option value="">Every status</option>
               {Object.entries(STATUS).filter(([k]) => k !== "new").map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}
             </select>
