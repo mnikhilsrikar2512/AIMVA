@@ -1,7 +1,7 @@
 """Plans, usage limits, trial and payments.
 
 Built but not switched on (owner's call, 2026-11-06):
-- BILLING_ENFORCE=false (default): usage is counted and shown, nothing is blocked.
+- BILLING_ENFORCE: on by default in production (plan limits block, 402), off elsewhere (counted and shown only).
 - Razorpay: checkout and webhooks are implemented but stay off until RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET,
   RAZORPAY_WEBHOOK_SECRET and a plan id per paid plan (RAZORPAY_PLAN_STARTER...) are set.
 - Pictures (and AI picture edits), videos and call minutes are metered by app/usage.py: checked before the paid
@@ -84,7 +84,10 @@ ADDONS = {
 
 
 def enforce() -> bool:
-    return os.getenv("BILLING_ENFORCE", "false").strip().lower() == "true"
+    """Plan limits block work. Default on in production, off elsewhere; BILLING_ENFORCE overrides either way."""
+    from .config import settings
+    default = "true" if settings.environment == "production" else "false"
+    return os.getenv("BILLING_ENFORCE", default).strip().lower() == "true"
 
 
 # ---- Who pays ----------------------------------------------------------------------------------------------
@@ -284,6 +287,9 @@ def checkout(body: CheckoutIn, request: Request, user: User = Depends(current_us
         raise HTTPException(403, "Only the project's owner can change the plan.")
     if body.plan not in PLANS or not PLANS[body.plan]["public"]:
         raise HTTPException(400, "Pick one of the plans.")
+    from .config import settings
+    if not settings.feature_payments:  # untested live: hidden (PILOT_HIDE_UNTESTED)
+        raise HTTPException(409, "Online payments are coming soon. Contact us to upgrade.")
     if not razorpay_ready() or not _razorpay_plan(body.plan):
         raise HTTPException(503, "Online payments aren't switched on yet. Contact us to upgrade.")
     r = httpx.post(f"{RAZORPAY}/subscriptions", auth=(_rz("RAZORPAY_KEY_ID"), _rz("RAZORPAY_KEY_SECRET")), timeout=30,

@@ -230,6 +230,12 @@ def run(db: Session, job_row: AgentJob) -> None:
         if body.publish and user.require_approval and settings.agency_features:
             body.publish = False  # this client signs off first: the page stays a draft until they approve it
         if body.publish:
+            from .. import billing
+            try:
+                billing.charge(db, user, "sites", 1, ref=f"site:{site.id}")  # plan's live-page limit (402 when full)
+            except HTTPException:
+                body.publish = False  # no room on the plan: the page stays a draft
+        if body.publish:
             site.published, site.deploy_target, site.published_at = True, "aimva", utcnow()
             site.deploy_url = f"{settings.public_url}/s/{slug}"
         db.commit()

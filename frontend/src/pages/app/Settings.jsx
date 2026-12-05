@@ -142,7 +142,12 @@ function PlanLine() {
         data.pays_here
           ? <Button size="sm" className="mt-3" onClick={() => setPicking(true)}>{data.status === "active" ? "Change plan" : "Choose a plan"}</Button>
           : <p className="mt-2 text-sm text-muted">The owner of this business looks after the plan.</p>
-      ) : <Link to="/pricing" className="mt-2 inline-block text-sm font-medium text-brand hover:underline">See the plans</Link>}
+      ) : (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Link to="/pricing" className="text-sm font-medium text-brand hover:underline">See the plans</Link>
+          {!data.payments_enabled && <Chip>Online payment coming soon</Chip>}
+        </div>
+      )}
       {data.payments_enabled && <PlanPicker open={picking} onClose={() => setPicking(false)} billing={data} onPaid={reload} />}
     </Card>
   );

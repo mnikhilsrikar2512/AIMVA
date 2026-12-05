@@ -477,8 +477,8 @@ function CampaignModal({ open, products, defaultProduct, onClose, onSaved }) {
             <option value="">No product</option>{products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
           <Field label="Where it runs"><select className="input" value={f.platform} onChange={(e) => setF({ ...f, platform: e.target.value })}>
             <option value="meta">Meta</option>
-            {adPlatformOn(user, "google") && <option value="google">Google Ads</option>}
-            {adPlatformOn(user, "linkedin") && <option value="linkedin">LinkedIn</option>}
+            <option value="google" disabled={!adPlatformOn(user, "google")}>Google Ads{adPlatformOn(user, "google") ? "" : " (coming soon)"}</option>
+            <option value="linkedin" disabled={!adPlatformOn(user, "linkedin")}>LinkedIn{adPlatformOn(user, "linkedin") ? "" : " (coming soon)"}</option>
             <option value="other">Offline / other</option></select></Field>
           <Field label="Daily budget (₹)"><input className="input" type="number" min="0" value={f.daily_budget} onChange={(e) => setF({ ...f, daily_budget: e.target.value })} /></Field>
         </div>

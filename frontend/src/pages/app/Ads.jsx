@@ -9,7 +9,7 @@ import { MoreHorizontal, Pause, Play, Plus, RefreshCw, Trash2, X, BarChart3 } fr
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../components/shadcn/dropdown-menu";
 import { LanguageVersion } from "../../components/LanguageVersion";
 import { Tooltip } from "../../components/shadcn/tooltip";
-import { Button, IconButton, ListSkeleton, Modal, PageHeader, cx } from "../../components/ui";
+import { Button, Chip, IconButton, ListSkeleton, Modal, PageHeader, cx } from "../../components/ui";
 import { LoadError } from "../../components/LoadError";
 import { ModulePrompt } from "../../components/ModulePrompt";
 import { ChangesPanel, CompareText, ModuleFrame, ToolbarTitle, usePanelOpen } from "../../components/ModuleChanges";
@@ -158,11 +158,13 @@ export default function Ads() {
     toast("Draft deleted.", { duration: 5000, action: { label: "Undo", onClick: () => { undone = true; clearTimeout(t); setData(keep); setSelId(gone.id); setView("work"); } } });
   };
 
-  const onPlatforms = Object.entries(PLATFORMS).filter(([k]) => adPlatformOn(user, k));
-  const tabs = onPlatforms.length < 2 ? null : (  // only Meta switched on: no tab row with one tab
-    <nav aria-label="Platform" className="flex gap-1">
-      {onPlatforms.map(([k, l]) => (
+  // Platforms not yet tested live (hidden on this install) show, disabled, with "Coming soon".
+  const tabs = (
+    <nav aria-label="Platform" className="flex flex-wrap gap-1">
+      {Object.entries(PLATFORMS).map(([k, l]) => adPlatformOn(user, k) ? (
         <NavLink key={k} to={`/app/campaigns/${k}`} state={{ rail: true }} className={({ isActive }) => cx("rounded-md px-2.5 py-1 text-sm font-medium", isActive ? "bg-accent-soft text-strong" : "text-muted hover:bg-surface-2 hover:text-strong")}>{l}</NavLink>
+      ) : (
+        <span key={k} aria-disabled="true" className="flex cursor-not-allowed items-center gap-1.5 rounded-md px-2.5 py-1 text-sm font-medium text-muted">{l}<Chip>Coming soon</Chip></span>
       ))}
     </nav>
   );

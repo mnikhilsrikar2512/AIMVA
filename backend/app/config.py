@@ -37,6 +37,11 @@ def _database_url() -> str:
     return url
 
 
+
+def hide_untested_default(environment: str) -> bool:
+    """PILOT_HIDE_UNTESTED: hide modules never run against the live service. Default on in production only."""
+    return _env("PILOT_HIDE_UNTESTED", "true" if environment == "production" else "false").lower() == "true"
+
 class Settings:
     app_name = "AIMVA"
     # development (default) or production. Production refuses to start with unsafe settings (see problems()).
@@ -74,9 +79,13 @@ class Settings:
     # Modules built but never tested against the real service stay hidden until switched on here (2026-11-29):
     # Google Ads and LinkedIn ads (drafting, publishing, syncing) and Razorpay payments. Google sign-in and Google
     # Sheets sync are not affected. Turn one on only after a live test.
-    feature_google_ads = _env("FEATURE_GOOGLE_ADS", "false").lower() == "true"
-    feature_linkedin_ads = _env("FEATURE_LINKEDIN_ADS", "false").lower() == "true"
-    feature_payments = _env("FEATURE_PAYMENTS", "false").lower() == "true"
+    # One switch for all three (2026-12-05): PILOT_HIDE_UNTESTED, on by default in production, off in development.
+    # Each FEATURE_* still overrides it. While hidden, the app shows them disabled with "Coming soon".
+    pilot_hide_untested = hide_untested_default(environment)
+    _untested = "false" if pilot_hide_untested else "true"
+    feature_google_ads = _env("FEATURE_GOOGLE_ADS", _untested).lower() == "true"
+    feature_linkedin_ads = _env("FEATURE_LINKEDIN_ADS", _untested).lower() == "true"
+    feature_payments = _env("FEATURE_PAYMENTS", _untested).lower() == "true"
 
     def ad_platforms(self) -> tuple:
         """Ad platforms a customer can use right now ("other" = results entered by hand)."""

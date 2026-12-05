@@ -1081,13 +1081,14 @@ def make_adset(asset_id: int, body: AdSetIn, user: User = Depends(current_user),
     logo = primary_logo(db, user.id) if body.add_logo else None
     if body.add_logo and not logo:
         raise HTTPException(400, "Upload a logo in Brand Kit first, or turn off “Add my logo”.")
+    sizes = list(dict.fromkeys(body.sizes))  # drawn by AIMVA itself, no paid engine: ad sets are free (owner 2026-12-05)
     kit = effective_kit(db, user)
     accent = body.accent or (kit.colors[0] if kit and kit.colors else "#0f282f")
     data = _asset_bytes(src)
     batch = uuid.uuid4().hex[:12]
     made = []
     try:
-        for key in dict.fromkeys(body.sizes):
+        for key in sizes:
             (w, h), label = AD_SIZES[key]
             out = render_ad(data, (w, h), body.headline.strip(), body.subline.strip(), body.cta.strip(), body.position, accent, logo)
             a = Asset(user_id=user.id, kind="image", prompt=src.prompt, model=src.model,

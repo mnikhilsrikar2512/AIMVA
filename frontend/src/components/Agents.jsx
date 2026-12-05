@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, Bot, Check, CircleDashed, Clock, Globe, Minus, Rocket, X } from "lucide-react";
 import { toast } from "sonner";
-import { Button, Card, cx, Select } from "./ui";
+import { Button, Card, Chip, cx, Select } from "./ui";
 import { get, post, put } from "../lib/api";
 import { LoadErrorBar } from "./LoadError";
 import { parseServerDate, timeAgo, useApi } from "../lib/hooks";
@@ -51,7 +51,6 @@ const PLATFORMS = [["meta", "Meta"], ["google", "Google"], ["linkedin", "LinkedI
 export function LaunchCard({ initialWhat = "" } = {}) {
   const { data: docs } = useApi("/api/references?kind=document", []);
   const { user } = useAuth();
-  const platforms = PLATFORMS.filter(([v]) => adPlatformOn(user, v));
   const [f, setF] = useState({ what: initialWhat, reference_id: "", monthly_budget: "", platforms: ["meta"], publish: false });
   const [job, setJob] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -107,15 +106,18 @@ export function LaunchCard({ initialWhat = "" } = {}) {
             </Select>
             <input className="input" type="number" min="0" inputMode="numeric" placeholder="Monthly ad budget (₹)" value={f.monthly_budget}
               onChange={(e) => setF({ ...f, monthly_budget: e.target.value })} aria-label="Monthly ad budget" />
-            {platforms.length > 1 && <div className="flex items-center gap-1.5">
-              {platforms.map(([v, l]) => {
+            <div className="flex flex-wrap items-center gap-1.5">
+              {PLATFORMS.map(([v, l]) => {
                 const on = f.platforms.includes(v);
+                if (!adPlatformOn(user, v)) return (  // not tested live yet: shown, not selectable
+                  <span key={v} aria-disabled="true" className="flex cursor-not-allowed items-center gap-1.5 rounded-full bg-surface-2 px-3 py-1.5 text-xs font-medium text-muted">{l}<Chip>Coming soon</Chip></span>
+                );
                 return (
                   <button key={v} type="button" aria-pressed={on} onClick={() => setF({ ...f, platforms: on ? f.platforms.filter((x) => x !== v) : [...f.platforms, v] })}
                     className={cx("rounded-full px-3 py-1.5 text-xs font-medium transition", on ? "bg-strong text-white" : "bg-surface-2 text-ink hover:bg-accent-soft")}>{l}</button>
                 );
               })}
-            </div>}
+            </div>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <label className="flex items-center gap-2 text-sm text-ink">

@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import discreet
 from .config import BASE_DIR, settings
-from .db import check_database, migrate
+from .db import check_database, migrate, require_current_schema
 from .security import current_user
 from .domains import CustomDomainMiddleware, router as domains_router
 from .team_host import TEAM_DIST, TeamHostMiddleware, is_team_host
@@ -26,6 +26,8 @@ for problem in settings.problems() if settings.environment != "test" else ():
     log.debug("Not production-safe (fine for development): %s", problem)
 setup_sentry()
 migrate()
+if settings.is_production:
+    require_current_schema()  # migrate() above should have done it; never serve on a schema behind the code
 
 
 def _public_demo_logins() -> int:
