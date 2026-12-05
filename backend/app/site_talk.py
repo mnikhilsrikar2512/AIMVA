@@ -7,10 +7,11 @@ existing website's brand DNA) and are read aloud by the browser. Nothing is inve
 """
 import html as H
 import json
+import re
 import secrets
 from types import SimpleNamespace
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -43,6 +44,31 @@ def _site(db: Session, slug: str) -> Site:
     return s
 
 
+PHONE = re.compile(r"\+?\d[\d\s().-]{8,18}\d")
+
+
+def phone_in(text: str) -> str:
+    """The first phone number a visitor typed or said ("98123 45678", "+91-98123-45678"), or ""."""
+    for m in PHONE.finditer(text):
+        digits = re.sub(r"\D", "", m.group())
+        if 10 <= len(digits) <= 13:
+            return ("+" if m.group().startswith("+") else "") + digits
+    return ""
+
+
+def save_lead(db: Session, s: Site, phone: str, chat: list, request: Request, bg: BackgroundTasks):
+    """A visitor shared their number: make it a lead like a form fill (deduped by phone, welcomed, owner alerted)."""
+    from . import consent as C
+    from .routers.leads import create_lead
+    rate_limit(f"talklead:{s.slug}:{phone[-10:]}", 3, 3600)  # one number can't be used to keep messaging someone
+    ip = client_ip(request)
+    return create_lead(db, s.user_id, bg, phone=phone, message="\n".join(chat)[-2400:], source="website",
+                       source_ref=s.slug, product_id=s.product_id,
+                       event={"title": f"Shared their number in the Ask us chat on {s.name}"},
+                       consent={"notice": C.TALK_NOTICE, "ref": f"{s.slug} ({s.name})"[:160], "ip": ip,
+                                "user_agent": request.headers.get("user-agent", "")})
+
+
 def _lang(db: Session, s: Site) -> str:
     from .lead_reply import LANGUAGES
     from .models import User
@@ -54,7 +80,7 @@ def _lang(db: Session, s: Site) -> str:
 
 
 @router.post("/api/public/talk/{slug}")
-async def ask(slug: str, request: Request, db: Session = Depends(get_db)):
+async def ask(slug: str, request: Request, bg: BackgroundTasks, db: Session = Depends(get_db)):
     s = _site(db, slug)
     rate_limit(f"talk:{slug}:{client_ip(request)}", 30, 600)
     rate_limit(f"talk:{slug}", 400, 86400)  # caps one page's daily AI spend
@@ -67,13 +93,20 @@ async def ask(slug: str, request: Request, db: Session = Depends(get_db)):
         raise HTTPException(400, "Say or type a question.")
     hist = [h for h in (body.get("history") or [])[-8:] if isinstance(h, dict)]
     lines = [f"{'Customer' if h.get('who') == 'me' else 'You'}: {str(h.get('text') or '')[:300]}" for h in hist]
+    phone = phone_in(text)
+    if phone:
+        try:
+            save_lead(db, s, phone, lines + [f"Customer: {text}"], request, bg)
+        except HTTPException:
+            pass  # same number sent too often: still answer, the lead already exists
     from .ai_engine import agent_writer
     from .models import User
     from .routers.voice import business_facts
     user = db.get(User, s.user_id)
     business = (user.company if user else "") or s.name
     facts = business_facts(db, s.user_id, SimpleNamespace(campaign_id=None, product_id=s.product_id))
-    fallback = "Thanks for asking! The team will get back to you. Please leave your name and number in the form on this page."
+    fallback = ("Thank you! We have your number and the team will reach you soon." if phone else
+                "Thanks for asking! The team will get back to you. Please leave your name and number in the form on this page, or type it here.")
     write = agent_writer(db, s.user_id, "lead_replier")
     answer = None
     if write:
@@ -82,9 +115,12 @@ async def ask(slug: str, request: Request, db: Session = Depends(get_db)):
                   "questions about what they want to buy using only the facts given. Answer each question they asked, one by one; "
                   "for any point not in the facts, say the team will confirm that point. Never invent prices, dates, "
                   "discounts, stock, addresses or promises; if something isn't in the facts, say the team will confirm "
-                  "and invite them to leave their number in the form on the page (or call the phone number, if given). "
+                  "and invite them to type their number here or leave it in the form on the page (or call the phone number, if given). "
                   "If they want to buy or book, tell them how using the facts. Never claim to be a person. Reply in the "
                   "language and script of the customer's last message.")
+        if phone:
+            system += (" The customer has just shared their phone number and it has been passed to the team: thank them "
+                       "and confirm the team will reach them soon, then answer anything else they asked.")
         prompt = "\n".join(filter(None, [f"Facts: {facts}", "Conversation so far:\n" + "\n".join(lines) if lines else "",
                                          f"Customer: {text}", "You:"]))
         try:
