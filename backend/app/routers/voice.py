@@ -20,7 +20,7 @@ from .. import ai_registry, call_hours, call_notes, speech
 from ..config import settings
 from ..provider_errors import refused
 from ..db import get_db
-from ..models import Call, User, VoiceAgent
+from ..models import Call, Lead, User, VoiceAgent
 from ..security import current_user
 from ..services import integration_secret, sentiment
 from ..webhooks import TwilioRequest, twilio_request
@@ -311,24 +311,44 @@ def _wrapping(call: Call) -> bool:
     return bool(agent_turns and agent_turns[-1].get("wrap"))
 
 
-def business_facts(db: Session, user_id: int) -> str:
-    """What the assistant may say about the business when a caller asks something off the script: the profile from
-    setup and the newest page's brief. Nothing else, so it never invents prices or promises."""
+def business_facts(db: Session, user_id: int, lead=None) -> str:
+    """What the assistant may say about the business when a lead asks something off the script: the profile from
+    setup, the product and campaign the lead came from, and that product's page brief (else the newest page's).
+    Nothing else, so it never invents prices or promises."""
     from ..made import _business, _profile
-    from ..models import Site
+    from ..models import Campaign, Product, Site
     user = db.get(User, user_id)
     if not user:
         return ""
     p = _profile(user)
-    site = db.scalar(select(Site).where(Site.user_id == user_id).order_by(Site.id.desc()))
+    camp = db.get(Campaign, lead.campaign_id) if lead is not None and lead.campaign_id else None
+    camp = camp if camp and camp.user_id == user_id else None
+    pid = (lead.product_id if lead is not None else None) or (camp.product_id if camp else None)
+    prod = db.get(Product, pid) if pid else None
+    prod = prod if prod and prod.user_id == user_id else None
+    site = (db.scalar(select(Site).where(Site.user_id == user_id, Site.product_id == prod.id).order_by(Site.id.desc()))
+            if prod else None) or db.scalar(select(Site).where(Site.user_id == user_id).order_by(Site.id.desc()))
     brief = (site.brief or {}) if site else {}
     bits = {"Business": _business(user), "Industry": user.industry or p.get("industry"), "What it offers": brief.get("offer") or p.get("offer"),
             "About": brief.get("about"), "Benefits": ", ".join(brief.get("features") or [])[:400],
             "Area": p.get("area") or p.get("city") or brief.get("address"), "Phone": brief.get("phone"),
             "Prices": brief.get("price_from") or p.get("price_from")}
     faqs = "; ".join(f"Q: {f.get('q')} A: {f.get('a')}" for f in (brief.get("faqs") or [])[:5] if isinstance(f, dict))
+    # The brand book: owner edits and Brand Kit first, then pages, then what their existing website says (brand DNA).
+    from ..brand_book import build
+    book = build(db, user)
+    for k, v in {"Tagline": book.get("tagline"), "About": book.get("what"), "What it offers": book.get("offer"),
+                 "Who it's for": book.get("audience"), "Area": book.get("area"), "Phone": book.get("phone")}.items():
+        if v and not bits.get(k):
+            bits[k] = str(v)[:400]
+    cr = (camp.creative or {}) if camp else {}
+    if prod:  # what this lead is interested in comes first, so answers are about it
+        bits = {"Product/service they enquired about": f"{prod.name} ({prod.kind})",
+                "Details from the owner": (prod.notes or "")[:600], **bits}
+    if camp:
+        bits["Ad they responded to"] = " - ".join(str(x) for x in (cr.get("headline"), cr.get("text"), cr.get("cta")) if x)[:500] or camp.name
     out = ". ".join(f"{k}: {v}" for k, v in bits.items() if v)
-    return (out + (f". FAQs: {faqs}" if faqs else ""))[:1800]
+    return (out + (f". FAQs: {faqs}" if faqs else ""))[:2600]
 
 
 # ---- the basic rules every call follows (owner, 2026-11-29: "follow all the basic rules a call assistant must follow") --
@@ -584,7 +604,8 @@ def _process_turn(db: Session, agent: VoiceAgent, call: Call, text: str, written
                 reply = offer["say"]
             else:
                 reply = _next_reply(agent, call, text, writer(db, agent.user_id, agent="call_assistant"),
-                                    business_facts(db, agent.user_id), record=False)
+                                    business_facts(db, agent.user_id, db.get(Lead, call.lead_id) if call.lead_id else None),
+                                    record=False)
             if len(call.answers) >= len(_questions(agent, call)):
                 if _asks(reply) and not wrapping:
                     wrap = True  # it asked them something: hear the answer before hanging up

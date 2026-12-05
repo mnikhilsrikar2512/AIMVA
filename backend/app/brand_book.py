@@ -92,7 +92,9 @@ def build(db: Session, ws: User) -> dict:
     site = db.scalar(select(Site).where(Site.user_id == ws.id).order_by(Site.id.desc()))
     brief = dict((site.brief or {}) if site else {})
     # What their existing website says (app/presence.py): below the owner's own kit and page, above setup guesses.
-    seen = dict(((answers.get("presence") or {}).get("facts")) or {})
+    # Setup also saves a list of social channels under "presence"; only the website read is a dict.
+    pres = answers.get("presence")
+    seen = dict((pres.get("facts") if isinstance(pres, dict) else None) or {})
     langs = profile.get("customer_languages") or []
     if isinstance(langs, str):
         langs = [langs]

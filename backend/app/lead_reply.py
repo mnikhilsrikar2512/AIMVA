@@ -456,6 +456,12 @@ def _times_line(db: Session, user: User) -> str:
             "book, ask them to reply with the time they want.")
 
 
+def _facts(db: Session, user: User, lead: Lead) -> str:
+    """The product, campaign ad and page details the lead came from (shared with the call assistant)."""
+    from .routers.voice import business_facts
+    return business_facts(db, user.id, lead)
+
+
 def draft(db: Session, user: User, lead: Lead, intent: str = "auto") -> dict:
     """A short WhatsApp reply in the lead's language, plus whether WhatsApp will let it through."""
     language = language_of(db, lead)
@@ -469,6 +475,9 @@ def draft(db: Session, user: User, lead: Lead, intent: str = "auto") -> dict:
               "name. Never invent prices, dates, addresses, discounts or promises that are not given below. Never say "
               "something is available, open, in stock, free or booked unless it is given below: say the team will "
               "confirm it instead. "
+              "Answer every question in the lead's latest message (or in their enquiry, if they haven't written "
+              "since), one by one, before anything else (for example a trial, a date, a price or a location): give the "
+              "answer if it is given below, otherwise say plainly that the team will confirm that point. "
               f"Write in {language_instruction(language)}.")
     brief = owner_brief(db, user)
     from .brand_book import build, copy_rules
@@ -476,6 +485,8 @@ def draft(db: Session, user: User, lead: Lead, intent: str = "auto") -> dict:
     prompt = "\n".join(filter(None, [
         f"Business: {business or 'our business'}" + (f" ({user.industry})" if getattr(user, "industry", "") else ""),
         f"The business owner's instructions for replies (follow them; facts here may be used): {brief}" if brief else "",
+        "Facts you may use to answer their questions about what they want to buy (offer only these; if something "
+        "they ask isn't here, say the team will confirm): " + facts if (facts := _facts(db, user, lead)) else "",
         f"Lead's first name: {first_name(lead)}",
         f"What they asked when they enquired: {lead.message[:600]}" if lead.message else "",
         "Conversation so far:\n" + "\n".join(lines) if lines else "",

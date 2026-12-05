@@ -4,7 +4,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { ArrowUp, FileText, Globe, Image as ImageIcon, Megaphone, Paperclip, Video, X } from "lucide-react";
+import { ArrowUp, FileText, Mic, Globe, Image as ImageIcon, Megaphone, Paperclip, Video, X } from "lucide-react";
 import { post } from "../lib/api";
 import { useVideoOn } from "../lib/hooks";
 import { moduleHref } from "../lib/projects";
@@ -14,9 +14,12 @@ import { markAutoRun } from "./ModulePrompt";
 import { ACCEPT_ALL, useReferenceUpload } from "./References";
 import { cx } from "./ui";
 
+const Speech = typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition);
+const SPEECH_LANG = { en: "en-IN", hi: "hi-IN", te: "te-IN", ta: "ta-IN" };
+
 // Claude translations: need a native speaker's check before launch, like the rest of setupCopy.
 const WORDS = {
-  en: { placeholder: "What do you need today?", hint: "Ask in any language, the way you'd tell a friend.", which: "What should I make?" },
+  en: { placeholder: "What do you need today?", hint: "Ask for something to make, or ask how your campaigns are doing, in any language.", which: "What should I make?" },
   hi: { placeholder: "आज आपको क्या चाहिए?", hint: "किसी भी भाषा में लिखिए, जैसे किसी दोस्त से कहते हैं।", which: "क्या बनाऊँ?" },
   te: { placeholder: "ఈ రోజు మీకు ఏం కావాలి?", hint: "ఏ భాషలోనైనా, స్నేహితుడికి చెప్పినట్టు రాయండి.", which: "ఏం చేయాలి?" },
   ta: { placeholder: "இன்று உங்களுக்கு என்ன வேண்டும்?", hint: "எந்த மொழியிலும், நண்பரிடம் சொல்வது போல எழுதுங்கள்.", which: "எதைச் செய்யட்டும்?" },
@@ -56,9 +59,12 @@ export function AskBox({ hasPage, waiting = 0, modules = [], chips: showChips = 
   const w = WORDS[lang] || WORDS.en;
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [listening, setListening] = useState(false);
+  const recRef = useRef(null);
   const [unsure, setUnsure] = useState(null);  // the sentence, while the three choices are showing
   const ref = useRef(null);
   const fileRef = useRef(null);
+  const [reply, setReply] = useState(null);  // {q, text, module}: an answer to a question about their own numbers
   const [refs, setRefs] = useState([]);  // pictures or documents attached as a reference (owner, 2026-11-29)
   const [uploading, upload] = useReferenceUpload((r) => setRefs((all) => [...all, r]));
   const videoOn = useVideoOn();
@@ -74,9 +80,25 @@ export function AskBox({ hasPage, waiting = 0, modules = [], chips: showChips = 
     setBusy(true);
     try {
       const r = await post("/api/route", { text: q });
+      if (r.answer) { setReply({ q, text: r.answer, module: r.module }); setText(""); return; }
       if (r.sure === false) { setUnsure(q); setText(q); return; }
       open(r.module, r.prompt);
     } catch (e) { toast.error(e.message); } finally { setBusy(false); }
+  };
+
+  // Speak instead of typing (owner, 2026-12-05): the browser's own speech-to-text, then the same ask as typing.
+  const listen = () => {
+    if (listening) { recRef.current?.stop(); return; }
+    const rec = new Speech();
+    rec.lang = SPEECH_LANG[lang] || "en-IN";
+    rec.interimResults = true;
+    let said = "";
+    rec.onresult = (e) => { said = [...e.results].map((r) => r[0].transcript).join(" "); setText(said); };
+    rec.onerror = (e) => { if (e.error === "not-allowed") toast.error("Allow the microphone to talk to AIMVA."); };
+    rec.onend = () => { setListening(false); if (said.trim()) ask(said); };
+    recRef.current = rec;
+    setReply(null); setUnsure(null); setListening(true);
+    rec.start();
   };
 
   return (
@@ -84,7 +106,7 @@ export function AskBox({ hasPage, waiting = 0, modules = [], chips: showChips = 
       <form onSubmit={(e) => { e.preventDefault(); ask(); }}
         className="flex items-end gap-2 rounded-[14px] bg-surface p-2 pl-4 ring-1 ring-field focus-within:ring-2 focus-within:ring-brand/50">
         <textarea ref={ref} rows={1} value={text} maxLength={1000} disabled={busy} aria-label={w.placeholder} placeholder={w.placeholder}
-          onChange={(e) => { setText(e.target.value); setUnsure(null); e.target.style.height = "auto"; e.target.style.height = `${Math.min(e.target.scrollHeight, 132)}px`; }}
+          onChange={(e) => { setText(e.target.value); setUnsure(null); setReply(null); e.target.style.height = "auto"; e.target.style.height = `${Math.min(e.target.scrollHeight, 132)}px`; }}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(); } }}
           className="block max-h-[132px] min-h-[40px] flex-1 resize-none bg-transparent py-2 text-base text-strong placeholder:text-muted focus:outline-none" />
         <input ref={fileRef} type="file" multiple hidden accept={ACCEPT_ALL} onChange={(e) => { upload([...e.target.files]); e.target.value = ""; }} />
@@ -93,6 +115,13 @@ export function AskBox({ hasPage, waiting = 0, modules = [], chips: showChips = 
           className={cx("grid size-10 shrink-0 place-items-center rounded-[10px] text-muted hover:bg-surface-2 hover:text-strong", uploading && "animate-pulse")}>
           <Paperclip className="size-5" />
         </button>
+        {Speech && (
+          <button type="button" onClick={listen} disabled={busy} aria-label={listening ? "Stop listening" : "Speak your question"} aria-pressed={listening}
+            title="Talk instead of typing"
+            className={cx("grid size-10 shrink-0 place-items-center rounded-[10px] text-muted hover:bg-surface-2 hover:text-strong", listening && "animate-pulse bg-accent-soft text-strong")}>
+            <Mic className="size-5" />
+          </button>
+        )}
         <button type="submit" disabled={!text.trim() || busy || uploading} aria-label="Ask"
           className={cx("grid size-10 shrink-0 place-items-center rounded-[10px] bg-accent text-accent-ink transition-opacity disabled:opacity-40", busy && "animate-pulse")}>
           <ArrowUp className="size-5" strokeWidth={2.2} />
@@ -110,6 +139,17 @@ export function AskBox({ hasPage, waiting = 0, modules = [], chips: showChips = 
         </ul>
       )}
 
+      {reply && (
+        <div className="mt-3 rounded-[14px] bg-surface-2 p-4" role="status" aria-live="polite">
+          <p className="mb-2 text-sm font-medium text-muted">{reply.q}</p>
+          <p className="whitespace-pre-line text-base text-strong">{reply.text}</p>
+          <div className="mt-3 flex gap-2">
+            {reply.module && <button type="button" onClick={() => navigate(moduleHref(reply.module))}
+              className="h-8 rounded-full bg-surface px-3 text-sm font-medium text-strong ring-1 ring-line hover:ring-field">Open {reply.module}</button>}
+            <button type="button" onClick={() => setReply(null)} className="h-8 rounded-full px-3 text-sm text-muted hover:text-strong">Close</button>
+          </div>
+        </div>
+      )}
       {unsure ? (
         <div className="mt-3" role="group" aria-label={w.which}>
           <p className="mb-2 flex items-center gap-2 text-sm text-muted"><Mascot mood="confused" size={34} arrive="pop" alive={false} /> {w.which}</p>

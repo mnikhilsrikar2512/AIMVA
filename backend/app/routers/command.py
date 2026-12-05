@@ -671,6 +671,35 @@ def ai_brief(user: User = Depends(current_user), db: Session = Depends(get_db)):
     return {"source": "ai", "text": text.strip()} if text else {"source": "rules", "text": base}
 
 
+def answer(db: Session, user: User, question: str) -> str:
+    """Home's Ask box: answer a question about the owner's own campaigns, leads, pages and products with their real
+    numbers (last 30 days), plus the top advice. Falls back to the rule-based summary when no AI writer is set."""
+    ctx = compute(db, user, 30)
+    recs = recommendations(db, user, ctx)
+    base = summary(ctx, recs)
+    write = writer(db, user.id, agent="analyst")
+    if not write:
+        return base
+    profile = (user.onboarding_answers or {}).get("profile") or {}
+    facts = {"business": {"name": user.company or profile.get("name"), "industry": user.industry or profile.get("industry"),
+                          "city": profile.get("city")},
+             "period_days": 30, "kpis": ctx["kpis"],
+             "products": [{k: p.get(k) for k in ("name", "leads", "spend", "cpl", "won", "revenue", "roas", "leads_change",
+                                                  "month_spend", "month_projection")} | {"pages": len(p["pages"])}
+                          for p in ctx["products"]],
+             "campaigns": [{k: c.get(k) for k in ("name", "platform", "status", "period_spend", "leads", "cpl", "ctr", "health")}
+                           for c in ctx["campaigns"].values()],
+             "pages": [{k: v for k, v in _page(s).items() if k in ("name", "published", "visits")} for s in ctx["sites"]][:10],
+             "advice": [{"do": r["title"], "why": r["why"], "how": r["action"], "impact": r["impact"]} for r in recs[:5]]}
+    text = write("You are the in-app assistant of a marketing app for a small Indian business. Answer the owner's question "
+                 f"using only these facts (currency {CUR}). Be specific: name the campaign, product or page, quote the numbers "
+                 "(leads, spend, cost per lead, change vs the period before) and say what they mean in plain words. Then give "
+                 "one or two concrete next steps from the advice. If the facts can't answer it, say what's missing and how to "
+                 "add it in the app. Under 180 words, no preamble, no made-up numbers.\n"
+                 f"Question: {question}\nFacts: {facts}", max_tokens=600)
+    return text.strip() if text else base
+
+
 class DecideIn(BaseModel):
     decision: Literal["accepted", "snoozed", "dismissed"]
     note: str = Field("", max_length=500)
