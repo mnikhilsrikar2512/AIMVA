@@ -34,6 +34,7 @@ META_NOTICE = "Submitted the business's lead form on Facebook or Instagram (the 
 META_CALL = "Answered “Yes” to “Can we call you back about this?” on the lead form."
 WHATSAPP_NOTICE = "They messaged the business first on WhatsApp."
 VOICE_NOTICE = "They spoke with the business's call assistant."
+TALK_NOTICE = "They shared their phone number in the business's website chat (Ask us) to be contacted about their question."
 MANUAL_NOTICE = "Added by the business by hand. The business is responsible for having their agreement."
 
 PURPOSES = {"contact": "Contact about this enquiry", "call": "Automated call back", "all": "All contact"}
