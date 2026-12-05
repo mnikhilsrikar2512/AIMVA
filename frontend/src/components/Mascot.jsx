@@ -7,6 +7,9 @@
 import { AnimatePresence, MotionConfig, motion, useAnimationControls, useReducedMotion } from "framer-motion";
 import { Suspense, lazy, useEffect, useId, useRef, useState } from "react";
 import cx from "clsx";
+import { cueMascot } from "../lib/cue";
+
+export { cueMascot };
 
 // The drawing space (owner's art, upscaled 4x so he stays sharp up to about 600px wide). BOX is the part his body
 // fills: `size` is that box's width; hands may reach outside it without pushing the layout around.
@@ -437,3 +440,27 @@ export function homeLine({ waiting = 0, live = 0, leads = 0, hour = new Date().g
 
 /** Size for a centre-stage mascot: bigger on laptops, smaller on phones. */
 export const stageSize = (wide = 190, narrow = 125) => (typeof window !== "undefined" && window.innerWidth >= 768 ? wide : narrow);
+
+// Live reactions (owner 2026-12-05: "give expressions according to what is going on"). Anything can cue the Home
+// mascot: cueMascot("thinking", "Thinking…") holds until the next cue; pass ms to fall back after a while; null clears.
+export function useMascotCue() {
+  const [cue, setCue] = useState(null);
+  useEffect(() => {
+    let t;
+    const on = (e) => { clearTimeout(t); setCue(e.detail); if (e.detail?.ms) t = setTimeout(() => setCue(null), e.detail.ms); };
+    window.addEventListener("aimva:mascot", on);
+    return () => { clearTimeout(t); window.removeEventListener("aimva:mascot", on); };
+  }, []);
+  return cue;
+}
+
+// The floating mascot for every app screen: shown only while a request or result has a cue, so it never sits idle.
+export function MascotCorner() {
+  const cue = useMascotCue();
+  if (!cue) return null;
+  return (
+    <div className="pointer-events-none fixed bottom-4 right-4 z-40" aria-live="polite">
+      <Mascot key={cue.mood} mood={cue.mood} say={cue.say} sayAlign="side" size={stageSize(120, 96)} arrive="pop" />
+    </div>
+  );
+}

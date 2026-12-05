@@ -1,7 +1,7 @@
 // Home's one box (plan S1, S2, S4; 2026-11-21): "What do you need today?" in the owner's language, four starters
 // written from what the business is missing, and three plain choices when a sentence points nowhere. It never says how
 // a sentence was read (quiet-intelligence rule); the screen it opens is the answer.
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { ArrowUp, FileText, Mic, Globe, Image as ImageIcon, Megaphone, Paperclip, Video, X } from "lucide-react";
@@ -10,6 +10,7 @@ import { useVideoOn } from "../lib/hooks";
 import { moduleHref } from "../lib/projects";
 import { readUiLang } from "../lib/setupCopy";
 import { Mascot } from "./Mascot";
+import { cueMascot } from "../lib/cue";
 import { markAutoRun } from "./ModulePrompt";
 import { ACCEPT_ALL, useReferenceUpload } from "./References";
 import { cx } from "./ui";
@@ -59,6 +60,7 @@ export function AskBox({ hasPage, waiting = 0, modules = [], chips: showChips = 
   const w = WORDS[lang] || WORDS.en;
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const failed = useRef(false);
   const [listening, setListening] = useState(false);
   const recRef = useRef(null);
   const [unsure, setUnsure] = useState(null);  // the sentence, while the three choices are showing
@@ -83,8 +85,17 @@ export function AskBox({ hasPage, waiting = 0, modules = [], chips: showChips = 
       if (r.answer) { setReply({ q, text: r.answer, module: r.module }); setText(""); return; }
       if (r.sure === false) { setUnsure(q); setText(q); return; }
       open(r.module, r.prompt);
-    } catch (e) { toast.error(e.message); } finally { setBusy(false); }
+    } catch (e) { toast.error(e.message); failed.current = true; cueMascot("sorry", "Hmm, that didn't work. Try again?", 5000); } finally { setBusy(false); }
   };
+
+  // The Home mascot shows what the box is doing: listening, thinking, then pleased with an answer.
+  useEffect(() => {
+    if (listening) cueMascot("happy", "I'm listening. Go on…");
+    else if (busy) cueMascot("thinking", "Thinking…");
+    else if (reply) cueMascot("cheer", "Found it. Have a look.", 5000);
+    else if (failed.current) failed.current = false;  // keep the "sorry" face for its few seconds
+    else cueMascot(null);
+  }, [listening, busy, reply]);
 
   // Speak instead of typing (owner, 2026-12-05): the browser's own speech-to-text, then the same ask as typing.
   const listen = () => {
