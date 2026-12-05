@@ -98,6 +98,31 @@ def migrate() -> None:
             command.upgrade(cfg, "head")
 
 
+def schema_revisions() -> tuple:
+    """(revision the database is at, or None; newest revision in backend/migrations)."""
+    from pathlib import Path
+
+    from alembic.config import Config
+    from alembic.runtime.migration import MigrationContext
+    from alembic.script import ScriptDirectory
+
+    root = Path(__file__).resolve().parent.parent
+    cfg = Config(str(root / "alembic.ini"))
+    cfg.set_main_option("script_location", str(root / "migrations"))
+    head = ScriptDirectory.from_config(cfg).get_current_head()
+    with engine.connect() as conn:
+        current = MigrationContext.configure(conn).get_current_revision()
+    return current, head
+
+
+def require_current_schema() -> None:
+    """Production never serves on a database behind the code: stop when a migration is still pending."""
+    current, head = schema_revisions()
+    if current != head:
+        raise SystemExit(f"AIMVA won't start in production: the database schema is at {current or 'nothing'}, "
+                         f"the code needs {head}. Run: backend/scripts/db.py migrate")
+
+
 def check_database() -> None:
     """Raise if the database can't answer a trivial query (used by the readiness check)."""
     from sqlalchemy import text

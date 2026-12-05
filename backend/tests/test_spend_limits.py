@@ -34,18 +34,14 @@ def _picture(auth_client):
     return r.json()["id"]
 
 
-def test_ad_set_counts_one_picture_per_size_and_stops_at_the_limit(auth_client, db, monkeypatch):
+def test_ad_sets_and_uploads_are_free(auth_client, db, monkeypatch):
     aid = _picture(auth_client)
-    assert _count(db, "images") == 0  # the owner's own upload is free
+    monkeypatch.setitem(billing.PLANS["trial"]["limits"], "images", 0)
+    monkeypatch.setenv("BILLING_ENFORCE", "true")
     body = {"headline": "Fresh chai", "cta": "Order now", "sizes": ["1:1", "9:16", "16:9"]}
     r = auth_client.post(f"/api/content/image/{aid}/adset", json=body)
-    assert r.status_code == 200, r.text
-    assert _count(db, "images") == 3
-    monkeypatch.setitem(billing.PLANS["trial"]["limits"], "images", 4)
-    monkeypatch.setenv("BILLING_ENFORCE", "true")
-    r = auth_client.post(f"/api/content/image/{aid}/adset", json=body)
-    assert r.status_code == 402
-    assert _count(db, "images") == 3
+    assert r.status_code == 200, r.text  # drawn by AIMVA itself: never counted, never refused
+    assert _count(db, "images") == 0
 
 
 def _site(auth_client, name):

@@ -1081,9 +1081,7 @@ def make_adset(asset_id: int, body: AdSetIn, user: User = Depends(current_user),
     logo = primary_logo(db, user.id) if body.add_logo else None
     if body.add_logo and not logo:
         raise HTTPException(400, "Upload a logo in Brand Kit first, or turn off “Add my logo”.")
-    from .. import usage
-    sizes = list(dict.fromkeys(body.sizes))
-    usage.check(db, user, "images", len(sizes))  # each placement is one picture on the plan
+    sizes = list(dict.fromkeys(body.sizes))  # drawn by AIMVA itself, no paid engine: ad sets are free (owner 2026-12-05)
     kit = effective_kit(db, user)
     accent = body.accent or (kit.colors[0] if kit and kit.colors else "#0f282f")
     data = _asset_bytes(src)
@@ -1102,7 +1100,6 @@ def make_adset(asset_id: int, body: AdSetIn, user: User = Depends(current_user),
             made.append(a)
     except (OSError, ValueError, BadImage):
         raise HTTPException(400, "That image couldn't be opened to make the ad set. Try regenerating it.")
-    usage.record(db, user, "images", len(made), ref=f"adset:{batch}")
     db.commit()
     return [asset_out(a) for a in made]
 

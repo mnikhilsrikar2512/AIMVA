@@ -59,3 +59,19 @@ def test_models_and_migrations_agree():
         command.upgrade(cfg, "head")
         diff = compare_metadata(MigrationContext.configure(conn, opts={"compare_type": True}), Base.metadata)
     assert diff == []
+
+
+def test_production_refuses_a_schema_behind_the_code(monkeypatch):
+    import pytest
+    from app import db as appdb
+    monkeypatch.setattr(appdb, "schema_revisions", lambda: ("0023", "0024"))
+    with pytest.raises(SystemExit, match="db.py migrate"):
+        appdb.require_current_schema()
+    monkeypatch.setattr(appdb, "schema_revisions", lambda: ("0024", "0024"))
+    appdb.require_current_schema()
+
+
+def test_the_test_database_is_fully_migrated():
+    from app.db import schema_revisions
+    current, head = schema_revisions()
+    assert current == head
