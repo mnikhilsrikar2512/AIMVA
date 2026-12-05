@@ -1,4 +1,4 @@
-"""Runs the agents that work on a clock: due follow-ups every minute, Autopilot once a day after 9:00,
+"""Runs the agents that work on a clock: due follow-ups and visit reminder calls every minute, Autopilot once a day after 9:00,
 the Weekly Report on Monday mornings, the Nightly summary after 21:00. One background thread per server process (turn off with AGENTS_SCHEDULER=false).
 
 With several server processes, only the one holding the database lease does the work, so nothing runs twice."""
@@ -104,6 +104,12 @@ def tick(now=None) -> dict:
         except Exception:
             db.rollback()
             log.exception("Scheduled calls failed")
+        from ..booking import place_reminder_calls
+        try:
+            out["reminder_calls"] = place_reminder_calls(db, now)  # one call per booked visit, the day before
+        except Exception:
+            db.rollback()
+            log.exception("Reminder calls failed")
         for s in list(db.scalars(select(AgentSetting).where(AgentSetting.enabled.is_(True),
                                                              AgentSetting.kind.in_(("autopilot", "weekly_report",
                                                                                     "nightly_summary"))))):

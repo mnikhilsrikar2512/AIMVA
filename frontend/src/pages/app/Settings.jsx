@@ -110,7 +110,7 @@ function YourData() {
             </ul>
             {preview.workspaces_kept.length > 0 && <p className="text-sm text-muted">Kept, because someone else also owns them: {preview.workspaces_kept.map((w) => w.name).join(", ")}. You just lose access.</p>}
             <Field label={`Type ${preview.email} to confirm`}><input className="input" autoComplete="off" value={f.confirm_email} onChange={(e) => setF({ ...f, confirm_email: e.target.value })} required /></Field>
-            <Field label="Password"><input className="input" type="password" autoComplete="current-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required /></Field>
+            {preview.needs_password !== false && <Field label="Password"><input className="input" type="password" autoComplete="current-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required /></Field>}
             <Button type="submit" busy={busy} disabled={f.confirm_email.trim().toLowerCase() !== preview.email.toLowerCase()} className="!bg-danger hover:!bg-danger">Delete everything</Button>
           </form>
         )}

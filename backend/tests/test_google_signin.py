@@ -70,7 +70,7 @@ def test_new_person_gets_a_verified_account_and_starts_with_their_idea(client, m
     me = client.get("/api/auth/me").json()["user"]
     assert me["email"] == "pat@gmail.com" and me["name"] == "Pat Kumar"
     user = db.scalar(select(User).where(User.email == "pat@gmail.com"))
-    assert user.is_verified and user.password_hash.startswith("$argon2id$")
+    assert user.is_verified and user.password_hash == "!google"  # no password until they set one
 
 
 def test_existing_account_signs_in_and_keeps_its_password(client, mock_http):

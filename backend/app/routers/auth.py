@@ -20,7 +20,7 @@ from ..mailer import send_code_email
 from ..models import EmailCode, User, utcnow
 from ..security import (
     clear_session, client_ip, code_matches, current_person, current_user, hash_code, hash_password, new_code,
-    WORKSPACE_COOKIE, password_problem, rate_limit, session_token, set_session, verify_password, wants_token,
+    GOOGLE_ONLY, WORKSPACE_COOKIE, password_problem, rate_limit, session_token, set_session, verify_password, wants_token,
 )
 from ..workspaces import landing_workspace, role_in
 
@@ -410,15 +410,15 @@ def google_callback(request: Request, code: str = "", state: str = "", error: st
         return _google_back("/login", "locked")
     name = (str(claims.get("name") or "").strip() or email.split("@")[0])[:120]
     if is_new:
-        # A random password nobody knows; "Forgot password" sets a real one later if they want it.
-        user = User(name=name, email=email, company="", password_hash=hash_password(secrets.token_urlsafe(32)),
+        # No password yet; "Forgot password" sets a real one later if they want it.
+        user = User(name=name, email=email, company="", password_hash=GOOGLE_ONLY,
                     is_verified=True)
         db.add(user)
     elif not user.is_verified:
         # An unverified sign-up for this address was never proven, so whoever made it doesn't get to keep it: the
         # inbox owner takes it over and the password set by that sign-up stops working.
         user.name = name
-        user.password_hash = hash_password(secrets.token_urlsafe(32))
+        user.password_hash = GOOGLE_ONLY
         user.is_verified = True
         user.token_version += 1
         is_new = not user.industry

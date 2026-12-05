@@ -28,6 +28,15 @@ def hash_password(password: str) -> str:
     return _ph.hash(password)
 
 
+# Stored instead of a hash for someone who signed up with Google and never set a password: nothing verifies against
+# it, and it tells "Delete account" to confirm with the typed email instead of a password nobody knows.
+GOOGLE_ONLY = "!google"
+
+
+def has_password(user) -> bool:
+    return bool(user.password_hash) and not user.password_hash.startswith("!")
+
+
 def verify_password(password_hash: str, password: str) -> bool:
     try:
         return _ph.verify(password_hash, password)

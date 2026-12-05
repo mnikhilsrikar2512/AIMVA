@@ -4,7 +4,7 @@ Export: a ZIP with your profile, every record of your own account and of each cl
 leads as a spreadsheet, and the files you uploaded or generated. Secrets (password hash, stored tokens and keys,
 one-time codes) are never included.
 
-Delete: needs your password and your email typed again. It revokes connected Meta / Google / LinkedIn sign-ins
+Delete: needs your password and your email typed again (only the email for a Google sign-in with no password). It revokes connected Meta / Google / LinkedIn sign-ins
 with those services (best effort), cancels a paid plan with Razorpay (best effort), deletes uploaded files, then
 deletes the account. Client workspaces you are the only owner of go with it; workspaces with another owner stay
 and only your access is removed. The database cascades (ON DELETE CASCADE) remove every row that belongs to a
@@ -32,7 +32,7 @@ from .brand import UPLOADS
 from .config import settings
 from .db import Base, get_db
 from .models import Campaign, Integration, Lead, Membership, Site, Subscription, Template, User, utcnow
-from .security import clear_session, client_ip, current_person, decrypt_json, rate_limit, verify_password
+from .security import clear_session, client_ip, current_person, decrypt_json, has_password, rate_limit, verify_password
 
 log = logging.getLogger("aimva.account")
 router = APIRouter(prefix="/api/account", tags=["account"])
@@ -247,13 +247,13 @@ def delete_preview(person: User = Depends(current_person), db: Session = Depends
     ids = [person.id] + [w["id"] for w in goes]
     connected = sorted(set(db.scalars(select(Integration.provider).where(Integration.user_id.in_(ids)))))
     sub = db.scalar(select(Subscription).where(Subscription.user_id == person.id))
-    return {"email": person.email, "own": _counts(db, person.id), "workspaces_deleted": goes, "workspaces_kept": stays,
+    return {"email": person.email, "needs_password": has_password(person), "own": _counts(db, person.id), "workspaces_deleted": goes, "workspaces_kept": stays,
             "member_of": member_of, "connected": connected,
             "paid_plan": bool(sub and sub.processor == "razorpay" and sub.status in ("active", "past_due"))}
 
 
 class DeleteAccountIn(BaseModel):
-    password: str
+    password: str = ""  # not asked of someone who only ever signed in with Google: the typed email confirms it
     confirm_email: str
 
 
@@ -264,7 +264,7 @@ def delete_account(body: DeleteAccountIn, request: Request, response: Response, 
     rate_limit(f"delete-account:{client_ip(request)}", 5, 900)
     if body.confirm_email.strip().lower() != person.email.lower():
         raise HTTPException(400, "Type your account's email address exactly to confirm.")
-    if not verify_password(person.password_hash, body.password):
+    if has_password(person) and not verify_password(person.password_hash, body.password):
         raise HTTPException(400, "That password isn't right.")
     from .mailer import send_email
     email, name, pid = person.email, person.name, person.id
