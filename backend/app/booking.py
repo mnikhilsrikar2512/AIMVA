@@ -474,6 +474,63 @@ def ai_call(booking_id: int, at: str) -> None:
         db.close()
 
 
+# ---- reminder calls -------------------------------------------------------------------------------------------------
+REMIND_CALL = (timedelta(hours=2), timedelta(hours=26))  # the AI call assistant rings when the visit is this far away
+
+
+def _reminder_marked(db: Session, b: Booking, stamp: str) -> bool:
+    return any((ev.meta or {}).get("booking_id") == b.id and (ev.meta or {}).get("at") == stamp
+               for ev in db.scalars(select(LeadEvent).where(LeadEvent.lead_id == b.lead_id, LeadEvent.kind == "reminder_call")))
+
+
+def place_reminder_calls(db: Session, at: Optional[datetime] = None) -> int:
+    """Scheduler tick: one reminder call per booked visit, 2 to 26 hours before it, from the first switched-on call
+    assistant that has reminder calls on. Skipped quietly (and tried again next tick) while no assistant is on or no
+    phone line is connected; never for someone who replied STOP. place_phone_call checks the plan's minutes and
+    holds the call until the lead's calling hours open. A moved visit gets its own reminder (marker = booking + time)."""
+    from . import opt_out
+    from .models import VoiceAgent
+    from .routers.sites import _e164
+    from .routers.voice import _twilio, call_type, place_phone_call
+    at = at or now()
+    placed = 0
+    due = db.scalars(select(Booking).where(Booking.status.in_(ACTIVE), Booking.kind == "visit", Booking.lead_id.is_not(None),
+                                           Booking.starts_at > at + REMIND_CALL[0], Booking.starts_at <= at + REMIND_CALL[1])
+                     .order_by(Booking.starts_at))
+    for b in list(due):
+        stamp = b.starts_at.strftime("%Y%m%d%H%M")
+        if _reminder_marked(db, b, stamp):
+            continue
+        user, lead = db.get(User, b.user_id), db.get(Lead, b.lead_id)
+        number = _e164(b.phone or (lead.phone if lead else "") or "", "+91")
+        if not (user and lead and number):
+            continue
+        agent = next((a for a in db.scalars(select(VoiceAgent).where(VoiceAgent.user_id == b.user_id, VoiceAgent.enabled.is_(True))
+                                            .order_by(VoiceAgent.id)) if call_type(a, "reminder")["on"]), None)
+        if not agent:
+            continue
+        try:
+            _twilio(db, b.user_id)
+        except HTTPException:
+            continue  # no phone line yet: the WhatsApp reminder still goes
+        mark = dict(booking_id=b.id, at=stamp)
+        if opt_out.is_out(db, b.user_id, number):
+            db.add(LeadEvent(user_id=b.user_id, lead_id=lead.id, kind="reminder_call", title="No reminder call: they asked not to be contacted", meta=mark))
+            db.commit()
+            continue
+        try:
+            place_phone_call(db, user, agent, number, lead_id=lead.id, kind="reminder")
+            db.add(LeadEvent(user_id=b.user_id, lead_id=lead.id, kind="reminder_call",
+                             title=f"Reminder call for the {label(b.starts_at)} visit", meta=mark))
+            placed += 1
+        except HTTPException as e:  # plan minutes used up, DND, provider refused: say why once, don't retry every minute
+            db.rollback()
+            db.add(LeadEvent(user_id=b.user_id, lead_id=lead.id, kind="reminder_call", title="Reminder call not placed",
+                             body=str(e.detail), meta=mark))
+        db.commit()
+    return placed
+
+
 # ---- what the lead is told ------------------------------------------------------------------------------------------
 TEXT = {  # {name} first name, {what} "site visit", {when} "Sat 29 Nov, 11:00 am", {business}, {list} numbered times
     "en": {
