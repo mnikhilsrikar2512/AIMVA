@@ -1016,6 +1016,10 @@ def _generate(db: Session, user: User, b: Brief, slug: str) -> tuple:
         raise HTTPException(400, "Add at least one detail (offer, headline, industry, audience, features, about text or a "
                                  "reference file) so the AI doesn't have to make things up.")
     ref_text = reference_text(db, user.id, b.references) if b.references else ""
+    from ..ad_insights import hint as ad_hint
+    tips = ad_hint(db, user.industry)
+    if tips:  # what wins leads in this trade's ads: style guidance, not facts
+        ref_text = (ref_text + "\n\n" if ref_text else "") + "What wins enquiries for this kind of business (style only, not facts): " + tips
     playbook = match_playbook(b.industry, user.industry)
     if b.brochure:
         r = db.get(ReferenceFile, b.brochure)
@@ -1083,6 +1087,8 @@ def design_match(body: MatchIn, user: User = Depends(current_user)):
 @router.post("/api/sites")
 def create_site(b: Brief, req: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
     rate_limit(f"site:{user.id}", 20, 600)
+    from .. import mediator  # guard before any credits; pages keep their own audit + auto-fix as the result check
+    mediator.before("page", " ".join(v for v in b.model_dump().values() if isinstance(v, str))[:4000])
     slug = _slugify(b.business)
     pick_finish(db, user, b)
     html, source = _generate(db, user, b, slug)

@@ -14,6 +14,7 @@ import { LoadError } from "../../components/LoadError";
 import { ModulePrompt } from "../../components/ModulePrompt";
 import { ChangesPanel, CompareText, ModuleFrame, ToolbarTitle, usePanelOpen } from "../../components/ModuleChanges";
 import AdPlacements from "../../components/AdPlacements";
+import AdInsights from "../../components/AdInsights";
 import { del, get, patch, post } from "../../lib/api";
 import { useAction, useApi } from "../../lib/hooks";
 import { useAuth } from "../../lib/auth";
@@ -189,6 +190,7 @@ export default function Ads() {
         <ModulePrompt key={platform} moduleKey="campaigns" given={given.current} busy={busy} submitLabel="Draft the campaign" onSubmit={draft}
           outcome={`You'll get a ${PLATFORMS[platform]} campaign with the ad, the area and a daily budget. Nothing is spent until you press Launch.`}
           secondary={campaigns.length > 0 && <button type="button" className="font-medium text-brand hover:underline" onClick={() => { setSelId(sel?.id || campaigns[0].id); setView("work"); }}>Back to my campaigns</button>} />
+        <AdInsights />
       </div>
     );
   }

@@ -30,6 +30,10 @@ def due(s, now) -> bool:
 def build(db: Session, user: User, now=None) -> dict:
     n = lead_quality.day_numbers(db, user, now)
     english = lead_quality.summary_text(n)
+    from ..ad_insights import trend_line
+    trend = trend_line(db, user, now)
+    if trend:
+        english = f"{english} {trend}"
     lang = lead_quality.owner_language(user)
     text = english
     if lang != "en":
