@@ -9,6 +9,9 @@ COPY frontend/package.json frontend/package-lock.json ./
 # --ignore-scripts: a hijacked package can't run code while installing (the build doesn't need install scripts)
 RUN npm ci --no-audit --no-fund --ignore-scripts
 COPY frontend/ ./
+# Analytics ID for AIMVA's public pages (empty = off): docker build --build-arg VITE_GA_ID=G-XXXX .
+ARG VITE_GA_ID=""
+ENV VITE_GA_ID=$VITE_GA_ID
 RUN npm run build && npm run build:team
 
 # --- 2. The API server ---

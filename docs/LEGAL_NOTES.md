@@ -1,3 +1,5 @@
+> Superseded 2026-12-07 by docs/legal/ (full drafts + compliance-review.md). Delete/export, STOP opt-out and lead consent records now exist.
+
 # Legal pages: notes for the owner and the lawyer
 
 The app has four public pages: `/privacy`, `/terms`, `/refund`, `/contact` (`frontend/src/pages/marketing/Legal.jsx`).

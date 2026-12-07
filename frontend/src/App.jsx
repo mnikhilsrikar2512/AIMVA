@@ -12,6 +12,7 @@ const UseCasesIndex = lazy(() => import("./pages/marketing/UseCases").then((m) =
 const UseCasePage = lazy(() => import("./pages/marketing/UseCases").then((m) => ({ default: m.UseCasePage })));
 const legal = (name) => lazy(() => import("./pages/marketing/Legal").then((m) => ({ default: m[name] })));
 const PrivacyPage = legal("PrivacyPage"), TermsPage = legal("TermsPage"), RefundPage = legal("RefundPage"), ContactPage = legal("ContactPage");
+const AcceptableUsePage = legal("AcceptableUsePage"), CookiesPage = legal("CookiesPage"), DpaPage = legal("DpaPage"), GrievancePage = legal("GrievancePage");
 const NotFound = lazy(() => import("./pages/marketing/NotFound"));
 const auth = (name) => lazy(() => import("./pages/Auth").then((m) => ({ default: m[name] })));
 const LoginPage = auth("LoginPage"), SignupPage = auth("SignupPage"), VerifyPage = auth("VerifyPage"), ForgotPage = auth("ForgotPage");
@@ -31,6 +32,7 @@ const Start = lazy(() => import("./pages/Start"));
 const Projects = lazy(() => import("./pages/app/Projects"));
 const Calendar = lazy(() => import("./pages/app/Calendar"));
 const BookPage = lazy(() => import("./pages/Book"));
+const SiteAnalytics = lazy(() => import("./components/marketing/SiteAnalytics"));
 
 function FullScreenSpinner() {
   return (
@@ -95,6 +97,8 @@ function GuestOnly({ children }) {
 
 export default function App() {
   return (
+    <>
+    {import.meta.env.VITE_GA_ID && <Suspense fallback={null}><SiteAnalytics /></Suspense>}
     <Routes>
       <Route path="/" element={page(<Landing />)} />
       <Route path="/tour" element={page(<Tour />)} />
@@ -105,6 +109,10 @@ export default function App() {
       <Route path="/terms" element={page(<TermsPage />)} />
       <Route path="/refund" element={page(<RefundPage />)} />
       <Route path="/contact" element={page(<ContactPage />)} />
+      <Route path="/acceptable-use" element={page(<AcceptableUsePage />)} />
+      <Route path="/cookies" element={page(<CookiesPage />)} />
+      <Route path="/dpa" element={page(<DpaPage />)} />
+      <Route path="/grievance" element={page(<GrievancePage />)} />
       <Route path="/book/:key" element={page(<BookPage />)} />
       <Route path="/login" element={<GuestOnly>{page(<LoginPage />)}</GuestOnly>} />
       <Route path="/signup" element={<GuestOnly>{page(<SignupPage />)}</GuestOnly>} />
@@ -125,5 +133,6 @@ export default function App() {
       </Route>
       <Route path="*" element={page(<NotFound />)} />
     </Routes>
+    </>
   );
 }

@@ -13,11 +13,21 @@ export const LEGAL = {
   grievanceEmail: "",         // e.g. grievance@yourdomain.in
   courtsCity: "",             // the city whose courts handle disputes, e.g. "Hyderabad"
   serverRegion: "",           // where the servers run, e.g. "India (Mumbai)"
+  gstin: "",                  // GST number, once registered
+  cin: "",                    // company CIN or LLPIN
+  legalEmail: "",             // where legal notices go, e.g. legal@yourdomain.in
+  grievanceDesignation: "",   // Grievance Officer's job title
+  hostingProvider: "",        // server/hosting company named in the privacy policy
+  emailProvider: "",          // company that sends account emails
 };
 
 export const LEGAL_PAGES = [
   { to: "/privacy", label: "Privacy" },
   { to: "/terms", label: "Terms" },
   { to: "/refund", label: "Refunds" },
+  { to: "/acceptable-use", label: "Acceptable use" },
+  { to: "/cookies", label: "Cookies" },
+  { to: "/dpa", label: "Data processing" },
+  { to: "/grievance", label: "Grievance" },
   { to: "/contact", label: "Contact" },
 ];
