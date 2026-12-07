@@ -37,7 +37,7 @@ python-dotenv==1.2.4
 python-multipart==0.0.31
 PyYAML==6.0.3
 requests==2.34.2
-sentry-sdk==2.74.0
+sentry-sdk==3.0.2
 SQLAlchemy==2.1.8
 starlette==1.10.0
 typing-inspection==0.4.5
