@@ -5,10 +5,16 @@ updates:
     directory: /backend
     schedule: { interval: weekly }
     open-pull-requests-limit: 5
+    groups:  # pydantic pins an exact pydantic-core, so they must move in one pull request
+      pydantic:
+        patterns: ["pydantic", "pydantic-core", "pydantic_core"]
   - package-ecosystem: npm
     directory: /frontend
     schedule: { interval: weekly }
     open-pull-requests-limit: 5
+    groups:  # plugin-react's peer range follows vite's major, so they move together
+      vite:
+        patterns: ["vite", "@vitejs/*"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
