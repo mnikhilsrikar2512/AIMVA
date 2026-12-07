@@ -100,6 +100,7 @@ Owner: **You** = only you can do it (accounts, money, legal, real devices). **Cl
 | 38 | Basic product analytics (sign-up → first lead → first reply) so the pilot gives you numbers, not feelings | Claude | [Likely] Nothing measures the journey in design.md today. |
 | 39 | Security pass: dependency audit (`pip-audit`, `npm audit`) in CI, plus a review of auth, webhooks and file serving | Claude | [Likely] There's been no audit since the 6 Nov review. |
 | 40 | Upgrade Vite 5, and remove stale `cpython-310` pycache files | Claude | [Certain] TECHSTACK item 7. Do this after launch, not before. |
+| 48 | AIMVA's own site analytics: set `VITE_GA_ID` (build arg) for the landing/pricing/signup pages; loads only after the visitor allows analytics cookies, path only, no PII. Then plan customer analytics (one-click connect, Results numbers, Autopilot input): see PRODUCTION_PLAN Future #3. Start Google OAuth verification early, it takes weeks. | You (ID, OAuth), Claude (code) | [Certain] Code done 2026-12-07 (`SiteAnalytics.jsx`); off until the ID is set. |
 
 ---
 
