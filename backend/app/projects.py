@@ -254,6 +254,9 @@ def invite_to_projects(body: ProjectInviteIn, bg: BackgroundTasks, person: User 
     from .workspaces import INVITE_DAYS
     rate_limit(f"invite:{person.id}", 30, 3600)
     targets = [_project(db, person, pid, roles=("owner", "admin"))[0] for pid in dict.fromkeys(body.project_ids)]
+    from .billing import check_invite
+    for ws in targets:  # admins need Enterprise; a solo plan has room for one helper at most
+        check_invite(db, ws.id, body.role)
     email = body.email.lower()
     existing = db.scalar(select(User).where(func.lower(User.email) == email, User.kind == "person"))
     results = []
