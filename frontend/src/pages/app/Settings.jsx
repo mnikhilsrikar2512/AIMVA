@@ -2,7 +2,8 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { BellRing, CheckCircle2, Download, ExternalLink, KeyRound, Link2, Palette, Settings as SettingsIcon, Trash2, Unplug } from "lucide-react";
 import { toast } from "sonner";
-import { Button, Card, Chip, Field, Modal, PageHeader, Spinner, Tabs, ListSkeleton, cx } from "../../components/ui";
+import { Button, Card, Chip, Field, Modal, PageHeader, Spinner, Switch, Tabs, ListSkeleton, cx } from "../../components/ui";
+import { DEV_KEY, devTools } from "../../lib/modules";
 import { LoadError } from "../../components/LoadError";
 import { del, get, patch, post } from "../../lib/api";
 import { useAuth, useIsClient } from "../../lib/auth";
@@ -254,7 +255,9 @@ function Integrations() {
 export default function Settings() {
   const [params, setParams] = useSearchParams();
   const { user } = useAuth();
-  const owner = !!user?.is_admin;  // AI providers are the platform owner's business, not the customer's
+  const [dev, setDev] = useState(() => devTools(user));
+  const owner = dev;  // AI providers are the platform owner's business, and only with developer tools on
+  const toggleDev = (on) => { try { localStorage.setItem(DEV_KEY, on ? "1" : "0"); } catch { /* storage blocked */ } setDev(on); if (!on && params.get("tab") === "providers") setParams({ tab: "profile" }); };
   const isClient = useIsClient();   // view-only clients don't manage connected accounts
   const projects = useProjectsContext();
   const tab = (params.get("tab") === "providers" && !owner ? "profile" : params.get("tab")) || "profile";
@@ -273,6 +276,12 @@ export default function Settings() {
       {tab === "profile" && !isClient && <div className="mb-6"><PlanLine /></div>}
       {tab === "profile" && !isClient && <div className="mb-6 space-y-2"><AgentSwitch kind="lead_alerts" title="Lead alerts" text="Email me the moment a new lead arrives, with a one-tap WhatsApp reply." /><PhoneAlerts /></div>}
       {tab === "profile" ? <Profile /> : tab === "team" ? <TeamPanel /> : tab === "providers" ? <Suspense fallback={<ListSkeleton />}><ProvidersPanel /></Suspense> : isClient ? <Profile /> : <Integrations />}
+      {user?.is_admin && tab === "profile" && (
+        <label className="mt-8 flex items-center justify-between gap-4 rounded-lg border border-line p-4 text-sm">
+          <span><span className="font-medium text-strong">Developer tools</span><span className="block text-muted">AI providers, engine, model and seed pickers. Only AIMVA admins see this switch.</span></span>
+          <Switch checked={dev} onChange={toggleDev} label="Developer tools" />
+        </label>
+      )}
       <p className="mt-10 flex items-center gap-2 text-xs text-muted"><Chip>v1.0</Chip> AIMVA</p>
     </div>
   );

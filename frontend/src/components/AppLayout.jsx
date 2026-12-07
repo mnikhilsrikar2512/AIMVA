@@ -288,24 +288,15 @@ function OnboardingLiveRefresh({ reload }) {
   return null;
 }
 
-const FOCUS_KEY = "aimva_focus_mode";
+// Focus mode is only switched on from the search palette and lasts until the page reloads (2026-12-07: a stray
+// "\\" key hid the menu and the choice was remembered, leaving owners with no navigation).
 function useFocusMode() {
-  const [on, setOn] = useState(() => { try { return localStorage.getItem(FOCUS_KEY) === "1"; } catch { return false; } });
+  const [on, setOn] = useState(false);
   useEffect(() => {
     document.documentElement.classList.toggle("focus-mode", on);
-    try { localStorage.setItem(FOCUS_KEY, on ? "1" : "0"); } catch { /* storage blocked */ }
+    try { localStorage.removeItem("aimva_focus_mode"); } catch { /* storage blocked */ }
     return () => document.documentElement.classList.remove("focus-mode");
   }, [on]);
-  useEffect(() => {
-    const onKey = (e) => {
-      const t = e.target;
-      if (e.key !== "\\" || e.metaKey || e.ctrlKey || e.altKey || t.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(t.tagName)) return;
-      if (document.querySelector("[role=dialog]")) return;
-      e.preventDefault(); setOn((v) => !v);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
   return [on, () => setOn((v) => !v)];
 }
 
@@ -467,7 +458,7 @@ export default function AppLayout() {
       {!focus && !fresh && <Rail pinned={pinned} setPinned={setPinned} />}
       {focus && (
         <button type="button" onClick={toggleFocus} className="fixed bottom-4 left-4 z-40 hidden h-8 items-center gap-2 rounded-full bg-surface px-3 text-xs font-medium text-muted shadow-[var(--shadow-lift)] hover:text-strong md:inline-flex">
-          Exit focus <kbd className="text-muted">{"\\"}</kbd>
+          Show menu
         </button>
       )}
 

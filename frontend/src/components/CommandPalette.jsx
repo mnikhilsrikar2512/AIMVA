@@ -88,7 +88,7 @@ export function CommandPalette({ onToggleFocus }) {
         {!sentence && askItem}
         <CommandGroup heading="View" value="view">
           <CommandItem value="next steps updates notifications bell" onSelect={() => run(() => window.dispatchEvent(new CustomEvent("aimva:foryou")))}><Bell /> <span className="flex-1">Next steps and updates</span><kbd className="text-xs text-muted">N</kbd></CommandItem>
-          <CommandItem value="focus mode hide menu full width" onSelect={() => run(onToggleFocus)}><Eye /> <span className="flex-1">Focus mode</span><kbd className="text-xs text-muted">\</kbd></CommandItem>
+          <CommandItem value="focus mode hide menu full width" onSelect={() => run(onToggleFocus)}><Eye /> <span className="flex-1">Focus mode</span></CommandItem>
           <CommandItem value="product tour how it works guide help" onSelect={() => go("/tour")}><Compass /> <span className="flex-1">Product tour</span></CommandItem>
           <CommandItem value="keyboard shortcuts help" onSelect={() => {}} className="cursor-default">
             <Keyboard /> <span className="flex-1 text-muted">Shortcuts</span>
