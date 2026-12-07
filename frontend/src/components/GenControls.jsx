@@ -4,6 +4,7 @@ import { ChevronDown, Dices, Plus } from "lucide-react";
 import { Field, cx, Select } from "./ui";
 import { useApi } from "../lib/hooks";
 import { useAuth } from "../lib/auth";
+import { devTools } from "../lib/modules";
 import { ACCEPT_IMAGES, UploadTile } from "./References";
 
 export const STYLES = [
@@ -18,7 +19,7 @@ export function ProviderPicker({ kind, value, onChange, models: forcedModels, mo
   const { data: options } = useApi(`/api/providers/options?kind=${kind}`, []);
   // Customers pick from AIMVA's engines by plain names; only the platform owner sees model ids and extra providers.
   // Customers never pick an engine: AIMVA uses the best one it has. Only the platform owner sees the choice.
-  if (!user?.is_admin) return null;
+  if (!devTools(user)) return null;
   const current = options.find((o) => o.ref === value.provider) || options.find((o) => o.available) || options[0];
   const suggestions = forcedModels || current?.models || [];
   const pick = (ref) => {

@@ -27,7 +27,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from . import staff
 from .db import get_db
@@ -40,6 +40,8 @@ router = APIRouter(tags=["billing"])
 
 TRIAL_DAYS = 14
 PERIOD = timedelta(days=30)
+# Yearly billing (owner, 2026-12-07): pay YEARLY_MONTHS months for twelve. Allowances still reset every 30 days.
+YEARLY_MONTHS = 10
 GRACE = timedelta(days=3)  # a failed renewal keeps working this long before limits fall back to the free allowance
 METERS = {
     "projects": "Businesses (projects)",
@@ -59,12 +61,19 @@ PLANS = {
     "trial":   {"name": "Free trial", "price_inr": 0, "public": False,
                 "limits": {"projects": 1, "seats": 1, "sites": 1, "images": 30, "videos": 2, "voice_minutes": 15, "ai_actions": 100}},
     "starter": {"name": "Starter", "price_inr": 1999, "public": True,
-                "limits": {"projects": 1, "seats": 2, "sites": 3, "images": 150, "videos": 5, "voice_minutes": 60, "ai_actions": 1000}},
+                "limits": {"projects": 1, "seats": 1, "sites": 3, "images": 150, "videos": 5, "voice_minutes": 60, "ai_actions": 1000}},
     "growth":  {"name": "Growth", "price_inr": 4999, "public": True,
-                "limits": {"projects": 3, "seats": 5, "sites": 10, "images": 600, "videos": 25, "voice_minutes": 300, "ai_actions": 5000}},
+                "limits": {"projects": 3, "seats": 1, "sites": 10, "images": 600, "videos": 25, "voice_minutes": 300, "ai_actions": 5000}},
     # Key stays "agency" (RAZORPAY_PLAN_AGENCY, existing subscriptions); there is no agency product since 2026-11-15.
     "agency":  {"name": "Pro", "price_inr": 12999, "public": True,
-                "limits": {"projects": 10, "seats": 15, "sites": 50, "images": 2000, "videos": 100, "voice_minutes": 1000, "ai_actions": None}},
+                "limits": {"projects": 10, "seats": 1, "sites": 50, "images": 2000, "videos": 100, "voice_minutes": 1000, "ai_actions": None}},
+    # Owner only, no monthly fee: pictures, videos and call minutes are bought as packs (ADDONS) and spent per use.
+    "payg":    {"name": "Pay as you go", "price_inr": 0, "public": True,
+                "limits": {"projects": 1, "seats": 1, "sites": 1, "images": 0, "videos": 0, "voice_minutes": 0, "ai_actions": 100}},
+    # Teams: admin, editor and client roles plus client approvals. Priced per deal (price_inr None = contact us);
+    # an admin puts the customer on it (set_plan), there is no self-serve checkout.
+    "enterprise": {"name": "Enterprise", "price_inr": None, "public": True,
+                   "limits": {"projects": None, "seats": None, "sites": None, "images": 5000, "videos": 250, "voice_minutes": 3000, "ai_actions": None}},
     "expired": {"name": "No active plan", "price_inr": 0, "public": False,
                 "limits": {"projects": 1, "seats": 1, "sites": 1, "images": 0, "videos": 0, "voice_minutes": 0, "ai_actions": 20}},
 }
@@ -78,9 +87,15 @@ ADDONS = {
     "minutes_100":  {"name": "100 more call minutes", "meter": "voice_minutes", "quantity": 100, "price_inr": 899, "kind": "pack", "days": 60},
     "ai_2000":      {"name": "2,000 more AI runs", "meter": "ai_actions", "quantity": 2000, "price_inr": 299, "kind": "pack", "days": 60},
     "business_1":   {"name": "One more business", "meter": "projects", "quantity": 1, "price_inr": 999, "kind": "monthly", "days": 30},
-    "seat_1":       {"name": "One more team member", "meter": "seats", "quantity": 1, "price_inr": 299, "kind": "monthly", "days": 30},
+    "seat_1":       {"name": "One helper (editor)", "meter": "seats", "quantity": 1, "price_inr": 299, "kind": "monthly", "days": 30},
     "pages_5":      {"name": "5 more live pages", "meter": "sites", "quantity": 5, "price_inr": 499, "kind": "monthly", "days": 30},
 }
+
+
+# Plans for teams (owner decision 2026-12-07). Every other plan is for the owner working alone, plus at most one
+# helper (an editor, through the seat_1 add-on); Pay as you go is owner only.
+TEAM_PLANS = {"enterprise"}
+SOLO_SEAT_CAP = {"payg": 1}  # most seats (owner included) a non-team plan can reach with add-ons; default 2
 
 
 def enforce() -> bool:
@@ -175,6 +190,18 @@ def extra(db: Session, user_id: int, meter: str, now: datetime) -> int:
         CreditGrant.user_id == user_id, CreditGrant.meter == meter, CreditGrant.expires_at > now)) or 0
 
 
+def usage_since(s: Subscription, now: datetime) -> datetime:
+    """Start of the current 30-day allowance month. A yearly period is cut into months, so limits stay monthly."""
+    if s.period_end - s.period_start <= PERIOD + timedelta(days=10) or now < s.period_start:
+        return s.period_start
+    return s.period_start + PERIOD * ((now - s.period_start) // PERIOD)
+
+
+def yearly_price(plan: str) -> Optional[int]:
+    p = PLANS[plan]["price_inr"]
+    return p * YEARLY_MONTHS if p else None
+
+
 def allowance(db: Session, user_id: int, meter: str, now: Optional[datetime] = None) -> dict:
     """What's left of one meter on the plan that covers this account (all of its owner's projects together)."""
     now = now or utcnow()
@@ -183,10 +210,12 @@ def allowance(db: Session, user_id: int, meter: str, now: Optional[datetime] = N
     pid = p.id if p else user_id
     s = subscription(db, pid, now)
     limit = PLANS[effective_plan(s)]["limits"].get(meter)
-    u = used(db, covered_ids(db, p) if p else [user_id], meter, s.period_start)
+    u = used(db, covered_ids(db, p) if p else [user_id], meter, usage_since(s, now))
     if limit is None:
         return {"meter": meter, "label": METERS[meter], "limit": None, "used": u, "remaining": None}
     total = limit + extra(db, pid, meter, now)
+    if meter == "seats" and effective_plan(s) not in TEAM_PLANS:
+        total = min(total, SOLO_SEAT_CAP.get(effective_plan(s), 2))
     return {"meter": meter, "label": METERS[meter], "limit": total, "used": u, "remaining": max(total - u, 0)}
 
 
@@ -201,6 +230,55 @@ def charge(db: Session, user: User, meter: str, quantity: int = 1, ref: str = ""
     if meter not in STANDING:
         db.add(UsageEvent(user_id=user.id, meter=meter, quantity=quantity, ref=ref[:120]))
         db.commit()
+
+
+# ---- Teams: Enterprise only ---------------------------------------------------------------------------------
+def team_plan(db: Session, account_id: int) -> bool:
+    """Is the plan that covers this account a team plan (Enterprise)?"""
+    account = db.get(User, account_id)
+    p = payer(db, account) if account else None
+    return effective_plan(subscription(db, p.id if p else account_id)) in TEAM_PLANS
+
+
+def agency_on(ws: User) -> bool:
+    """Client role and client approvals: on for Enterprise accounts, or everywhere with AGENCY_FEATURES=true."""
+    from .config import settings
+    if settings.agency_features:
+        return True
+    db = object_session(ws)
+    return bool(db) and team_plan(db, ws.id)
+
+
+def member_role(db: Session, workspace_id: int, member_id: int, role: Optional[str]) -> Optional[str]:
+    """The role a member can use now. Enterprise keeps every role. On other plans (only while limits are enforced)
+    the earliest members that fit the plan's seats keep access as editors and clients have none; the rest keep
+    their membership and history, and get access back when the plan allows them again. Nothing is deleted."""
+    if not role or role == "owner" or not enforce() or team_plan(db, workspace_id):
+        return role
+    if role == "client":
+        return None
+    from .models import Membership
+    account = db.get(User, workspace_id)
+    p = payer(db, account) if account else None
+    ids = covered_ids(db, p) if p else [workspace_id]
+    keep = max((allowance(db, workspace_id, "seats")["limit"] or 1) - 1, 0)
+    order = db.scalars(select(Membership.member_id).where(Membership.workspace_id.in_(ids), Membership.member_id != ids[0],
+                                                          Membership.role != "owner").order_by(Membership.id))
+    allowed = list(dict.fromkeys(order))[:keep]
+    return "editor" if member_id in allowed else None
+
+
+def check_invite(db: Session, workspace_id: int, role: str, email: str = "") -> None:
+    """Before adding someone: admins and clients need Enterprise; any plan needs a free seat (when enforced)."""
+    if role == "client" and not agency_on(db.get(User, workspace_id)):
+        raise HTTPException(400, "Invite people as an admin or an editor.")
+    if not enforce() or team_plan(db, workspace_id):
+        return
+    if role != "editor":
+        raise HTTPException(402, "Admins and client logins come with the Enterprise plan. "
+                                 "On your plan you can add one helper as an editor.")
+    if allowance(db, workspace_id, "seats")["remaining"] < 1:
+        raise HTTPException(402, "Your plan has no free seat. Add a helper seat, or move to Enterprise for a team.")
 
 
 def billing_out(db: Session, user: User) -> dict:
@@ -229,8 +307,8 @@ def razorpay_ready() -> bool:
     return settings.feature_payments and bool(_rz("RAZORPAY_KEY_ID") and _rz("RAZORPAY_KEY_SECRET") and _rz("RAZORPAY_WEBHOOK_SECRET"))
 
 
-def _razorpay_plan(plan: str) -> str:
-    return _rz(f"RAZORPAY_PLAN_{plan.upper()}")
+def _razorpay_plan(plan: str, yearly: bool = False) -> str:
+    return _rz(f"RAZORPAY_PLAN_{plan.upper()}" + ("_YEARLY" if yearly else ""))
 
 
 def apply_razorpay_event(db: Session, event: dict) -> Optional[Subscription]:
@@ -260,11 +338,12 @@ def apply_razorpay_event(db: Session, event: dict) -> Optional[Subscription]:
 
 class CheckoutIn(BaseModel):
     plan: str
+    yearly: bool = False  # Razorpay plan RAZORPAY_PLAN_<PLAN>_YEARLY, billed once a year
 
 
 @router.get("/api/billing/plans")
 def plans():
-    return [{"id": k, "name": p["name"], "price_inr": p["price_inr"], "limits": p["limits"]}
+    return [{"id": k, "name": p["name"], "price_inr": p["price_inr"], "price_yearly_inr": yearly_price(k), "limits": p["limits"]}
             for k, p in PLANS.items() if p["public"]]
 
 
@@ -287,14 +366,26 @@ def checkout(body: CheckoutIn, request: Request, user: User = Depends(current_us
         raise HTTPException(403, "Only the project's owner can change the plan.")
     if body.plan not in PLANS or not PLANS[body.plan]["public"]:
         raise HTTPException(400, "Pick one of the plans.")
+    if body.plan == "enterprise":
+        raise HTTPException(409, "Enterprise is set up with our team. Contact us and we'll switch you over.")
+    if body.plan == "payg":  # no fee, so no payment: switch straight away
+        s = subscription(db, user.id)
+        if s.status == "active" and s.processor == "razorpay":
+            raise HTTPException(409, "Cancel your current plan first, then switch to Pay as you go.")
+        now = utcnow()
+        s.plan, s.status, s.processor, s.period_start, s.period_end = "payg", "active", "manual", now, now + PERIOD
+        db.commit()
+        return {"plan": "payg", "status": "active"}
     from .config import settings
     if not settings.feature_payments:  # untested live: hidden (PILOT_HIDE_UNTESTED)
         raise HTTPException(409, "Online payments are coming soon. Contact us to upgrade.")
-    if not razorpay_ready() or not _razorpay_plan(body.plan):
+    if not razorpay_ready() or not _razorpay_plan(body.plan, body.yearly):
         raise HTTPException(503, "Online payments aren't switched on yet. Contact us to upgrade.")
     r = httpx.post(f"{RAZORPAY}/subscriptions", auth=(_rz("RAZORPAY_KEY_ID"), _rz("RAZORPAY_KEY_SECRET")), timeout=30,
-                   json={"plan_id": _razorpay_plan(body.plan), "total_count": 120, "customer_notify": 1,
-                         "notes": {"aimva_user_id": str(user.id), "aimva_plan": body.plan}})
+                   json={"plan_id": _razorpay_plan(body.plan, body.yearly), "total_count": 10 if body.yearly else 120,
+                         "customer_notify": 1,
+                         "notes": {"aimva_user_id": str(user.id), "aimva_plan": body.plan,
+                                   "aimva_interval": "yearly" if body.yearly else "monthly"}})
     if r.status_code >= 400:
         raise HTTPException(502, "The payment provider didn't accept the request. Please try again.")
     data = r.json()

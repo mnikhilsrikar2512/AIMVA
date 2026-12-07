@@ -22,6 +22,7 @@ import { api, del, post } from "../../lib/api";
 import { useApi } from "../../lib/hooks";
 import { shareToWhatsApp } from "../../lib/utils";
 import { useAuth } from "../../lib/auth";
+import { devTools } from "../../lib/modules";
 
 const rootId = (a) => a?.params?.edit_root || a?.id;
 const isAdSize = (a) => !!a?.params?.parent;  // ad-set placements hang off a picture; they are not versions of it
@@ -59,7 +60,7 @@ export default function ImageGen() {
   const { data: options, loading: optsLoading } = useApi("/api/providers/options?kind=image", []);
   const { data: brandKit } = useApi("/api/brand");
   const { data: ratings } = useApi("/api/feedback?kind=image", {});
-  const admin = !!useAuth().user?.is_admin;
+  const admin = devTools(useAuth().user);
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const given = useRef(params.get("prompt") || "");

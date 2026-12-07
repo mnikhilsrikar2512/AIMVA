@@ -23,6 +23,7 @@ from .config import settings
 from .db import get_db
 from .models import Approval, Campaign, Invite, Lead, Membership, Site, Asset, User, utcnow
 from .security import WORKSPACE_COOKIE, current_person, current_user
+from .billing import agency_on, check_invite
 
 router = APIRouter(tags=["workspaces"])
 WORKSPACE_DOMAIN = "workspaces.aimva.invalid"  # workspaces never receive email directly: see member_emails()
@@ -35,7 +36,9 @@ MANAGERS = ("owner", "admin")
 def role_in(db: Session, person: User, workspace_id: int) -> Optional[str]:
     if workspace_id == person.id:
         return "owner"
-    return db.scalar(select(Membership.role).where(Membership.workspace_id == workspace_id, Membership.member_id == person.id))
+    from .billing import member_role  # members beyond a solo plan's seats keep their history but lose access
+    role = db.scalar(select(Membership.role).where(Membership.workspace_id == workspace_id, Membership.member_id == person.id))
+    return member_role(db, workspace_id, person.id, role)
 
 
 def _need(db: Session, person: User, workspace_id: int, roles=MANAGERS) -> User:
@@ -85,7 +88,7 @@ def landing_workspace(db: Session, person: User) -> Optional[User]:
 
 def ws_out(ws: User, role: str, person: User, active_id: int) -> dict:
     return {"id": ws.id, "name": ws.company or ws.name, "role": role, "own": ws.id == person.id,
-            "active": ws.id == active_id, "require_approval": ws.require_approval and settings.agency_features}
+            "active": ws.id == active_id, "require_approval": ws.require_approval and agency_on(ws)}
 
 
 @router.get("/api/workspaces")
@@ -143,7 +146,7 @@ def update_workspace(wid: int, body: WorkspacePatch, person: User = Depends(curr
         if ws.kind == "workspace":
             ws.name = body.name.strip()
     if body.require_approval is not None:
-        if body.require_approval and not settings.agency_features:
+        if body.require_approval and not agency_on(ws):
             raise HTTPException(400, "Client approvals aren't available.")
         ws.require_approval = body.require_approval
     db.commit()
@@ -176,9 +179,9 @@ class InviteIn(BaseModel):
     role: Literal["admin", "editor", "client"]
 
 
-def _agency_only() -> None:
-    """Client approvals and the client role are agency features, off for release 1 (settings.agency_features)."""
-    if not settings.agency_features:
+def _agency_only(ws: User) -> None:
+    """Client approvals and the client role are agency features: Enterprise only (billing.agency_on)."""
+    if not agency_on(ws):
         raise HTTPException(404, "Not found.")
 
 
@@ -200,12 +203,11 @@ def members(wid: int, person: User = Depends(current_person), db: Session = Depe
 def invite(wid: int, body: InviteIn, bg: BackgroundTasks, person: User = Depends(current_person), db: Session = Depends(get_db)):
     from .mailer import send_email
     ws = _need(db, person, wid)
-    if body.role == "client" and not settings.agency_features:
-        raise HTTPException(400, "Invite people as an admin or an editor.")
     email = body.email.lower()
     existing = db.scalar(select(User).where(func.lower(User.email) == email, User.kind == "person"))
     if existing and role_in(db, existing, wid):
         raise HTTPException(409, "They already have access.")
+    check_invite(db, wid, body.role)
     name = ws.company or ws.name
     link = f"{settings.public_url}/signup?email={email}"
     if existing and existing.is_verified:
@@ -287,7 +289,7 @@ def _latest(db: Session, ws: User, kind: str, ref_id: int) -> Optional[Approval]
 def require_approved(db: Session, ws: User, kind: str, ref_id: int) -> None:
     """When the workspace asks for client sign-off, block publishing until the latest request is approved
     and the content hasn't changed since."""
-    if not ws.require_approval or not settings.agency_features:
+    if not ws.require_approval or not agency_on(ws):
         return
     a = _latest(db, ws, kind, ref_id)
     obj = db.get(KINDS[kind], ref_id)
@@ -298,7 +300,7 @@ def require_approved(db: Session, ws: User, kind: str, ref_id: int) -> None:
 def keep_approved(db: Session, ws: User, kind: str, ref_id: int) -> None:
     """Publishing itself rewrites a page (new address in the lead form, SEO tags). Those are part of the approved
     launch, so move the approval's fingerprint along with them. The caller commits."""
-    if not ws.require_approval or not settings.agency_features:
+    if not ws.require_approval or not agency_on(ws):
         return
     a, obj = _latest(db, ws, kind, ref_id), db.get(KINDS[kind], ref_id)
     if a and obj and a.status == "approved":
@@ -308,7 +310,7 @@ def keep_approved(db: Session, ws: User, kind: str, ref_id: int) -> None:
 def approval_state(db: Session, ws: User, kind: str, ref_id: int) -> dict:
     """Where one page or campaign stands with the client, for the Publish / Launch button.
     state: none (never sent), pending, changes (client asked for changes), approved, edited (approved, then changed)."""
-    if not ws.require_approval or not settings.agency_features:
+    if not ws.require_approval or not agency_on(ws):
         return {"required": False, "state": "approved", "approval": None}
     a = _latest(db, ws, kind, ref_id)
     if not a or a.status == "withdrawn":
@@ -346,7 +348,7 @@ class ApprovalIn(BaseModel):
 def request_approval(body: ApprovalIn, request: Request, bg: BackgroundTasks, ws: User = Depends(current_user),
                      db: Session = Depends(get_db)):
     from .mailer import send_email
-    _agency_only()
+    _agency_only(ws)
     obj = _object(db, ws, body.kind, body.ref_id)
     if request.state.role == "client":
         raise HTTPException(403, "Only the agency sends things for approval.")
@@ -368,7 +370,7 @@ def request_approval(body: ApprovalIn, request: Request, bg: BackgroundTasks, ws
 
 @router.get("/api/approvals")
 def list_approvals(status: str = "", preview: bool = False, ws: User = Depends(current_user), db: Session = Depends(get_db)):
-    _agency_only()
+    _agency_only(ws)
     q = select(Approval).where(Approval.workspace_id == ws.id)
     if status:
         q = q.where(Approval.status == status)
@@ -395,7 +397,7 @@ class DecideIn(BaseModel):
 def decide(aid: int, body: DecideIn, request: Request, bg: BackgroundTasks, ws: User = Depends(current_user),
            db: Session = Depends(get_db)):
     from .mailer import send_email
-    _agency_only()
+    _agency_only(ws)
     if request.state.role == "editor":
         raise HTTPException(403, "The client (or the workspace owner on their behalf) decides approvals.")
     a = db.get(Approval, aid)

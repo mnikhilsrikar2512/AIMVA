@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import discreet, malware
+from .. import discreet, malware, mediator
 from ..config import settings
 from ..db import get_db
 from ..prompt_sense import read_prompt
@@ -289,6 +289,12 @@ def _image_prompt(db: Session, user: User, body: "ImageIn", kit, product: bool =
         return brand_prompt(body.prompt, kit), None
     from ..quality import PLAYBOOKS, match_playbook
     hint = PLAYBOOKS[match_playbook(fallback=user.industry)]["image_hint"]
+    from ..ad_insights import upcoming
+    fest = upcoming(days=14)
+    if fest and getattr(body, "for_ad", False):
+        hint += f"; {fest[0][0]} is {fest[0][1]} days away, so a subtle festive touch can fit if the idea allows"
+    extra = mediator.enrich(db, user, "image", body.prompt)  # mediator step 3 (app/mediator.py)
+    hint = f"{hint} {extra}".strip()
     brand = brand_prompt("", kit).strip(", ") if kit else ""
     prompt, brief = image_brief.brief_prompt(writer(db, user.id, agent="prompt_artist"), body.prompt, hint, brand, product=product,
                                              look=STYLE_PRESETS.get(body.style or "", ""))
@@ -340,7 +346,7 @@ def generate_image(body: ImageIn, user: User = Depends(current_user), db: Sessio
     # Sale'") are kept off the image model, which misspells them, and typeset on afterwards; a prompt that names a
     # shape ("for my story") gets that shape unless the person picked one (app/prompt_sense.py).
     typed = body.prompt
-    sense = read_prompt(typed)
+    sense = mediator.before("image", typed)  # understand + guard, before any credits (app/mediator.py)
     if sense["words"] or sense.get("button"):
         body = body.model_copy(update={"prompt": sense["scene"][:2000] if len(sense["scene"]) >= 3 else typed})
     if body.size_auto and sense["format"] in SIZES and not (body.width and body.height):
@@ -598,7 +604,8 @@ def _where(x: float, y: float) -> str:
 
 def _video_prompt(db: Session, user: User, body: VideoIn) -> str:
     prompt = brand_prompt(body.prompt, effective_kit(db, user) if body.use_brand else None)
-    prompt = _styled(prompt, body.style)
+    extra = mediator.enrich(db, user, "video", body.prompt)
+    prompt = _styled(f"{prompt}, {extra}" if extra else prompt, body.style)
     if body.camera:
         prompt += f", {CAMERA_PRESETS[body.camera]}"
     return prompt
@@ -675,6 +682,10 @@ def generate_video(body: VideoIn, user: User = Depends(current_user), db: Sessio
     ref = body.provider or "builtin:fal"
     if ref == "builtin:fal" and not body.model:
         body.model = VIDEO_MODELS[0]["id"]
+    if not body.parent_id:
+        mediator.before("video", body.prompt)  # understand + guard, before any credits (app/mediator.py)
+    elif body.request:
+        mediator.before("video", body.request)
     from .. import usage
     if usage.aimva_pays(ref):  # fair-use cap and plan limit, before the video is queued
         usage.check(db, user, "videos")
@@ -950,20 +961,44 @@ class CopyIn(BaseModel):
     audience: str = ""
     platform: str = "meta"
     tone: str = "confident"
+    example: str = Field("", max_length=1000)  # an ad the owner likes (a competitor's, say): style only
+
+
+@router.get("/ad-insights")
+def ad_insights_view(competitor: str = Query("", max_length=200), user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """What wins leads in the owner's trade, festivals coming up, and a link to a competitor's ads in Google's library."""
+    from .. import ad_insights as AI
+    return {"tips": [{"tip": AI.PATTERNS[k][1], "cheaper": c} for k, c in AI.winning_patterns(db, user.industry)[:3]],
+            "festivals": [{"name": n, "days": d} for n, d in AI.upcoming(days=30)],
+            "trend": AI.trend_line(db, user), "link": AI.competitor_link(competitor)}
+
+
+def _insight_bits(db: Session, user: User, example: str = "") -> str:
+    from .. import ad_insights
+    out = ad_insights.hint(db, user.industry)
+    if example.strip():
+        out += (f" An ad the owner likes, for style and structure only (don't copy its words, names, prices or claims): "
+                f"\"{example.strip()[:800]}\".")
+    return out + " " if out else ""
 
 
 @router.post("/ad-copy")
 def ad_copy(body: CopyIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Headline/primary text variants for ads, in the Brand Kit's voice. Gemini when configured, templates otherwise."""
     from ..brand import VOICE_HINT
+    mediator.before("copy", body.product)  # understand + guard (app/mediator.py)
     kit = effective_kit(db, user)
     tone = VOICE_HINT.get(kit.voice, body.tone) if kit else body.tone
     if kit and kit.voice_notes:
         tone += f" ({kit.voice_notes[:200]})"
     audience = body.audience or (kit.audience if kit else "")
     write = writer(db, user.id, agent="copywriter")
-    text = write and write(f"Write 3 ad variants for {body.platform} ads. Product: {body.product}. Audience: {audience}. "
-               f"Tone: {tone}. Return each as 'Headline: ...' newline 'Text: ...' separated by blank lines.")
+    extra = mediator.enrich(db, user, "copy", body.product)
+    text = write and mediator.checked(lambda note: write(f"Write 3 ad variants for {body.platform} ads. Product: {body.product}. Audience: {audience}. "
+               f"Tone: {tone}. " + _insight_bits(db, user, body.example)
+               + (extra + " " if extra else "")
+               + "Return each as 'Headline: ...' newline 'Text: ...' separated by blank lines. " + note),
+        lambda t: t or "")  # mediator step 4: redo once, quietly, if the copy breaks ad rules
     if text:
         variants = []
         for block in text.split("\n\n"):

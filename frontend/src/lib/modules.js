@@ -49,6 +49,11 @@ export const NAV = [
 export const QUALITY_ROLES = ["owner", "manager", "developer"];
 export const canSeeQuality = (user) => QUALITY_ROLES.includes(user?.staff_role);
 
+// Developer tools (engine/model/seed pickers, AI providers): platform admins only, and only after they switch them on
+// in Settings (2026-12-07), so the founder's everyday app looks like a customer's.
+export const DEV_KEY = "aimva_dev_tools";
+export const devTools = (user) => { try { return !!user?.is_admin && localStorage.getItem(DEV_KEY) === "1"; } catch { return false; } };
+
 // Ad platforms switched on for this install (backend settings.feature_*): Google Ads and LinkedIn stay off until tested live.
 const AD_FEATURE = { google: "google_ads", linkedin: "linkedin_ads" };
 export const adPlatformOn = (user, platform) => !AD_FEATURE[platform] || Boolean(user?.features?.[AD_FEATURE[platform]]);

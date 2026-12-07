@@ -20,6 +20,7 @@ import VideoStudio from "../../components/VideoStudio";
 import { del, get, post } from "../../lib/api";
 import { useApi } from "../../lib/hooks";
 import { useAuth } from "../../lib/auth";
+import { devTools } from "../../lib/modules";
 
 /** The words a video version shows in the panel. */
 function said(a, first) {
@@ -71,7 +72,7 @@ export default function VideoGen() {
   const { data: options, loading: optsLoading } = useApi("/api/providers/options?kind=video", []);
   const { data: brandKit } = useApi("/api/brand");
   const { data: ratings } = useApi("/api/feedback?kind=video", {});
-  const admin = !!useAuth().user?.is_admin;
+  const admin = devTools(useAuth().user);
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const given = useRef(params.get("prompt") || "");

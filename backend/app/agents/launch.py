@@ -20,6 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import Job, setting
+from ..billing import agency_on
 from ..config import settings
 from ..models import AgentJob, Asset, BrandAsset, BrandKit, Campaign, Product, Site, User, VoiceAgent, utcnow
 from ..quality import PLAYBOOKS, match_playbook
@@ -126,6 +127,7 @@ def _headline(facts: dict, product: str = "") -> str:
 
 def _ad_copy(db: Session, user: User, facts: dict, playbook: str, product: str = "") -> dict:
     from ..routers.providers import writer
+    from .. import ad_insights
     offer = facts.get("offer") or facts.get("headline") or facts["business"]
     bits = [offer.rstrip(".") + "."]
     if facts.get("price_from"):
@@ -139,7 +141,7 @@ def _ad_copy(db: Session, user: User, facts: dict, playbook: str, product: str =
         from ..brand_book import build, copy_rules
         out = write("Write one Meta lead ad for this business as JSON {\"headline\": max 40 chars, \"text\": max 300 chars}. "
                     "Use only these facts; no invented numbers, awards or claims; no exclamation marks. "
-                    + copy_rules(build(db, user)) + " Facts: "
+                    + copy_rules(build(db, user)) + " " + ad_insights.hint(db, user.industry) + " Facts: "
                     + json.dumps({k: facts[k] for k in facts if k in ("business", "offer", "features", "price_from", "location_line", "audience")},
                                  ensure_ascii=False), max_tokens=400)
         m = re.search(r"\{.*\}", out or "", re.S)
@@ -227,7 +229,7 @@ def run(db: Session, job_row: AgentJob) -> None:
         db.add(site)
         db.flush()
         sites.add_version(db, site, "Made by the Launch Agent", source)
-        if body.publish and user.require_approval and settings.agency_features:
+        if body.publish and user.require_approval and agency_on(user):
             body.publish = False  # this client signs off first: the page stays a draft until they approve it
         if body.publish:
             from .. import billing

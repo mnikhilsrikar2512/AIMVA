@@ -41,7 +41,7 @@ def test_new_users_start_a_14_day_trial(auth_client):
     assert not b["enforced"] and not b["payments_enabled"]
     images = next(u for u in b["usage"] if u["meter"] == "images")
     assert images == {"meter": "images", "label": "AI images and image edits", "limit": 30, "used": 0, "remaining": 30}
-    assert [p["id"] for p in auth_client.get("/api/billing/plans").json()] == ["starter", "growth", "agency"]
+    assert [p["id"] for p in auth_client.get("/api/billing/plans").json()] == ["starter", "growth", "agency", "payg", "enterprise"]
 
 
 def test_usage_is_counted_but_not_blocked_by_default(auth_client, db):
@@ -121,13 +121,15 @@ def test_missed_renewal_falls_back_after_grace(auth_client, db):
 
 
 def test_public_plans_have_every_meter_and_rise_with_price(client):
-    plans = client.get("/api/billing/plans").json()
+    plans = [p for p in client.get("/api/billing/plans").json() if p["price_inr"]]  # monthly plans
     assert [p["id"] for p in plans] == ["starter", "growth", "agency"]
     assert [p["name"] for p in plans] == ["Starter", "Growth", "Pro"]
     for lo, hi in zip(plans, plans[1:]):
         assert lo["price_inr"] < hi["price_inr"]
         for m in billing.METERS:
             assert m in lo["limits"] and m in hi["limits"]
+            if m == "seats":  # every monthly plan is owner only (teams are Enterprise)
+                continue
             assert hi["limits"][m] is None or (lo["limits"][m] is not None and lo["limits"][m] < hi["limits"][m]), m
 
 
@@ -158,3 +160,49 @@ def test_admin_addon_needs_a_paid_plan_and_adds_to_the_limit(auth_client, other_
     b = auth_client.post(f"/api/admin/billing/{other.id}/addon", json={"addon": "business_1"}).json()
     usage = {u["meter"]: u for u in b["usage"]}
     assert usage["projects"]["limit"] == billing.PLANS["starter"]["limits"]["projects"] + 1
+
+
+def test_solo_plans_get_one_helper_enterprise_gets_a_team(auth_client, other_client, db, monkeypatch):
+    monkeypatch.setenv("BILLING_ENFORCE", "true")
+    u = me(db)
+    s = billing.subscription(db, u.id)
+    s.plan, s.status, s.processor = "growth", "active", "manual"
+    db.commit()
+    p = auth_client.post("/api/projects", json={"name": "Clinic"}).json()
+    invite = lambda email, role: auth_client.post(f"/api/workspaces/{p['id']}/invites", json={"email": email, "role": role})
+    assert invite("intruder@example.com", "admin").status_code == 402  # admins are Enterprise only
+    assert invite("intruder@example.com", "editor").status_code == 402  # owner only until a helper seat is added
+    db.add(billing.CreditGrant(user_id=u.id, meter="seats", quantity=5, expires_at=utcnow() + timedelta(days=30)))
+    db.commit()
+    assert billing.allowance(db, u.id, "seats")["limit"] == 2  # one helper at most, however many seats are bought
+    assert invite("intruder@example.com", "editor").status_code == 200
+    helper = me(db, "intruder@example.com")
+    assert billing.member_role(db, p["id"], helper.id, "editor") == "editor"
+    s.plan = "payg"  # downgrade: owner only, the helper keeps the membership but loses access
+    db.commit()
+    assert billing.member_role(db, p["id"], helper.id, "editor") is None
+    assert other_client.get("/api/workspaces").status_code == 200
+    s.plan = "enterprise"
+    db.commit()
+    assert billing.member_role(db, p["id"], helper.id, "editor") == "editor"
+    assert invite("doc@example.com", "admin").status_code == 200
+    assert invite("client@example.com", "client").status_code == 200
+
+
+def test_pay_as_you_go_switches_without_payment(auth_client, db):
+    assert auth_client.post("/api/billing/checkout", json={"plan": "payg"}).json() == {"plan": "payg", "status": "active"}
+    assert billing.subscription(db, me(db).id).plan == "payg"
+    assert auth_client.post("/api/billing/checkout", json={"plan": "enterprise"}).status_code == 409
+
+
+def test_yearly_costs_ten_months_and_limits_still_reset_monthly(client, auth_client, db):
+    starter = next(p for p in client.get("/api/billing/plans").json() if p["id"] == "starter")
+    assert starter["price_yearly_inr"] == starter["price_inr"] * 10
+    u = me(db)
+    s = billing.subscription(db, u.id)
+    s.plan, s.status, s.processor = "starter", "active", "razorpay"
+    s.period_start, s.period_end = utcnow() - timedelta(days=45), utcnow() + timedelta(days=320)
+    db.commit()
+    db.add(billing.UsageEvent(user_id=u.id, meter="images", quantity=40, created_at=utcnow() - timedelta(days=40)))
+    db.commit()
+    assert billing.allowance(db, u.id, "images")["used"] == 0  # last month's pictures don't count this month
