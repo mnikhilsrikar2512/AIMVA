@@ -8,6 +8,8 @@ import { LoadError } from "../../components/LoadError";
 import { liveUrl } from "../../components/ShareLink";
 import { get, patch, post } from "../../lib/api";
 import { useAction, useApi } from "../../lib/hooks";
+import { useAuth } from "../../lib/auth";
+import { devTools } from "../../lib/modules";
 
 const TARGETS = [
   { id: "aimva", label: "AIMVA hosting", note: "Instant, free" },
@@ -17,7 +19,10 @@ const TARGETS = [
 
 // Web address (owner, 2026-11-29): an owner only needs "my page's link" and "use my own web address". Other hosts
 // (Netlify, Vercel) are for developers, so they sit behind Advanced and nothing else on the page talks about deploys.
+// Owner rule: no vendor names users can see (2026-12-10). The Advanced (Netlify/Vercel) section renders only with
+// developer tools on; the web-address / own-domain flow stays for everyone.
 export default function Hosting() {
+  const dev = devTools(useAuth().user);
   const { data: sites, setData, loading, error: sitesError, reload } = useApi("/api/sites", []);
   const { data: integrations } = useApi("/api/integrations", []);
   const [domainSite, setDomainSite] = useState(null);
@@ -68,7 +73,7 @@ export default function Hosting() {
         )}
       </Card>
 
-      <div className="mt-6">
+      {dev && <div className="mt-6">
         <button type="button" className="text-sm font-medium text-muted hover:text-strong" aria-expanded={advanced} onClick={() => setAdvanced((a) => !a)}>
           {advanced ? "Hide advanced" : "Advanced: put pages on other hosts"}
         </button>
@@ -114,8 +119,8 @@ export default function Hosting() {
             )}
           </div>
         )}
-      </div>
-      <DomainDialog site={domainSite} onClose={() => setDomainSite(null)} onChange={update} />
+      </div>}
+      <DomainDialog site={domainSite} dev={dev} onClose={() => setDomainSite(null)} onChange={update} />
     </div>
   );
 }
@@ -123,7 +128,7 @@ export default function Hosting() {
 const PROVIDER_CNAME = { netlify: "<your-site>.netlify.app", vercel: "cname.vercel-dns.com" };
 
 /** Add a domain, show the exact DNS record from the server, and run the DNS check that makes the domain go live. */
-function DomainDialog({ site, onClose, onChange }) {
+function DomainDialog({ site, dev, onClose, onChange }) {
   const [domain, setDomain] = useState("");
   const [info, setInfo] = useState(null); // GET /api/sites/{id}/domain
   const [problem, setProblem] = useState("");
@@ -169,7 +174,7 @@ function DomainDialog({ site, onClose, onChange }) {
         {saved && !dirty && info && (provider ? (
           <div className="rounded-2xl bg-surface-2/60 p-4 text-sm text-muted">
             <p className="mb-2 font-semibold text-ink">DNS setup</p>
-            <p>At your domain registrar, add this record, then add <b>{saved}</b> in your {provider === "netlify" ? "Netlify" : "Vercel"} dashboard so it issues HTTPS:</p>
+            <p>At your domain registrar, add this record, then add <b>{saved}</b> in {dev ? `your ${provider === "netlify" ? "Netlify" : "Vercel"} dashboard` : "your hosting dashboard"} so it issues HTTPS:</p>
             <RecordTable records={[{ type: "CNAME", name: saved.split(".")[0], value: PROVIDER_CNAME[provider] }]} />
           </div>
         ) : info.verified ? (
