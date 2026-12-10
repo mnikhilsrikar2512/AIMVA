@@ -30,10 +30,10 @@ export default function AdSetDialog({ asset, open, onClose, onMade }) {
     const out = await post(`/api/content/image/${asset.id}/adset`, f);
     setMade(out);
     onMade?.(out);
-  }, "Ad set ready and saved to History");
+  }, "Ad sizes ready and saved to History");
 
   return (
-    <Modal open={open} onClose={onClose} title="Make an ad set" wide>
+    <Modal open={open} onClose={onClose} title="Every ad size" wide>
       {made.length ? (
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">

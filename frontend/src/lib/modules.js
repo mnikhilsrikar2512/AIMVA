@@ -1,6 +1,6 @@
 import {
   AudioLines, BarChart3, CalendarDays, Compass, Globe, Image, LayoutDashboard, MessageCircle, Megaphone,
-  Palette, Search, Server, Settings, Users, Video,
+  Palette, Search, Server, Settings, Sparkles, Users, Video,
 } from "lucide-react";
 import { Facebook, Linkedin } from "./brandIcons";
 
@@ -12,36 +12,39 @@ import { Facebook, Linkedin } from "./brandIcons";
 // `client: true` marks what a view-only client of an agency can see.
 // Every page has a place on the rail, under a named group (owner, 2026-11-29: a new user couldn't find Brand kit,
 // Domains or Analytics behind the search icon). The name on screen is the name in the address.
+// Five places (owner, 2026-12-10, replaces the 13-item rail): the rail shows one entry per group (Home, Leads, Create,
+// Ads, Results; `icon` is the group's), and each group's pages are tabs at the top of the page (SectionTabs).
 export const NAV = [
   { group: "", items: [
     { to: "/app", label: "Home", icon: LayoutDashboard, end: true, client: true, keywords: "dashboard activity" },
   ]},
-  { group: "Leads", items: [
+  { group: "Leads", icon: Users, items: [
     { to: "/app/leads", label: "Leads", icon: Users, client: true, desc: "Everyone who asked, from every channel", keywords: "crm sheets sync" },
     { to: "/app/whatsapp", label: "WhatsApp", icon: MessageCircle, desc: "Business inbox and scheduling", keywords: "chat message inbox reply" },
     // Calendar (2026-11-27): visits and call backs leads book themselves; part of the lead-to-booking edge, so on the rail.
     { to: "/app/calendar", label: "Calendar", icon: CalendarDays, client: true, desc: "Visits and call backs, your hours", keywords: "booking appointment schedule slots callback hours" },
     { to: "/app/calls", label: "Calls", icon: AudioLines, desc: "Your AI call assistant", keywords: "voice agent phone" },
   ]},
-  { group: "Create", items: [
+  { group: "Create", icon: Sparkles, items: [
     { to: "/app/pages", label: "Pages", icon: Globe, client: true, desc: "Landing pages with lead forms", keywords: "website builder landing" },
     { to: "/app/pictures", label: "Pictures", icon: Image, desc: "Ad pictures from a sentence", keywords: "image generation creative" },
     { to: "/app/videos", label: "Videos", icon: Video, desc: "Short promo videos", keywords: "video generation" },
-    { to: "/app/brand", label: "Brand kit", short: "Brand", icon: Palette, desc: "Logos, colours and voice", keywords: "logo colours" },
+    { to: "/app/web-address", label: "Web address", icon: Server, desc: "Your page's own web address", keywords: "domain hosting deploy netlify vercel dns" },
   ]},
-  { group: "Grow", items: [
+  { group: "Ads", icon: Megaphone, items: [
     { to: "/app/campaigns", match: "/app/campaigns", label: "Campaigns", icon: Megaphone, desc: "Facebook and Instagram ads", keywords: "ads facebook instagram meta" },
     { to: "/app/campaigns/google", label: "Google campaigns", icon: Search, rail: false, feature: "google_ads", keywords: "ads google search" },
     { to: "/app/campaigns/linkedin", label: "LinkedIn campaigns", icon: Linkedin, rail: false, feature: "linkedin_ads", keywords: "ads linkedin b2b" },
-    { to: "/app/web-address", label: "Web address", icon: Server, desc: "Your page's own web address", keywords: "domain hosting deploy netlify vercel dns" },
   ]},
-  { group: "Results", items: [
+  { group: "Results", icon: Compass, items: [
     { to: "/app/results", label: "Results", icon: Compass, client: true, desc: "Spend, leads and sales per campaign", keywords: "command center roi" },
     // Analytics is a section of Results now (2026-11-29); the palette still finds the charts by their old words.
     { to: "/app/results#charts", label: "Charts", icon: BarChart3, rail: false, client: true, desc: "Leads per day, sources and spend", keywords: "analytics charts kpi insights" },
   ]},
   { group: "Account", items: [
     { to: "/app/settings", label: "Settings", icon: Settings, desc: "Accounts, brand, team", keywords: "integrations connect" },
+    // Brand kit sits beside Settings (owner, 2026-12-10): set once, then rarely opened.
+    { to: "/app/brand", label: "Brand kit", short: "Brand", icon: Palette, desc: "Logos, colours and voice", keywords: "logo colours" },
   ]},
 ];
 
@@ -78,7 +81,7 @@ export const FEATURES = [
     text: "Build Meta, Google and LinkedIn campaigns with lead forms and AI ad copy from one place.",
     tags: ["Meta", "Google", "LinkedIn"] },
   { title: "Web Dev & Hosting", icon: Globe, tone: "pink", to: "/app/pages",
-    text: "Generate a landing page from a brief and publish it instantly, or deploy to Netlify or Vercel.",
+    text: "Generate a landing page from a brief and publish it instantly, or put it on your own hosting.",
     tags: ["AI builder", "1-click deploy", "Custom domains"] },
   { title: "Lead Syncing", icon: Users, tone: "amber", to: "/app/leads",
     text: "Every lead lands in one CRM, deduplicated and scored, then syncs to Google Sheets or OneDrive.",
