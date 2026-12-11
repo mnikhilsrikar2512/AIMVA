@@ -150,11 +150,11 @@ function IncomingCalls({ phoneLine }) {
     <div className="mb-6 rounded-xl bg-surface-2/60 p-4 text-sm">
       <p className="font-medium text-strong">{data.on ? `Answers calls to ${data.number}` : "Answer calls to your number"}</p>
       <p className="mt-1 text-muted">{data.on ? "When a lead rings, the assistant picks up, asks its questions and books a time, in their language."
-        : `When a lead rings ${data.number || "your Twilio number"}, the assistant picks up, asks its questions and books a time.`}</p>
+        : `When a lead rings ${data.number || "your business number"}, the assistant picks up, asks its questions and books a time.`}</p>
       {!data.on && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <Button size="sm" busy={busy} onClick={() => run(async () => setData(await post("/api/voice/incoming/connect")), "The assistant now answers your number.")}><PhoneIncoming className="size-4" /> Answer my number</Button>
-          <button type="button" onClick={copy} className="text-xs font-medium text-muted hover:text-strong hover:underline">Or copy the link for Twilio's "A call comes in"</button>
+          <button type="button" onClick={copy} className="text-xs font-medium text-muted hover:text-strong hover:underline">Or copy the link for your phone line's incoming-call setting</button>
         </div>
       )}
     </div>

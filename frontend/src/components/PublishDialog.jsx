@@ -5,12 +5,15 @@ import { Button, Field, Modal, Spinner, cx } from "./ui";
 import { get, post } from "../lib/api";
 import { useApi } from "../lib/hooks";
 import { ShareLink, liveUrl } from "./ShareLink";
+import { useAuth } from "../lib/auth";
+import { devTools } from "../lib/modules";
 
 const toSlug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50);
 const TARGETS = [["aimva", "AIMVA hosting", "Free, instant"], ["netlify", "Netlify", "Your Netlify account"], ["vercel", "Vercel", "Your Vercel account"]];
 
 export default function PublishDialog({ site, open, onClose, onPublished, beforePublish }) {
   const navigate = useNavigate();
+  const dev = devTools(useAuth().user);
   const { data: integrations } = useApi("/api/integrations", []);
   const connected = new Set(integrations.filter((i) => i.connected).map((i) => i.provider));
   const [f, setF] = useState(null);
@@ -88,7 +91,11 @@ export default function PublishDialog({ site, open, onClose, onPublished, before
           <div>
             <p className="label">Where to host it</p>
             <div className="grid gap-2 sm:grid-cols-3" role="radiogroup">
-              {TARGETS.map(([v, l, note]) => {
+              {/* Owner rule: no vendor names users can see (2026-12-10). Netlify/Vercel only with developer tools on;
+                  a page already hosted there keeps its target but shows a neutral label. */}
+              {TARGETS.filter(([v]) => dev || v === "aimva" || v === f.target)
+                .map(([v, l, note]) => (dev || v === "aimva" ? [v, l, note] : [v, "Your current hosting", "Where this page lives now"]))
+                .map(([v, l, note]) => {
                 const ok = v === "aimva" || connected.has(v);
                 return (
                   <button key={v} type="button" role="radio" aria-checked={f.target === v} disabled={!ok} onClick={() => setF((x) => ({ ...x, target: v }))}

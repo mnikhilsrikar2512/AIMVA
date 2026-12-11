@@ -14,9 +14,9 @@ export const USE_CASES = [
       "You boost a post or run an ad, but can't tell which one actually brought customers.",
     ],
     how: [
-      ["A page that's already written", "Pick your kind of business and AIMVA writes the page, the offer and the form. Publish it on AIMVA, your own domain, Netlify or Vercel."],
+      ["A page that's already written", "Pick your kind of business and AIMVA writes the page, the offer and the form. Publish it on AIMVA, your own domain or your own hosting."],
       ["Every enquiry in one list", "Page forms, WhatsApp chats and calls land in Leads by themselves (Meta lead forms when you sync), scored so the serious ones are on top."],
-      ["A reply in seconds", "Connect your WhatsApp and Twilio numbers: Lead Concierge says hello on WhatsApp in seconds and follows up on day 2 and day 7, and the call assistant rings back and asks your questions."],
+      ["A reply in seconds", "Connect your WhatsApp and phone numbers: Lead Concierge says hello on WhatsApp in seconds and follows up on day 2 and day 7, and the call assistant rings back and asks your questions."],
       ["You see what paid off", "Results shows spend, leads and sales per campaign, and what to fix next."],
     ],
     examples: [

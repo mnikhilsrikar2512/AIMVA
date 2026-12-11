@@ -365,7 +365,7 @@ function BriefForm({ initial = BLANK, onSubmit, busy, submitLabel, coach = true 
             <Field label="SEO title" hint="Shown in Google and browser tabs (≤ 70 chars)"><input className="input" value={b.seo_title} onChange={set("seo_title")} maxLength={70} /></Field>
             <Field label="SEO description" hint="≤ 170 characters"><input className="input" value={b.seo_description} onChange={set("seo_description")} maxLength={170} /></Field>
             <Field label="Meta Pixel ID (optional)" hint="Digits only, from Events Manager"><input className="input font-mono" value={b.meta_pixel_id} onChange={set("meta_pixel_id")} inputMode="numeric" pattern="\d{6,20}" maxLength={20} /></Field>
-            <Field label="Google Analytics 4 ID (optional)" hint="Looks like G-XXXXXXX"><input className="input font-mono" value={b.ga4_id} onChange={(e) => val("ga4_id", e.target.value.toUpperCase())} pattern="G-[A-Z0-9]{4,15}" maxLength={17} /></Field>
+            <Field label="Analytics ID (optional)" hint="Looks like G-XXXXXXX"><input className="input font-mono" value={b.ga4_id} onChange={(e) => val("ga4_id", e.target.value.toUpperCase())} pattern="G-[A-Z0-9]{4,15}" maxLength={17} /></Field>
           </div>
         </div>
       )}
@@ -476,7 +476,7 @@ function ContactChoice({ b, val, set }) {
             </Field>
             <Field label="Country code" hint="For local numbers"><input className="input" value={b.country_code} onChange={set("country_code")} maxLength={5} pattern="\+\d{1,4}" /></Field>
           </div>
-          {!twilio && <p className="rounded-xl bg-warm-soft px-3 py-2 text-xs text-warm">Call backs are logged on each lead now. <Link to="/app/settings" className="font-semibold underline">Connect Twilio</Link> so the agent dials them automatically.</p>}
+          {!twilio && <p className="rounded-xl bg-warm-soft px-3 py-2 text-xs text-warm">Call backs are logged on each lead now. <Link to="/app/settings" className="font-semibold underline">Connect your phone line</Link> so the agent dials them automatically.</p>}
         </div>
       )}
     </div>
