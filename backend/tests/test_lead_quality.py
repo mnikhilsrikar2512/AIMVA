@@ -135,7 +135,13 @@ def test_only_a_digits_dataset_id_reaches_meta(auth_client, db, mock_http, bad):
     assert not route.called
 
 
-def test_nightly_summary_runs_after_nine_pm_and_reads_back(auth_client, db):
+@pytest.fixture
+def no_trend(monkeypatch):
+    """The festival tip depends on today's real date; keep it out of the exact-text checks."""
+    monkeypatch.setattr("app.ad_insights.trend_line", lambda *a, **k: "")
+
+
+def test_nightly_summary_runs_after_nine_pm_and_reads_back(auth_client, db, no_trend):
     u = _owner(db)
     now = utcnow().replace(hour=16, minute=0, second=0, microsecond=0)  # 21:30 IST
     c = Campaign(user_id=u.id, platform="meta", name="Diwali")
@@ -169,7 +175,7 @@ def test_summary_is_empty_before_the_first_night(auth_client):
     assert auth_client.get("/api/leads/summary").json() == {"summary": None}
 
 
-def test_run_now_and_switch_off(auth_client, db):
+def test_run_now_and_switch_off(auth_client, db, no_trend):
     r = auth_client.post("/api/agents/nightly_summary/run")
     assert r.status_code == 200, r.text
     assert r.json()["result"]["english"] == "No new leads today."
