@@ -15,9 +15,9 @@ import SampleGallery from "../components/marketing/SampleGallery";
 
 const FAQ = [
   ["How much does it cost?", "Nothing while AIMVA is in early access. After that, plans start at ₹1,999 a month (see Pricing), and we'll tell you at least 30 days before anything changes."],
-  ["Do I need API keys or a developer?", "No. Pages, pictures, practice calls and analytics work from the first minute on AIMVA's built-in AI. Sending WhatsApp messages and placing real phone calls need your own WhatsApp Business and Twilio numbers; connect them, and your ad accounts, whenever you're ready."],
+  ["Do I need API keys or a developer?", "No. Pages, pictures, practice calls and analytics work from the first minute on AIMVA's built-in AI. Sending WhatsApp messages and placing real phone calls need your own WhatsApp Business and phone numbers; connect them, and your ad accounts, whenever you're ready."],
   ["Which languages does AIMVA reply in?", "WhatsApp replies go back in whatever Indian language the lead writes in, in its own script, or in English letters if that is how they typed it. Practice calls in your browser use the voices your browser has. Real phone call-backs are in English for now, with more Indian languages on the way."],
-  ["Can I use my own domain?", "Yes. Publish on AIMVA, point your own domain at it, or deploy to Netlify or Vercel."],
+  ["Can I use my own domain?", "Yes. Publish on AIMVA, point your own domain at it, or use your own hosting."],
   ["Where do my leads go?", "Into Leads, in your account. You can download them as Excel, CSV or a PDF report at any time, or sync them to Google Sheets or OneDrive."],
 ];
 

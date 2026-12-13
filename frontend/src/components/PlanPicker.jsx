@@ -102,7 +102,7 @@ export function PlanPicker({ open, onClose, billing, onPaid }) {
           );
         })}
       </ul>
-      <p className="mt-4 text-xs text-muted">Payments are handled by Razorpay (cards, UPI, net banking). AIMVA never sees your card details.</p>
+      <p className="mt-4 text-xs text-muted">Payments go through a secure payment partner (cards, UPI, net banking). AIMVA never sees your card details.</p>
     </Modal>
   );
 }

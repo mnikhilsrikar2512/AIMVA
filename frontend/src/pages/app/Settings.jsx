@@ -154,7 +154,7 @@ function PlanLine() {
   );
 }
 
-function Integrations() {
+function Integrations({ dev }) {
   const { data, loading, reload, error } = useApi("/api/integrations", []);
   const [keyFor, setKeyFor] = useState(null);
   const [values, setValues] = useState({});
@@ -170,13 +170,15 @@ function Integrations() {
   if (error && !data.length) return <LoadError error={error} what="your connections" onRetry={reload} />;
   // Access keys (WhatsApp Cloud API, Twilio, hosting) are for whoever sets the business up, not for the owner: they sit
   // under Advanced, and the owner sees plain cards saying what works today (layman walkthrough 2026-11-29).
-  const keyed = ["whatsapp", "twilio", "netlify", "vercel", "cloudflare", "github"];
+  // Owner rule: no vendor names users can see (2026-12-10). Netlify/Vercel key cards show only with developer tools on.
+  const hosts = dev ? ["netlify", "vercel", "cloudflare", "github"] : ["cloudflare", "github"];
+  const keyed = ["whatsapp", "twilio", ...hosts];
   const groups = [
     ["Advertising & data", ["meta", "google", "linkedin", "microsoft"]],
     ["AIMVA engines (owner only)", data.filter((i) => i.platform).map((i) => i.provider)],
     ...(advanced ? [
       ["Messaging & voice: access keys", ["whatsapp", "twilio"]],
-      ["Hosting: access keys", ["netlify", "vercel", "cloudflare", "github"]],
+      ["Hosting: access keys", hosts],
     ] : [["Connected", keyed.filter((k) => data.some((i) => i.provider === k && i.connected))]]),
   ];
   const on = (k) => data.some((i) => i.provider === k && i.connected);
@@ -275,7 +277,7 @@ export default function Settings() {
       <div className="mb-6"><Tabs value={tab} onChange={(v) => setParams({ tab: v })} tabs={[{ value: "profile", label: "Profile" }, { value: "team", label: "Team" }, ...(isClient ? [] : [{ value: "integrations", label: "Accounts" }]), ...(owner ? [{ value: "providers", label: "AI providers" }] : [])]} /></div>
       {tab === "profile" && !isClient && <div className="mb-6"><PlanLine /></div>}
       {tab === "profile" && !isClient && <div className="mb-6 space-y-2"><AgentSwitch kind="lead_alerts" title="Lead alerts" text="Email me the moment a new lead arrives, with a one-tap WhatsApp reply." /><PhoneAlerts /></div>}
-      {tab === "profile" ? <Profile /> : tab === "team" ? <TeamPanel /> : tab === "providers" ? <Suspense fallback={<ListSkeleton />}><ProvidersPanel /></Suspense> : isClient ? <Profile /> : <Integrations />}
+      {tab === "profile" ? <Profile /> : tab === "team" ? <TeamPanel /> : tab === "providers" ? <Suspense fallback={<ListSkeleton />}><ProvidersPanel /></Suspense> : isClient ? <Profile /> : <Integrations dev={dev} />}
       {user?.is_admin && tab === "profile" && (
         <label className="mt-8 flex items-center justify-between gap-4 rounded-lg border border-line p-4 text-sm">
           <span><span className="font-medium text-strong">Developer tools</span><span className="block text-muted">AI providers, engine, model and seed pickers. Only AIMVA admins see this switch.</span></span>

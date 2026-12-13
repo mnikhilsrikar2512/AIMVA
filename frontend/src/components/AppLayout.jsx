@@ -35,8 +35,36 @@ const ALL_ITEMS = NAV.flatMap((g) => g.items);
  * pages that only appeared once revealed, or only in search, were hard to find).
  */
 export function railGroups(user) {
-  return visibleNav(user).map((g) => ({ group: g.group, items: g.items.filter((it) => it.rail !== false && it.to !== "/app/settings") }))
+  return visibleNav(user).map((g) => ({ group: g.group, icon: g.icon, items: g.items.filter((it) => it.rail !== false) }))
     .filter((g) => g.items.length);
+}
+
+/** The five places on the rail (owner, 2026-12-10): one entry per group, opening its first page. Account (Settings,
+ * Brand kit) is drawn at the bottom of the rail instead. */
+export function railPlaces(user) {
+  return railGroups(user).filter((g) => g.group !== "Account").map((g) => ({ to: g.items[0].to, end: g.items[0].end,
+    label: g.group || g.items[0].label, icon: g.icon || g.items[0].icon, matches: g.group ? g.items.map((it) => it.match || it.to) : null }));
+}
+
+/** A place's pages as tabs above the page (owner, 2026-12-10: five places on the rail, the rest one tap away here). */
+function SectionTabs() {
+  const { user } = useAuth();
+  const { pathname } = useLocation();
+  const g = railGroups(user).find((x) => x.group && x.items.some((it) => pathname.startsWith(it.match || it.to)));
+  if (!g || g.items.length < 2) return null;
+  return (
+    <nav aria-label={g.group} className="-mt-1 mb-5 flex gap-1 overflow-x-auto border-b border-line [scrollbar-width:none]">
+      {g.items.map((it) => {
+        const on = pathname.startsWith(it.match || it.to);
+        return (
+          <Link key={it.to} to={it.to} state={{ rail: true }} aria-current={on ? "page" : undefined}
+            className={cx("-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium", on ? "border-brand text-strong" : "border-transparent text-muted hover:text-strong")}>
+            <it.icon className="size-4" />{it.label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
 }
 
 const RAIL_KEY = "aimva_rail_pinned";
@@ -55,7 +83,7 @@ function RailLink({ it, expanded, onNavigate, badge }) {
   const { pathname } = useLocation();
   // Active state is worked out here, not through NavLink's className function: the tooltip wrapper merges classes
   // as strings, which turned that function into text and left the marker unpositioned (a cyan line down the rail).
-  const isActive = it.match ? pathname.startsWith(it.match) : !!matchPath({ path: it.to, end: !!it.end }, pathname);
+  const isActive = it.matches ? it.matches.some((m) => pathname.startsWith(m)) : it.match ? pathname.startsWith(it.match) : !!matchPath({ path: it.to, end: !!it.end }, pathname);
   const link = (
     <Link to={it.to} state={{ rail: true }} onClick={onNavigate} aria-current={isActive ? "page" : undefined}
       className={cx("relative flex rounded-md font-medium",
@@ -93,7 +121,7 @@ function Sidebar({ onNavigate, expanded = true, pinned, onPin }) {
   const { user } = useAuth();
   const { unseen } = useLive();
   const { list } = useProjectsContext();
-  const groups = railGroups(user);
+  const places = railPlaces(user);
   const navigate = useNavigate();
   return (
     <div className={cx("flex h-full flex-col bg-strong text-bg [&_:focus-visible]:outline-brand-on-dark", expanded ? "px-2" : "px-1")}>
@@ -117,20 +145,12 @@ function Sidebar({ onNavigate, expanded = true, pinned, onPin }) {
             <RailLink it={{ to: "/app/projects", label: "Projects", icon: SquareStack }} expanded={expanded} onNavigate={onNavigate} />
           </div>
         )}
-        {groups.map((g, gi) => (
-          <div key={g.group || "home"} role="group" aria-label={g.group || "Home"}>
-            {/* Named groups (owner, 2026-11-29): a new user reads where things are instead of guessing. */}
-            {/* Open: the group's name. Closed: a quiet line, so icons get room to breathe. */}
-            {g.group && expanded ? (
-              <span className={cx("block truncate whitespace-nowrap px-3.5 pb-1 pt-2.5 text-xs font-semibold uppercase tracking-wider text-bg/45 [@media(max-height:780px)]:pb-0.5 [@media(max-height:780px)]:pt-1 [@media(max-height:780px)]:text-xs", gi > 0 && "mt-1 border-t border-white/10 [@media(max-height:780px)]:mt-0")}>{g.group}</span>
-            ) : gi > 0 ? <span className="mx-3 my-1.5 block h-px bg-white/10" aria-hidden="true" /> : null}
-            {g.items.map((it) => <RailLink key={it.to} it={it} expanded={expanded} onNavigate={onNavigate} badge={it.to === "/app/leads" ? unseen : 0} />)}
-          </div>
-        ))}
+        {/* Five places (owner, 2026-12-10); each place's pages are tabs at the top of the page. */}
+        {places.map((it) => <RailLink key={it.to} it={it} expanded={expanded} onNavigate={onNavigate} badge={it.label === "Leads" ? unseen : 0} />)}
       </nav>
       <div className="shrink-0 space-y-0.5 border-t border-white/10 py-2">
         <RailButton icon={Search} label="Search (Ctrl/Cmd+K)" expanded={expanded} onClick={() => { onNavigate?.(); window.dispatchEvent(new CustomEvent("aimva:palette")); }} />
-        {expanded ? <RailLink it={{ to: "/app/settings", label: "Settings", icon: Settings }} expanded onNavigate={onNavigate} />
+        {expanded ? <RailLink it={{ to: "/app/settings", label: "Settings", icon: Settings, matches: ["/app/settings", "/app/brand"] }} expanded onNavigate={onNavigate} />
           : <RailButton icon={Settings} label="Settings" onClick={() => { onNavigate?.(); navigate("/app/settings", { state: { rail: true } }); }} />}
       </div>
     </div>
@@ -227,7 +247,7 @@ function MobileTabBar({ onMore }) {
   const nav = visibleNav(user);
   const has = (to) => nav.some((g) => g.items.some((it) => it.to === to));
   const groups = railGroups(user);
-  const create = groups.filter((g) => g.group === "Create" || g.group === "Grow").flatMap((g) => g.items);
+  const create = groups.filter((g) => g.group === "Create" || g.group === "Ads").flatMap((g) => g.items);
   const createActive = create.some((it) => pathname.startsWith(it.match || it.to));
   const tab = "relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 pt-1.5 pb-1 text-xs font-medium leading-none";
   const Item = ({ to, end, icon: Icon, label, badge }) => (
@@ -503,6 +523,7 @@ export default function AppLayout() {
             <PageTitleContext.Provider value={setPageTitle}>
             <StoryProvider>
               <ModuleBoundary path={location.pathname}>
+                <SectionTabs />
                 <Outlet />
                 {location.pathname !== "/app" && <MascotCorner />}
               </ModuleBoundary>
