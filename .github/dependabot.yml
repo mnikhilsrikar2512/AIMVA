@@ -8,6 +8,8 @@ updates:
     groups:  # pydantic pins an exact pydantic-core, so they must move in one pull request
       pydantic:
         patterns: ["pydantic", "pydantic-core", "pydantic_core"]
+      psycopg:  # psycopg needs the same psycopg-binary version
+        patterns: ["psycopg", "psycopg-binary"]
   - package-ecosystem: npm
     directory: /frontend
     schedule: { interval: weekly }
