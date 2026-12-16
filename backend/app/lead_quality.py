@@ -310,6 +310,12 @@ def local_day_start(now: datetime) -> datetime:
     return ((now + off).replace(hour=0, minute=0, second=0, microsecond=0)) - off
 
 
+def local_today(now: Optional[datetime] = None) -> str:
+    """The business's local date (settings.tz_offset_minutes, IST by default) as YYYY-MM-DD.
+    Campaign day snapshots are stamped with it, so "today" means the same day everywhere."""
+    return ((now or utcnow()) + timedelta(minutes=settings.tz_offset_minutes)).date().isoformat()
+
+
 def spend_today(db: Session, user_id: int, now: datetime) -> float:
     """Today's ad spend from the daily snapshots of each campaign's running total."""
     today = (now + timedelta(minutes=settings.tz_offset_minutes)).date()
