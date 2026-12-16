@@ -67,7 +67,7 @@ pooch==1.9.0
 protobuf==7.36.2
 PyMatting==1.1.16
 referencing==0.37.0
-rembg==2.0.88
+rembg==2.0.91
 rpds-py==2026.9.1
 scikit-image==0.26.0
 scipy==1.18.1
