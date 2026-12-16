@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from ..config import settings
 from ..db import get_db
 from ..judge import judge
+from ..lead_quality import local_today
 from ..lead_reply import _contacts
 from ..models import Booking, Call, Campaign, CampaignStat, Decision, Lead, Product, Site, User, VoiceAgent, WaMessage, utcnow
 from ..security import current_user, rate_limit
@@ -126,7 +127,7 @@ def enter_results(cid: int, body: ResultsIn, user: User = Depends(current_user),
     c = db.get(Campaign, cid)
     if not c or c.user_id != user.id:
         raise HTTPException(404, "Campaign not found.")
-    today = utcnow().date().isoformat()
+    today = local_today()
     if (body.day and body.day > today) or (body.since and body.since > today):
         raise HTTPException(400, "That date is in the future.")
     if body.since and body.mode == "total":
@@ -156,7 +157,7 @@ def _window(stats: list, c: Campaign, start: str, end: Optional[str]) -> tuple:
     we assume an even spread, starting from zero on the day the campaign started. So typing a month of lifetime
     totals today doesn't make this week look expensive.
     """
-    today = utcnow().date().isoformat()
+    today = local_today()
     pts = [(s.day, s.spend, s.impressions, s.clicks) for s in stats if s.day < today]
     pts.append((today, c.spend, c.impressions, c.clicks))
     zero_day = c.started_on or c.created_at.date().isoformat()

@@ -29,9 +29,11 @@ PLATFORMS = ("meta", "google", "linkedin", "other")  # other: offline, influence
 
 
 def record_stat(db: Session, c: Campaign, source: str = "manual", day: Optional[str] = None) -> None:
-    """Snapshot the campaign's cumulative totals for a day, so periods and trends can be worked out later."""
-    from ..models import CampaignStat, utcnow
-    day = day or utcnow().date().isoformat()
+    """Snapshot the campaign's cumulative totals for a day, so periods and trends can be worked out later.
+    The day is the business's local day, the same one spend_today reads."""
+    from ..lead_quality import local_today
+    from ..models import CampaignStat
+    day = day or local_today()
     st = db.scalar(select(CampaignStat).where(CampaignStat.campaign_id == c.id, CampaignStat.day == day))
     if not st:
         st = CampaignStat(campaign_id=c.id, day=day)

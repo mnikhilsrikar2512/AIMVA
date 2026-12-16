@@ -95,3 +95,18 @@ def test_spend_guard_only_logs_and_only_once_a_day(auth_client, db):
     db.expire_all()
     assert watch.ceiling(db, uid) == 10000
     assert db.scalars(select(AutopilotAction).where(AutopilotAction.user_id == uid)).all()[0].rule == "spend_ceiling"
+
+
+def test_spend_guard_counts_spend_logged_just_after_local_midnight(auth_client, db, monkeypatch):
+    # 00:15 in India is 18:45 UTC the day before: the snapshot must land on the business's local day,
+    # or spend logged between midnight and 5:30 am is invisible to "spent today" (CI failed at this hour).
+    from datetime import datetime
+    late = datetime(2026, 12, 13, 18, 45)
+    monkeypatch.setattr("app.lead_quality.utcnow", lambda: late)
+    camp = leaky(auth_client)
+    uid = db.get(Campaign, camp["id"]).user_id
+    row = watch.guard(db, uid, now=late)
+    assert row and row.numbers["spent_today"] == 6000
+    # and the owner can still type numbers for their own today (the 14th in India, the 13th in UTC)
+    r = auth_client.post(f"/api/campaigns/{camp['id']}/results", json={"spend": 6100, "day": "2026-12-14"})
+    assert r.status_code == 200, r.text
