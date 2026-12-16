@@ -99,9 +99,16 @@ def create_campaign(body: CampaignIn, user: User = Depends(current_user), db: Se
         raise HTTPException(400, "Platform must be meta, google, linkedin or other.")
     _check_product(db, user, body.product_id)
     c = Campaign(user_id=user.id, **body.model_dump())
+    _tags(c, user)  # filled now so the owner sees them on the Ads page and can change them if they like
     db.add(c)
     db.commit()
     return campaign_out(c)
+
+
+def _tags(c: Campaign, user: User) -> None:
+    from .. import hashtags
+    from ..made import _profile
+    hashtags.fill(c, f"{user.industry or ''} {_profile(user).get('industry', '')}".strip())
 
 
 class CampaignPatch(BaseModel):
@@ -192,6 +199,8 @@ def publish(cid: int, user: User = Depends(current_user), db: Session = Depends(
     require_approved(db, user, "campaign", c.id)
     if c.platform == "other":
         raise HTTPException(400, "This campaign runs outside AIMVA. Mark it active and enter its results by hand.")
+    if not c.external_id:  # hashtags and search words come from the business itself; the owner isn't asked
+        _tags(c, user)
     if c.platform != "meta":
         _platform_on(c.platform)
         from .. import ad_platforms
@@ -274,7 +283,32 @@ def pull_insights(db: Session, c: Campaign, token: str) -> bool:
         return r.status_code < 400  # no rows yet = the ad hasn't delivered; that's an answer too
     c.spend, c.impressions, c.clicks = float(rows[0].get("spend", 0)), int(rows[0].get("impressions", 0)), int(rows[0].get("clicks", 0))
     record_stat(db, c, "meta")
+    if ((c.lead_form or {}).get("meta") or {}).get("variants"):
+        variant_results(c, token)
     return True
+
+
+LEAD_ACTIONS = ("lead", "onsite_conversion.lead_grouped", "onsite_conversion.messaging_conversation_started_7d")
+
+
+def variant_results(c: Campaign, token: str) -> None:
+    """For an ad with several headlines/pictures (meta_ads._variants): results per headline and per picture, so the
+    owner sees which one brings leads. Saved in lead_form["variant_results"]; a failed call keeps the last ones."""
+    out = {}
+    for kind, breakdown, key in (("headlines", "title_asset", "text"), ("images", "image_asset", "url")):
+        r = httpx.get(f"{GRAPH}/{c.external_id}/insights", timeout=30, params={
+            "fields": "spend,impressions,clicks,actions", "breakdowns": breakdown, "date_preset": "maximum", "access_token": token})
+        if r.status_code >= 400:
+            return
+        rows = []
+        for row in r.json().get("data", []):
+            asset = row.get(breakdown) or {}
+            leads = sum(int(float(a.get("value", 0))) for a in row.get("actions") or [] if a.get("action_type") in LEAD_ACTIONS)
+            rows.append({key: str(asset.get(key) or asset.get("name") or asset.get("hash") or "")[:300],
+                         "spend": float(row.get("spend", 0)), "impressions": int(row.get("impressions", 0)),
+                         "clicks": int(row.get("clicks", 0)), "leads": leads})
+        out[kind] = sorted(rows, key=lambda x: (-x["leads"], -x["clicks"]))
+    c.lead_form = {**(c.lead_form or {}), "variant_results": out}
 
 
 @router.post("/{cid}/sync")

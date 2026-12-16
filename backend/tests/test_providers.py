@@ -323,7 +323,7 @@ def test_site_options_render(auth_client):
     html = auth_client.post("/api/sites", json=brief).json()["html"]
     for bit in ("Playfair Display", "#0b1020", "Family builders since 1998", "Loved our new home", "₹45L",
                 "Is parking included?", 'name="city"', 'name="budget"', "Skyline Homes Hyderabad",
-                "fbq('init','1234567890')", "gtag/js?id=G-ABC123XYZ", "hi@skyline.example"):
+                "fbq('init',\"1234567890\")", "gtag('config',\"G-ABC123XYZ\")", "aimva_site_consent", "hi@skyline.example"):
         assert bit in html, bit
     assert "<b>friend</b>" not in html and "&lt;b&gt;friend" in html  # thank-you text is escaped
 

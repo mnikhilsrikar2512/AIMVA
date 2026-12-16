@@ -32,6 +32,7 @@ from typing import Callable, Optional
 import httpx
 
 from .config import settings
+from .hashtags import with_tags
 from .models import Campaign
 
 log = logging.getLogger("aimva.meta_ads")
@@ -215,9 +216,13 @@ def targeting(c: Campaign, acct: Account) -> dict:
         if radius and radius < SPECIAL_MIN_KM:
             acct.notes.append(f"Meta's smallest area for this category is {SPECIAL_MIN_KM} km, so the ad covers {SPECIAL_MIN_KM} km.")
             radius = SPECIAL_MIN_KM
+    # By default the owner's area, ages and interests are hard limits. With "widen" on, Meta may reach past the ages
+    # and interests (they become suggestions; the area stays) for more reach. Never for special categories.
+    widen = bool(t.get("widen")) and not acct.special
+    if widen:
+        age_max = 65  # Meta needs the top age open when it may widen the audience
     out = {"age_min": age_min, "age_max": age_max,
-           # The owner's area, ages and interests are what they chose: Meta must not widen them on its own.
-           "targeting_automation": {"advantage_audience": 0}}
+           "targeting_automation": {"advantage_audience": 1 if widen else 0}}
     if not where:
         out["geo_locations"] = {"countries": [country]}
     else:
@@ -379,12 +384,36 @@ def _form(c: Campaign, acct: Account, link: str) -> str:
     return str(out["id"])
 
 
+MAX_VARIANTS = 5  # Meta's dynamic creative takes up to 10 pictures and 5 headlines/texts; 5 keeps a small budget learning
+
+
+def _uniq(first, more) -> list:
+    out = []
+    for v in [first] + (more if isinstance(more, list) else []):
+        v = str(v or "").strip()
+        if v and v not in out:
+            out.append(v)
+    return out[:MAX_VARIANTS]
+
+
+def _variants(c: Campaign, dest: str) -> Optional[dict]:
+    """Several pictures, headlines or texts for one ad, so Meta shows each and keeps the ones that get replies.
+    None when there is only one of each, or for video and WhatsApp ads (kept as a single ad)."""
+    cr = c.creative or {}
+    if cr.get("video_url") or dest == "whatsapp":
+        return None
+    v = {"images": _uniq(cr.get("image_url"), cr.get("images")),
+         "headlines": [h[:255] for h in _uniq(cr.get("headline") or c.name, cr.get("headlines"))],
+         "texts": [with_tags(t, cr.get("hashtags"))[:2000] for t in _uniq(cr.get("text"), cr.get("texts"))]}
+    return v if max(len(x) for x in v.values()) > 1 else None
+
+
 def _creative_spec(c: Campaign, acct: Account, dest: str, ids: dict, link: str) -> dict:
     cr = c.creative or {}
     cta_value = ({"lead_gen_form_id": ids["form_id"]} if dest == "form"
                  else {"app_destination": "WHATSAPP"} if dest == "whatsapp" else {"link": link})
     cta = {"type": cta_type(cr.get("cta", ""), dest), "value": cta_value}
-    text, headline = str(cr.get("text") or "")[:2000], str(cr.get("headline") or c.name)[:255]
+    text, headline = with_tags(str(cr.get("text") or ""), cr.get("hashtags"))[:2000], str(cr.get("headline") or c.name)[:255]
     # Lead and WhatsApp ads still need a link on the creative; the business's page, else Meta's documented placeholder.
     # (A facebook.com/<page id> link is refused for new-style pages: "No permission to access this profile", 1341012.)
     fallback = link if link.startswith("https://") else "https://fb.me/"
@@ -392,8 +421,23 @@ def _creative_spec(c: Campaign, acct: Account, dest: str, ids: dict, link: str) 
         video = {"video_id": ids["video_id"], "message": text, "title": headline, "call_to_action": cta}
         video.update({"image_hash": ids["image_hash"]} if ids.get("image_hash") else {"image_url": ids.get("video_thumb", "")})
         return {"page_id": acct.page_id, "video_data": video}
+    if ids.get("variants"):
+        return {"page_id": acct.page_id}  # the pictures and words go in asset_feed_spec (_asset_feed)
     return {"page_id": acct.page_id, "link_data": {"image_hash": ids["image_hash"], "link": fallback, "message": text,
                                                    "name": headline, "call_to_action": cta}}
+
+
+def _asset_feed(c: Campaign, dest: str, ids: dict, link: str, var: dict) -> dict:
+    cr = c.creative or {}
+    kind = cta_type(cr.get("cta", ""), dest)
+    feed = {"images": [{"hash": ids[f"image_hash_{i}" if i else "image_hash"]} for i in range(len(var["images"]))],
+            "titles": [{"text": h} for h in var["headlines"]],
+            "bodies": [{"text": t} for t in var["texts"] or [""]],
+            "ad_formats": ["SINGLE_IMAGE"], "call_to_action_types": [kind],
+            "link_urls": [{"website_url": link if link.startswith("https://") else "https://fb.me/"}]}
+    if dest == "form":
+        feed["call_to_actions"] = [{"type": kind, "value": {"lead_gen_form_id": ids["form_id"]}}]
+    return feed
 
 
 def publish(c: Campaign, acct: Account, load: Optional[Callable] = None, video_wait_s: Optional[float] = None) -> dict:
@@ -439,6 +483,10 @@ def publish(c: Campaign, acct: Account, load: Optional[Callable] = None, video_w
 
     if image_url:
         step("image_hash", _sig(image_url), lambda: {"image_hash": _image_hash(acct, load(image_url, "image"))})
+    var = _variants(c, dest) if image_url else None
+    ids["variants"] = bool(var)
+    for i, url in enumerate((var or {}).get("images", [])[1:], start=1):
+        step(f"image_hash_{i}", _sig(url), lambda url=url: {f"image_hash_{i}": _image_hash(acct, load(url, "image"))})
     if video_url:
         step("video_id", _sig(video_url), lambda: {"video_id": _video_id(acct, video_url, load)})
         _video_ready(acct, ids["video_id"], VIDEO_WAIT_S if video_wait_s is None else video_wait_s)
@@ -468,13 +516,17 @@ def publish(c: Campaign, acct: Account, load: Optional[Callable] = None, video_w
              "bid_strategy": "LOWEST_COST_WITHOUT_CAP", "targeting": target, "status": "ACTIVE"}
     if dest != "page":
         adset["promoted_object"] = {"page_id": acct.page_id}
+    if var:
+        adset["is_dynamic_creative"] = True  # Meta mixes the pictures and words and keeps the ones that work
     step("adset_id", _sig(ids["campaign_id"], adset), lambda: {"adset_id": str(_call(
         "POST", f"{_act(acct.ad_account)}/adsets", acct.token, "audience and budget", data=adset)["id"])})
 
     spec = _creative_spec(c, acct, dest, ids, link)
-    step("creative_id", _sig(spec), lambda: {"creative_id": str(_call(
-        "POST", f"{_act(acct.ad_account)}/adcreatives", acct.token, "ad", data={
-            "name": f"{c.name} · ad", "object_story_spec": spec})["id"])})
+    body = {"name": f"{c.name} · ad", "object_story_spec": spec}
+    if var:
+        body["asset_feed_spec"] = _asset_feed(c, dest, ids, link, var)
+    step("creative_id", _sig(body), lambda: {"creative_id": str(_call(
+        "POST", f"{_act(acct.ad_account)}/adcreatives", acct.token, "ad", data=body)["id"])})
 
     step("ad_id", _sig(ids["adset_id"], ids["creative_id"]), lambda: {"ad_id": str(_call(
         "POST", f"{_act(acct.ad_account)}/ads", acct.token, "ad", data={

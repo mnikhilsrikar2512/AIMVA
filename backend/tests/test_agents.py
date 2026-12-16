@@ -50,7 +50,7 @@ def test_launch_from_one_line_builds_everything_as_drafts(auth_client):
     assert prods[0]["monthly_budget"] == 60000 and all(c["product_id"] == prods[0]["id"] for c in camps)
     assert auth_client.get("/api/voice/agents").json()[0]["name"] == "Skyline Homes assistant"
     labels = [s["label"] for s in job["steps"]]
-    assert "Created the product in Command Center" in labels and "Lead Concierge is on" in labels
+    assert "Created the product in Command Center" in labels and "Replying to new leads for you" in labels
     assert any(n["title"] == "Publish the page" for n in r["next"]) and any(n["title"] == "Connect WhatsApp" for n in r["next"])
 
 

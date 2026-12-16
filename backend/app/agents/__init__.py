@@ -22,12 +22,12 @@ from ..models import AgentJob, AgentSetting, utcnow
 log = logging.getLogger("aimva.agents")
 
 KINDS = {
-    "launch": {"label": "Launch Agent", "mode": "auto", "config": {}},
-    "concierge": {"label": "Lead Concierge", "mode": "auto", "config": {"messages": {}}},
-    "autopilot": {"label": "Campaign Autopilot", "mode": "suggest",
+    "launch": {"label": "Set up from a link", "mode": "auto", "config": {}},
+    "concierge": {"label": "Reply to new leads", "mode": "auto", "config": {"messages": {}}},
+    "autopilot": {"label": "Pause ads that waste money", "mode": "suggest",
                   "config": {"max_actions": 3, "allow_scale": False, "max_scale_pct": 20}},
-    "weekly_report": {"label": "Weekly Report", "mode": "auto", "config": {"email": True}},
-    "page_fixer": {"label": "Page Fixer", "mode": "auto", "config": {}},
+    "weekly_report": {"label": "Weekly summary", "mode": "auto", "config": {"email": True}},
+    "page_fixer": {"label": "Tidy new pages", "mode": "auto", "config": {}},
     "lead_alerts": {"label": "Lead alerts", "mode": "auto", "config": {"email": True}},  # app/alerts.py
     "nightly_summary": {"label": "Nightly summary", "mode": "auto", "config": {}},  # agents/nightly.py
 }

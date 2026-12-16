@@ -84,7 +84,7 @@ def test_existing_account_signs_in_and_keeps_its_password(client, mock_http):
 
 def test_unverified_signup_is_taken_over_by_the_inbox_owner(client, mock_http):
     squatter = make_client()
-    assert squatter.post("/api/auth/signup", json={"name": "X", "email": "pat@gmail.com", "password": PASSWORD}).status_code == 200
+    assert squatter.post("/api/auth/signup", json={"accept_terms": True, "name": "X", "email": "pat@gmail.com", "password": PASSWORD}).status_code == 200
     state, nonce, _ = start(client)
     r = finish(client, mock_http, state, id_token(nonce))
     assert where(r) == "/start"

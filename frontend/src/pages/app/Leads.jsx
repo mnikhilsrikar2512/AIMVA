@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { BadgeCheck, Download, FileSpreadsheet, MessageCircle, Phone, Plus, RefreshCw, Search, Users, Cloud, Volume2, Square } from "lucide-react";
-import { Button, Chip, Empty, Field, Modal, PageHeader, Spinner, cx, ListSkeleton, IconButton } from "../../components/ui";
+import { BadgeCheck, LayoutGrid, List, Download, FileSpreadsheet, MessageCircle, Phone, Plus, RefreshCw, Search, Users, Cloud, Volume2, Square } from "lucide-react";
+import { Button, Chip, Empty, Field, Modal, PageHeader, Spinner, cx, ListSkeleton, IconButton, Pager, usePaged } from "../../components/ui";
 import { LoadError, LoadErrorBar } from "../../components/LoadError";
 import { AgentSwitch } from "../../components/Agents";
 import { del, patch, post } from "../../lib/api";
@@ -17,6 +17,7 @@ import { StoryLine } from "../../components/Story";
 const STAGES = ["new", "contacted", "qualified", "won", "lost"];
 const STAGE_LABEL = { new: "New", contacted: "Contacted", qualified: "Qualified", won: "Won", lost: "Lost" };
 const SORT_KEY = "aimva:leads-sort";
+const VIEW_KEY = "aimva:leads-view";  // "cards" (default, owner 2026-12-07) or "list"
 const FILTER = "h-8 rounded-md bg-transparent px-2 text-sm text-ink hover:bg-surface-2 focus:bg-surface-2 focus:outline-none";
 const readSort = () => { try { return localStorage.getItem(SORT_KEY) || "needs"; } catch { return "needs"; } };
 
@@ -24,7 +25,7 @@ const readSort = () => { try { return localStorage.getItem(SORT_KEY) || "needs";
 function WelcomeNote({ w }) {
   if (!w) return null;
   const ok = { sent: "Welcome sent", delivered: "Welcome delivered", read: "Welcome read" }[w.status];
-  if (ok) return <span title="Lead Concierge sent this on WhatsApp">· {ok}</span>;
+  if (ok) return <span title="AIMVA sent this on WhatsApp for you">· {ok}</span>;
   return <span className="font-semibold text-warm" title={w.note || "Open the lead to send it yourself"}>· Welcome not sent{w.note ? `: ${w.note}` : ""}</span>;
 }
 
@@ -131,10 +132,21 @@ export default function Leads() {
   const [source, setSource] = useState(() => new URLSearchParams(window.location.search).get("source") || "");  // other screens link to "their" leads
   const [stage, setStage] = useState(() => new URLSearchParams(window.location.search).get("stage") || "");  // Home's pipeline links here
   const [sort, setSortState] = useState(readSort);
+  const [view, setViewState] = useState(() => { try { return localStorage.getItem(VIEW_KEY) === "list" ? "list" : "cards"; } catch { return "cards"; } });
+  const setView = (v) => { setViewState(v); try { localStorage.setItem(VIEW_KEY, v); } catch { /* private mode */ } };
   const setSort = (v) => { setSortState(v); try { localStorage.setItem(SORT_KEY, v); } catch { /* private mode */ } };
   const { data: leads, setData, loading, reload, error } = useApi(`/api/leads?q=${encodeURIComponent(q)}&source=${source}&stage=${stage}&sort=${sort}`, []);
   const waiting = leads.filter((l) => l.needs_reply).length;
   const junk = leads.filter((l) => l.quality?.grade === "junk").length;
+  // New on top, on its own (owner, 2026-12-07): waiting for an answer, or arrived in the last 24 hours. The rest is paged.
+  const isNew = (l) => l.needs_reply || (l.stage === "new" && Date.now() - new Date(l.created_at).getTime() < 86400000);
+  const newLeads = leads.filter(isNew);
+  const earlier = usePaged(leads.filter((l) => !isNew(l)), 25, `${q}|${source}|${stage}|${sort}`);
+  const earlierCount = leads.length - newLeads.length;
+  const rows = [
+    ...(newLeads.length ? [{ head: `New · ${newLeads.length}`, sub: "Waiting for an answer, or arrived today" }, ...newLeads] : []),
+    ...(earlierCount ? [{ head: newLeads.length ? `Earlier · ${earlierCount}` : `All leads · ${earlierCount}` }, ...earlier.items] : []),
+  ];
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState({ name: "", email: "", phone: "", message: "" });
   const [busy, run] = useAction();
@@ -177,7 +189,7 @@ export default function Leads() {
       <StoryLine module="leads" className="sm:-mt-6" />
       <DaySummary />
       {!isClient && <div className="mb-6">
-        <AgentSwitch kind="concierge" title="Lead Concierge"
+        <AgentSwitch kind="concierge" title="Reply to new leads for me"
           text="Welcomes every new lead on WhatsApp within seconds, then follows up on day 2 and day 7 until they reply." />
       </div>}
       {/* After Attio: one edge-to-edge table, no card around it; the row opens the drawer, which has its own URL. */}
@@ -199,6 +211,14 @@ export default function Leads() {
             <option value="needs">Waiting first</option>
             <option value="newest">Newest first</option>
           </select>
+          <div role="group" aria-label="View" className="flex rounded-md border border-line p-0.5">
+            {[["cards", "Cards", LayoutGrid], ["list", "List", List]].map(([v, label, Icon]) => (
+              <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}
+                className={cx("flex h-7 items-center gap-1.5 rounded px-2 text-xs font-medium", view === v ? "bg-surface-2 text-strong" : "text-muted hover:text-strong")}>
+                <Icon className="size-3.5" aria-hidden /> {label}
+              </button>
+            ))}
+          </div>
         </div>
         {!loading && error && leads.length > 0 && <LoadErrorBar what="the latest leads" onRetry={reload} />}
         {loading ? <div className="px-4 sm:px-6 lg:px-8"><ListSkeleton /></div> : error && leads.length === 0 ? (
@@ -214,6 +234,7 @@ export default function Leads() {
           )
         ) : (
           <>
+            {view === "list" ? (
             <table className="w-full table-fixed text-sm">
               <thead className="hidden bg-surface-2 text-left text-xs font-medium text-muted md:table-header-group">
                 <tr className="h-8 border-b border-line">
@@ -226,7 +247,14 @@ export default function Leads() {
                 </tr>
               </thead>
               <tbody>
-                {leads.map((l) => (
+                {rows.map((l) => l.head ? (
+                  <tr key={`h-${l.head}`} className="block border-b border-line bg-bg md:table-row">
+                    <th scope="rowgroup" colSpan={isClient ? 5 : 6} className="block px-4 pb-2 pt-5 text-left sm:px-6 md:table-cell lg:px-8">
+                      <span className="text-sm font-semibold text-strong">{l.head}</span>
+                      {l.sub && <span className="ml-2 text-xs font-normal text-muted">{l.sub}</span>}
+                    </th>
+                  </tr>
+                ) : (
                   <tr key={l.id} onClick={() => openLead(l.id)}
                     className={cx("group flex cursor-pointer flex-wrap items-center gap-x-2 border-b border-line px-4 py-2 hover:bg-surface-2/60 md:table-row md:h-10 md:p-0", openId === l.id && "bg-accent-soft/60 hover:bg-accent-soft/60", fresh.has(l.id) && "bg-accent-soft/40")}>
                     <td className="min-w-0 flex-1 truncate md:pl-4 sm:md:pl-6 lg:pl-8">
@@ -264,6 +292,56 @@ export default function Leads() {
                 ))}
               </tbody>
             </table>
+            ) : (
+              <div className="px-4 sm:px-6 lg:px-8">
+                {rows.map((l) => l.head ? (
+                  <h2 key={`h-${l.head}`} className="mb-3 mt-6 flex items-baseline gap-2 first:mt-4">
+                    <span className="text-sm font-semibold text-strong">{l.head}</span>
+                    {l.sub && <span className="text-xs text-muted">{l.sub}</span>}
+                  </h2>
+                ) : null).reduce((out, el, i) => {
+                  // Headings break the grid: cards between two headings share one grid.
+                  if (el) out.push(el); else { const last = out[out.length - 1]; if (last?.cards) last.cards.push(rows[i]); else out.push({ cards: [rows[i]] }); }
+                  return out;
+                }, []).map((g, gi) => !g.cards ? g : (
+                  <ul key={`g-${gi}`} className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    {g.cards.map((l) => (
+                      <li key={l.id}>
+                        <article onClick={() => openLead(l.id)}
+                          className={cx("flex h-full cursor-pointer flex-col gap-2 rounded-lg border border-line bg-surface p-4 transition-colors hover:border-line-strong",
+                            l.needs_reply && "border-l-4 border-l-warm", openId === l.id && "bg-accent-soft/60", fresh.has(l.id) && "bg-accent-soft/40")}>
+                          <div className="flex items-start justify-between gap-2">
+                            <button type="button" className="min-w-0 truncate text-left font-semibold text-strong hover:underline" onClick={(e) => { e.stopPropagation(); openLead(l.id); }}>{l.name || l.email || l.phone || "—"}</button>
+                            <span className="shrink-0 text-xs text-muted">{timeAgo(l.created_at)}</span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                            {l.needs_reply ? <span className="font-medium text-warm">{waited(l.waiting_since)}</span>
+                              : <span className={cx(l.stage === "won" ? "font-medium text-brand" : "text-ink")}>{STAGE_LABEL[l.stage] || l.stage}{l.stage === "won" && l.value ? ` · ₹${Number(l.value).toLocaleString("en-IN")}` : ""}</span>}
+                            {l.score >= 70 && l.stage === "new" && <span className="font-medium text-warm">hot</span>}
+                            <span className="text-muted">· {l.source}{l.language_name ? ` · ${l.language_name}` : ""}</span>
+                            {l.opted_out ? <span className="font-medium text-danger">Opted out</span> : <QualityTag q={l.quality} />}
+                          </div>
+                          <p className="line-clamp-2 flex-1 text-sm text-ink">{l.message || <span className="text-muted">No message</span>}</p>
+                          {!isClient && (
+                            <div className="-mb-1 -mr-1 flex items-center justify-between gap-1 border-t border-line pt-2" onClick={(e) => e.stopPropagation()}>
+                              <span className="min-w-0 truncate text-xs text-muted"><WelcomeNote w={l.welcome} /></span>
+                              <span className="flex shrink-0 items-center gap-0.5">
+                                {l.phone && !l.opted_out && (
+                                  <IconButton label={l.needs_reply ? `Reply on WhatsApp${l.language_name ? ` in ${l.language_name}` : ""}` : "Message on WhatsApp"}
+                                    className={cx(l.needs_reply && "!text-brand")} onClick={() => openLead(l.id, true)}><MessageCircle className="size-4" strokeWidth={l.needs_reply ? 2.4 : 2} /></IconButton>)}
+                                {l.phone && !l.opted_out && <IconButton label={`Call ${l.name || "them"}`} href={`tel:${l.phone}`}><Phone className="size-4" /></IconButton>}
+                                {!["won", "lost"].includes(l.stage) && <IconButton label="They bought: mark as won" onClick={() => { update(l.id, { stage: "won" }); openLead(l.id); }}><BadgeCheck className="size-4" /></IconButton>}
+                              </span>
+                            </div>
+                          )}
+                        </article>
+                      </li>
+                    ))}
+                  </ul>
+                ))}
+              </div>
+            )}
+            <Pager {...earlier} />
             <p className="px-4 py-3 text-xs text-muted sm:px-6 lg:px-8">{leads.length} {leads.length === 1 ? "lead" : "leads"}{waiting ? ` · ${waiting} waiting` : ""}{junk ? ` · ${junk} junk` : ""}</p>
           </>
         )}

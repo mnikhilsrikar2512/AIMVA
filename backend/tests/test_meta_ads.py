@@ -1,6 +1,7 @@
 """Real Meta publishing (campaign, ad set, picture/video, lead form, ad) and lead outcomes sent back to Meta.
 Every Meta call is mocked: the shapes follow the Marketing API docs, checked live only in the sandbox (docs/META_ADS.md)."""
 import json
+from types import SimpleNamespace
 from datetime import timedelta
 from urllib.parse import parse_qs
 
@@ -112,7 +113,7 @@ def test_publish_builds_the_whole_lead_ad(auth_client, db, mock_http):
     spec = form(r["creative"].calls[0])["object_story_spec"]
     assert spec["page_id"] == "PG1"
     ld = spec["link_data"]
-    assert ld["image_hash"] == "HASH1" and ld["name"] == "Painless root canal" and ld["message"] == "Same-day appointments."
+    assert ld["image_hash"] == "HASH1" and ld["name"] == "Painless root canal" and ld["message"].startswith("Same-day appointments.\n\n#SriDental")
     assert ld["call_to_action"] == {"type": "SIGN_UP", "value": {"lead_gen_form_id": "FORM9"}}
 
     ad = form(r["ad"].calls[0])
@@ -646,3 +647,62 @@ def test_form_asks_for_the_call_only_when_call_backs_are_on():
         meta_ads._call = orig
     keys = [[q.get("key") for q in body["questions"]] for body in sent]
     assert "call_me" not in keys[0] and "call_me" in keys[1]
+
+
+def test_widen_audience_is_opt_in_and_never_for_special():
+    acct = SimpleNamespace(special="", notes=[], token="t")
+    c = SimpleNamespace(targeting={"age_min": 25, "age_max": 40, "widen": True})
+    t = meta_ads.targeting(c, acct)
+    assert t["targeting_automation"] == {"advantage_audience": 1} and (t["age_min"], t["age_max"]) == (25, 65)
+    acct.special = "housing"
+    assert meta_ads.targeting(c, acct)["targeting_automation"] == {"advantage_audience": 0}
+
+
+def test_several_pictures_and_headlines_make_one_dynamic_ad(auth_client, db, mock_http):
+    setup_owner(db)
+    base = new_campaign(auth_client)["creative"]
+    c = new_campaign(auth_client, creative={**base, "images": ["/api/files/1/b.png"], "headlines": ["Root canal in one visit", "Painless root canal"]})
+    r = mock_chain(mock_http)
+    assert auth_client.post(f"/api/campaigns/{c['id']}/publish").status_code == 200
+    assert r["image"].call_count == 2  # the main picture and one more
+    assert form(r["adset"].calls[0])["is_dynamic_creative"] is True
+    body = form(r["creative"].calls[0])
+    assert body["object_story_spec"] == {"page_id": "PG1"}
+    feed = body["asset_feed_spec"]
+    assert len(feed["images"]) == 2 and [t["text"] for t in feed["titles"]] == ["Painless root canal", "Root canal in one visit"]
+    assert feed["call_to_actions"] == [{"type": "SIGN_UP", "value": {"lead_gen_form_id": "FORM9"}}]
+
+
+def test_one_picture_and_headline_stays_a_plain_ad(auth_client, db, mock_http):
+    setup_owner(db)
+    c = new_campaign(auth_client)
+    r = mock_chain(mock_http)
+    assert auth_client.post(f"/api/campaigns/{c['id']}/publish").status_code == 200
+    assert "asset_feed_spec" not in form(r["creative"].calls[0]) and "is_dynamic_creative" not in form(r["adset"].calls[0])
+
+
+def test_results_per_headline_and_picture(mock_http):
+    from app.routers.campaigns import variant_results
+    mock_http.get(f"{GRAPH}/C9/insights", params={"breakdowns": "title_asset"}).respond(json={"data": [
+        {"title_asset": {"text": "Painless root canal"}, "spend": "100", "impressions": "900", "clicks": "20",
+         "actions": [{"action_type": "lead", "value": "1"}]},
+        {"title_asset": {"text": "Root canal in one visit"}, "spend": "100", "impressions": "900", "clicks": "15",
+         "actions": [{"action_type": "lead", "value": "4"}]}]})
+    mock_http.get(f"{GRAPH}/C9/insights", params={"breakdowns": "image_asset"}).respond(json={"data": [
+        {"image_asset": {"url": "https://x/a.png"}, "spend": "200", "impressions": "1800", "clicks": "35"}]})
+    c = SimpleNamespace(external_id="C9", lead_form={"form_id": "F1"})
+    variant_results(c, "tok")
+    r = c.lead_form["variant_results"]
+    assert c.lead_form["form_id"] == "F1"
+    assert [h["text"] for h in r["headlines"]] == ["Root canal in one visit", "Painless root canal"] and r["headlines"][0]["leads"] == 4
+    assert r["images"] == [{"url": "https://x/a.png", "spend": 200.0, "impressions": 1800, "clicks": 35, "leads": 0}]
+
+
+def test_hashtags_go_on_the_ad_text(auth_client, db, mock_http):
+    setup_owner(db)
+    base = new_campaign(auth_client)["creative"]
+    c = new_campaign(auth_client, creative={**base, "hashtags": ["#SriDental", "#KukatpallyDentist"]})
+    r = mock_chain(mock_http)
+    assert auth_client.post(f"/api/campaigns/{c['id']}/publish").status_code == 200
+    spec = form(r["creative"].calls[0])["object_story_spec"]
+    assert spec["link_data"]["message"] == "Same-day appointments.\n\n#SriDental #KukatpallyDentist"

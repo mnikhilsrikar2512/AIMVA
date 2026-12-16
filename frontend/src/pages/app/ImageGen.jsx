@@ -113,7 +113,7 @@ export default function ImageGen() {
     const pic = refs.find((r) => r.kind === "image");
     const e = engine();
     const max = e.max || options.find((o) => o.ref === e.provider)?.max_count || 1;
-    const count = Math.max(1, Math.min(admin ? adv.count : 4, max));
+    const count = Math.max(1, Math.min(admin ? adv.count : 3, max));
     setMaking({ count });
     setFailed(null);
     setView("work");
@@ -185,7 +185,7 @@ export default function ImageGen() {
       <div>
         <PageHeader title="Pictures" />
         {hiddenUpload}
-        <ModulePrompt moduleKey="pictures" given={given.current} busy={!!making} submitLabel="Make pictures" onSubmit={make} attach="images" styles="image"
+        <ModulePrompt moduleKey="pictures" given={given.current} busy={!!making} submitLabel="Make" onSubmit={make} attach="images" styles="image"
           disabled={optsLoading} note={failed}
           outcome="You'll get pictures in your colours, ready for posts, ads and your page."
           secondary={<span className="flex flex-wrap gap-x-5 gap-y-2">

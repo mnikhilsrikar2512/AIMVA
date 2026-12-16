@@ -95,7 +95,7 @@ a government agency requires it; or with a buyer if our business is sold, who mu
 
 We do not sell personal data.
 
-## 5. Google and Meta data
+## 5. Google and Meta data {#delete}
 
 - **Google API data** (Sign-in, Sheets, Ads): AIMVA's use and transfer of information received from Google APIs follows
   the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy),
@@ -104,8 +104,8 @@ We do not sell personal data.
   requires.
 - **Meta data:** we use data from Meta only to run the features you connected. To delete it, disconnect the account in
   **Settings → Connections** (we delete the tokens and stop syncing at once) or delete your AIMVA account. You can also
-  remove AIMVA in your Facebook settings under *Apps and websites*. Data deletion instructions:
-  **[[https://YOURDOMAIN/privacy#delete]]**.
+  remove AIMVA in your Facebook settings under *Apps and websites*. These are our data deletion instructions
+  ([/privacy#delete](/privacy#delete)).
 
 ## 6. How long we keep data
 

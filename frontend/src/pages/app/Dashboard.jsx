@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, Navigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { AudioLines, ChevronRight, Globe, Image as ImageIcon, Megaphone, MessageCircle, Phone, Plus, Search, Sparkles, User, Video } from "lucide-react";
 import { Modal, Stat, cx } from "../../components/ui";
 import { useOnboarding, useProjectsContext } from "../../components/AppLayout";
@@ -7,14 +7,15 @@ import { FirstLeadPath } from "../../components/Onboarding";
 import { patch, post } from "../../lib/api";
 import { useLeadEvents } from "../../lib/live";
 import { useAuth } from "../../lib/auth";
-import { projectKey } from "../../lib/projects";
+import { moduleHref, projectKey } from "../../lib/projects";
 import { timeAgo, useApi, useFit, useVideoOn } from "../../lib/hooks";
 import { LaunchCard } from "../../components/Agents";
 import { answersFrom } from "../../lib/onboardingAnswers";
 import { LoadErrorBar } from "../../components/LoadError";
 import { AskBox } from "../../components/AskBox";
+import { markAutoRun } from "../../components/ModulePrompt";
 import { Mascot, homeLine, useMascotCue } from "../../components/Mascot";
-import { TONE, campaignTone, deltaTone, productTarget, targetTone } from "../../lib/tone";
+import { TONE, campaignTone } from "../../lib/tone";
 import { readSetup } from "../../lib/setupResume";
 
 export const SOURCE_TONE = { website: "pink", meta: "blue", google: "green", linkedin: "cyan", whatsapp: "green", voice: "violet", manual: "slate" };
@@ -55,8 +56,6 @@ function sinceWords(iso, firstVisit) {
 }
 
 /** What came in, who is waiting, what AIMVA does by itself later. The 30-day numbers live on Results. */
-const arrow = (pct) => (pct == null ? "" : pct > 0 ? `↑ ${pct}%` : pct < 0 ? `↓ ${Math.abs(pct)}%` : "→ same");
-const vsLastWeek = (pct) => (pct == null ? "no data for last week" : `${arrow(pct)} vs last week`);
 const daysSince = (iso) => (iso ? Math.max(0, Math.floor((Date.now() - Date.parse(iso.endsWith("Z") ? iso : iso + "Z")) / 864e5)) : 0);
 const SOURCE_ICON = { website: Globe, meta: Megaphone, google: Search, linkedin: Megaphone, whatsapp: MessageCircle, voice: Phone, manual: User };
 const PLATFORM = { meta: "Meta", google: "Google", linkedin: "LinkedIn" };
@@ -67,24 +66,11 @@ const HEALTH = {
 // Green = making money, red = losing it, yellow = neither yet (lib/tone.js).
 const VERDICT = { scale: "Spend more", pause: "Pause it", fix: "Fix it" };
 const verdictOf = (c) => [VERDICT[c.verdict] || (c.health === "attention" ? "Needs a look" : ["learning", "no_data", "untracked"].includes(c.health) ? "Too early" : "Keep going"), TONE[campaignTone(c.health, c.verdict)].chip];
-const mins = (m) => (m == null ? "—" : m < 1 ? "under a minute" : m < 60 ? `${Math.round(m)} min` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`);
-const SOURCE_NAME = { meta: "Meta ads", google: "Google ads", linkedin: "LinkedIn ads", whatsapp: "WhatsApp", website: "Website form", voice: "Calls", manual: "Added by you" };
-const STAGES = [["new", "New"], ["contacted", "Contacted"], ["qualified", "Qualified"], ["won", "Won"]];
-const STAGE_FILL = ["bg-brand/25", "bg-brand/50", "bg-brand/75", "bg-success"];
-
-/** A tiny 7-day line in the brand colour (no chart library). */
-function Spark({ values, label, stroke = "var(--color-brand)" }) {
-  const v = (values || []).map((x) => x || 0);
-  if (v.length < 2 || !v.some(Boolean)) return null;
-  const max = Math.max(...v), w = 64, h = 20;
-  const pts = v.map((x, i) => `${(i / (v.length - 1)) * w},${h - 2 - (x / max) * (h - 4)}`).join(" ");
-  return <svg viewBox={`0 0 ${w} ${h}`} className="mt-2 h-5 w-16" role="img" aria-label={label}><polyline points={pts} fill="none" stroke={stroke} strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" /></svg>;
-}
 
 function Act({ x }) {
   return x.to
     ? <Link to={x.to} className={cx(x.primary ? "btn-primary" : "btn-subtle", "btn-sm shrink-0")}>{x.icon && <x.icon className="size-3.5" />}{x.label}</Link>
-    : <button type="button" onClick={x.onClick} className="btn-subtle btn-sm shrink-0">{x.label}</button>;
+    : <button type="button" onClick={x.onClick} className={cx(x.primary ? "btn-primary" : "btn-subtle", "btn-sm shrink-0")}>{x.icon && <x.icon className="size-3.5" />}{x.label}</button>;
 }
 function H({ id, children, right }) {
   return <div className="mb-1 flex items-baseline justify-between gap-3"><h2 id={id} className="text-sm font-semibold text-strong">{children}</h2>{right}</div>;
@@ -92,9 +78,9 @@ function H({ id, children, right }) {
 
 /** Home for a running owner (owner 2026-12-03: see where things stand and decide; v2 after "too vague and simple"):
  *  a specific status line, concrete decisions, this week with trends, the pipeline, and what is running. */
-function Today({ t, error, onRetry, isClient, greeting }) {
+function Today({ t, error, onRetry, isClient, greeting, hasPage, modules }) {
   const ov = useApi(isClient ? null : "/api/command/overview?days=7");
-  const all = useApi(isClient ? null : "/api/leads?sort=newest", []);
+  const navigate = useNavigate();
   const [paused, setPaused] = useState({});
   const [taps, setTaps] = useState(0);
   const [leadsRef, leadFit] = useFit(53);
@@ -109,13 +95,18 @@ function Today({ t, error, onRetry, isClient, greeting }) {
   const w = t.waiting;
   const oldest = Math.max(0, ...w.leads.map((l) => daysSince(l.waiting_since)));
 
+  // Home is a short to-do list (owner, 2026-12-13): at most three cards, each done in one tap. Charts live on Results.
+  const fest = !isClient && t.festival ? t.festival : null;
+  const festWhen = fest ? (fest.days === 0 ? "today" : `in ${plural(fest.days, "day")}`) : "";
   const decisions = [];
   if (w.count) decisions.push({ key: "reply", tone: "danger", short: `${plural(w.count, "person", "people")} waiting${oldest ? `, oldest ${plural(oldest, "day")}` : ""}` });
   if (!isClient) attention.slice(0, 2).forEach((c) => decisions.push({ key: `c${c.id}`, tone: "attention", c, short: `${c.name} needs a look` }));
   if (t.welcome_not_sent.count > 0 && !isClient) decisions.push({ key: "welcome", tone: "attention", short: `${plural(t.welcome_not_sent.count, "welcome")} not sent` });
+  if (fest) decisions.push({ key: "festival", tone: "attention", short: `${fest.name} ${festWhen}` });
   const shown = decisions.slice(0, 3);
   const urgent = shown.some((d) => d.tone === "danger");
   const tone = !shown.length ? "success" : urgent ? "danger" : "warm";
+  const makeFestivalAd = () => { const p = `A ${fest.name} offer ad for my business`; markAutoRun(p); navigate(moduleHref("campaigns", p)); };
 
   // Last 24 hours, in one sentence with real numbers.
   const n = t.new.count;
@@ -123,40 +114,8 @@ function Today({ t, error, onRetry, isClient, greeting }) {
   const firstVisit = Math.abs(Date.parse(t.since + "Z") - (Date.now() - 24 * 3600e3)) < 120e3;
   const day = [n ? `${plural(n, "new lead")} (${sources.join(", ")})` : "no new leads", t.won.count > 0 && `${plural(t.won.count, "sale")}${t.won.value ? ` worth ${inr(t.won.value)}` : ""}`,
     t.calls > 0 && `${plural(t.calls, "call")} answered for you`].filter(Boolean);
-
-  // This week: per-day leads (from leads) and spend (from campaign snapshots) for the sparklines.
-  const days7 = [...Array(7)].map((_, i) => new Date(Date.now() - (6 - i) * 864e5).toISOString().slice(0, 10));
-  const leadsByDay = days7.map((d) => (all.data || []).filter((l) => (l.created_at || "").slice(0, 10) === d).length);
-  const spendByDay = days7.map((d) => campList.reduce((s, c) => s + ((c.trend || []).find((x) => x.day === d)?.spend || 0), 0));
-  const prevSpend = campList.reduce((s, c) => s + (c.prev_spend || 0), 0);
-  const prevLeads = k.leads_change != null && k.leads ? k.leads / (1 + k.leads_change / 100) : null;
-  const prevCpl = prevLeads && prevSpend ? prevSpend / prevLeads : null;
-  const cplChange = k.cpl && prevCpl ? Math.round((k.cpl - prevCpl) / prevCpl * 100) : null;
-  const target = productTarget(ov.data?.products);
-  const cplByDay = days7.map((d, i) => (leadsByDay[i] ? spendByDay[i] / leadsByDay[i] : 0));
-  const cost = k.spend > 0
-    ? { label: "Cost per lead", value: k.cpl ? inr(k.cpl) : "—", spark: cplByDay, pct: cplChange, better: "down",
-        tone: targetTone(k.cpl, target) ? TONE[targetTone(k.cpl, target)].text : "text-strong",
-        note: target ? `target ${inr(target)}` : null, sub: k.cpl ? vsLastWeek(cplChange) : "no leads from ads yet" }
-    : { label: "Sales", value: (k.won || 0).toLocaleString("en-IN"), sub: k.revenue ? `${inr(k.revenue)} earned` : "none yet" };
-
-  // Pipeline: how far leads have got (lost ones counted apart).
-  const leads = all.data || [];
-  const at = STAGES.map(([s]) => leads.filter((l) => l.stage === s).length);
-  const total = at.reduce((a, b) => a + b, 0);
-  const reached = at.map((_, i) => at.slice(i).reduce((a, b) => a + b, 0));
-  let drop = -1, worst = 0;
-  for (let i = 0; i < 3; i++) { const lossShare = reached[i] ? 1 - reached[i + 1] / reached[i] : 0; if (reached[i] >= 3 && lossShare > worst) { worst = lossShare; drop = i; } }
-  const lost = leads.filter((l) => l.stage === "lost").length;
-  const conv = [0, 1, 2].map((i) => (reached[i] ? Math.round((reached[i + 1] / reached[i]) * 100) : null));
-
-  // Source mix this week: leads by source, cost per lead where an ad platform's spend is known.
-  const week = leads.filter((l) => (l.created_at || "").slice(0, 10) >= days7[0]);
-  const spendBy = campList.reduce((m, c) => ({ ...m, [c.platform]: (m[c.platform] || 0) + (c.period_spend || 0) }), {});
-  const mix = Object.entries(week.reduce((m, l) => ({ ...m, [l.source]: (m[l.source] || 0) + 1 }), {}))
-    .map(([src, cnt]) => ({ src, n: cnt, cpl: spendBy[src] ? spendBy[src] / cnt : null })).sort((a, b) => b.n - a.n).slice(0, 6);
-  const mixMax = Math.max(1, ...mix.map((m) => m.n));
-  const sp = t.speed;
+  // This week in money, one line: what the owner pays for (spent, enquiries, cost of each).
+  const week = [plural(k.leads || 0, "enquiry", "enquiries"), k.spend > 0 && `${inr(k.spend)} spent`, k.cpl && `${inr(k.cpl)} each`, k.won > 0 && plural(k.won, "sale")].filter(Boolean);
 
   // What is running: live ads first (worst health first), then published pages.
   const pages = ov.data ? [...(ov.data.products || []).flatMap((p) => p.pages), ...(ov.data.unassigned?.pages || [])].filter((p) => p.published) : [];
@@ -170,29 +129,14 @@ function Today({ t, error, onRetry, isClient, greeting }) {
   const later = [t.later.follow_ups && [MessageCircle, `Send ${plural(t.later.follow_ups, "follow-up")} on WhatsApp`],
     t.later.calls && [Phone, `Ring ${plural(t.later.calls, "lead")} once it's 9am where they are`]].filter(Boolean);
 
-  const replyChange = sp?.this_week.median_min != null && sp?.last_week.median_min ? Math.round((sp.this_week.median_min - sp.last_week.median_min) / sp.last_week.median_min * 100) : null;
-  const toneOf = (s) => TONE[deltaTone(s.pct, s.better)];
-  const tiles = [
-    { label: "Leads", value: (k.leads || 0).toLocaleString("en-IN"), sub: vsLastWeek(k.leads_change), spark: leadsByDay, pct: k.leads_change, better: "up" },
-    cost,
-    { label: "Spent", value: inr(k.spend || 0), sub: vsLastWeek(k.spend_change), spark: spendByDay, pct: k.spend_change, better: "down" },
-    sp && sp.this_week.leads > 0
-      ? { label: "Typical first reply", value: mins(sp.this_week.median_min), pct: replyChange, better: "down",
-          sub: `${sp.this_week.within_5_pct}% within 5 min${sp.last_week.within_5_pct != null && sp.last_week.leads ? ` · last week ${sp.last_week.within_5_pct}%` : ""}` }
-      : { label: "Typical first reply", value: "—", sub: "no leads this week yet" },
-  ];
   // The mascot greets with a line that fits the moment: a nudge when something waits, a cheer when all is well.
   const adsWaiting = shown.filter((d) => d.c).length;
   const line = cue || (!w.count && adsWaiting
-    ? { mood: "pointing", say: adsWaiting === 1 ? "One ad needs a look. It's under Decide now." : `${adsWaiting} ads need a look. They're under Decide now.` }
+    ? { mood: "pointing", say: adsWaiting === 1 ? "One ad needs a look. It's under To do." : `${adsWaiting} ads need a look. They're under To do.` }
     : homeLine({ waiting: w.count, live: running.length, leads: k.leads || 0, taps }));
   const wide = typeof window !== "undefined" && window.innerWidth >= 1024;  // phones stack and scroll: fixed counts there
   const leadRows = wide ? Math.min(leadFit, 8) : 3;
   const runRows = wide ? Math.min(runFit, 8) : 4;
-  // Leads by day, last 14 days, from the leads already loaded.
-  const days14 = [...Array(14)].map((_, i) => new Date(Date.now() - (13 - i) * 864e5).toISOString().slice(0, 10));
-  const byDay14 = days14.map((d) => (all.data || []).filter((l) => (l.created_at || "").slice(0, 10) === d).length);
-  const max14 = Math.max(1, ...byDay14);
   const card = "flex min-h-0 flex-col overflow-hidden rounded-xl bg-surface p-4 ring-1 ring-line";
 
   return (
@@ -202,10 +146,14 @@ function Today({ t, error, onRetry, isClient, greeting }) {
           <p className="text-body-sm text-muted">{new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })} · {greeting}</p>
           <h1 id="status-h" className={cx("mt-0.5 flex items-center gap-x-2.5 whitespace-nowrap text-h2 font-semibold leading-tight", { success: "text-success", danger: "text-danger", warm: "text-warm" }[tone])}>
             <span className={cx("size-2.5 shrink-0 rounded-full", { success: "bg-success", danger: "bg-danger", warm: "bg-warm" }[tone])} aria-hidden />
-            {shown.length ? `${decisions.length === 1 ? "1 thing needs" : `${decisions.length} things need`} you` : "On track"}
+            {shown.length ? `${shown.length === 1 ? "1 thing needs" : `${shown.length} things need`} you` : "On track"}
             {shown.length > 0 && <span className="min-w-0 truncate font-normal text-strong">· {shown.map((d) => d.short).join(" · ")}</span>}
           </h1>
           <p className="mt-1 truncate text-body-sm text-muted">{sinceWords(t.since + "Z", firstVisit)}: <span className="text-ink">{day.join(", ")}.</span>{!shown.length && " Nobody is waiting and nothing needs fixing."}</p>
+          {!isClient && ov.data && (
+            <p className="mt-0.5 truncate text-body-sm text-muted">This week: <span className="text-ink">{week.join(", ")}.</span>{" "}
+              <Link to="/app/results" className="font-medium text-brand hover:underline">See the numbers</Link></p>
+          )}
         </div>
         <div className="hidden shrink-0 items-center gap-2 sm:flex">
           <p role="status" className="max-w-64 self-center rounded-xl rounded-br-sm bg-surface px-3 py-2 text-body-sm leading-snug text-strong shadow-[var(--shadow-lift)] ring-1 ring-line">{line.say}</p>
@@ -213,29 +161,9 @@ function Today({ t, error, onRetry, isClient, greeting }) {
         </div>
       </section>
 
-      {!isClient && (
-        <section aria-label="This week" className="grid shrink-0 grid-cols-2 gap-3 lg:grid-cols-4">
-          {tiles.map((s) => (
-            <div key={s.label} className="flex min-w-0 items-end justify-between gap-2 rounded-xl bg-surface px-4 py-3 ring-1 ring-line">
-              <div className="min-w-0">
-                <p className="text-xs font-medium text-muted">{s.label}<span className="font-normal"> · {s.note || "this week"}</span></p>
-                {ov.data ? <p className={cx("mt-0.5 text-h2 font-semibold tabular-nums leading-tight", s.tone || (s.pct !== undefined ? toneOf(s).text : "text-strong"))}>{s.value}</p>
-                  : <div className="mt-1 h-7 w-20 animate-pulse rounded bg-surface-2" />}
-                <p className="mt-0.5 truncate text-xs text-muted">{!ov.data ? " " : (() => {
-                  // Only the change itself is coloured (owner: "not the KPI texts just the numbers in them").
-                  const m = /^([↑↓] \d+%)(.*)$/.exec(s.sub || "");
-                  return m ? <><span className={cx("font-semibold tabular-nums", toneOf(s).text)}>{m[1]}</span>{m[2]}</> : s.sub;
-                })()}</p>
-              </div>
-              <Spark values={s.spark} label={`${s.label}, last 7 days`} stroke={toneOf(s).stroke} />
-            </div>
-          ))}
-        </section>
-      )}
-
       <div className={cx("grid min-h-0 flex-1 grid-cols-1 gap-3", !isClient && "lg:grid-cols-3")}>
-        <section aria-labelledby="decide-h" className={card}>
-          <H id="decide-h">Decide now</H>
+        <section aria-labelledby="decide-h" className={cx(card, !isClient && "lg:col-span-2")}>
+          <H id="decide-h">To do</H>
           {!shown.length ? <p className="py-2 text-sm text-muted">Nothing needs you right now. New leads and ads that need a look land here first.</p> : (
             <div className="flex min-h-0 flex-1 flex-col gap-4">
               {shown.map((d) => d.key === "reply" ? (
@@ -272,6 +200,14 @@ function Today({ t, error, onRetry, isClient, greeting }) {
                     <Act x={{ label: "Pause it", onClick: async () => { await patch(`/api/campaigns/${d.c.id}`, { status: "paused" }); setPaused((p) => ({ ...p, [d.c.id]: true })); } }} />
                   </div>
                 </div>
+              ) : d.key === "festival" ? (
+                <div key="festival" className="shrink-0">
+                  <p className="flex items-center gap-2 text-sm font-semibold text-strong"><span className="size-2 rounded-full bg-warm" aria-hidden />{fest.name} is {festWhen}</p>
+                  <div className="mt-1 flex items-center gap-2">
+                    <p className="line-clamp-2 min-w-0 flex-1 text-xs text-muted">A festival offer brings more enquiries. AIMVA writes the ad, you check it before it goes live.</p>
+                    <Act x={{ label: "Make the ad", onClick: makeFestivalAd, primary: true, icon: Sparkles }} />
+                  </div>
+                </div>
               ) : (
                 <div key="welcome" className="shrink-0">
                   <p className="flex items-center gap-2 text-sm font-semibold text-strong"><span className="size-2 rounded-full bg-warm" aria-hidden />{t.welcome_not_sent.count === 1 ? "A welcome didn't go out" : `${t.welcome_not_sent.count} welcomes didn't go out`}</p>
@@ -286,54 +222,6 @@ function Today({ t, error, onRetry, isClient, greeting }) {
             </div>
           )}
         </section>
-
-        {!isClient && (
-          <div className="flex min-h-0 flex-col gap-3">
-            <section aria-labelledby="src-h" className={cx(card, "shrink-0")}>
-              <H id="src-h">Where leads came from</H>
-              {mix.length ? (
-                <ul className="mt-1 space-y-2">
-                  {mix.slice(0, 5).map((m) => (
-                    <li key={m.src} className="grid grid-cols-[6.5rem_minmax(0,1fr)_auto] items-center gap-2.5 text-sm">
-                      <span className="truncate text-ink">{SOURCE_NAME[m.src] || m.src}</span>
-                      <span className="h-2 overflow-hidden rounded-full bg-surface-2"><span className="block h-full rounded-full bg-brand" style={{ width: `${(m.n / mixMax) * 100}%` }} /></span>
-                      <span className="text-right text-xs tabular-nums text-muted"><b className="font-semibold text-strong">{m.n}</b>{m.cpl ? ` · ${inr(m.cpl)}` : ""}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : <p className="py-1 text-sm text-muted">No leads this week yet.</p>}
-            </section>
-            <section aria-labelledby="pipe-h" className={cx(card, "shrink-0")}>
-              <H id="pipe-h" right={<Link to="/app/leads" className="text-xs font-medium text-brand hover:underline">All leads</Link>}>Pipeline</H>
-              {total > 0 ? (
-                <>
-                  <div className="mt-1 flex h-8 overflow-hidden rounded-lg">
-                    {STAGES.map(([s, label], i) => at[i] > 0 && (
-                      <Link key={s} to={`/app/leads?stage=${s}`} style={{ flexGrow: at[i] }} title={`${label}: ${at[i]}`}
-                        className={cx("flex min-w-8 basis-0 items-center justify-center text-xs font-semibold tabular-nums hover:opacity-80", STAGE_FILL[i], i >= 2 ? "text-white" : "text-strong")}>{at[i]}</Link>
-                    ))}
-                  </div>
-                  <div className="mt-1 grid grid-cols-4 text-xs text-muted">{STAGES.map(([s, label], i) => <span key={s} className="truncate">{label}{i > 0 && conv[i - 1] != null && <span className="block tabular-nums">{conv[i - 1]}% on</span>}</span>)}</div>
-                  <p className="mt-1.5 line-clamp-2 text-xs text-muted">
-                    {drop >= 0 ? <>Biggest leak: <b className="font-semibold text-strong">{STAGES[drop][1]} → {STAGES[drop + 1][1]}</b> ({conv[drop]}% move on).</> : "Too few leads yet to see where they stop."}
-                    {lost > 0 && ` ${lost} lost.`}
-                  </p>
-                </>
-              ) : <p className="py-1 text-sm text-muted">No leads yet.</p>}
-            </section>
-            <section aria-labelledby="day-h" className={cx(card, "min-h-0 flex-1 [@media(max-height:860px)]:lg:hidden")}>
-              <H id="day-h" right={<span className="text-xs text-muted">last 14 days</span>}>Leads by day</H>
-              <div className="mt-2 flex min-h-16 flex-1 items-end gap-1" role="img" aria-label={`Leads by day, last 14 days: ${byDay14.join(", ")}`}>
-                {byDay14.map((v, i) => (
-                  <div key={days14[i]} className="flex h-full min-w-0 flex-1 flex-col justify-end" title={`${new Date(days14[i]).toLocaleDateString(undefined, { day: "numeric", month: "short" })}: ${plural(v, "lead")}`}>
-                    <div className={cx("rounded-t", i >= 7 ? "bg-brand" : "bg-brand/35")} style={{ height: `${Math.max(v ? 6 : 2, (v / max14) * 100)}%` }} />
-                  </div>
-                ))}
-              </div>
-              <div className="mt-1 flex justify-between text-xs text-muted"><span>Last week</span><span>This week</span></div>
-            </section>
-          </div>
-        )}
 
         {!isClient && (
           <section aria-labelledby="run-h" className={card}>
@@ -362,48 +250,33 @@ function Today({ t, error, onRetry, isClient, greeting }) {
         )}
       </div>
 
-      {!isClient && (
-        <button type="button" onClick={() => window.dispatchEvent(new CustomEvent("aimva:palette"))}
-          className="flex h-10 shrink-0 items-center gap-2 rounded-xl bg-surface px-4 text-left text-sm text-muted ring-1 ring-line hover:ring-line-strong">
-          <Sparkles className="size-4 text-brand" aria-hidden />Ask in any language, the way you'd tell a friend
-          <kbd className="ml-auto text-xs">⌘K</kbd>
-        </button>
-      )}
+      {!isClient && <AskBox hasPage={hasPage} waiting={w.count} modules={modules} chips={false} />}
     </div>
   );
 }
 
 const STARTS = [
-  { to: "/app/pages?view=prompt", label: "New page", icon: Globe, hint: "A landing page with a lead form" },
-  { to: "/app/pictures?view=prompt", label: "New picture", icon: ImageIcon, hint: "An ad picture or poster" },
-  { to: "/app/videos?view=prompt", label: "New video", icon: Video, hint: "A short promo video" },
-  { to: "/app/calls?view=prompt", label: "Call assistant", icon: AudioLines, hint: "Calls back every new lead" },
+  { to: "/app/pages?view=prompt", label: "A page", icon: Globe, hint: "A landing page with a lead form" },
+  { to: "/app/pictures?view=prompt", label: "A picture", icon: ImageIcon, hint: "An ad picture or poster" },
+  { to: "/app/videos?view=prompt", label: "A video", icon: Video, hint: "A short promo video" },
+  { to: "/app/calls?view=prompt", label: "A call assistant", icon: AudioLines, hint: "Calls back every new lead" },
 ];
 
-/** A brand-new account's first screen: no side bar, one clear way in (owner, 2026-11-29). The side bar comes once
- *  they start something; "Show all pages" opens it straight away for anyone who wants to look around. */
-function StartScreen({ first, onLaunch, onBrowse }) {
+/** A brand-new account's first screen: one box (owner, 2026-12-13). A link or one sentence builds the page, ad drafts and
+ *  replies, and ends on "You're live, share this link". Making just one thing stays a small link row underneath. */
+function StartScreen({ first, onBrowse }) {
   const videoOn = useVideoOn();
   const starts = STARTS.filter((x) => videoOn === true || !x.to.startsWith("/app/videos"));
   return (
     <div className="mx-auto flex min-h-[calc(100dvh-9rem)] max-w-3xl flex-col justify-center py-6">
-      <h1 className="text-center text-h1 font-semibold leading-tight text-strong">What do you want to start, {first}?</h1>
-      <p className="mt-2 text-center text-body-lg text-muted">Pick one, or just describe it below. You can attach a picture or a document.</p>
-      <div className="mt-8 flex justify-center">
-        <Link to="/app/campaigns?view=prompt" className="btn-primary h-12 px-6 text-base"><Plus className="size-5" /> Create new campaign</Link>
-      </div>
-      <div className={cx("mt-6 grid grid-cols-2 gap-3", starts.length === 4 ? "sm:grid-cols-4" : "sm:grid-cols-3")}>
-        {starts.map((x) => (
-          <Link key={x.to} to={x.to} className="group rounded-xl bg-surface p-4 ring-1 ring-line hover:ring-field">
-            <x.icon className="size-5 text-muted group-hover:text-strong" />
-            <span className="mt-3 block text-sm font-semibold text-strong">{x.label}</span>
-            <span className="mt-0.5 block text-xs text-muted">{x.hint}</span>
-          </Link>
-        ))}
-      </div>
-      <div className="mt-10 lg:w-2/3 lg:pr-10"><AskBox hasPage={false} waiting={0} modules={[]} /></div>
+      <h1 className="text-center text-h1 font-semibold leading-tight text-strong">Let's get you customers, {first}</h1>
+      <p className="mt-2 text-center text-body-lg text-muted">Paste your website or Instagram link, or say what you sell in one line. AIMVA does the rest.</p>
+      <div className="mt-8"><LaunchCard /></div>
       <div className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm">
-        <button type="button" onClick={onLaunch} className="inline-flex items-center gap-1.5 font-medium text-brand hover:underline"><Sparkles className="size-4" /> Let AIMVA set it all up from my website</button>
+        <span className="text-muted">Or make one thing:</span>
+        {[{ to: "/app/campaigns?view=prompt", label: "An ad" }, ...starts].map((x) => (
+          <Link key={x.to} to={x.to} className="font-medium text-brand hover:underline">{x.label}</Link>
+        ))}
         <button type="button" onClick={onBrowse} className="font-medium text-muted hover:text-strong hover:underline">Show all pages</button>
       </div>
     </div>
@@ -442,12 +315,7 @@ function Dashboard() {
   if (ob && ob.started === false && !isClient) {
     return (
       <>
-        <StartScreen first={first} onLaunch={() => setLaunch(true)}
-          onBrowse={async () => { onboarding.setData({ ...ob, started: true }); }} />
-        <Modal open={launch} onClose={() => setLaunch(false)} title="Launch something new" wide>
-          <p className="-mt-1 mb-4 text-sm text-muted">One link or sentence. AIMVA builds the page, ad drafts, call-back assistant and follow-ups. Ads always wait for you.</p>
-          <LaunchCard />
-        </Modal>
+        <StartScreen first={first} onBrowse={async () => { onboarding.setData({ ...ob, started: true }); }} />
       </>
     );
   }
@@ -483,7 +351,8 @@ function Dashboard() {
         </>
       ) : (
         <>
-          <Today t={data} error={error} onRetry={reload} isClient={isClient} greeting={`${greet}, ${first}`} />
+          <Today t={data} error={error} onRetry={reload} isClient={isClient} greeting={`${greet}, ${first}`}
+            hasPage={(sites.data || []).length > 0} modules={active?.modules || []} />
         </>
       )}
 

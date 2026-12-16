@@ -276,7 +276,7 @@ export default function Settings() {
         actions={<Link to="/app/brand" className="btn-ghost"><Palette className="size-4" /> Brand kit</Link>} />
       <div className="mb-6"><Tabs value={tab} onChange={(v) => setParams({ tab: v })} tabs={[{ value: "profile", label: "Profile" }, { value: "team", label: "Team" }, ...(isClient ? [] : [{ value: "integrations", label: "Accounts" }]), ...(owner ? [{ value: "providers", label: "AI providers" }] : [])]} /></div>
       {tab === "profile" && !isClient && <div className="mb-6"><PlanLine /></div>}
-      {tab === "profile" && !isClient && <div className="mb-6 space-y-2"><AgentSwitch kind="lead_alerts" title="Lead alerts" text="Email me the moment a new lead arrives, with a one-tap WhatsApp reply." /><PhoneAlerts /></div>}
+      {tab === "profile" && !isClient && <DoesForMe />}
       {tab === "profile" ? <Profile /> : tab === "team" ? <TeamPanel /> : tab === "providers" ? <Suspense fallback={<ListSkeleton />}><ProvidersPanel /></Suspense> : isClient ? <Profile /> : <Integrations dev={dev} />}
       {user?.is_admin && tab === "profile" && (
         <label className="mt-8 flex items-center justify-between gap-4 rounded-lg border border-line p-4 text-sm">
@@ -286,5 +286,20 @@ export default function Settings() {
       )}
       <p className="mt-10 flex items-center gap-2 text-xs text-muted"><Chip>v1.0</Chip> AIMVA</p>
     </div>
+  );
+}
+
+/** "What AIMVA does for me" (owner, 2026-12-13): every job AIMVA does by itself, named by what it does, on one list. */
+function DoesForMe() {
+  return (
+    <section aria-labelledby="does-h" className="mb-6 space-y-2">
+      <h2 id="does-h" className="text-sm font-semibold text-strong">What AIMVA does for me</h2>
+      <AgentSwitch kind="concierge" title="Reply to new leads for me" text="A WhatsApp hello within seconds, then a follow-up on day 2 and day 7 until they answer." />
+      <AgentSwitch kind="autopilot" title="Pause ads that waste money" modes={{ suggest: "Just tell me", auto: "Do it for me" }} text="Checks your ads every morning." />
+      <AgentSwitch kind="lead_alerts" title="Tell me about every new lead" text="Email me the moment a new lead arrives, with a one-tap WhatsApp reply." />
+      <AgentSwitch kind="weekly_report" title="Send me a weekly summary" text="Every Monday: enquiries, money spent and what to do next." />
+      <AgentSwitch kind="page_fixer" title="Tidy every new page" text="Fixes small things like missing titles and unreadable buttons. Never changes your words or prices." />
+      <PhoneAlerts />
+    </section>
   );
 }

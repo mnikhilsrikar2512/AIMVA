@@ -27,6 +27,42 @@ Webhooks (WhatsApp, Twilio) need a public URL. Locally, use `cloudflared tunnel 
 6. Each user saves their Google Ads customer ID (10 digits) as `ads_customer_id`, plus `ads_login_customer_id` when they reach the account through a manager account, via `PATCH /api/integrations/google/meta`.
 7. Publish creates a budget and a **paused** Search campaign. The owner adds ad groups, keywords and ads in Google Ads and switches it on there or in AIMVA. Sync pulls lifetime spend, impressions and clicks. Override the API version with `GOOGLE_ADS_API_VERSION` (default `v21`) when Google retires it.
 
+### Google Ads test account (try publishing without spending)
+
+Google Ads test accounts take budgets and campaigns like a real account, but never show ads or charge. A developer
+token that only has Test access (still waiting for Google's review) already works on them.
+
+1. **Developer token.** Sign in to a real (production) Google Ads manager account, open **Admin → API Center**, fill in
+   the form and copy the developer token. "Test access" or "pending" is fine for test accounts.
+2. **Test manager account.** Open the "Create a test manager account" link on Google's page
+   (developers.google.com/google-ads/api/docs/best-practices/test-accounts), signed in with a Google account that is
+   *not* linked to your real manager account. Click **New Google Ads Account** and check the red **Test account** label
+   before you submit. Copy its 10-digit id (top right).
+3. **Test client account.** Inside the test manager: **Accounts → + → Create new account**. Every account made there is
+   a test account. Copy its 10-digit id.
+4. **OAuth client.** In Google Cloud (same project as `GOOGLE_CLIENT_ID`, or a new one) enable the **Google Ads API**.
+   Use the existing OAuth client or make a **Desktop app** client.
+5. **Refresh token.** In the OAuth 2.0 Playground (developers.google.com/oauthplayground): gear icon → "Use your own
+   OAuth credentials" → paste the client id and secret. Pick the scope `https://www.googleapis.com/auth/adwords`, sign in
+   as the test manager's Google account, then **Exchange authorization code for tokens** and copy the refresh token.
+   (With a Web client, add `https://developers.google.com/oauthplayground` as a redirect URI first.)
+6. Put them in `backend/.env`:
+   ```
+   GOOGLE_ADS_SANDBOX_DEVELOPER_TOKEN=...
+   GOOGLE_ADS_SANDBOX_REFRESH_TOKEN=1//...
+   GOOGLE_ADS_SANDBOX_LOGIN_CUSTOMER_ID=1234567890   # test manager
+   GOOGLE_ADS_SANDBOX_CUSTOMER_ID=9876543210         # test client
+   # only if the client from step 4 isn't GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET:
+   GOOGLE_ADS_SANDBOX_CLIENT_ID=...
+   GOOGLE_ADS_SANDBOX_CLIENT_SECRET=...
+   ```
+7. From `backend/`: `.venv/bin/python scripts/google_ads_sandbox.py`. It runs the app's own publish (budget + paused
+   Search campaign) and sync, prints the resource names, and tells you the `--delete` command to clean up. Nothing goes
+   into AIMVA's database, and it refuses to run with `ENVIRONMENT=production`.
+
+If Google answers that the API version is unsupported, set `GOOGLE_ADS_API_VERSION` to the current one (Google keeps
+each version for about a year).
+
 ## LinkedIn (Campaign Manager)
 
 1. At https://www.linkedin.com/developers, create an app and request the **Advertising API** product.

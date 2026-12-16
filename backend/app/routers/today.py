@@ -30,6 +30,13 @@ def _since(raw: Optional[str], now: datetime) -> datetime:
     return max(now - timedelta(days=30), min(t, now))
 
 
+def _festival() -> Optional[dict]:
+    """The next festival within 10 days, for Home's "make the ad" card (owner, 2026-12-13); None when there's none."""
+    from ..ad_insights import upcoming
+    soon = upcoming(days=10)
+    return {"name": soon[0][0], "days": soon[0][1]} if soon else None
+
+
 def _brief(l: Lead, act: dict) -> dict:
     a = act.get(l.id, {})
     return {"id": l.id, "name": l.name or l.phone or l.email or "Someone", "source": l.source, "phone": l.phone,
@@ -114,4 +121,5 @@ def today(since: Optional[str] = None, user: User = Depends(current_user), db: S
         "calls": calls,
         "later": {"follow_ups": due, "calls": scheduled_calls},
         "speed": _speed(db, uid, now),
+        "festival": _festival(),
     }

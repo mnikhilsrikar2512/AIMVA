@@ -13,7 +13,7 @@ def captcha_on(monkeypatch):
 
 
 def _signup(client, **extra):
-    return client.post("/api/auth/signup", json={"name": "A", "email": "a@example.com", "password": PASSWORD, **extra})
+    return client.post("/api/auth/signup", json={"accept_terms": True, "name": "A", "email": "a@example.com", "password": PASSWORD, **extra})
 
 
 def test_off_by_default(client):

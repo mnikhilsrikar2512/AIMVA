@@ -160,7 +160,7 @@ export function ForYou({ className }) {
       </button>
       <SheetContent className="max-w-[400px]">
         <div className="border-b border-line px-4 py-3 pr-12">
-          <SheetTitle>For you</SheetTitle>
+          <SheetTitle>To do</SheetTitle>
           <SheetDescription className="sr-only">What needs you and what AIMVA did for you.</SheetDescription>
         </div>
         <Tabs value={tab} onValueChange={(v) => { setTab(v); if (v !== "updates") { const now = new Date().toISOString(); writeSeen(seenKey, now); setSeenAt(now); } }} className="flex min-h-0 flex-1 flex-col">

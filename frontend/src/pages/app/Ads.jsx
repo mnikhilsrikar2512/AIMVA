@@ -19,6 +19,7 @@ import { del, get, patch, post } from "../../lib/api";
 import { useAction, useApi } from "../../lib/hooks";
 import { useAuth } from "../../lib/auth";
 import { adPlatformOn } from "../../lib/modules";
+import { claimWarnings } from "../../lib/claims";
 
 const PLATFORMS = { meta: "Meta", google: "Google", linkedin: "LinkedIn" };
 const STATUS = { draft: "Draft", paused: "Paused", active: "Running" };
@@ -187,7 +188,7 @@ export default function Ads() {
             <IconButton label="Don't use it" onClick={() => setMedia(null)}><X className="size-4" /></IconButton>
           </div>
         )}
-        <ModulePrompt key={platform} moduleKey="campaigns" given={given.current} busy={busy} submitLabel="Draft the campaign" onSubmit={draft}
+        <ModulePrompt key={platform} moduleKey="campaigns" given={given.current} busy={busy} submitLabel="Make the ad" onSubmit={draft}
           outcome={`You'll get a ${PLATFORMS[platform]} campaign with the ad, the area and a daily budget. Nothing is spent until you press Launch.`}
           secondary={campaigns.length > 0 && <button type="button" className="font-medium text-brand hover:underline" onClick={() => { setSelId(sel?.id || campaigns[0].id); setView("work"); }}>Back to my campaigns</button>} />
         <AdInsights />
@@ -267,7 +268,19 @@ export default function Ads() {
               <Setting label="Ages" value={`${t.age_min || 18}-${t.age_max || 65}`} shown={`${t.age_min || 18} to ${t.age_max || 65}`}
                 onSave={(v) => { const m = v.match(/(\d{2})\D+(\d{2})/); if (m) setTarget({ age_min: Number(m[1]), age_max: Number(m[2]) }); }} />
               <Setting label="Headline" value={cr.headline} onSave={setCreative("headline")} />
+              {platform === "meta" && !cr.video_url && (
+                <Setting label="Other headlines" value={(cr.headlines || []).join("; ")} placeholder="Up to 4 more, split with ;  Meta tries each and keeps the best"
+                  onSave={(v) => save({ creative: { ...cr, headlines: v.split(";").map((h) => h.trim()).filter(Boolean).slice(0, 4) } })} />
+              )}
               <Setting label="Text" value={cr.text} onSave={setCreative("text")} />
+              {platform === "meta" && (
+                <Setting label="Hashtags" value={(cr.hashtags || []).join(" ")} placeholder="Added for you at launch"
+                  onSave={(v) => save({ creative: { ...cr, hashtags: v.split(/[\s,]+/).map((h) => h.replace(/^#*/, "")).filter(Boolean).slice(0, 8).map((h) => `#${h}`) } })} />
+              )}
+              {platform === "google" && (
+                <Setting label="Search words" value={(cr.keywords || []).join(", ")} placeholder="Added for you at launch"
+                  onSave={(v) => save({ creative: { ...cr, keywords: v.split(",").map((k) => k.trim()).filter(Boolean).slice(0, 20) } })} />
+              )}
               <Setting label="Button" value={cr.cta} onSave={setCreative("cta")} />
               <div className="grid grid-cols-[9rem_1fr] gap-3 border-b border-line py-2.5 text-sm">
                 <dt className="text-muted">Sends people to</dt>
@@ -289,6 +302,32 @@ export default function Ads() {
                       onClick={() => save({ lead_form: { ...(sel.lead_form || {}), call_back: !sel.lead_form?.call_back } })}>
                       {sel.lead_form?.call_back ? "Turn off" : "Turn on"}
                     </button>
+                  </dd>
+                </div>
+              )}
+              {platform === "meta" && (
+                <div className="grid grid-cols-[9rem_1fr] gap-3 border-b border-line py-2.5 text-sm">
+                  <dt className="text-muted">Reach more people</dt>
+                  <dd className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2">
+                    <span className="text-strong">{t.widen
+                      ? "On: your area stays, and ads can also reach people outside the ages and interests you picked if they are likely to reply"
+                      : "Off: ads show only to the ages and interests you picked"}</span>
+                    <button type="button" className="text-xs font-medium text-brand hover:underline" onClick={() => setTarget({ widen: !t.widen })}>
+                      {t.widen ? "Turn off" : "Turn on"}
+                    </button>
+                  </dd>
+                </div>
+              )}
+              {sel.lead_form?.variant_results?.headlines?.length > 1 && (
+                <div className="grid grid-cols-[9rem_1fr] gap-3 border-b border-line py-2.5 text-sm">
+                  <dt className="text-muted">What's working</dt>
+                  <dd className="space-y-1 px-2">
+                    {sel.lead_form.variant_results.headlines.map((h, i) => (
+                      <div key={i} className="flex justify-between gap-3">
+                        <span className={i === 0 ? "font-medium text-strong" : "text-strong"}>{h.text || "Headline"}</span>
+                        <span className="shrink-0 text-muted">{h.leads} leads · {h.clicks} clicks · {rupees(h.spend)}</span>
+                      </div>
+                    ))}
                   </dd>
                 </div>
               )}
@@ -319,6 +358,16 @@ export default function Ads() {
           <>
             <p className="text-sm text-ink">This starts spending up to <b className="tabular-nums text-strong">{rupees(sel.daily_budget)} a day</b> (about <span className="tabular-nums">{rupees(sel.daily_budget * 30)}</span> a month) from your {PLATFORMS[platform]} account. You can pause it any time.</p>
             {platform === "meta" && !integ?.meta?.ad_account_id && <p className="mt-3 text-sm text-warm">Choose which Meta ad account to use first, from ⋯ → Choose the ad account.</p>}
+            {(() => {
+              const warn = claimWarnings(sel.creative?.headline, sel.creative?.text, sel.creative?.description);
+              return warn.length > 0 && (
+                <div role="note" className="mt-4 rounded-lg bg-warm-soft px-4 py-3 text-sm text-warm">
+                  <p className="font-semibold">Check these claims before you launch</p>
+                  <ul className="mt-1 list-disc space-y-1 pl-5">{warn.map((w) => <li key={w}>{w}</li>)}</ul>
+                  <p className="mt-1">You're responsible for what your ad says. Edit the ad if you can't back it up.</p>
+                </div>
+              );
+            })()}
             <div className="mt-5 flex justify-end gap-2">
               <Button variant="subtle" onClick={() => setLaunching(false)}>Not now</Button>
               <Button variant="accent" busy={acting} disabled={platform === "meta" && !integ?.meta?.ad_account_id} onClick={launch}>Spend {rupees(sel.daily_budget)} a day</Button>

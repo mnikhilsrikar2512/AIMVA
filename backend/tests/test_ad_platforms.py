@@ -15,10 +15,13 @@ LI = ad_platforms.LINKEDIN
 
 
 @pytest.fixture
-def google(db, monkeypatch):
+def google(db, monkeypatch, mock_http):
     monkeypatch.setattr(settings, "google_ads_developer_token", "DEVTOKEN")
     connect(db, "owner@example.com", "google", {"access_token": "gtok"},
             {"ads_customer_id": "123-456-7890", "ads_login_customer_id": "999-000-1111"})
+    return {"group": mock_http.post(f"{G}/customers/1234567890/adGroups:mutate").respond(
+                json={"results": [{"resourceName": "customers/1234567890/adGroups/5"}]}),
+            "words": mock_http.post(f"{G}/customers/1234567890/adGroupCriteria:mutate").respond(json={"results": []})}
 
 
 @pytest.fixture
@@ -42,6 +45,9 @@ def test_google_publish_creates_a_paused_search_campaign(auth_client, google, mo
     create = json.loads(camp.calls[0].request.content)["operations"][0]["create"]
     assert create["status"] == "PAUSED" and create["campaignBudget"].endswith("/77") and create["advertisingChannelType"] == "SEARCH"
     assert auth_client.post(f"/api/campaigns/{c['id']}/publish").status_code == 400  # not twice
+    assert json.loads(google["group"].calls[0].request.content)["operations"][0]["create"]["campaign"].endswith("/88")
+    ops = json.loads(google["words"].calls[0].request.content)["operations"]
+    assert ops and ops[0]["create"]["keyword"]["matchType"] == "PHRASE" and ops[0]["create"]["adGroup"].endswith("/5")
 
 
 def test_google_turn_on_and_sync(auth_client, google, mock_http):

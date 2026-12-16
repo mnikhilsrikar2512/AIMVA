@@ -270,16 +270,35 @@ document.querySelectorAll('form[data-aimva-lead]').forEach(function(f){{
 
 
 def _tracking(b: Brief) -> str:
-    out = ""
+    """The owner's Meta Pixel / GA4 tags, loaded only after the visitor taps Accept on a small cookie banner
+    (DPDP consent; the choice is kept in localStorage). Accept and Decline look the same on purpose (no dark pattern)."""
+    load = ""
     if b.meta_pixel_id:
-        out += ("<script>!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};"
-                "if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;"
-                "s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');"
-                f"fbq('init','{b.meta_pixel_id}');fbq('track','PageView');</script>")
+        pid = json.dumps(str(b.meta_pixel_id))
+        load += ("!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};"
+                 "if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;"
+                 "s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');"
+                 f"fbq('init',{pid});fbq('track','PageView');")
     if b.ga4_id:
-        out += (f'<script async src="https://www.googletagmanager.com/gtag/js?id={b.ga4_id}"></script>'
-                f"<script>window.dataLayer=window.dataLayer||[];function gtag(){{dataLayer.push(arguments);}}gtag('js',new Date());gtag('config','{b.ga4_id}');</script>")
-    return out
+        gid = json.dumps(str(b.ga4_id))
+        load += ("var g=document.createElement('script');g.async=true;g.src='https://www.googletagmanager.com/gtag/js?id='+encodeURIComponent(" + gid + ");"
+                 "document.head.appendChild(g);window.dataLayer=window.dataLayer||[];window.gtag=function(){dataLayer.push(arguments);};"
+                 f"gtag('js',new Date());gtag('config',{gid});")
+    if not load:
+        return ""
+    btn = "padding:8px 16px;border-radius:8px;border:1px solid #111;background:#fff;color:#111;font:inherit;cursor:pointer;min-height:44px"
+    return ("<script>(function(){var K='aimva_site_consent';function load(){" + load + "}"
+            "var v=null;try{v=localStorage.getItem(K)}catch(e){}if(v==='yes'){load();return}if(v==='no')return;"
+            "function show(){var p=location.pathname.indexOf('/s/')===0?location.pathname.split('/').slice(0,3).join('/')+'/privacy':'/privacy';"
+            "var d=document.createElement('div');d.setAttribute('role','region');d.setAttribute('aria-label','Cookie choice');"
+            "d.style.cssText='position:fixed;left:12px;right:12px;bottom:12px;z-index:2147483000;max-width:560px;margin:0 auto;background:#fff;color:#111;"
+            "border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.25);padding:14px 16px;font:15px/1.45 system-ui,sans-serif;display:flex;flex-wrap:wrap;gap:10px;align-items:center';"
+            "d.innerHTML='<span style=\"flex:1 1 240px\">We use cookies to count visits and measure our ads, only if you agree. "
+            "<a href=\"'+p+'\" style=\"color:inherit;text-decoration:underline\">Privacy</a></span>"
+            f"<button type=\"button\" data-c=\"no\" style=\"{btn}\">Decline</button><button type=\"button\" data-c=\"yes\" style=\"{btn}\">Accept</button>';"
+            "d.addEventListener('click',function(e){var c=e.target.getAttribute&&e.target.getAttribute('data-c');if(!c)return;"
+            "try{localStorage.setItem(K,c)}catch(x){}d.remove();if(c==='yes')load()});document.body.appendChild(d)}"
+            "if(document.body)show();else document.addEventListener('DOMContentLoaded',show)})();</script>")
 
 
 def _embed(db: Session, user_id: int, ref: str, max_side: int = 1600) -> str:
@@ -1583,6 +1602,8 @@ def with_nav(html: str, s: Site, current: str = "", base: str = "") -> str:
         html = _CALLBACK_LABEL.sub("", html)  # no phone line yet: don't promise a call within a minute
     html = site_looks.add_look(add_style(html, style_of(s), settings.public_url), site_looks.look_of(s))  # the look, animations and the owner's motion style, added when served so every page gets the latest
     html = _with_notice(html, s)
+    from .. import site_seo  # canonical, link-preview tags and a LocalBusiness record, for search engines
+    html = site_seo.add(html, s, current)
     from ..site_talk import button_html  # "Ask us": talk to the business by voice or text (owner, 2026-12-05)
     html = re.sub(r"</body>", lambda m: button_html(s) + m.group(0), html, count=1, flags=re.I) if re.search(r"</body>", html, re.I) else html + button_html(s)
     nav = nav_html(s, current, base)

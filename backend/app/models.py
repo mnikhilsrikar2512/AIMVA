@@ -30,6 +30,9 @@ class User(Base):
     kind: Mapped[str] = mapped_column(String(20), default="person", server_default="person")
     require_approval: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")  # client signs off before publishing
     onboarding_answers: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")  # sign-up questions, see onboarding.py
+    # Which Terms/Privacy version they agreed to at sign-up, and when (proof of consent; auth.TERMS_VERSION)
+    terms_version: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    terms_accepted_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 

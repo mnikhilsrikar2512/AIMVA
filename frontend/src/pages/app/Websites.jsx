@@ -852,7 +852,7 @@ export default function Websites() {
             const s = await post("/api/sites", b);
             showSite(s);
             reload();
-            if (s.auto_fixed?.length) toast(`Page Fixer tidied ${s.auto_fixed.length} thing${s.auto_fixed.length === 1 ? "" : "s"}`, { description: s.auto_fixed.join(" · ") });
+            if (s.auto_fixed?.length) toast(`Tidied ${s.auto_fixed.length} thing${s.auto_fixed.length === 1 ? "" : "s"}`, { description: s.auto_fixed.join(" · ") });
           }, "Page ready. Click anything on it to change it.")} />
         </Card>
       )}

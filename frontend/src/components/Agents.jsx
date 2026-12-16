@@ -51,7 +51,10 @@ const PLATFORMS = [["meta", "Meta"], ["google", "Google"], ["linkedin", "LinkedI
 export function LaunchCard({ initialWhat = "" } = {}) {
   const { data: docs } = useApi("/api/references?kind=document", []);
   const { user } = useAuth();
-  const [f, setF] = useState({ what: initialWhat, reference_id: "", monthly_budget: "", platforms: ["meta"], publish: false });
+  // One box first (owner, 2026-12-13): brochure, budget and platforms wait under "More options"; the page goes live by
+  // default so the owner ends with a link to share. Ads still never go live without them.
+  const [f, setF] = useState({ what: initialWhat, reference_id: "", monthly_budget: "", platforms: ["meta"], publish: true });
+  const [more, setMore] = useState(false);
   const [job, setJob] = useState(null);
   const [busy, setBusy] = useState(false);
   useAgentEvents((d) => { if (job && d.job.id === job.id) setJob(d.job); });
@@ -99,7 +102,7 @@ export function LaunchCard({ initialWhat = "" } = {}) {
               onChange={(e) => setF({ ...f, what: e.target.value })}
               placeholder="yourwebsite.com, or “3 BHK flats in Kokapet from ₹1.2 Cr, ready by 2027”" />
           </div>
-          <div className="grid gap-3 sm:grid-cols-3">
+          {more && <div className="grid gap-3 sm:grid-cols-3">
             <Select  value={f.reference_id} onChange={(e) => setF({ ...f, reference_id: e.target.value })} aria-label="Brochure">
               <option value="">No brochure</option>
               {docs.map((d) => <option key={d.id} value={d.id}>{d.filename}</option>)}
@@ -118,18 +121,22 @@ export function LaunchCard({ initialWhat = "" } = {}) {
                 );
               })}
             </div>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          </div>}
+          {more && <div className="flex flex-wrap items-center justify-between gap-3">
             <label className="flex items-center gap-2 text-sm text-ink">
               <input type="checkbox" className="size-4 accent-brand" checked={f.publish} onChange={(e) => setF({ ...f, publish: e.target.checked })} />
               Put the page live straight away <span className="text-muted">(ads always wait for you)</span>
             </label>
+          </div>}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <button type="button" className="text-sm font-medium text-muted hover:text-strong hover:underline" aria-expanded={more} onClick={() => setMore((m) => !m)}>{more ? "Fewer options" : "More options"}</button>
             <Button type="submit" busy={busy}><Bot className="size-4" /> Do it for me</Button>
           </div>
         </form>
       ) : (
         <div className="relative mt-5">
           <Steps steps={job.steps || []} running={running} />
+          {job.status === "done" && job.result?.live && job.result?.site_url && <LiveLink url={job.result.site_url} />}
           {job.status === "done" && job.result?.next?.length > 0 && (
             <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease }} className="mt-5 rounded-2xl bg-surface-2/70 p-4">
               <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Left for you</p>
@@ -149,6 +156,21 @@ export function LaunchCard({ initialWhat = "" } = {}) {
         </div>
       )}
     </Card>
+  );
+}
+
+/** The launch's payoff: the page is live, here is the link to share (WhatsApp first: where owners' customers are). */
+function LiveLink({ url }) {
+  const copy = async () => { try { await navigator.clipboard.writeText(url); toast("Link copied."); } catch { toast.error("Couldn't copy. Select the link and copy it."); } };
+  return (
+    <div className="mt-5 rounded-2xl bg-success/10 p-4 ring-1 ring-success/30">
+      <p className="font-semibold text-strong">You're live. Share this link</p>
+      <p className="mt-1 break-all text-sm"><a href={url} target="_blank" rel="noreferrer" className="font-medium text-brand hover:underline">{url}</a></p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <a className="btn-primary btn-sm" href={`https://wa.me/?text=${encodeURIComponent(url)}`} target="_blank" rel="noreferrer">Share on WhatsApp</a>
+        <button type="button" className="btn-subtle btn-sm" onClick={copy}>Copy link</button>
+      </div>
+    </div>
   );
 }
 
@@ -201,7 +223,7 @@ export function FollowUps({ leadId }) {
   const done = { sent: "Sent", drafted: "Not sent yet", failed: "Not sent" };
   return (
     <div className="rounded-2xl bg-surface-2/60 px-3 py-2.5 text-xs">
-      <p className="mb-1 flex items-center gap-1.5 font-semibold text-strong"><Bot className="size-3.5 text-brand" /> Lead Concierge</p>
+      <p className="mb-1 flex items-center gap-1.5 font-semibold text-strong"><Bot className="size-3.5 text-brand" /> Reply to new leads for me</p>
       <ul className="space-y-0.5 text-muted">
         {data.map((f) => (
           <li key={f.step} className="flex justify-between gap-2">
