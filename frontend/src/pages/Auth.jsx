@@ -5,7 +5,7 @@ import { Eye, EyeOff, Info, MailCheck } from "lucide-react";
 import { toast } from "sonner";
 import { Logo } from "../components/Logo";
 import { DotField } from "../components/DotField";
-import { Button, Field, Notice } from "../components/ui";
+import { Button, Checkbox, Field, Notice } from "../components/ui";
 import { get, post } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { rememberSignupHint } from "../lib/signupHint";
@@ -139,6 +139,9 @@ function GoogleButton({ label }) {
         <GoogleMark />
         {going ? "Opening Google…" : label}
       </a>
+      <p className="mt-2 text-center text-xs text-muted">
+        By continuing with Google you agree to the <Link to="/terms" target="_blank" className="underline underline-offset-2 hover:text-strong">Terms</Link> and <Link to="/privacy" target="_blank" className="underline underline-offset-2 hover:text-strong">Privacy policy</Link>.
+      </p>
       <div className="mt-6 flex items-center gap-3 text-xs text-muted" role="separator">
         <span className="h-px flex-1 bg-line-strong" />or use your email<span className="h-px flex-1 bg-line-strong" />
       </div>
@@ -208,6 +211,7 @@ export function LoginPage() {
 
 export function SignupPage() {
   const [form, setForm] = useState({ name: "", email: "", company: "", password: "" });
+  const [agree, setAgree] = useState(false);  // unticked by default: DPDP wants a clear yes (backend stores the version)
   const [captcha, setCaptcha] = useState("");
   const [tries, setTries] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -219,10 +223,11 @@ export function SignupPage() {
 
   const submit = async (e) => {
     e.preventDefault();
+    if (!agree) { setError("Please tick the box to agree to the Terms and Privacy Policy."); return; }
     setBusy(true);
     setError("");
     try {
-      const d = await post("/api/auth/signup", { ...form, captcha });
+      const d = await post("/api/auth/signup", { ...form, captcha, accept_terms: true });
       devNotice(d.dev_code);
       navigate(`/verify?email=${encodeURIComponent(form.email)}`);
     } catch (err) {
@@ -259,11 +264,10 @@ export function SignupPage() {
           <StrengthBar pw={form.password} />
         </Field>
         <Captcha onToken={setCaptcha} resetKey={tries} />
+        <Checkbox checked={agree} onChange={setAgree} label={<>
+          I agree to the <Link to="/terms" target="_blank" className="underline underline-offset-2">Terms</Link> and have read the <Link to="/privacy" target="_blank" className="underline underline-offset-2">Privacy policy</Link>.
+        </>} />
         <Button type="submit" busy={busy} className="h-11 w-full">Create account</Button>
-        <p className="text-center text-xs leading-relaxed text-muted">
-          By creating an account you agree to the <Link to="/terms" target="_blank" className="underline underline-offset-2 hover:text-strong">Terms</Link> and
-          confirm you've read the <Link to="/privacy" target="_blank" className="underline underline-offset-2 hover:text-strong">Privacy policy</Link>.
-        </p>
       </form>
     </Shell>
   );

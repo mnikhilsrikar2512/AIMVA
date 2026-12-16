@@ -306,3 +306,25 @@ export function Notice({ tone = "amber", icon: Icon, children, action }) {
     </div>
   );
 }
+
+/** Shared list paging (2026-12-07): splits a list into pages of `size`; `page` resets when `resetKey` changes. */
+export function usePaged(items, size = 25, resetKey = "") {
+  const [page, setPage] = useState(0);
+  const [key, setKey] = useState(resetKey);
+  if (key !== resetKey) { setKey(resetKey); setPage(0); }
+  const pages = Math.max(1, Math.ceil(items.length / size));
+  const p = Math.min(page, pages - 1);
+  return { items: items.slice(p * size, p * size + size), page: p, pages, setPage };
+}
+
+/** "Previous · Page 2 of 5 · Next" under a list. Shows nothing when everything fits on one page. */
+export function Pager({ page, pages, setPage, className }) {
+  if (pages <= 1) return null;
+  return (
+    <nav aria-label="Pages" className={cx("flex items-center justify-center gap-3 py-3 text-sm", className)}>
+      <Button variant="ghost" size="sm" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button>
+      <span className="tabular-nums text-muted">Page {page + 1} of {pages}</span>
+      <Button variant="ghost" size="sm" disabled={page >= pages - 1} onClick={() => setPage(page + 1)}>Next</Button>
+    </nav>
+  );
+}

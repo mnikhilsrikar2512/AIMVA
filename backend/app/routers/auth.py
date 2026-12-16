@@ -32,12 +32,18 @@ MAX_CODE_ATTEMPTS = 5
 MAX_FAILED_LOGINS = 8
 
 
+# Version of the Terms and Privacy Policy shown at sign-up. Bump it when either
+# changes materially; each user keeps the version they accepted (users.terms_version).
+TERMS_VERSION = "2026-12-07"
+
+
 class SignupIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     email: EmailStr
     password: str
     company: str = ""
     captcha: str = Field("", max_length=2048)  # Turnstile answer (app/captcha.py); ignored while it's off
+    accept_terms: bool = False  # the unticked "I agree to the Terms and Privacy Policy" box
 
 
 class EmailIn(BaseModel):
@@ -129,6 +135,8 @@ def signup(body: SignupIn, request: Request, bg: BackgroundTasks, db: Session = 
     rate_limit(f"signup:{client_ip(request)}", 10, 3600)
     from .. import captcha
     captcha.verify(body.captcha, client_ip(request))
+    if not body.accept_terms:
+        raise HTTPException(400, "Please tick the box to agree to the Terms and Privacy Policy.")
     if problem := password_problem(body.password):
         raise HTTPException(400, problem)
     email = body.email.lower().strip()
@@ -141,6 +149,7 @@ def signup(body: SignupIn, request: Request, bg: BackgroundTasks, db: Session = 
         user = User(name=body.name.strip(), email=email, company=body.company.strip(),
                     password_hash=hash_password(body.password))
         db.add(user)
+    user.terms_version, user.terms_accepted_at = TERMS_VERSION, utcnow()
     db.commit()
     return _issue_code(db, user, "verify", bg)
 
@@ -411,8 +420,9 @@ def google_callback(request: Request, code: str = "", state: str = "", error: st
     name = (str(claims.get("name") or "").strip() or email.split("@")[0])[:120]
     if is_new:
         # No password yet; "Forgot password" sets a real one later if they want it.
+        # Google's button sits under the same "you agree to the Terms" notice, so that click is the acceptance.
         user = User(name=name, email=email, company="", password_hash=GOOGLE_ONLY,
-                    is_verified=True)
+                    is_verified=True, terms_version=TERMS_VERSION, terms_accepted_at=utcnow())
         db.add(user)
     elif not user.is_verified:
         # An unverified sign-up for this address was never proven, so whoever made it doesn't get to keep it: the

@@ -139,6 +139,14 @@ class Settings:
     meta_sandbox_token = _env("META_SANDBOX_ACCESS_TOKEN")
     meta_sandbox_ad_account = _env("META_SANDBOX_AD_ACCOUNT_ID")
     meta_sandbox_page = _env("META_SANDBOX_PAGE_ID")
+    # Developer-only: scripts/google_ads_sandbox.py reads these to publish on a Google Ads test account. The app itself
+    # always uses each owner's own connected Google account.
+    google_ads_sandbox_developer_token = _env("GOOGLE_ADS_SANDBOX_DEVELOPER_TOKEN")
+    google_ads_sandbox_refresh_token = _env("GOOGLE_ADS_SANDBOX_REFRESH_TOKEN")
+    google_ads_sandbox_login_customer_id = _env("GOOGLE_ADS_SANDBOX_LOGIN_CUSTOMER_ID")
+    google_ads_sandbox_customer_id = _env("GOOGLE_ADS_SANDBOX_CUSTOMER_ID")
+    google_ads_sandbox_client_id = _env("GOOGLE_ADS_SANDBOX_CLIENT_ID")
+    google_ads_sandbox_client_secret = _env("GOOGLE_ADS_SANDBOX_CLIENT_SECRET")
     google_client_id = _env("GOOGLE_CLIENT_ID")
     google_client_secret = _env("GOOGLE_CLIENT_SECRET")
     google_ads_developer_token = _env("GOOGLE_ADS_DEVELOPER_TOKEN")

@@ -132,7 +132,7 @@ def make_client() -> TestClient:
 
 
 def signup_and_verify(client: TestClient, email="owner@example.com", name="Owner", password=PASSWORD) -> dict:
-    r = client.post("/api/auth/signup", json={"name": name, "email": email, "password": password})
+    r = client.post("/api/auth/signup", json={"accept_terms": True, "name": name, "email": email, "password": password})
     assert r.status_code == 200, r.text
     r = client.post("/api/auth/verify-email", json={"email": email, "code": r.json()["dev_code"]})
     assert r.status_code == 200, r.text

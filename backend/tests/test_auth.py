@@ -10,7 +10,7 @@ from .conftest import PASSWORD, make_client, signup_and_verify
 
 
 def signup(client, email="new@example.com", password=PASSWORD, name="New User"):
-    return client.post("/api/auth/signup", json={"name": name, "email": email, "password": password})
+    return client.post("/api/auth/signup", json={"accept_terms": True, "name": name, "email": email, "password": password})
 
 
 # ---- sign up & verification ------------------------------------------------
@@ -111,7 +111,7 @@ def test_resend_does_not_reveal_unknown_accounts(client):
 
 
 def test_duplicate_verified_signup_conflicts(auth_client):
-    r = make_client().post("/api/auth/signup", json={"name": "X", "email": "owner@example.com", "password": PASSWORD})
+    r = make_client().post("/api/auth/signup", json={"accept_terms": True, "name": "X", "email": "owner@example.com", "password": PASSWORD})
     assert r.status_code == 409
 
 

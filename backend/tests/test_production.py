@@ -60,7 +60,7 @@ def test_development_keeps_free_ai_on_by_default():
 def test_no_dev_code_in_production(client, monkeypatch):
     from app.config import settings
     monkeypatch.setattr(settings, "environment", "production")
-    r = client.post("/api/auth/signup", json={"name": "A", "email": "a@example.com", "password": "Sup3r-secret!"})
+    r = client.post("/api/auth/signup", json={"accept_terms": True, "name": "A", "email": "a@example.com", "password": "Sup3r-secret!"})
     assert r.status_code == 200 and "dev_code" not in r.json()
 
 

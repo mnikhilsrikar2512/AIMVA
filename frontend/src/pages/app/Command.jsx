@@ -691,7 +691,7 @@ export default function Command() {
       summary: campaigns.length ? `${campaigns.length} campaign${campaigns.length === 1 ? "" : "s"}${attention ? ` · ${attention} need${attention === 1 ? "s" : ""} attention` : " · all on track"}` : "None yet",
       body: (<>
         <div className="mb-5">
-          <AgentSwitch kind="autopilot" title="Daily ad check" modes={{ suggest: "Tell me", auto: "Fix it for me" }}
+          <AgentSwitch kind="autopilot" title="Pause ads that waste money" modes={{ suggest: "Just tell me", auto: "Do it for me" }}
             text="Looks at your ads every morning. Tell me: it puts what to fix under the bell. Fix it for me: it pauses ads that waste money and trims overspending by itself. It never raises a budget." />
         </div>
         <Campaigns campaigns={campaigns} products={products} pages={pages} filter={filter} setFilter={setFilter}

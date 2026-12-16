@@ -63,7 +63,7 @@ def test_roles_and_permissions(owner, support):
 
 def test_a_teammate_counts_only_after_verifying_their_email(owner, client, db):
     owner.post("/api/console/team", json={"email": "late@example.com"})
-    r = client.post("/api/auth/signup", json={"name": "Late", "email": "late@example.com", "password": "Sup3r-secret!"})
+    r = client.post("/api/auth/signup", json={"accept_terms": True, "name": "Late", "email": "late@example.com", "password": "Sup3r-secret!"})
     assert r.status_code == 200
     from app import staff
     u = db.scalar(select(User).where(User.email == "late@example.com"))

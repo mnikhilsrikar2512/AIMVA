@@ -17,6 +17,7 @@ import httpx
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
+from . import hashtags
 from .config import settings
 from .models import Campaign
 from .services import get_integration
@@ -75,6 +76,19 @@ def google_publish(db: Session, c: Campaign, token: Optional[str]) -> None:
     if r.status_code >= 400:
         raise _error("Google Ads", r)
     c.external_id, c.status = r.json()["results"][0]["resourceName"], "paused"
+    words = hashtags.keywords(c.name.split(" · ")[0]) if not (c.creative or {}).get("keywords") else (c.creative or {})["keywords"]
+    words = [str(w).strip()[:80] for w in words if hashtags.allowed(str(w).strip())][:20]  # owner edits pass the same rules
+    if not words:
+        return
+    r = httpx.post(f"{base}/adGroups:mutate", headers=headers, timeout=30, json={"operations": [{"create": {
+        "name": f"{c.name} words", "campaign": c.external_id, "status": "ENABLED", "type": "SEARCH_STANDARD"}}]})
+    if r.status_code >= 400:
+        raise _error("Google Ads", r)
+    group = r.json()["results"][0]["resourceName"]
+    r = httpx.post(f"{base}/adGroupCriteria:mutate", headers=headers, timeout=30, json={"operations": [
+        {"create": {"adGroup": group, "status": "ENABLED", "keyword": {"text": w, "matchType": "PHRASE"}}} for w in words]})
+    if r.status_code >= 400:
+        raise _error("Google Ads", r)
 
 
 def google_set_status(db: Session, c: Campaign, token: Optional[str], status: str) -> None:

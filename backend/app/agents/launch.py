@@ -136,10 +136,14 @@ def _ad_copy(db: Session, user: User, facts: dict, playbook: str, product: str =
         bits.append(f"📍 {facts.get('location_line') or facts['address']}.")
     bits += [f"✓ {f}" for f in (facts.get("features") or [])[:3]]
     copy = {"headline": _headline(facts, product), "text": "\n".join(bits)[:500], "cta": CTA.get(playbook, "Learn more")}
+    from .. import hashtags  # built from the facts, no AI call: helps the ad get found (Ads page "Hashtags")
+    where = facts.get("location_line") or facts.get("address") or ""
+    copy["hashtags"] = hashtags.build(facts["business"], facts.get("industry", ""), where)
+    copy["keywords"] = hashtags.keywords(facts["business"], facts.get("industry", ""), where)
     write = writer(db, user.id, agent="copywriter")
     if write:
         from ..brand_book import build, copy_rules
-        out = write("Write one Meta lead ad for this business as JSON {\"headline\": max 40 chars, \"text\": max 300 chars}. "
+        out = write("Write one Meta lead ad for this business as JSON {\"headline\": max 40 chars, \"text\": max 300 chars, \"more_headlines\": 2 other headlines, max 40 chars each, different angles}. "
                     "Use only these facts; no invented numbers, awards or claims; no exclamation marks. "
                     + copy_rules(build(db, user)) + " " + ad_insights.hint(db, user.industry) + " Facts: "
                     + json.dumps({k: facts[k] for k in facts if k in ("business", "offer", "features", "price_from", "location_line", "audience")},
@@ -151,6 +155,10 @@ def _ad_copy(db: Session, user: User, facts: dict, playbook: str, product: str =
             ai = {}
         if isinstance(ai, dict) and isinstance(ai.get("headline"), str) and isinstance(ai.get("text"), str) and ai["headline"].strip():
             copy.update(headline=clip(ai["headline"].strip(), 40), text=ai["text"].strip()[:500])
+            more = ai.get("more_headlines") if isinstance(ai.get("more_headlines"), list) else []
+            more = [clip(h.strip(), 40) for h in more if isinstance(h, str) and h.strip()][:2]
+            if more:
+                copy["headlines"] = more  # extra headlines Meta tries next to the main one (meta_ads._variants)
     return copy
 
 
@@ -242,12 +250,12 @@ def run(db: Session, job_row: AgentJob) -> None:
             site.deploy_url = f"{settings.public_url}/s/{slug}"
         db.commit()
         url = f"{settings.public_url}/s/{slug}"
-        result.update(site_id=site.id, site_url=url)
+        result.update(site_id=site.id, site_url=url, live=bool(body.publish))
         job.row.result = {"site_id": site.id, "building": True}  # the Pages screen shows this page assembling while the rest runs
         job.step(f"Built the landing page ({sites.LAYOUT_LABELS.get(b.layout, b.layout)} design)", detail=("Written by AI from your facts." if source == "ai"
                  else "Built from your facts with the built-in writer.") + (" It's live." if body.publish else " It's a draft until you publish it."))
         if fixes:
-            job.step("Page Fixer tidied the page", detail="; ".join(fixes))
+            job.step("Tidied the page", detail="; ".join(fixes))
         todo = remaining(html, b.model_dump())
         if todo:
             result["next"].append({"title": "Check the page before publishing", "detail": "; ".join(todo[:3]), "link": "/app/pages"})
@@ -283,9 +291,9 @@ def run(db: Session, job_row: AgentJob) -> None:
         db.commit()
         from ..services import get_integration
         if get_integration(db, user.id, "whatsapp"):
-            job.step("Lead Concierge is on", detail="Every new lead gets a WhatsApp welcome in seconds, then follow-ups on day 2 and day 7.")
+            job.step("Replying to new leads for you", detail="Every new lead gets a WhatsApp welcome in seconds, then follow-ups on day 2 and day 7.")
         else:
-            job.step("Lead Concierge is on", "done", "Welcome and follow-up messages are drafted on each lead. Connect WhatsApp to send them automatically.")
+            job.step("Replying to new leads for you", "done", "Welcome and follow-up messages are drafted on each lead. Connect WhatsApp to send them automatically.")
             result["next"].append({"title": "Connect WhatsApp", "detail": "So follow-ups go out by themselves.", "link": "/app/settings?tab=integrations"})
         if not body.publish:
             result["next"].insert(0, {"title": "Publish the page", "detail": "One click from Websites.", "link": "/app/pages"})
