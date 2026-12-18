@@ -1,5 +1,6 @@
 """Shared helpers: LLM text generation, lead scoring, sentiment, integration lookup."""
 import re
+import time
 from typing import Optional
 
 import httpx
@@ -23,7 +24,20 @@ GEMINI_API = "https://generativelanguage.googleapis.com/v1beta"
 # Tried in order after GEMINI_MODEL when it is retired, overloaded, rate-limited or slow. New keys can't use 2.5 Flash
 # (404 since late 2026) and the "latest" alias was seen hanging for minutes, so a pinned Flash comes first.
 GEMINI_FALLBACK_MODELS = ("gemini-3.5-flash", "gemini-flash-lite-latest")
-GEMINI_TIMEOUT = 30  # seconds per model; an owner waiting longer than this is better served by the ready-made text
+GEMINI_TIMEOUT = 15  # seconds per model before the next one is tried; owners sit waiting on these answers
+# A model that just timed out or was overloaded is skipped for a while, so every following request goes straight to the
+# next model instead of waiting it out again (seen 2026-12-18: the default Flash took 28-35 s to say "hi", which made
+# setup take up to 107 s across three writes).
+SLOW_MODEL_COOLDOWN = 300  # seconds
+_cooling: dict = {}  # model -> monotonic time it may be tried again
+
+
+def _cool(model: str) -> None:
+    _cooling[model] = time.monotonic() + SLOW_MODEL_COOLDOWN
+
+
+def _is_cooling(model: str) -> bool:
+    return _cooling.get(model, 0) > time.monotonic()
 
 
 def gemini_key(db: Session, user_id: Optional[int]) -> str:
@@ -49,11 +63,13 @@ def llm(prompt: str, system: str = "", max_tokens: int = 2048, key: Optional[str
         key = ai_registry.key_for("text", "gemini")
     if not key:
         return None
-    if model and model not in (settings.gemini_model, *GEMINI_FALLBACK_MODELS):
+    if model and model not in (settings.gemini_model, *GEMINI_FALLBACK_MODELS) and not _is_cooling(model):
         out = _gemini_once(model, prompt, system, max_tokens, key, timeout=settings.page_model_timeout)
         if out:
             return out
-    for m in dict.fromkeys([settings.gemini_model, *GEMINI_FALLBACK_MODELS]):
+    chain = list(dict.fromkeys([settings.gemini_model, *GEMINI_FALLBACK_MODELS]))
+    ready = [m for m in chain if not _is_cooling(m)] or chain[-1:]  # all cooling: still try the last one
+    for m in ready:
         out = _gemini_once(m, prompt, system, max_tokens, key)
         if out is not None:
             return out or None
@@ -76,12 +92,17 @@ def _gemini_once(model: str, prompt: str, system: str, max_tokens: int, key: str
             # Key in a header, never ?key=: URLs are written to logs (httpx logs every request URL at INFO).
             r = httpx.post(f"{GEMINI_API}/models/{model}:generateContent", headers={"x-goog-api-key": key}, json=body,
                            timeout=timeout)
+        except httpx.TimeoutException:
+            _cool(model)
+            return None
         except Exception:
             return None
         if r.status_code == 400 and attempt == 0 and "thinking" in r.text.lower():
             gen = {"maxOutputTokens": max_tokens + 2048, "temperature": 0.7}
             continue
         if r.status_code != 200:
+            if r.status_code in (404, 429) or r.status_code >= 500:  # retired, rate-limited or overloaded
+                _cool(model)
             return None
         try:
             parts = r.json()["candidates"][0]["content"].get("parts", [])

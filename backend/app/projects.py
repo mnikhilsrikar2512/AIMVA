@@ -408,8 +408,8 @@ def start(body: StartIn, bg: BackgroundTasks, request: Request, user: User = Dep
         ws.industry = profile["industry"]
     from .routers.onboarding import starter_voice_agent
     starter_voice_agent(db, ws)
-    if link and not (answers.get("presence") or {}):
-        from .presence import learn_quietly
+    from .presence import SITE_KEY, learn_quietly
+    if link and not isinstance(answers.get(SITE_KEY), dict):
         bg.add_task(learn_quietly, ws.id, link)  # an already-running business: read their site so everything matches it
     job_id = None
     if modules[0] == "page":

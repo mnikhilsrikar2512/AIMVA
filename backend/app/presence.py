@@ -99,18 +99,32 @@ def learn(db: Session, ws: User, url: str) -> dict:
         facts["services"] = services
     result = {"url": final[:300], "read_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
               "facts": facts, "links": links, "gaps": gaps_of(page, visible_text(page), final, facts, links)}
-    ws.onboarding_answers = {**(ws.onboarding_answers or {}), "presence": result}
+    answers = dict(ws.onboarding_answers or {})
+    if isinstance(answers.get("presence"), dict):
+        answers.pop("presence")  # an older read kept here; setup's list of social channels stays untouched
+    ws.onboarding_answers = {**answers, SITE_KEY: result}
     db.commit()
     return result
 
 
+# Setup saves the owner's list of social channels under "presence", so the website read has its own key. Reads
+# made before the split sit under "presence" as a dict and still count.
+SITE_KEY = "site_read"
+
+
 def get(ws: User) -> Optional[dict]:
-    return (ws.onboarding_answers or {}).get("presence") or None
+    answers = ws.onboarding_answers or {}
+    found = answers.get(SITE_KEY)
+    if not isinstance(found, dict):
+        found = answers.get("presence")
+    return found if isinstance(found, dict) and found else None
 
 
 def forget(db: Session, ws: User) -> None:
     answers = dict(ws.onboarding_answers or {})
-    answers.pop("presence", None)
+    answers.pop(SITE_KEY, None)
+    if isinstance(answers.get("presence"), dict):
+        answers.pop("presence")
     ws.onboarding_answers = answers
     db.commit()
 

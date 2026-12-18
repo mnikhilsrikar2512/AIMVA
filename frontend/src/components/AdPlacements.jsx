@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Lock, Pause, Play } from "lucide-react";
 import { cx } from "./ui";
+import { useAuth } from "../lib/auth";
+import { adPlatformOn } from "../lib/modules";
 
 /*
  * Animated "how your ad will look" preview. Placements come from the accounts the user has
@@ -320,7 +322,10 @@ export default function AdPlacements({ creative = {}, brand, domain, logo, conne
   const prefersStill = useMemo(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches, []);
   const reduceMotion = prefersStill || !!still;
   const available = PLACEMENTS.filter((p) => connected.has(p.provider) || p.provider === platform);
-  const missing = Object.keys(PROVIDER_LABEL).filter((k) => !connected.has(k));
+  const { user } = useAuth() || {};
+  // Platforms switched off for this install ("Coming soon") don't ask to be connected. Signed out (the marketing
+  // pages) there is no user, and nothing is asked anyway.
+  const missing = user ? Object.keys(PROVIDER_LABEL).filter((k) => !connected.has(k) && adPlatformOn(user, k)) : [];
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(reduceMotion);
   const [hover, setHover] = useState(false);

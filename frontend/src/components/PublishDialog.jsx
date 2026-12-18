@@ -88,6 +88,8 @@ export default function PublishDialog({ site, open, onClose, onPublished, before
               <input className="input font-mono text-sm" value={f.slug} onChange={set("slug")} required maxLength={50} pattern="[a-z0-9](?:[a-z0-9\-]{0,48}[a-z0-9])?" />
             </Field>
           </div>
+          {/* Only a page already hosted elsewhere, or developer tools, needs the hosting choice. */}
+          {(dev || f.target !== "aimva") && (
           <div>
             <p className="label">Where to host it</p>
             <div className="grid gap-2 sm:grid-cols-3" role="radiogroup">
@@ -108,31 +110,46 @@ export default function PublishDialog({ site, open, onClose, onPublished, before
               })}
             </div>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="SEO title" hint="≤ 70 characters"><input className="input" value={f.seo_title} onChange={set("seo_title")} maxLength={70} /></Field>
-            <Field label="Custom domain (optional)" hint="e.g. offers.yourbrand.com"><input className="input" value={f.custom_domain} onChange={set("custom_domain")} maxLength={253} /></Field>
-          </div>
-          <Field label="Search description" hint="≤ 170 characters"><input className="input" value={f.seo_description} onChange={set("seo_description")} maxLength={170} /></Field>
+          )}
 
+          {/* Checks: only what needs the owner is spelled out; everything that passed folds into one line. */}
           <div className="rounded-2xl bg-surface-2/60 p-4">
-            <p className="mb-2 text-sm font-semibold text-strong">Pre-launch checks</p>
-            {!checks ? <Spinner className="size-4 text-muted" /> : (
-              <ul className="space-y-1.5 text-sm">
-                {checks.map((c) => (
-                  <li key={c.key} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                    {c.ok ? <CheckCircle2 className="size-4 text-brand" /> : c.level === "blocker" ? <XCircle className="size-4 text-danger" /> : <AlertTriangle className="size-4 text-warm" />}
-                    <span className={cx(c.ok ? "text-ink" : c.level === "blocker" ? "font-medium text-danger" : "text-warm")}>{c.message}</span>
-                    {!c.ok && c.key === "title" && f.seo_title && <span className="text-xs text-muted">(fixed by the SEO title above)</span>}
-                    {!c.ok && c.key === "description" && f.seo_description && <span className="text-xs text-muted">(fixed by the description above)</span>}
-                    {!c.ok && c.level === "blocker" && (c.detail || c.fix) && (
-                      <span className="basis-full pl-6 text-xs text-danger">{[c.detail, c.fix].filter(Boolean).join(" ")}</span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
+            {!checks ? <Spinner className="size-4 text-muted" /> : (() => {
+              const open = checks.filter((c) => !c.ok && !(c.key === "title" && f.seo_title) && !(c.key === "description" && f.seo_description));
+              const passed = checks.length - open.length;
+              return (
+                <>
+                  {open.length > 0 && (
+                    <ul className="mb-2 space-y-1.5 text-sm">
+                      {open.map((c) => (
+                        <li key={c.key} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          {c.level === "blocker" ? <XCircle className="size-4 text-danger" /> : <AlertTriangle className="size-4 text-warm" />}
+                          <span className={cx(c.level === "blocker" ? "font-medium text-danger" : "text-warm")}>{c.message}</span>
+                          {c.level === "blocker" && (c.detail || c.fix) && (
+                            <span className="basis-full pl-6 text-xs text-danger">{[c.detail, c.fix].filter(Boolean).join(" ")}</span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <p className="flex items-center gap-2 text-sm text-ink"><CheckCircle2 className="size-4 text-brand" />
+                    {open.length ? `${passed} of ${checks.length} checks passed` : `All ${checks.length} launch checks passed`}</p>
+                </>
+              );
+            })()}
             {blockers.length > 0 && <p className="mt-2 text-xs text-danger">{blockers.length === 1 ? "Fix the red item above, then publish." : `Fix the ${blockers.length} red items above, then publish.`}</p>}
           </div>
+
+          <details className="group rounded-2xl">
+            <summary className="cursor-pointer text-sm font-medium text-brand hover:underline">How it shows on Google, and your own web address</summary>
+            <div className="mt-3 space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Title on Google" hint="Up to 70 characters"><input className="input" value={f.seo_title} onChange={set("seo_title")} maxLength={70} /></Field>
+                <Field label="Your own web address (optional)" hint="e.g. offers.yourbrand.com"><input className="input" value={f.custom_domain} onChange={set("custom_domain")} maxLength={253} /></Field>
+              </div>
+              <Field label="Description on Google" hint="Up to 170 characters"><input className="input" value={f.seo_description} onChange={set("seo_description")} maxLength={170} /></Field>
+            </div>
+          </details>
           {error && <p className="rounded-xl bg-danger/10 px-4 py-2 text-sm text-danger">{error}</p>}
           <div className="flex justify-end">
             <Button type="submit" busy={busy} disabled={!checks || blockers.length > 0}><Rocket className="size-4" /> {site.published ? "Republish" : "Publish now"}</Button>

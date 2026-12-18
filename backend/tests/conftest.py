@@ -157,3 +157,12 @@ def other_client():
     c = make_client()
     signup_and_verify(c, email="intruder@example.com", name="Intruder")
     return c
+
+
+@pytest.fixture(autouse=True)
+def fresh_model_cooldowns():
+    """A model one test made slow or overloaded must not be skipped in the next test."""
+    from app import services
+    services._cooling.clear()
+    yield
+    services._cooling.clear()
