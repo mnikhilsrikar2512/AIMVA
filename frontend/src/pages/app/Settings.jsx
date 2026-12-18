@@ -1,6 +1,6 @@
-import { lazy, Suspense, useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import { BellRing, CheckCircle2, Download, ExternalLink, KeyRound, Link2, Palette, Settings as SettingsIcon, Trash2, Unplug } from "lucide-react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { BellRing, CheckCircle2, Download, ExternalLink, KeyRound, Link2, Settings as SettingsIcon, Trash2, Unplug } from "lucide-react";
 import { toast } from "sonner";
 import { Button, Card, Chip, Field, Modal, PageHeader, Spinner, Switch, Tabs, ListSkeleton, cx } from "../../components/ui";
 import { DEV_KEY, devTools } from "../../lib/modules";
@@ -165,6 +165,18 @@ function Integrations({ dev }) {
     if (i.type === "api_key") { setValues({}); setKeyFor(i); return; }
     run(async () => { window.location.href = (await get(`/api/integrations/${i.provider}/connect`)).url; });
   };
+  // "Connect WhatsApp" on another screen lands here with ?connect=whatsapp&back=/app/whatsapp: the form opens at once
+  // and saving goes straight back, so connecting is one step from where the owner was (owner, 2026-12-18).
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const asked = params.get("connect"), back = params.get("back");
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current || !asked || !data.length) return;
+    const i = data.find((x) => x.provider === asked);
+    if (i && !i.connected) { opened.current = true; connect(i); }
+  }, [asked, data]);  // eslint-disable-line react-hooks/exhaustive-deps
+  const done = () => { setKeyFor(null); reload(); if (back?.startsWith("/app")) navigate(back); };
 
   if (loading) return <ListSkeleton />;
   if (error && !data.length) return <LoadError error={error} what="your connections" onRetry={reload} />;
@@ -216,7 +228,7 @@ function Integrations({ dev }) {
                       i.app_configured ? (i.type === "oauth" ? "Sign in to your account" : "Paste your access key") :
                         <span className="text-warm">Not available yet</span>}
                   </p>
-                  <a href={i.docs} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs text-brand hover:underline">Setup guide <ExternalLink className="size-3" /></a>
+                  {i.docs && <a href={i.docs} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs text-brand hover:underline">Setup guide <ExternalLink className="size-3" /></a>}
                 </div>
                 {i.connected ? (
                   <Button variant="ghost" size="sm" onClick={() => confirm(`Disconnect ${i.label}? AIMVA stops using that account. Nothing is deleted there, and you can connect it again any time.`) && run(async () => { await del(`/api/integrations/${i.provider}`); reload(); }, "Disconnected")}>
@@ -238,10 +250,10 @@ function Integrations({ dev }) {
       <Modal open={!!keyFor} onClose={() => setKeyFor(null)} title={`Connect ${keyFor?.label}`}>
         <form className="space-y-4" onSubmit={(e) => {
           e.preventDefault();
-          run(async () => { await post(`/api/integrations/${keyFor.provider}/key`, { values }); setKeyFor(null); reload(); }, "Connected");
+          run(async () => { await post(`/api/integrations/${keyFor.provider}/key`, { values }); done(); }, "Connected");
         }}>
           {keyFor?.fields.map((f) => (
-            <Field key={f} label={f.replace(/_/g, " ")} hint={keyFor.hints?.[f]}>
+            <Field key={f} label={FIELD_LABEL[f] || f.replace(/_/g, " ")} hint={keyFor.hints?.[f]}>
               <input className="input font-mono" type={/token|key|secret/.test(f) ? "password" : "text"} autoComplete="off"
                 value={values[f] || ""} onChange={(e) => setValues({ ...values, [f]: e.target.value })} required />
             </Field>
@@ -253,6 +265,10 @@ function Integrations({ dev }) {
     </div>
   );
 }
+
+// Plain names for the boxes in "Connect" (2026-12-17): owners read "account sid" as noise.
+const FIELD_LABEL = { access_token: "Access key", phone_number_id: "Phone number ID", account_sid: "Account ID", auth_token: "Account key",
+  from_number: "Your calling number (with +91)", api_token: "Access key", api_key: "Key", account_id: "Account ID" };
 
 export default function Settings() {
   const [params, setParams] = useSearchParams();
@@ -273,7 +289,7 @@ export default function Settings() {
         subtitle={projects.list.length >= 2 && projects.active
           ? `Team, connected accounts and lead alerts here are for ${projects.active.name} only. Your plan covers all your projects.`
           : "Your profile, team and connected accounts."}
-        actions={<Link to="/app/brand" className="btn-ghost"><Palette className="size-4" /> Brand kit</Link>} />
+/>
       <div className="mb-6"><Tabs value={tab} onChange={(v) => setParams({ tab: v })} tabs={[{ value: "profile", label: "Profile" }, { value: "team", label: "Team" }, ...(isClient ? [] : [{ value: "integrations", label: "Accounts" }]), ...(owner ? [{ value: "providers", label: "AI providers" }] : [])]} /></div>
       {tab === "profile" && !isClient && <div className="mb-6"><PlanLine /></div>}
       {tab === "profile" && !isClient && <DoesForMe />}

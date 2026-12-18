@@ -501,7 +501,7 @@ export default function VoiceAgent() {
               <p className="mb-6 text-sm text-muted">
                 <span className="mr-2 inline-block size-1.5 rounded-full bg-warm align-middle" aria-hidden />
                 Real calls go out once your phone line is connected. Until then, practise in the browser.{" "}
-                <Link to="/app/settings?tab=integrations" className="font-medium text-brand hover:underline">Connect a phone line</Link>
+                <Link to="/app/settings?tab=integrations&connect=twilio&back=/app/calls" className="font-medium text-brand hover:underline">Connect a phone line</Link>
               </p>
             )}
             <dl className="mb-6 grid grid-cols-[8rem_1fr] items-center gap-y-1 text-sm">

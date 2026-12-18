@@ -206,14 +206,22 @@ def default_copy(b) -> dict:
     feats = [x for x in b.features if x.strip()][:6]
     counts = [(re.search(r"\d[\d,]*\+?", f), f) for f in feats if not re.search(r"\d\s*(?:am|pm|a\.m|p\.m|:\d)|₹|rs\.?\s*\d|%", f, re.I)]
     num, num_fact = next(((m.group(0), f) for m, f in counts if m), ("", ""))
+    headline = b.headline or (b.offer and f"{b.offer} at {b.business}") or b.business
+    where = getattr(b, "location_line", "") or ""
+    # Say what they do, for whom and where ("Haircuts, facials and bridal makeup for women in Kondapur"), not
+    # "Glow Salon, Salon / beauty" (owner, 2026-12-17: the output must make sense to a customer).
+    items = [f if i == 0 else f[0].lower() + f[1:] for i, f in enumerate(feats[:3]) if len(f) <= 40]
+    what = ", ".join(items[:-1]) + f" and {items[-1]}" if len(items) >= 2 else ""
+    sub = " ".join(x for x in [what or b.business, f"for {b.audience}" if b.audience else "", f"in {where}" if where else ""] if x)
     return {
-        "headline": b.headline or (b.offer and f"{b.offer} at {b.business}") or b.business,
-        "subheadline": b.subheadline or (f"For {b.audience}." if b.audience else f"{b.business}, {b.industry}".strip(", ")),
-        "hero_note": b.offer or "", "statement": "", "features_title": f"Why {b.business}", "features_intro": "",
+        "headline": headline,
+        "subheadline": b.subheadline or (sub + "." if (what or b.audience or where) else f"{b.business}, {b.industry}".strip(", ")),
+        # the note above the headline never repeats it: the deal when the headline is something else, else the place
+        "hero_note": (b.offer if b.offer and b.offer.strip(". ") not in headline else where) or "", "statement": "", "features_title": f"Why {b.business}", "features_intro": "",
         "features": [{"title": f, "text": ""} for f in feats], "steps_title": "How it works",
         "steps": [{"title": "Tell us what you need", "text": "Fill in the short form. It takes less than a minute."},
                   {"title": "Hear back quickly", "text": f"{b.business} gets back to you shortly."},
-                  {"title": b.offer or b.cta, "text": "Pick a time that suits you."}],
+                  {"title": "Pick a time", "text": f"Choose a slot that suits you{(', and get ' + b.offer.rstrip('.').lower()) if b.offer and len(b.offer) < 40 else ''}."}],
         "band_title": b.offer or "Ready when you are", "band_text": b.subheadline or "",
         "form_title": b.form_title or b.cta, **({"proof": {"value": num, "label": num_fact}} if num else {}),
     }
@@ -377,7 +385,7 @@ background:var(--ink);color:#fff;font-weight:600;text-decoration:none;border:2px
 -webkit-mask-image:linear-gradient(180deg,#000 30%,transparent);mask-image:linear-gradient(180deg,#000 30%,transparent);z-index:-1}}
 .hero-grid{{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(320px,.8fr);gap:56px;align-items:start;padding-top:40px}}
 .note{{margin-bottom:22px;font-weight:600;color:var(--ink2)}}
-.note mark{{background:linear-gradient(transparent 52%,var(--mark) 52%,var(--mark) 92%,transparent 92%) no-repeat 0 0/100% 100%;color:inherit;padding:0 4px}}
+.note mark{{background:linear-gradient(transparent 64%,var(--mark) 64%,var(--mark) 96%,transparent 96%) no-repeat 0 0/100% 100%;color:inherit;padding:0 4px}}
 h1{{font-size:clamp(2.7rem,6.2vw,5.6rem);line-height:.98;font-weight:800;max-width:13ch}}
 .lede{{font-size:clamp(1.1rem,1.5vw,1.3rem);color:var(--muted);max-width:52ch;margin:26px 0 34px}}
 .actions{{display:flex;flex-wrap:wrap;gap:12px}}

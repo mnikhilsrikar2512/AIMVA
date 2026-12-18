@@ -12,7 +12,7 @@ const RATIO = { "1:1": "1 / 1", "4:5": "4 / 5", "9:16": "9 / 16", "1.91:1": "1.9
 export default function AdSetDialog({ asset, open, onClose, onMade }) {
   const { data: brand } = useApi(open ? "/api/brand" : null);
   const { data: sites } = useApi(open ? "/api/sites" : null, []);
-  const [f, setF] = useState({ headline: "", subline: "", cta: "", position: "bottom", add_logo: false, sizes: ["1:1", "4:5", "9:16"] });
+  const [f, setF] = useState({ headline: "", subline: "", cta: "", position: "bottom", add_logo: false, sizes: SIZES.map(([k]) => k) });  // every size by default: ad sets cost nothing to make (2026-12-17)
   const [made, setMade] = useState([]);
   const [busy, run] = useAction();
 

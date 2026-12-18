@@ -60,9 +60,10 @@ const OLD_PATHS = { websites: "pages", images: "pictures", voice: "calls", ads: 
 
 /** Campaigns opens on the ad platform you used last (Meta the first time). */
 function LastCampaigns() {
+  const { search } = useLocation();  // keep ?prompt= (Home's "Make the ad", the ask box): it was dropped here
   let last = "meta";
   try { last = localStorage.getItem("aimva_campaigns_platform") || "meta"; } catch { /* storage blocked */ }
-  return <Navigate to={`/app/campaigns/${["meta", "google", "linkedin"].includes(last) ? last : "meta"}`} replace />;
+  return <Navigate to={`/app/campaigns/${["meta", "google", "linkedin"].includes(last) ? last : "meta"}${search}`} replace />;
 }
 
 /** An old address: the same screen at its new name, keeping the rest of the path, the query and the hash. */

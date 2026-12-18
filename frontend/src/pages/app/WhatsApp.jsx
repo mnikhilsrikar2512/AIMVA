@@ -162,7 +162,7 @@ export default function WhatsApp() {
         <p className="mb-4 text-sm text-muted">
           <span className="mr-2 inline-block size-1.5 rounded-full bg-warm align-middle" aria-hidden />
           Your number isn't connected, so messages here are saved but not delivered.{" "}
-          <Link to="/app/settings?tab=integrations" className="font-medium text-brand hover:underline">Connect your number</Link>
+          <Link to="/app/settings?tab=integrations&connect=whatsapp&back=/app/whatsapp" className="font-medium text-brand hover:underline">Connect your number</Link>
         </p>
       )}
       {/* Edge to edge, no card: chats, the open chat, and the replies panel. */}

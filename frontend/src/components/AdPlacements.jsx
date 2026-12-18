@@ -426,7 +426,7 @@ export default function AdPlacements({ creative = {}, brand, domain, logo, conne
       {missing.length > 0 && (
         <div className="mt-3 flex flex-wrap justify-center gap-1.5">
           {missing.map((k) => (
-            <Link key={k} to="/app/settings?tab=integrations" className="chip border-line text-muted hover:border-line-strong hover:text-ink">
+            <Link key={k} to={`/app/settings?tab=integrations&connect=${k}`} className="chip border-line text-muted hover:border-line-strong hover:text-ink">
               <Lock className="size-3" /> Connect {PROVIDER_LABEL[k]} to preview there
             </Link>
           ))}

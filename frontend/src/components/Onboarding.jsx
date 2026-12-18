@@ -162,7 +162,7 @@ function AlertsStep({ onDone, onSkip }) {
       {iphone && <p className="text-sm text-ink">On iPhone, first tap Share, then <b className="font-semibold">Add to Home Screen</b>, and open AIMVA from there.</p>}
       <div className="flex flex-wrap gap-2">
         {pushSupported() && !iphone && <Button onClick={on} disabled={busy}>{busy ? "Turning on…" : "Alert me on this device"}</Button>}
-        <Link to="/app/settings?tab=integrations" className={pushSupported() && !iphone ? "btn-ghost" : "btn-primary"}>Connect WhatsApp</Link>
+        <Link to="/app/settings?tab=integrations&connect=whatsapp&back=/app" className={pushSupported() && !iphone ? "btn-ghost" : "btn-primary"}>Connect WhatsApp</Link>
         <button type="button" className="btn-subtle" onClick={onSkip}>Skip for now</button>
       </div>
       <p className="text-xs text-muted">New-lead emails are already on. Change any of this in Settings.</p>

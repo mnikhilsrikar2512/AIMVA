@@ -15,7 +15,7 @@ import { MascotCorner } from "./Mascot";
 import { openProject, useProjectGuards, useProjects } from "../lib/projects";
 import { post } from "../lib/api";
 import { PageTitleContext, cx } from "./ui";
-import { useApi } from "../lib/hooks";
+import { useApi, useVideoOn } from "../lib/hooks";
 import { recordOrigin, useGoToOrigin } from "../lib/nav";
 import { LiveProvider, useLeadEvents, useLive } from "../lib/live";
 
@@ -50,11 +50,14 @@ export function railPlaces(user) {
 function SectionTabs() {
   const { user } = useAuth();
   const { pathname } = useLocation();
+  const videoOn = useVideoOn();
   const g = railGroups(user).find((x) => x.group && x.items.some((it) => pathname.startsWith(it.match || it.to)));
-  if (!g || g.items.length < 2) return null;
+  // A tab that only says "coming soon" is a dead end: Videos shows once video making is switched on.
+  const items = (g?.items || []).filter((it) => it.to !== "/app/videos" || videoOn === true || pathname.startsWith("/app/videos"));
+  if (!g || items.length < 2) return null;
   return (
     <nav aria-label={g.group} className="-mt-1 mb-5 flex gap-1 overflow-x-auto border-b border-line [scrollbar-width:none]">
-      {g.items.map((it) => {
+      {items.map((it) => {
         const on = pathname.startsWith(it.match || it.to);
         return (
           <Link key={it.to} to={it.to} state={{ rail: true }} aria-current={on ? "page" : undefined}
@@ -87,7 +90,7 @@ function RailLink({ it, expanded, onNavigate, badge }) {
   const link = (
     <Link to={it.to} state={{ rail: true }} onClick={onNavigate} aria-current={isActive ? "page" : undefined}
       className={cx("relative flex rounded-md font-medium",
-        expanded ? "h-9 items-center gap-3 whitespace-nowrap px-3.5 text-sm [@media(max-height:780px)]:h-8" : "h-9 items-center justify-center [@media(max-height:780px)]:h-8",
+        expanded ? "h-9 items-center gap-3 whitespace-nowrap px-3.5 text-sm [@media(max-height:780px)]:h-8" : "h-12 flex-col items-center justify-center gap-0.5 [@media(max-height:780px)]:h-11",
         isActive ? "bg-white/[0.06] text-bg" : "text-bg/70 hover:bg-white/[0.06] hover:text-bg")}>
       {/* Active: a still 3px cyan bar on the left edge (bright cyan is allowed on the dark rail only). */}
       {isActive && <span aria-hidden className={cx("absolute left-0 w-[3px] rounded-r bg-brand-on-dark", expanded ? "top-2 bottom-2" : "top-3 bottom-3")} />}
@@ -95,7 +98,8 @@ function RailLink({ it, expanded, onNavigate, badge }) {
         <it.icon className={cx("size-[18px]", isActive && "text-brand-on-dark")} />
         {badge > 0 && !expanded && <span className="absolute -right-1 -top-1 size-2 rounded-full bg-brand-on-dark ring-2 ring-strong" aria-hidden />}
       </span>
-      {expanded ? <span className="flex-1 truncate">{it.label}</span> : <span className="sr-only">{it.label}</span>}
+      {/* The word is always shown (2026-12-18): first-time owners can't guess what an icon means. */}
+      {expanded ? <span className="flex-1 truncate">{it.label}</span> : <span className="max-w-full truncate text-xs leading-none">{it.short || it.label}</span>}
       {badge > 0 && expanded && <span className="min-w-5 rounded-full bg-brand-on-dark px-1.5 text-center text-xs font-bold leading-5 text-strong" aria-label={`${badge} new`}>{badge > 99 ? "99+" : badge}</span>}
       {badge > 0 && !expanded && <span className="sr-only">, {badge} new</span>}
     </Link>
@@ -106,8 +110,8 @@ function RailLink({ it, expanded, onNavigate, badge }) {
 function RailButton({ icon: Icon, label, expanded, onClick, pressed }) {
   const btn = (
     <button type="button" onClick={onClick} aria-label={expanded ? undefined : label} aria-pressed={pressed}
-      className={cx("flex h-9 w-full items-center gap-3 whitespace-nowrap rounded-md text-sm font-medium text-bg/70 hover:bg-white/[0.06] hover:text-bg", expanded ? "px-3.5" : "justify-center")}>
-      <Icon className="size-[18px] shrink-0" />{expanded && <span className="flex-1 truncate text-left">{label}</span>}
+      className={cx("flex w-full items-center whitespace-nowrap rounded-md text-sm font-medium text-bg/70 hover:bg-white/[0.06] hover:text-bg", expanded ? "h-9 gap-3 px-3.5" : "h-12 flex-col justify-center gap-0.5 [@media(max-height:780px)]:h-11")}>
+      <Icon className="size-[18px] shrink-0" />{expanded ? <span className="flex-1 truncate text-left">{label}</span> : <span className="max-w-full truncate text-xs leading-none">{label.split(" (")[0]}</span>}
     </button>
   );
   return expanded ? btn : <Tooltip content={label} side="right">{btn}</Tooltip>;

@@ -158,13 +158,13 @@ def measure(W: int, text: str, size: float, weight: str = "bold", max_w: float =
             [" ".join(w for w, _ in l) for l in lines])
 
 
-def _scrim(base: Image.Image, cy: float, reach: float) -> Image.Image:
+def _scrim(base: Image.Image, cy: float, reach: float, sample: Optional[Image.Image] = None) -> Image.Image:
     """A soft gradient from the nearest top/bottom edge, tinted with the picture's own darkest tone in that area, so
     the words sit in the picture's light instead of on a pasted strip."""
     W, H = base.size
     from_top = cy < H / 2
     span = max(1, int(H * min(0.75, reach)))
-    region = base.crop((0, 0, W, span) if from_top else (0, H - span, W, H)).convert("RGB").resize((32, 16))
+    region = (sample or base).crop((0, 0, W, span) if from_top else (0, H - span, W, H)).convert("RGB").resize((32, 16))
     r, g, b = [int(sum(c) / len(c)) for c in zip(*region.getdata())]
     lum = max(1, 0.299 * r + 0.587 * g + 0.114 * b)
     k = min(1.0, 26 / lum)  # pull the area's average colour down to a deep shade of itself
@@ -183,17 +183,19 @@ def _scrim(base: Image.Image, cy: float, reach: float) -> Image.Image:
     return Image.alpha_composite(base, layer)
 
 
-def render(img: Image.Image, layers: List[dict]) -> Image.Image:
+def render(img: Image.Image, layers: List[dict], overlay: bool = False) -> Image.Image:
     """Draw each layer on a copy of the image. Positions are fractions of the image (x, y = centre of the block);
     size is the letter height as a fraction of the image width. align lines the words up inside the block; scrim
-    (0-0.75) lays a soft gradient from the nearest edge over that share of the height first."""
+    (0-0.75) lays a soft gradient from the nearest edge over that share of the height first. overlay=True returns
+    only the words (and scrim) on a transparent canvas, tinted from the image, to lay over a video (app/video_text.py)."""
     if any(needs_complex_layout(l.get("text", "")) for l in layers) and not features.check("raqm"):
         log.warning("Pillow has no raqm: Indian-script text will render without proper shaping.")
-    base = img.convert("RGBA")
+    sample = img.convert("RGBA")
+    base = Image.new("RGBA", sample.size, (0, 0, 0, 0)) if overlay else sample
     W, H = base.size
     for layer in layers[:MAX_LAYERS]:
         if float(layer.get("scrim") or 0) > 0:
-            base = _scrim(base, float(layer.get("y", 0.5)) * H, float(layer["scrim"]))
+            base = _scrim(base, float(layer.get("y", 0.5)) * H, float(layer["scrim"]), sample)
     for layer in layers[:MAX_LAYERS]:
         text = (layer.get("text") or "").strip()
         if not text:
@@ -248,7 +250,7 @@ def render(img: Image.Image, layers: List[dict]) -> Image.Image:
                 draw.text((x, y), word, font=f, fill=ink + (255,))
                 x += draw.textlength(word, font=f) + space
         base = Image.alpha_composite(base, over)
-    return base.convert("RGB")
+    return base if overlay else base.convert("RGB")
 
 
 # ---- designed layouts: the words a new picture was asked to carry, set like an ad, not stuck on as a caption ----

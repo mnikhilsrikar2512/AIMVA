@@ -32,7 +32,8 @@ def test_enrichers_feed_extra_context_and_failures_are_skipped():
     mediator.register_enricher(good)
     mediator.register_enricher(bad)
     try:
-        assert mediator.enrich(None, None, "copy", "x") == "copy tip"
+        from app import house_rules
+        assert mediator.enrich(None, None, "copy", "x", limit=2000) == f"{house_rules.rules('copy')} copy tip"
     finally:
         mediator.ENRICHERS[:] = [f for f in mediator.ENRICHERS if f not in (good, bad)]
 
@@ -46,3 +47,39 @@ def test_checked_redoes_once_quietly_and_keeps_the_cleaner_result():
     assert mediator.checked(make, str) == "Tasty food, fast delivery"
     assert len(notes) == 2 and "Risk-free" in notes[1]
     assert mediator.checked(lambda n: "Fresh bread daily", str) == "Fresh bread daily"
+
+
+def test_house_rules_reach_every_generation_kind():
+    from app import house_rules
+    for kind in ("image", "video", "copy"):
+        text = mediator.enrich(None, None, kind, "x")
+        assert text.startswith(house_rules.rules(kind)) and len(text) <= 1200
+    assert "solid band" not in house_rules.rules("video") and "blank panel" in house_rules.rules("video")
+
+
+def test_house_rules_fit_the_trade():
+    from app import house_rules
+    assert house_rules.trade_for("Reel for our salon bridal makeup") == "beauty"
+    assert house_rules.trade_for("", "Dental clinic") == "healthcare"
+    assert house_rules.trade_for("weekend offer") == ""
+    assert "mirror moment" in house_rules.rules("video", "bridal makeup reel")
+    assert "never promise cures" in house_rules.rules("copy", "", "dental clinic")
+    assert house_rules.rules("image", "weekend offer") == house_rules.BASE["image"]
+
+
+def test_house_rules_learn_what_owners_keep_asking(db):
+    from app import house_rules
+    from app.models import Asset, User
+    try:
+        users = [User(name="Owner", email=f"learn{i}@example.com", password_hash="x", industry="beauty salon") for i in range(2)]
+        db.add_all(users); db.flush()
+        for u in users:
+            for _ in range(2):
+                db.add(Asset(user_id=u.id, kind="video", prompt="bridal", model="m", params={"request": "Make it brighter"}))
+        db.flush()
+        house_rules._cache.clear()
+        note = house_rules.learned(db, users[0], "video", "bridal makeup")
+        assert "make it brighter" in note
+        assert house_rules.learned(db, users[0], "copy", "x") == ""
+    finally:
+        db.rollback(); house_rules._cache.clear()
