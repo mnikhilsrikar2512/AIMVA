@@ -400,9 +400,16 @@ def design_checks(html: str) -> list:
     low_css = css.lower()
     out = []
     bad = button_contrast(html)
+    # Some mid-tone colours (a violet like #8b5cf6) read badly with white AND black text. The Page Fixer rightly leaves
+    # those alone, so the check must not promise an automatic fix there.
+    from .design_intel import on_color
+    fixable = any(on_color(bg) != fg for _s, bg, fg, _r in bad)
     out.append(("contrast", not bad, "warning", "Button text is easy to read",
                 (f"{len(bad)} button style(s) with faint text (e.g. {bad[0][2]} on {bad[0][1]}, {bad[0][3]}:1; needs 4.5:1)." if bad else ""),
-                "Fix automatically: AIMVA switches the text to white or near-black, whichever reads. Your button colour stays.", True))
+                ("Fix automatically: AIMVA switches the text to white or near-black, whichever reads. Your button colour stays."
+                 if fixable or not bad else
+                 "Neither white nor black text reads well on this button colour. Pick a slightly darker button colour in Colours."),
+                fixable or not bad))
     small_inputs = [px for sel, decl in CSS_RULE.findall(css) if re.search(r"\b(input|textarea|select)\b", sel, re.I)
                     for px in re.findall(r"font-size\s*:\s*(\d+(?:\.\d+)?)px", decl, re.I) if float(px) < 16]
     if re.search(r"(input|textarea|select)[^{}]*\{[^{}]*font-size\s*:\s*(1[6-9]|[2-9]\d)px\s*!important", css, re.I):

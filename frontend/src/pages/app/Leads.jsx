@@ -13,6 +13,11 @@ import { DownloadMenu } from "../../components/DownloadMenu";
 import { useLeadEvents } from "../../lib/live";
 import { useAuth, useIsClient } from "../../lib/auth";
 import { StoryLine } from "../../components/Story";
+import { adPlatformOn } from "../../lib/modules";
+
+// The source filter in plain words. Ad platforms switched off for this install ("Coming soon") aren't offered.
+const SOURCE_LABEL = { website: "Your page", meta: "Meta ads", google: "Google ads", linkedin: "LinkedIn ads",
+  whatsapp: "WhatsApp", voice: "Calls", manual: "Added by hand" };
 
 const STAGES = ["new", "contacted", "qualified", "won", "lost"];
 const STAGE_LABEL = { new: "New", contacted: "Contacted", qualified: "Qualified", won: "Won", lost: "Lost" };
@@ -201,7 +206,7 @@ export default function Leads() {
           </div>
           <select className={FILTER} aria-label="Filter by source" value={source} onChange={(e) => setSource(e.target.value)}>
             <option value="">All sources</option>
-            {Object.keys(SOURCE_TONE).map((s) => <option key={s}>{s}</option>)}
+            {Object.keys(SOURCE_TONE).filter((s) => adPlatformOn(user, s)).map((s) => <option key={s} value={s}>{SOURCE_LABEL[s] || s}</option>)}
           </select>
           <select className={FILTER} aria-label="Filter by status" value={stage} onChange={(e) => setStage(e.target.value)}>
             <option value="">Any status</option>

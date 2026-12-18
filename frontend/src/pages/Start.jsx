@@ -18,7 +18,7 @@ import { clearSetup, readSetup, saveSetup } from "../lib/setupResume";
 const LANGS = [["te-IN", "Telugu"], ["hi-IN", "Hindi"], ["en", "English"], ["hi-Latn", "Hinglish"], ["ta-IN", "Tamil"], ["kn-IN", "Kannada"],
   ["ml-IN", "Malayalam"], ["mr-IN", "Marathi"], ["bn-IN", "Bengali"], ["gu-IN", "Gujarati"], ["pa-IN", "Punjabi"], ["od-IN", "Odia"], ["ur-IN", "Urdu"]];
 const MAX_LANGS = 5;
-const GAP_ORDER = ["customer_languages", "customer_area", "reply_owner", "ads_today"];
+const GAP_ORDER = ["business_name", "customer_languages", "customer_area", "reply_owner", "ads_today"];
 function Pill({ on, children, onClick, disabled }) {
   return (
     <button type="button" aria-pressed={on} onClick={onClick} disabled={disabled}
@@ -42,6 +42,10 @@ function GapStep({ gap, value, onChange, t }) {
         })}
       </div>
     );
+  }
+  if (gap === "business_name") {
+    return <input className="input max-w-md" value={value || ""} onChange={(e) => onChange(e.target.value)} maxLength={120} autoFocus
+      placeholder={t.namePlaceholder} aria-label={t.business_name} />;
   }
   if (gap === "customer_area") {
     return (
@@ -235,6 +239,17 @@ function StartFlow() {
     const gap = gaps[gapIndex];
     const v = answers[gap];
     const has = Array.isArray(v) ? v.length > 0 : !!(v && String(v).trim());
+    if (gap === "business_name") {
+      // Always sent, skipped too: the page is made once this is answered.
+      setSaving(true);
+      try {
+        const d = await post("/api/start/name", { name: skip ? "" : (v || "").trim(), project_id: start.project_id });
+        setStart((s) => ({ ...s, profile: { ...s.profile, ...d.profile }, job_id: d.job_id || s.job_id }));
+      } catch (err) { toast.error(err.message); setSaving(false); return; }
+      setSaving(false);
+      setGapIndex((i) => i + 1);
+      return;
+    }
     if (!skip && has) {
       setSaving(true);
       try {

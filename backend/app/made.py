@@ -417,6 +417,15 @@ def place_in(text: str) -> dict:
                     r"(?=\s+(?:within|in|around|near|aged|age|on|at|,|\.)|$)", text or "", re.I)
     if who:
         out["interests"] = who.group(1).strip()
+    # "women near Madhapur", "for men only": Meta's genders (1 men, 2 women). Both named, or neither: everyone.
+    women = re.search(r"\b(?:women|woman|ladies|lady|female|females|girls|mothers|moms|brides)\b", text or "", re.I)
+    men = re.search(r"\b(?:men|man|gents|male|males|boys|fathers|dads|grooms)\b", text or "", re.I)
+    if bool(women) != bool(men):
+        out["genders"] = [2] if women else [1]
+        if re.fullmatch(r"(?:women|men|ladies|gents)(?: only)?", out.get("interests", ""), re.I):
+            out.pop("interests")  # said as who, not as an interest Meta should look up
+    elif re.search(r"\b(?:everyone|anyone|all genders|men and women|women and men)\b", text or "", re.I):
+        out["genders"] = []
     return out
 
 
@@ -491,7 +500,7 @@ def draft_campaign(db: Session, user: User, prompt: str, platform: str, asset_id
         copy["cta"] = "Send message"
     targeting = {"locations": area, "radius_km": where.get("radius_km", 10 if area else 0),
                  "age_min": where.get("age_min", 18), "age_max": where.get("age_max", 65),
-                 "interests": where.get("interests", "")}
+                 "interests": where.get("interests", ""), "genders": where.get("genders", [])}
     budget = budget_in(prompt)
     media = {"image_url": image_url or _latest_image(db, user)}
     if asset_id is not None:
@@ -577,10 +586,8 @@ def change_campaign(db: Session, user: User, c: Campaign, request: str) -> list:
         done = True
         handled.append(button.group(0))
     gender = _GENDER.search(req)
-    if gender:
-        not_done.append({"ask": gender.group(0).strip(), "why": "Showing the ad to only women or only men isn't something "
-                         "AIMVA sets yet, so it shows to everyone in your area and ages."})
-        handled.append(gender.group(0))
+    if gender and "genders" in where:
+        handled.append(gender.group(0))  # applied above by place_in
     quoted = re.search(r"[\"“']([^\"”']{3,120})[\"”']", req)
     if quoted and re.search(r"headline|title", req, re.I):
         creative["headline"], done = clip(quoted.group(1), 40), True

@@ -84,3 +84,12 @@ def test_one_tap_autofix_makes_a_new_version(auth_client):
     out = auth_client.post(f"/api/sites/{s['id']}/autofix").json()
     assert out["fixed"] and all(c["ok"] for c in out["checks"] if c["key"] in ("contrast", "labels", "input_size"))
     assert 'data-aimva-fix="design"' in out["site"]["html"]
+
+
+def test_contrast_check_only_promises_a_fix_it_can_make():
+    """2026-12-18: white on #8b5cf6 (4.2:1) can't be fixed by switching to black either; don't promise it."""
+    from app.quality import design_checks
+    mid = [c for c in design_checks('<style>.btn{background:#8b5cf6;color:#ffffff}</style>') if c[0] == "contrast"][0]
+    assert not mid[1] and not mid[6] and "darker button colour" in mid[5]
+    easy = [c for c in design_checks('<style>.btn{background:#0f766e;color:#000000}</style>') if c[0] == "contrast"][0]
+    assert not easy[1] and easy[6] and easy[5].startswith("Fix automatically")

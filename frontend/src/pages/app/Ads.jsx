@@ -27,14 +27,19 @@ const FIELD_LABEL = { full_name: "Name", email: "Email", phone_number: "Phone", 
 const rupees = (n) => `₹${Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
 
 /** A setting shown as plain words that becomes a text box when clicked. */
-function Setting({ label, value, shown, onSave, type = "text", placeholder }) {
+function Setting({ label, value, shown, onSave, type = "text", placeholder, multiline = false }) {
   const [draft, setDraft] = useState(null);
   const save = () => { const v = (draft ?? "").trim(); setDraft(null); if (v !== String(value ?? "")) onSave(v); };
   return (
     <div className="grid grid-cols-[9rem_1fr] items-start gap-3 border-b border-line py-2.5 text-sm">
       <dt className="pt-1 text-muted">{label}</dt>
       <dd className="min-w-0">
-        {draft !== null ? (
+        {draft !== null && multiline ? (
+          <textarea autoFocus aria-label={label} value={draft} placeholder={placeholder} onChange={(e) => setDraft(e.target.value)} onBlur={save}
+            rows={Math.min(5, Math.max(2, draft.split("\n").length + 1))}
+            onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); save(); } if (e.key === "Escape") setDraft(null); }}
+            className="block w-full resize-none rounded-md bg-surface px-2 py-1 text-strong ring-2 ring-brand/40 focus:outline-none" />
+        ) : draft !== null ? (
           <input autoFocus type={type} aria-label={label} value={draft} placeholder={placeholder} onChange={(e) => setDraft(e.target.value)} onBlur={save}
             onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); save(); } if (e.key === "Escape") setDraft(null); }}
             className="block w-full rounded-md bg-surface px-2 py-1 text-strong ring-2 ring-brand/40 focus:outline-none" />
@@ -264,13 +269,23 @@ export default function Ads() {
                 onSave={(v) => { const n = Number(v); if (n >= 0) save({ daily_budget: n }); }} />
               <Setting label="Where" value={t.locations ? `${t.radius_km ? `${t.radius_km} km around ` : ""}${t.locations}` : ""} placeholder="A city or area, like “8 km around Kukatpally”"
                 onSave={(v) => { const m = v.match(/^\s*(\d{1,3})\s*km\s*(?:around|of|from)?\s*(.*)$/i); setTarget(m ? { radius_km: Number(m[1]), locations: m[2].trim() } : { radius_km: 0, locations: v }); }} />
+              <div className="grid grid-cols-[9rem_1fr] items-center gap-3 border-b border-line py-2.5 text-sm">
+                <dt className="text-muted">Shown to</dt>
+                <dd className="flex gap-1.5" role="radiogroup" aria-label="Shown to">
+                  {[["Everyone", []], ["Women", [2]], ["Men", [1]]].map(([l, g]) => {
+                    const on = JSON.stringify(t.genders || []) === JSON.stringify(g);
+                    return <button key={l} type="button" role="radio" aria-checked={on} onClick={() => !on && setTarget({ genders: g })}
+                      className={cx("h-7 rounded-full px-3 text-sm", on ? "bg-accent-soft font-medium text-brand ring-1 ring-brand" : "text-ink ring-1 ring-line hover:ring-line-strong")}>{l}</button>;
+                  })}
+                </dd>
+              </div>
               <Setting label="Who" value={t.interests} placeholder="Anyone" onSave={(v) => setTarget({ interests: v })} />
               <Setting label="Ages" value={`${t.age_min || 18}-${t.age_max || 65}`} shown={`${t.age_min || 18} to ${t.age_max || 65}`}
                 onSave={(v) => { const m = v.match(/(\d{2})\D+(\d{2})/); if (m) setTarget({ age_min: Number(m[1]), age_max: Number(m[2]) }); }} />
               <Setting label="Headline" value={cr.headline} onSave={setCreative("headline")} />
               {platform === "meta" && !cr.video_url && (
-                <Setting label="Other headlines" value={(cr.headlines || []).join("; ")} placeholder="Up to 4 more, split with ;  Meta tries each and keeps the best"
-                  onSave={(v) => save({ creative: { ...cr, headlines: v.split(";").map((h) => h.trim()).filter(Boolean).slice(0, 4) } })} />
+                <Setting label="Other headlines" multiline value={(cr.headlines || []).join("\n")} placeholder="Up to 4 more, one per line. The ad tries each and keeps the best."
+                  onSave={(v) => save({ creative: { ...cr, headlines: v.split(/\n|;/).map((h) => h.trim()).filter(Boolean).slice(0, 4) } })} />
               )}
               <Setting label="Text" value={cr.text} onSave={setCreative("text")} />
               {platform === "meta" && (
