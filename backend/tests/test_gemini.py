@@ -134,3 +134,16 @@ def test_page_writer_agent_asks_for_the_page_model(monkeypatch):
         chain = ai_engine.engines(db, None, "page_writer")
         chain[0][2]("Write a page")
     assert seen["m"] == "gemini-4-carbon"
+
+
+def test_slow_model_is_skipped_for_a_while(mock_http):
+    """A model that times out is cooled down, so the next request goes straight to the backup (2026-12-18: the
+    default Flash answering in ~30 s made setup take up to 107 s)."""
+    from app.services import llm
+    base = "https://generativelanguage.googleapis.com/v1beta/models"
+    ok = {"candidates": [{"content": {"parts": [{"text": "lite copy"}]}}]}
+    slow = mock_http.post(f"{base}/{settings.gemini_model}:generateContent").mock(side_effect=httpx.ReadTimeout("slow"))
+    lite = mock_http.post(f"{base}/gemini-flash-lite-latest:generateContent").respond(json=ok)
+    assert llm("Write", key="k") == "lite copy" and slow.call_count == 1
+    assert llm("Write again", key="k") == "lite copy" and slow.call_count == 1  # not waited on a second time
+    assert lite.call_count == 2

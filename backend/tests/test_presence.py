@@ -59,3 +59,16 @@ def test_gaps_rules():
 def test_script_built_page_gets_no_guessed_gaps():
     html = '<html><body><div id="root"></div><script>render()</script></body></html>'
     assert presence.gaps_of(html, "", "http://x.example/", {}, {}) == []
+
+
+def test_setup_channel_list_does_not_break_or_get_lost(auth_client, mock_http):
+    # Setup saves the social channels the owner uses under "presence" as a list; the website read must not
+    # crash on it (it was a 500 on the Brand page) nor overwrite it.
+    r = auth_client.post("/api/onboarding/answers", json={"answers": {"presence": ["instagram", "whatsapp"]}})
+    assert r.status_code < 300, r.text
+    assert auth_client.get("/api/presence").json() == {"known": False}
+    assert auth_client.get("/api/brand/book").status_code == 200
+    mock_http.get("https://srisai.example/").respond(200, text=SITE)
+    assert auth_client.post("/api/presence", json={"url": "https://srisai.example/"}).json()["known"]
+    assert auth_client.get("/api/presence").json()["known"]
+    assert auth_client.get("/api/onboarding").json()["answers"]["presence"] == ["instagram", "whatsapp"]
