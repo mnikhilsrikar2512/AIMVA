@@ -171,7 +171,7 @@ export default function Ads() {
 
   // Platforms not yet tested live (hidden on this install) show, disabled, with "Coming soon".
   const tabs = (
-    <nav aria-label="Platform" className="flex flex-wrap gap-1">
+    <nav aria-label="Platform" className="flex shrink-0 gap-1">
       {Object.entries(PLATFORMS).map(([k, l]) => adPlatformOn(user, k) ? (
         <NavLink key={k} to={`/app/campaigns/${k}`} state={{ rail: true }} className={({ isActive }) => cx("rounded-md px-2.5 py-1 text-sm font-medium", isActive ? "bg-accent-soft text-strong" : "text-muted hover:bg-surface-2 hover:text-strong")}>{l}</NavLink>
       ) : (
@@ -304,7 +304,14 @@ export default function Ads() {
               <div className="grid grid-cols-[9rem_1fr] gap-3 border-b border-line py-2.5 text-sm">
                 <dt className="text-muted">Sends people to</dt>
                 <dd className="px-2 text-strong">{cr.destination === "whatsapp" ? "Your WhatsApp" : cr.link ? <a href={cr.link} target="_blank" rel="noreferrer" className="text-brand hover:underline">Your page</a>
-                  : <span className="text-muted">Your page, once you make one. <Link to="/app/pages" className="font-medium text-brand hover:underline">Make a page</Link></span>}</dd>
+                  : sites.some((s) => s.published)
+                    // A live page exists but this ad isn't pointed at one yet (publishing would refuse): pick it here.
+                    ? <select className="h-8 rounded-md bg-transparent text-sm text-brand hover:bg-surface-2 focus:bg-surface-2 focus:outline-none" value="" aria-label="Page this ad sends people to"
+                        onChange={(e) => { const s = sites.find((x) => String(x.id) === e.target.value); if (s) save({ creative: { ...cr, link: `${s.deploy_url || s.url}?aimva_c=${sel.id}` } }); }}>
+                        <option value="" disabled>Pick your page</option>
+                        {sites.filter((s) => s.published).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                      </select>
+                    : <span className="text-muted">Your page, once you make one. <Link to="/app/pages" className="font-medium text-brand hover:underline">Make a page</Link></span>}</dd>
               </div>
               <div className="grid grid-cols-[9rem_1fr] gap-3 border-b border-line py-2.5 text-sm">
                 <dt className="text-muted">Form asks for</dt>

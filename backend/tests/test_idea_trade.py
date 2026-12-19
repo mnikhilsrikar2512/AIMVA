@@ -29,3 +29,17 @@ def test_trade_not_decided_by_customer_words(idea, industry):
 def test_salon_page_uses_the_beauty_design():
     _, industry = read_kind(CASES[0][0])
     assert preset_for(industry, "Glow Up Salon") == "beauty"
+
+
+def test_trade_named_first_wins():
+    # The page writer's own label for a salon was "Beauty and Wellness": "wellness" used to pick the clinic design and photos.
+    assert preset_for("Beauty and Wellness", "Glow Beauty Studio") == "beauty"
+    assert preset_for("Skin clinic", "Glow") == "clinic"
+    assert preset_for("Dental care", "Smile Studio") == "clinic"
+
+
+def test_ladies_salon_leads_with_the_womens_photo():
+    from app.site_stock import _uri, default_media
+    ladies = default_media("Beauty and Wellness", "Glow Beauty Studio", "", "Bridal makeup, hair spa for ladies")
+    assert ladies["hero"] == _uri("beauty-g3") and _uri("beauty-hero") not in ladies["gallery"]
+    assert default_media("beauty", "Cuts", "", "")["hero"] == _uri("beauty-hero")

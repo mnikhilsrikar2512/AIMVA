@@ -378,7 +378,7 @@ def _media(db: Session, user_id: int, b: Brief) -> dict:
                 b.sections = [*b.sections, "gallery"]
     if b.stock_images and not b.hero_image and not b.gallery:  # no photos of their own: AIMVA's default photos for the trade
         from ..site_stock import default_media
-        stock = default_media(b.industry, b.business, b.page_type)
+        stock = default_media(b.industry, b.business, b.page_type, f"{b.offer} {b.audience}")
         if stock["hero"]:
             if "gallery" not in b.sections:
                 b.sections = [*b.sections, "gallery"]

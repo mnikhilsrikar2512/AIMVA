@@ -300,7 +300,7 @@ def run(db: Session, job_row: AgentJob) -> None:
         body.platforms = platforms
         for platform in body.platforms:
             c = Campaign(user_id=user.id, platform=platform, name=f"{name} · {platform.title() if platform != 'linkedin' else 'LinkedIn'}"[:200],
-                         daily_budget=round(body.monthly_budget / 30 / len(body.platforms), 2) if body.monthly_budget else 0,
+                         daily_budget=round(body.monthly_budget / 30 / len(body.platforms), 2) if body.monthly_budget else 500.0,  # same start as a typed ad; still a draft
                          creative={**copy, "image_url": image}, lead_form={"fields": ["full_name", "phone_number"]}, product_id=product.id)
             db.add(c)
             db.flush()

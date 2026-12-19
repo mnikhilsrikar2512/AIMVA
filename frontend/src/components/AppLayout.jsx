@@ -132,7 +132,7 @@ function Sidebar({ onNavigate, expanded = true, pinned, onPin }) {
       <div className={cx("flex h-14 shrink-0 items-center", expanded ? "px-2.5" : "justify-center")}>
         <Link to="/app" className="flex items-center gap-2.5" aria-label="AIMVA home" onClick={onNavigate}>
           <img src="/logo-on-dark.svg" alt="" className="size-7 shrink-0" />
-          {expanded && <span className="font-display text-base font-bold tracking-tight text-bg">AIMVA</span>}
+          {expanded && <img src="/wordmark-dark.svg" alt="" className="h-[18px] w-auto" />}
         </Link>
         {onPin && expanded && (
           <Tooltip content={pinned ? "Let the menu close" : "Keep the menu open"} side="right">
@@ -508,7 +508,7 @@ export default function AppLayout() {
         {/* Desktop: 56px header, no border. Project name left; search, bell and account right. */}
         {!focus && (
           <header className="z-20 hidden h-14 shrink-0 items-center gap-2 border-b border-line px-8 md:flex">
-            {fresh ? <Link to="/app" aria-label="AIMVA home" className="mr-2 flex items-center gap-2"><img src="/logo.svg" alt="" className="size-7" /><span className="font-display text-base font-bold tracking-tight text-strong">AIMVA</span></Link>
+            {fresh ? <Link to="/app" aria-label="AIMVA home" className="mr-2 flex items-center gap-2"><img src="/logo.svg" alt="" className="size-7" /><img src="/wordmark.svg" alt="" className="h-[18px] w-auto" /></Link>
               : <BackTo origin={origin} className="-ml-2 mr-1" />}
             <HeaderTitle title={pageTitle} />
             <div className="ml-auto flex items-center gap-1">

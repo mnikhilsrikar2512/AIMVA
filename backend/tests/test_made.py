@@ -297,3 +297,12 @@ def test_women_or_men_in_the_ask_limit_the_audience():
     assert "genders" not in made.place_in("A salon ad for men and women in Madhapur") or \
         made.place_in("A salon ad for men and women in Madhapur")["genders"] == []
     assert "genders" not in made.place_in("Dental implants ad near Kukatpally")
+
+
+def test_bare_daily_budget_is_read():
+    # QA 2026-12-19: "…women near Madhapur, 500 a day" changed the place and audience but silently left ₹0 a day.
+    from app.made import budget_in
+    assert budget_in("Bridal makeup bookings from women near Madhapur, 500 a day") == 500
+    assert budget_in("15,000 a month") == 500
+    assert budget_in("women 18 to 45 daily") is None
+    assert budget_in("within 5 km") is None

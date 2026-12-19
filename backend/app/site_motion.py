@@ -82,7 +82,9 @@ details[open]>:not(summary){animation:am-open .3s ease both}
 
 JS = """<script data-aimva-motion>(function(){
 var d=document,root=d.documentElement,still=matchMedia('(prefers-reduced-motion: reduce)').matches;
-function rgb(c){var m=(c||'').match(/\\d+(\\.\\d+)?/g);return m&&m.length>=3&&(m.length<4||+m[3]>0.1)?m.slice(0,3).map(Number):null}
+// Any CSS colour (rgb, color(srgb 0-1), oklch...) read back as 0-255 through a 1px canvas; null when see-through.
+var cx=d.createElement('canvas').getContext('2d',{willReadFrequently:true});
+function rgb(c){if(!c||!cx)return null;cx.clearRect(0,0,1,1);cx.fillStyle='rgba(0,0,0,0)';cx.fillStyle=c;cx.fillRect(0,0,1,1);var a=cx.getImageData(0,0,1,1).data;return a[3]>25?[a[0],a[1],a[2]]:null}
 function lum(a){return(0.299*a[0]+0.587*a[1]+0.114*a[2])/255}
 var form=d.querySelector('form[data-aimva-lead]');
 var target=d.getElementById('contact')||(form&&(form.closest('section,div')||form));

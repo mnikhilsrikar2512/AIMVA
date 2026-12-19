@@ -378,7 +378,9 @@ def _attached_image(db: Session, user: User, ids: List[int]) -> Optional[str]:
 
 
 _NUM = r"(\d[\d,]*(?:\.\d+)?)\s*(k|thousand|lakhs?|l)?"
-_MONEY = [rf"(?:₹|\brs\.?|\binr|\brupees)\s*{_NUM}", rf"{_NUM}\s*(?:₹|rs\b|rupees|/-)", r"(\d[\d,]*(?:\.\d+)?)\s*(k|thousand|lakhs?)\b"]
+_MONEY = [rf"(?:₹|\brs\.?|\binr|\brupees)\s*{_NUM}", rf"{_NUM}\s*(?:₹|rs\b|rupees|/-)", r"(\d[\d,]*(?:\.\d+)?)\s*(k|thousand|lakhs?)\b",
+          # a bare "500 a day" / "15000 per month": only with the period said, so "18 to 65" or "5 km" never read as money
+          r"(?<![\w.])(\d[\d,]*(?:\.\d+)?)()(?=\s*(?:a|per|/|every)\s*(?:day|week|month)\b)"]
 _PER = r"\s*(?:a|per|/|every)?\s*(day|daily|week|weekly|month|monthly|mo)?\b"
 
 

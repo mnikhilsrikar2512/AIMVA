@@ -127,8 +127,10 @@ _PRESET_WORDS = [
 
 
 def preset_for(industry: str, business: str = "") -> str:
+    """The trade whose word comes first, so "Beauty and Wellness" is beauty, not clinic. Ties keep the list order."""
     text = f"{industry} {business}".lower()
-    return next((k for k, pat in _PRESET_WORDS if re.search(pat, text)), "general")
+    hits = [(m.start(), i, k) for i, (k, pat) in enumerate(_PRESET_WORDS) if (m := re.search(pat, text))]
+    return min(hits)[2] if hits else "general"
 
 
 # ---- copy -------------------------------------------------------------------------------------------------------
@@ -385,7 +387,7 @@ background:var(--ink);color:#fff;font-weight:600;text-decoration:none;border:2px
 -webkit-mask-image:linear-gradient(180deg,#000 30%,transparent);mask-image:linear-gradient(180deg,#000 30%,transparent);z-index:-1}}
 .hero-grid{{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(320px,.8fr);gap:56px;align-items:start;padding-top:40px}}
 .note{{margin-bottom:22px;font-weight:600;color:var(--ink2)}}
-.note mark{{background:linear-gradient(transparent 64%,var(--mark) 64%,var(--mark) 96%,transparent 96%) no-repeat 0 0/100% 100%;color:inherit;padding:0 4px}}
+.note mark{{--hl:color-mix(in srgb,var(--mark) 45%,transparent);background:linear-gradient(transparent 56%,var(--hl) 56%,var(--hl) 100%,transparent 100%) no-repeat 0 0/100% 100%;color:inherit;padding:0 4px}}
 h1{{font-size:clamp(2.7rem,6.2vw,5.6rem);line-height:.98;font-weight:800;max-width:13ch}}
 .lede{{font-size:clamp(1.1rem,1.5vw,1.3rem);color:var(--muted);max-width:52ch;margin:26px 0 34px}}
 .actions{{display:flex;flex-wrap:wrap;gap:12px}}

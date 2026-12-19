@@ -29,12 +29,14 @@ SPEECH = {"en": "en-IN", "hi": "hi-IN", "te": "te-IN", "ta": "ta-IN", "kn": "kn-
 def button_html(s: Site) -> str:
     """The floating button every published page gets (bottom left, clear of the WhatsApp button)."""
     url = f"{settings.public_url}/talk/{H.escape(s.slug)}"
-    return (f'<a href="{url}" target="_blank" rel="noopener" aria-label="Talk to us: ask a question by voice or text" '
+    # Phones: a round icon-only button, so it doesn't sit over the headline when the page opens (QA 2026-12-19).
+    return ('<style>@media (max-width:640px){#am-ask{padding:0!important;width:48px;justify-content:center}#am-ask span{display:none}}</style>'
+            f'<a id="am-ask" href="{url}" target="_blank" rel="noopener" aria-label="Talk to us: ask a question by voice or text" '
             'style="position:fixed;left:16px;bottom:16px;z-index:2147483000;display:inline-flex;align-items:center;gap:8px;'
             'min-height:48px;padding:0 18px;border-radius:999px;background:#0F282F;color:#fff;font:600 15px/1 system-ui,sans-serif;'
             'text-decoration:none;box-shadow:0 6px 20px rgba(0,0,0,.25)">'
             '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">'
-            '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg>Ask us</a>')
+            '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg><span>Ask us</span></a>')
 
 
 def _site(db: Session, slug: str) -> Site:
