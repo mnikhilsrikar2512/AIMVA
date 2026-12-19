@@ -29,3 +29,10 @@ def test_trade_not_decided_by_customer_words(idea, industry):
 def test_salon_page_uses_the_beauty_design():
     _, industry = read_kind(CASES[0][0])
     assert preset_for(industry, "Glow Up Salon") == "beauty"
+
+
+def test_trade_named_first_wins():
+    # The page writer's own label for a salon was "Beauty and Wellness": "wellness" used to pick the clinic design and photos.
+    assert preset_for("Beauty and Wellness", "Glow Beauty Studio") == "beauty"
+    assert preset_for("Skin clinic", "Glow") == "clinic"
+    assert preset_for("Dental care", "Smile Studio") == "clinic"

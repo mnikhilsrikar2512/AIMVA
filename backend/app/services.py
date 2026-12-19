@@ -28,7 +28,9 @@ GEMINI_TIMEOUT = 15  # seconds per model before the next one is tried; owners si
 # A model that just timed out or was overloaded is skipped for a while, so every following request goes straight to the
 # next model instead of waiting it out again (seen 2026-12-18: the default Flash took 28-35 s to say "hi", which made
 # setup take up to 107 s across three writes).
-SLOW_MODEL_COOLDOWN = 300  # seconds
+# 30 minutes, not 5 (2026-12-19): with few owners a day, 5 minutes ran out between them, so almost every owner paid the
+# full 15 s wait again (gemini-3.5-flash still hung past 40 s on "Say hi" that day while the backups answered in ~1 s).
+SLOW_MODEL_COOLDOWN = 1800  # seconds
 _cooling: dict = {}  # model -> monotonic time it may be tried again
 
 

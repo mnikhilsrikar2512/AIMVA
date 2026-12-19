@@ -415,6 +415,9 @@ def generate_image(body: ImageIn, user: User = Depends(current_user), db: Sessio
                                                f"&seed={seed}&model={variant}&nologo=true")))  # free tier: one at a time
         model_label = f"pollinations/{variant}"
     else:
+        if google_failed and ref == "builtin:fal" and not _fal_key(db, user):
+            # The main engine is down and there is no stand-in: say so plainly, not "isn't switched on for your account".
+            raise HTTPException(503, "Pictures can't be made right now. Please try again in a few minutes.")
         conn = resolve(db, user, ref, "image", "" if body.model.startswith("pollinations/") else body.model)
         base, brief = _brief()
         prompt = sent = _styled(base, body.style)
