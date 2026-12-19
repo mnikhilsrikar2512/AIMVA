@@ -10,6 +10,7 @@ can send it from their own WhatsApp in one tap.
 """
 import logging
 import re
+from datetime import timedelta
 
 from fastapi import HTTPException
 
@@ -58,9 +59,13 @@ def queue(bg, db, user_id: int, lead: Lead) -> None:
     job sweep sends it; no request thread waits for it."""
     if not lead.phone or not link_for(db, user_id):
         return
-    from . import jobs
+    from . import call_hours, jobs
+    from .models import utcnow
+    now = utcnow()
+    # Never a review request at 11 pm: a win marked late in the evening is asked about at 9 am, their time.
+    due = call_hours.next_open(lead.phone, now + timedelta(seconds=DELAY_S))
     jobs.start(None, db, "review_ask", {"user_id": user_id, "lead_id": lead.id}, user_id=user_id,
-               key=f"review_ask:{lead.id}", delay_s=DELAY_S, max_attempts=3)
+               key=f"review_ask:{lead.id}", delay_s=(due - now).total_seconds(), max_attempts=3)
 
 
 def message(db, user: User, lead: Lead, link: str) -> str:

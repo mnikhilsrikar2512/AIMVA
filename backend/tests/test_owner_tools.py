@@ -337,3 +337,20 @@ def test_signed_links_are_not_sign_ins(auth_client, client, db):
                   jwt.encode({"u": owner(db).id, "p": INCOMING_PURPOSE}, settings.secret_key, "HS256")):
         r = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
         assert r.status_code == 401
+
+
+def test_review_ask_waits_for_daytime(auth_client, db, monkeypatch):
+    from datetime import datetime
+    import app.models as M
+    auth_client.put("/api/agents/review_ask", json={"config": {"link": LINK}})
+    l = add_lead(db)
+    late = datetime(2026, 12, 19, 15, 0)  # 8:30 pm IST: two hours later would be 10:30 pm
+    import app.jobs as J
+    from app import call_hours
+    monkeypatch.setattr(call_hours, "START_HOUR", 9)  # the suite opens the window all day; this test needs the real one
+    monkeypatch.setattr(call_hours, "END_HOUR", 21)
+    monkeypatch.setattr(M, "utcnow", lambda: late)
+    monkeypatch.setattr(J, "utcnow", lambda: late)
+    reviews.queue(None, db, owner(db).id, l)
+    job = db.scalar(select(Job).where(Job.kind == "review_ask"))
+    assert job.run_at == datetime(2026, 12, 20, 3, 30)  # 9 am IST next day
