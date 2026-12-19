@@ -77,7 +77,8 @@ def message(db, user: User, lead: Lead, link: str) -> str:
     fill = lambda t: t.format(name=first, business=_business(user), link=link).replace(" ,", ",").replace("  ", " ")
     if language in TEXT:
         return fill(TEXT[language])
-    return lead_reply.translate(db, user, fill(TEXT["en"]), language) or fill(TEXT["en"])
+    out = lead_reply.translate(db, user, fill(TEXT["en"]), language)
+    return out if out and link in out else fill(TEXT["en"])  # a translation that lost or changed the link is no use
 
 
 def ask(user_id: int, lead_id: int) -> None:

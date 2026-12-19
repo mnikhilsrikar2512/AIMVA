@@ -354,3 +354,12 @@ def test_review_ask_waits_for_daytime(auth_client, db, monkeypatch):
     reviews.queue(None, db, owner(db).id, l)
     job = db.scalar(select(Job).where(Job.kind == "review_ask"))
     assert job.run_at == datetime(2026, 12, 20, 3, 30)  # 9 am IST next day
+
+
+def test_translated_review_ask_keeps_the_link(auth_client, db, monkeypatch):
+    from app import lead_reply
+    l = add_lead(db)
+    l.language = "kn-IN"
+    db.commit()
+    monkeypatch.setattr(lead_reply, "translate", lambda *a, **k: "ನಮಸ್ಕಾರ ರಿವ್ಯೂ https://g.page/r/other")
+    assert LINK in reviews.message(db, owner(db), l, LINK)
