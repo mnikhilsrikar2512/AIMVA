@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 from typing import List, Literal, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
@@ -47,6 +47,8 @@ class PostIn(BaseModel):
 @router.post("/api/social/posts")
 def create_post(body: PostIn, bg: BackgroundTasks, user: User = Depends(current_user), db: Session = Depends(get_db)):
     _own_file(user, body.media_url)
+    if "instagram" in body.targets and body.media_url.lower().endswith(".webm"):
+        raise HTTPException(400, "Instagram only takes MP4 or MOV videos. Post this one to Facebook, or make the video again.")
     now = utcnow()
     post_at = _to_utc(body.post_at) if body.post_at else now
     if post_at < now - timedelta(minutes=1):
@@ -99,4 +101,22 @@ def public_media(token: str):
     f = (UPLOADS / rel).resolve() if rel else None
     if not f or UPLOADS.resolve() not in f.parents or not f.is_file():
         raise HTTPException(404)
-    return FileResponse(f, headers={"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"})
+    headers = {"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"}
+    if f.suffix.lower() in (".png", ".webp", ".gif"):  # Instagram only takes JPEG pictures
+        return Response(_as_jpeg(f), media_type="image/jpeg", headers=headers)
+    return FileResponse(f, headers=headers)
+
+
+def _as_jpeg(f) -> bytes:
+    import io
+    from PIL import Image
+    img = Image.open(f)
+    img.load()
+    if img.mode in ("RGBA", "LA", "P"):
+        img = img.convert("RGBA")
+        flat = Image.new("RGB", img.size, (255, 255, 255))
+        flat.paste(img, mask=img.getchannel("A"))
+        img = flat
+    buf = io.BytesIO()
+    img.convert("RGB").save(buf, "JPEG", quality=92)
+    return buf.getvalue()

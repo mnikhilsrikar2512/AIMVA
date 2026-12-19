@@ -20,7 +20,7 @@ from .. import ai_registry, call_hours, call_notes, speech
 from ..config import settings
 from ..provider_errors import refused
 from ..db import get_db
-from ..models import Call, Lead, User, VoiceAgent
+from ..models import Call, Lead, LeadEvent, User, VoiceAgent, utcnow
 from ..security import current_user
 from ..services import integration_secret, sentiment
 from ..webhooks import TwilioRequest, twilio_request
@@ -1106,6 +1106,9 @@ def twilio_incoming(token: str, bg: BackgroundTasks, From: str = Form(""), tw: T
 
 
 MISSED_NOTICE = "They called the business's number and nobody answered."
+MISSED_TITLE = "Called you and nobody answered"
+MISSED_QUIET = timedelta(hours=12)  # one text back per caller in this time
+TEXT_BACK_TITLES = ("Texted them back on WhatsApp", "Missed-call message ready to send", "Missed-call message not sent")
 FORWARD_CODE = "**004*{number}#"  # India: forward calls you don't answer, are busy on, or can't take (all conditional)
 
 
@@ -1120,6 +1123,8 @@ def text_back(user_id: int, caller: str) -> None:
     from .leads import add_event
     from .whatsapp import send_whatsapp
     digits = re.sub(r"\D", "", caller)
+    if caller.strip().startswith("0") or (len(digits) == 11 and digits.startswith("0")):
+        digits = digits.lstrip("0")  # 0-prefixed Indian number (trunk prefix), not a country code
     if len(digits) < 10:  # a hidden or short number can't be texted
         return
     phone = "+" + (digits if len(digits) > 10 else "91" + digits)
@@ -1129,10 +1134,16 @@ def text_back(user_id: int, caller: str) -> None:
         if not user or opt_out.is_out(db, user_id, phone):
             return
         found = db.scalar(select(Lead).where(Lead.user_id == user_id, Lead.phone.like(f"%{digits[-10:]}")).order_by(Lead.id.desc()))
+        texted_lately = found is not None and db.scalar(select(LeadEvent.id).where(
+            LeadEvent.lead_id == found.id, LeadEvent.title.in_(TEXT_BACK_TITLES),
+            LeadEvent.created_at >= utcnow() - MISSED_QUIET)) is not None
         lead = found or create_lead(db, user_id, None, consent={"notice": MISSED_NOTICE}, phone=phone, source="voice",
                                     message="Called and nobody answered.")
-        add_event(db, lead, "call", "Called you and nobody answered", "AIMVA texted them back on WhatsApp.")
+        add_event(db, lead, "call", MISSED_TITLE,
+                  "They called again. They already have your WhatsApp message." if texted_lately else "")
         db.commit()
+        if texted_lately:  # someone who rings five times gets one message, not five
+            return
         if not found:
             jobs.enqueue(db, "lead_alert", {"lead_id": lead.id}, user_id=user_id, key=f"lead_alert:{lead.id}", max_attempts=2)
         link = B.page_url(B.get_settings(db, user_id)) if B.is_on(db, user_id) else ""
@@ -1140,16 +1151,21 @@ def text_back(user_id: int, caller: str) -> None:
                 + (f", or pick a time that suits you: {link}" if link else "."))
         integ = get_integration(db, user_id, "whatsapp")
         try:
+            sent = False
             if integ and lead_reply.window_open(db, user_id, lead.phone):
                 send_whatsapp(db, user_id, lead.phone, text, lead.name, sent_by="agent")
-                return
-            tpl = lead_reply.template_for(integ, "first", lead_reply.language_of(db, lead)) if integ else None
-            if tpl:
+                sent = True
+            elif integ and (tpl := lead_reply.template_for(integ, "first", lead_reply.language_of(db, lead))):
                 send_whatsapp(db, user_id, lead.phone, "", lead.name, tpl["name"], tpl["lang"],
                               [lead_reply.first_name(lead)] if tpl["with_name"] else None, sent_by="agent")
+                sent = True
+            if sent:
+                add_event(db, lead, "note", "Texted them back on WhatsApp", text[:500], agent="missed_call")
+                db.commit()
                 return
-        except HTTPException as e:
-            add_event(db, lead, "note", "Missed-call message not sent", f"{e.detail}\n\n{text}", draft=True)
+        except Exception as e:  # WhatsApp refused it or couldn't be reached: the owner sends it themselves
+            why = e.detail if isinstance(e, HTTPException) else "Couldn't reach WhatsApp just now."
+            add_event(db, lead, "note", "Missed-call message not sent", f"{why}\n\n{text}", draft=True)
             db.commit()
             return
         add_event(db, lead, "note", "Missed-call message ready to send",

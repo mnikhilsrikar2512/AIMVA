@@ -54,6 +54,11 @@ def public_link(user_id: int, media_url: str) -> str:
     return f"{settings.public_url.rstrip('/')}/api/public/media/{media_token(user_id, media_url[len('/api/files/'):])}"
 
 
+def _transient(e: Exception) -> bool:
+    """Meta couldn't be reached (timeout, network): worth another try later, not a failed post."""
+    return str(e).startswith("Couldn't reach Meta")
+
+
 def _err(e: Exception) -> str:
     msg = str(e)
     low = msg.lower()
@@ -130,6 +135,8 @@ def publish(db: Session, post: SocialPost) -> None:
     try:
         acct = account(db, post.user_id)
     except PostError as e:
+        if _transient(e):
+            raise RuntimeError(str(e))
         post.status, post.error = "failed", str(e)[:500]
         db.commit()
         return
@@ -146,12 +153,14 @@ def publish(db: Session, post: SocialPost) -> None:
             state["error"], retry = str(e), True
         except (MetaError, PostError) as e:
             state["error"] = _err(e)
+            retry = retry or _transient(e)
         results[t] = state
         post.results = dict(results)
         db.commit()
     done = [t for t in post.targets if (results.get(t) or {}).get("id")]
     if retry:
-        raise RuntimeError("Instagram is still processing the video")
+        raise RuntimeError(next((results[t]["error"] for t in post.targets if (results.get(t) or {}).get("error")),
+                                "Meta is still working on it"))
     post.status = "posted" if len(done) == len(post.targets) else "partly" if done else "failed"
     post.error = "" if post.status == "posted" else next((results[t]["error"] for t in post.targets
                                                           if (results.get(t) or {}).get("error")), "")[:500]
@@ -173,12 +182,28 @@ def run(post_id: int) -> None:
         post = db.get(SocialPost, post_id)
         try:
             publish(db, post)
-        except RuntimeError:
+        except Exception as e:
+            db.rollback()
+            post = db.get(SocialPost, post_id)
+            if _last_attempt(db, post_id):  # no more tries: say so, instead of a post that looks planned forever
+                done = [t for t in post.targets if ((post.results or {}).get(t) or {}).get("id")]
+                post.status = "partly" if done else "failed"
+                post.error = (str(e) if isinstance(e, RuntimeError) else "Posting didn't finish. Try again.")[:500]
+                post.posted_at = utcnow() if done else None
+                db.commit()
+                return
             post.status = "scheduled"  # the job retries; the next run picks up where this one stopped
             db.commit()
             raise
     finally:
         db.close()
+
+
+def _last_attempt(db: Session, post_id: int) -> bool:
+    from sqlalchemy import select
+    from .models import Job
+    j = db.scalar(select(Job).where(Job.key == f"social_post:{post_id}"))
+    return j is None or j.attempts >= j.max_attempts
 
 
 def schedule(db: Session, bg, post: SocialPost, now: Optional[datetime] = None) -> None:

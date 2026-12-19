@@ -105,8 +105,9 @@ def ask(user_id: int, lead_id: int) -> None:
                           f"{text}\n\n{why} Press WhatsApp on this lead to send it from your own phone.", agent="reviews", draft=True)
                 db.commit()
                 return
-        except HTTPException as e:
-            add_event(db, lead, "note", "Review request not sent", f"{e.detail}\n\n{text}", agent="reviews", draft=True)
+        except Exception as e:  # refused, or WhatsApp unreachable: don't retry blindly (it may have gone out), draft it
+            why = e.detail if isinstance(e, HTTPException) else "Couldn't reach WhatsApp just now."
+            add_event(db, lead, "note", "Review request not sent", f"{why}\n\n{text}", agent="reviews", draft=True)
             db.commit()
             return
         add_event(db, lead, "note", "Asked for a Google review", text[:500], agent="reviews")
