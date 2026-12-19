@@ -208,7 +208,7 @@ def send_due(db: Session, now: Optional[datetime] = None) -> int:
             db.commit()
             continue
         try:
-            m = send_whatsapp(db, s.user_id, s.contact, s.body, s.contact_name, s.template, s.template_lang)
+            m = send_whatsapp(db, s.user_id, s.contact, s.body, s.contact_name, s.template, s.template_lang, s.params or None)
             s.status, s.sent_at, s.message_id = "sent", utcnow(), m.id
             sent += 1
         except HTTPException as e:

@@ -272,6 +272,18 @@ def template_for(integ, kind: str, language: str) -> Optional[dict]:
     return {"name": name, "lang": base if base in langs else langs[0], "with_name": meta.get("template_has_name", True) is not False}
 
 
+def named_template(integ, key: str, language: str) -> Optional[dict]:
+    """Another approved template the business named on its WhatsApp connection (meta[key], e.g. review_template):
+    {name, lang} in the lead's language when the business has it, or None."""
+    meta = (integ.meta or {}) if integ else {}
+    name = str(meta.get(key) or "")
+    if not re.fullmatch(r"[a-z0-9_]{1,120}", name):
+        return None
+    langs = [str(x) for x in (meta.get("template_languages") or ["en"]) if x] or ["en"]
+    base = "en" if language in LATIN else language.split("-")[0]
+    return {"name": name, "lang": base if base in langs else langs[0]}
+
+
 # ---- drafts -----------------------------------------------------------------------------------------------
 READY = {  # ready-made replies when no AI is available. {name} = first name, {business} = business name
     "en": {"welcome": "Hi {name}, thanks for your interest in {business}! When is a good time to talk?",

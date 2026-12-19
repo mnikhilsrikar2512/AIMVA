@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { SaveTemplateButton, TemplateGallery, useTemplateTracker, useTemplates } from "../../components/Templates";
 import { Link, useSearchParams } from "react-router-dom";
-import { BadgeCheck, Check, CheckCheck, FlaskConical, LayoutTemplate, MessageCircle, MoreHorizontal, PanelRightClose, PanelRightOpen, Plus, Send } from "lucide-react";
+import { BadgeCheck, Check, CheckCheck, FlaskConical, LayoutTemplate, Megaphone, MessageCircle, MoreHorizontal, PanelRightClose, PanelRightOpen, Plus, Send } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../components/shadcn/dropdown-menu";
 import { Tooltip } from "../../components/shadcn/tooltip";
 import { Button, Empty, Field, Modal, PageHeader, Spinner, cx } from "../../components/ui";
-import { get, patch, post } from "../../lib/api";
+import { del, get, patch, post } from "../../lib/api";
 import { toast } from "sonner";
 import { timeAgo, useAction, useApi } from "../../lib/hooks";
 import { useAuth } from "../../lib/auth";
@@ -101,6 +101,7 @@ export default function WhatsApp() {
   const [params, setParams] = useSearchParams();
   const approvedOpen = params.get("templates") === "1";
   const setApprovedOpen = (open) => setParams((p) => { const n = new URLSearchParams(p); open ? n.set("templates", "1") : n.delete("templates"); return n; });
+  const [offerOpen, setOfferOpen] = useState(false);
   const [panelOpen, setPanelOpen] = useState(() => { try { return localStorage.getItem(PANEL_KEY) !== "folded"; } catch { return true; } });
   const togglePanel = () => setPanelOpen((o) => { try { localStorage.setItem(PANEL_KEY, o ? "folded" : "open"); } catch { /* private window */ } return !o; });
   const [active, setActive] = useState(null);
@@ -155,6 +156,7 @@ export default function WhatsApp() {
               </DropdownMenuContent>
             </DropdownMenu>
           )}
+          <Tooltip content="Send an offer to past customers"><button type="button" className="btn-subtle w-9 px-0" aria-label="Send an offer" onClick={() => setOfferOpen(true)}><Megaphone className="size-4" /></button></Tooltip>
           <Button onClick={() => setNewChat(true)}><Plus className="size-4" /> New chat</Button>
         </>} />
       {integError && <LoadErrorBar what="your WhatsApp connection" onRetry={reloadIntegrations} />}
@@ -228,6 +230,7 @@ export default function WhatsApp() {
         <div className="border-t border-line lg:hidden" />
         <RepliesPanel open={panelOpen} onToggle={togglePanel} />
       </div>
+      <OfferDialog open={offerOpen} onClose={() => setOfferOpen(false)} onTemplates={() => { setOfferOpen(false); setApprovedOpen(true); }} />
       <ApprovedTemplates open={approvedOpen && !!connected} onClose={() => setApprovedOpen(false)} meta={waInteg?.meta || {}} onSaved={reloadIntegrations} />
       <TemplateGallery module="whatsapp" open={gallery} onClose={() => setGallery(false)} onApply={applyTemplate} data={waTemplates} />
       <ChatModal open={newChat} onClose={() => setNewChat(false)} title="New chat" submitLabel="Send"
@@ -258,6 +261,66 @@ function ChatModal({ open, onClose, title, submitLabel, onSubmit }) {
   );
 }
 
+/** One sentence to past customers on WhatsApp (backend: routers/offers.py). Goes only to people who talked with the
+ *  business, at most once a week each, as the business's approved offer template. */
+function OfferDialog({ open, onClose, onTemplates }) {
+  const [f, setF] = useState({ text: "", who: "talked", when: "", agreed: false });
+  const [aud, setAud] = useState(null);
+  const [busy, run] = useAction();
+  const { data: past, reload } = useApi(open ? "/api/offers" : null, []);
+  useEffect(() => {
+    if (!open) return;
+    setAud(null);
+    get(`/api/offers/audience?who=${f.who}`).then(setAud).catch(() => setAud({ count: 0, problem: "" }));
+  }, [open, f.who]);
+  const ready = aud && !aud.problem && aud.count > 0;
+  return (
+    <Modal open={open} onClose={onClose} title="Send an offer">
+      <form className="space-y-4" onSubmit={(e) => {
+        e.preventDefault();
+        run(async () => {
+          await post("/api/offers", { text: f.text.trim(), who: f.who, agreed: f.agreed, send_at: f.when || null });
+          setF({ text: "", who: f.who, when: "", agreed: false }); reload(); onClose();
+        }, f.when ? "Offer planned" : "Offer on its way");
+      }}>
+        <Field label="Your offer" hint="For example: Diwali offer, 20% off all facials till Sunday. Book: 98765 43210">
+          <textarea className="input min-h-20" maxLength={600} value={f.text} onChange={(e) => setF({ ...f, text: e.target.value })} />
+        </Field>
+        <div className="flex flex-wrap gap-3">
+          <select className="input h-9 w-auto text-sm" aria-label="Who gets it" value={f.who} onChange={(e) => setF({ ...f, who: e.target.value })}>
+            <option value="talked">Everyone who talked with you</option>
+            <option value="customers">Only people who bought</option>
+          </select>
+          <input className="input h-9 w-auto text-sm" type="datetime-local" aria-label="Send later (leave empty to send now)" value={f.when} onChange={(e) => setF({ ...f, when: e.target.value })} />
+        </div>
+        <p className="text-sm text-muted">
+          {!aud ? "Counting…" : aud.problem ? <>{aud.problem} {aud.problem.includes("template") ? <button type="button" className="font-medium text-brand hover:underline" onClick={onTemplates}>Add it now</button>
+            : <Link to="/app/settings?tab=integrations&connect=whatsapp&back=/app/whatsapp" className="font-medium text-brand hover:underline">Connect your number</Link>}</>
+            : aud.count ? `Goes to ${aud.count} ${aud.count === 1 ? "person" : "people"}. Nobody gets more than one offer a week, and anyone who replied STOP is left out.`
+            : "Nobody can get an offer yet: it goes to people who talked with you, at most once a week each."}
+        </p>
+        <label className="flex items-start gap-2 text-sm text-muted">
+          <input type="checkbox" className="mt-1" checked={f.agreed} onChange={(e) => setF({ ...f, agreed: e.target.checked })} />
+          These customers agreed to hear from my business on WhatsApp.
+        </label>
+        <Button type="submit" busy={busy} disabled={!ready || !f.agreed || f.text.trim().length < 5}><Send className="size-4" /> {f.when ? "Plan offer" : "Send offer"}</Button>
+        {past.length > 0 && (
+          <ul className="divide-y divide-line border-t border-line pt-2 text-xs text-muted">
+            {past.slice(0, 3).map((o) => (
+              <li key={o.id} className="flex items-center gap-2 py-2">
+                <span className="min-w-0 flex-1 truncate text-ink">{o.text}</span>
+                <span>{o.counts.sent || 0} of {o.people} sent{o.counts.failed ? ` · ${o.counts.failed} failed` : ""}</span>
+                {o.counts.scheduled > 0 && <button type="button" className="font-medium text-danger hover:underline"
+                  onClick={() => del(`/api/offers/${o.id}`).then(reload).catch((e) => toast.error(e.message))}>Cancel</button>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </form>
+    </Modal>
+  );
+}
+
 /** WhatsApp only lets a business start a chat (or write after 24 hours of silence) with a template Meta approved.
  *  The business names theirs here; AIMVA sends it to new form and ad leads in the lead's language when one exists. */
 function ApprovedTemplates({ open, onClose, meta, onSaved }) {
@@ -265,6 +328,7 @@ function ApprovedTemplates({ open, onClose, meta, onSaved }) {
   const [busy, run] = useAction();
   useEffect(() => {
     if (open) setF({ first: meta.first_message_template || "", follow: meta.follow_up_template || "",
+      review: meta.review_template || "", offer: meta.offer_template || "",
       langs: (meta.template_languages || ["en"]).join(", "), withName: meta.template_has_name !== false });
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const clean = (v) => v.trim().toLowerCase();
@@ -276,6 +340,7 @@ function ApprovedTemplates({ open, onClose, meta, onSaved }) {
         run(async () => {
           await patch("/api/integrations/whatsapp/meta", { meta: {
             first_message_template: clean(f.first || ""), follow_up_template: clean(f.follow || ""),
+            review_template: clean(f.review || ""), offer_template: clean(f.offer || ""),
             template_languages: (f.langs || "en").split(",").map((x) => x.trim()).filter(Boolean),
             template_has_name: !!f.withName } });
           onSaved?.(); onClose();
@@ -288,6 +353,12 @@ function ApprovedTemplates({ open, onClose, meta, onSaved }) {
         <Field label="Follow-up (optional)" hint="Sent on day 2 and day 7 if they haven't replied">
           <input className="input" value={f.follow || ""} onChange={(e) => setF({ ...f, follow: e.target.value })} placeholder="lead_follow_up" aria-invalid={!valid(f.follow || "")} />
         </Field>
+        <Field label="Review request (optional)" hint="{{1}} first name, {{2}} your review link">
+          <input className="input" value={f.review || ""} onChange={(e) => setF({ ...f, review: e.target.value })} placeholder="review_ask" aria-invalid={!valid(f.review || "")} />
+        </Field>
+        <Field label="Offers (optional)" hint="A marketing template: {{1}} first name, {{2}} the offer">
+          <input className="input" value={f.offer || ""} onChange={(e) => setF({ ...f, offer: e.target.value })} placeholder="festive_offer" aria-invalid={!valid(f.offer || "")} />
+        </Field>
         <Field label="Languages you have them in" hint="Language codes, e.g. en, hi, ta. The lead's language is used when you have it.">
           <input className="input" value={f.langs || ""} onChange={(e) => setF({ ...f, langs: e.target.value })} placeholder="en, hi" />
         </Field>
@@ -295,7 +366,7 @@ function ApprovedTemplates({ open, onClose, meta, onSaved }) {
           <input type="checkbox" checked={!!f.withName} onChange={(e) => setF({ ...f, withName: e.target.checked })} />
           The template starts with the lead's first name ({"{{1}}"})
         </label>
-        <Button type="submit" busy={busy} disabled={!valid(f.first || "") || !valid(f.follow || "")}>Save</Button>
+        <Button type="submit" busy={busy} disabled={["first", "follow", "review", "offer"].some((k) => !valid(f[k] || ""))}>Save</Button>
       </form>
     </Modal>
   );

@@ -15,7 +15,8 @@ from ..models import AgentJob, ReferenceFile, Site, User
 from ..security import current_user, rate_limit
 
 router = APIRouter(prefix="/api/agents", tags=["agents"])
-Kind = Literal["launch", "concierge", "autopilot", "weekly_report", "page_fixer", "lead_alerts", "nightly_summary"]
+Kind = Literal["launch", "concierge", "autopilot", "weekly_report", "page_fixer", "lead_alerts", "nightly_summary", "review_ask",
+               "missed_call_text"]
 
 
 def setting_out(s) -> dict:
@@ -44,6 +45,7 @@ ALLOWED_CONFIG = {  # what each agent's config may contain, with limits
     "autopilot": {"max_actions", "allow_scale", "max_scale_pct", "daily_ceiling"},
     "weekly_report": {"email"},
     "lead_alerts": {"email"},
+    "review_ask": {"link"},
 }
 
 
@@ -52,6 +54,9 @@ def _clean_config(kind: str, cfg: dict) -> dict:
     if "messages" in out:
         msgs = out["messages"] if isinstance(out["messages"], dict) else {}
         out["messages"] = {k: str(v).strip()[:1000] for k, v in msgs.items() if k in ("welcome", "day2", "day7") and str(v).strip()}
+    if "link" in out:
+        from ..reviews import clean_link
+        out["link"] = clean_link(out["link"])  # ValueError -> 422
     if "brief" in out:
         out["brief"] = str(out["brief"] or "").strip()[:1000]  # "" clears it
     if "max_actions" in out:

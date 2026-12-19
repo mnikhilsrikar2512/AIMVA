@@ -585,6 +585,25 @@ class WaScheduled(Base):
     message_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)  # the WaMessage once sent
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     sent_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    params: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)  # the template's {{1}}, {{2}}... values
+    batch: Mapped[str] = mapped_column(String(40), default="", server_default="", index=True)  # an offer sent to many (routers/offers.py)
+
+
+class SocialPost(Base):
+    """A picture or video the owner posts to their Facebook page and/or Instagram, now or later (app/social.py)."""
+    __tablename__ = "social_posts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    media_url: Mapped[str] = mapped_column(String(500))  # /api/files/... of this project
+    kind: Mapped[str] = mapped_column(String(10), default="image")  # image | video
+    caption: Mapped[str] = mapped_column(Text, default="")
+    targets: Mapped[list] = mapped_column(JSON, default=list)  # ["facebook", "instagram"]
+    post_at: Mapped[datetime] = mapped_column(DateTime, index=True)  # UTC
+    status: Mapped[str] = mapped_column(String(20), default="scheduled", index=True)  # scheduled | posting | posted | partly | failed | cancelled
+    results: Mapped[dict] = mapped_column(JSON, default=dict)  # per target: {"id", "error", "container"}
+    error: Mapped[str] = mapped_column(String(500), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    posted_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
 
 
 class Subscription(Base):

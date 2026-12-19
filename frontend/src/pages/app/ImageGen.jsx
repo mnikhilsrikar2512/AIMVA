@@ -7,6 +7,7 @@ import { useUrlView } from "../../lib/nav";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Download, Image as ImageIcon, Send, LayoutGrid, MessageSquarePlus, MoreHorizontal, Pencil, Plus, SlidersHorizontal, Trash2, Upload } from "lucide-react";
+import { PostButton } from "../../components/PostDialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../components/shadcn/dropdown-menu";
 import { Tooltip } from "../../components/shadcn/tooltip";
 import { Button, Empty, Field, IconButton, JobProgress, ListSkeleton, Modal, PageHeader, cx, Select } from "../../components/ui";
@@ -235,6 +236,7 @@ export default function ImageGen() {
           </Button>
           <IconButton label="Download" href={sel.url} download target="_blank" rel="noreferrer"><Download className="size-4" /></IconButton>
           <IconButton label="Send on WhatsApp" onClick={() => shareToWhatsApp(sel.url, "picture").then((r) => r === "downloaded" && toast("Saved. Attach it in the WhatsApp tab that just opened.")).catch((e) => toast.error(e.message))}><Send className="size-4" /></IconButton>
+          <PostButton url={sel.url} />
           <IconButton label="Delete" danger onClick={() => remove(sel)}><Trash2 className="size-4" /></IconButton>
         </span>
       )}

@@ -30,6 +30,8 @@ KINDS = {
     "page_fixer": {"label": "Tidy new pages", "mode": "auto", "config": {}},
     "lead_alerts": {"label": "Lead alerts", "mode": "auto", "config": {"email": True}},  # app/alerts.py
     "nightly_summary": {"label": "Nightly summary", "mode": "auto", "config": {}},  # agents/nightly.py
+    "review_ask": {"label": "Ask for a review", "mode": "auto", "config": {"link": ""}},  # app/reviews.py
+    "missed_call_text": {"label": "Text back missed calls", "mode": "auto", "config": {}, "enabled": False},  # routers/voice.py
 }
 
 
@@ -37,10 +39,16 @@ def setting(db: Session, user_id: int, kind: str) -> AgentSetting:
     s = db.scalar(select(AgentSetting).where(AgentSetting.user_id == user_id, AgentSetting.kind == kind))
     if not s:
         d = KINDS[kind]
-        s = AgentSetting(user_id=user_id, kind=kind, enabled=True, mode=d["mode"], config=dict(d["config"]))
+        s = AgentSetting(user_id=user_id, kind=kind, enabled=d.get("enabled", True), mode=d["mode"], config=dict(d["config"]))
         db.add(s)
         db.flush()
     return s
+
+
+def is_on(db: Session, user_id: int, kind: str) -> bool:
+    """Like enabled(), but only reads: safe for GETs and webhooks that may race the request that creates the row."""
+    on = db.scalar(select(AgentSetting.enabled).where(AgentSetting.user_id == user_id, AgentSetting.kind == kind))
+    return KINDS[kind].get("enabled", True) if on is None else bool(on)
 
 
 def enabled(db: Session, user_id: int, kind: str) -> bool:

@@ -1,0 +1,241 @@
+"""Review asks, offers to past customers, posts to Facebook/Instagram, and missed-call text back."""
+import json
+from datetime import timedelta
+
+import httpx
+from sqlalchemy import select
+
+from app import reviews, social
+from app.brand import UPLOADS
+from app.models import Job, Lead, LeadEvent, SocialPost, User, WaMessage, WaScheduled, utcnow
+from app.routers.voice import text_back
+from app.routers.whatsapp import send_due
+
+from .helpers import connect
+
+GRAPH = "https://graph.facebook.com/v21.0"
+LINK = "https://g.page/r/sri-salon/review"
+
+
+def owner(db) -> User:
+    return db.scalar(select(User).where(User.email == "owner@example.com"))
+
+
+def add_lead(db, name="Priya Rao", phone="+919876543210", stage="new", source="website") -> Lead:
+    l = Lead(user_id=owner(db).id, name=name, phone=phone, stage=stage, source=source)
+    db.add(l)
+    db.commit()
+    return l
+
+
+def inbound(db, phone="919876543210", ago=timedelta(hours=1)):
+    db.add(WaMessage(user_id=owner(db).id, contact=phone, direction="in", body="Hi", created_at=utcnow() - ago))
+    db.commit()
+
+
+def events(db, lead) -> list:
+    db.expire_all()
+    return list(db.scalars(select(LeadEvent).where(LeadEvent.lead_id == lead.id)))
+
+
+# ---- review asks -------------------------------------------------------------------------------------------
+def test_review_link_is_checked(auth_client):
+    assert auth_client.put("/api/agents/review_ask", json={"config": {"link": "not a link"}}).status_code == 422
+    r = auth_client.put("/api/agents/review_ask", json={"config": {"link": LINK}})
+    assert r.status_code == 200 and r.json()["config"]["link"] == LINK
+
+
+def test_marking_won_lines_up_one_review_ask(auth_client, db):
+    auth_client.put("/api/agents/review_ask", json={"config": {"link": LINK}})
+    l = add_lead(db)
+    assert auth_client.patch(f"/api/leads/{l.id}", json={"stage": "won"}).status_code == 200
+    auth_client.patch(f"/api/leads/{l.id}", json={"stage": "contacted"})
+    auth_client.patch(f"/api/leads/{l.id}", json={"stage": "won"})
+    jobs = list(db.scalars(select(Job).where(Job.kind == "review_ask")))
+    assert len(jobs) == 1 and jobs[0].run_at > utcnow() + timedelta(hours=1)
+
+
+def test_no_review_ask_without_a_link(auth_client, db):
+    l = add_lead(db)
+    auth_client.patch(f"/api/leads/{l.id}", json={"stage": "won"})
+    assert not db.scalar(select(Job).where(Job.kind == "review_ask"))
+
+
+def test_review_ask_is_drafted_without_whatsapp(auth_client, db):
+    auth_client.put("/api/agents/review_ask", json={"config": {"link": LINK}})
+    l = add_lead(db, stage="won")
+    reviews.ask(owner(db).id, l.id)
+    ev = [e for e in events(db, l) if e.title == "Review request ready to send"]
+    assert ev and LINK in ev[0].body and "Priya" in ev[0].body
+
+
+def test_review_ask_sends_the_review_template(auth_client, db, mock_http):
+    auth_client.put("/api/agents/review_ask", json={"config": {"link": LINK}})
+    connect(db, "owner@example.com", "whatsapp", {"access_token": "t"}, {"phone_number_id": "PN1", "review_template": "review_ask"})
+    sent = mock_http.post(f"{GRAPH}/PN1/messages").respond(json={"messages": [{"id": "wamid.1"}]})
+    l = add_lead(db, stage="won")
+    reviews.ask(owner(db).id, l.id)
+    body = json.loads(sent.calls[0].request.content)
+    assert body["template"]["name"] == "review_ask"
+    assert [p["text"] for p in body["template"]["components"][0]["parameters"]] == ["Priya", LINK]
+    assert any(e.title == "Asked for a Google review" for e in events(db, l))
+
+
+def test_review_ask_skips_leads_no_longer_won(auth_client, db, mock_http):
+    auth_client.put("/api/agents/review_ask", json={"config": {"link": LINK}})
+    l = add_lead(db, stage="lost")
+    reviews.ask(owner(db).id, l.id)
+    assert not events(db, l)
+
+
+# ---- offers ------------------------------------------------------------------------------------------------
+def offer_ready(db, template="festive_offer"):
+    connect(db, "owner@example.com", "whatsapp", {"access_token": "t"}, {"phone_number_id": "PN1", "offer_template": template})
+
+
+def test_offer_needs_whatsapp_a_template_and_agreement(auth_client, db):
+    body = {"text": "Diwali offer: 20% off facials till Sunday", "agreed": True}
+    assert auth_client.post("/api/offers", json={**body, "agreed": False}).status_code == 400
+    r = auth_client.post("/api/offers", json=body)
+    assert r.status_code == 409 and "Connect your WhatsApp" in r.json()["detail"]
+    offer_ready(db, template="")
+    r = auth_client.post("/api/offers", json=body)
+    assert r.status_code == 409 and "template" in r.json()["detail"]
+
+
+def test_offer_goes_only_to_people_who_talked(auth_client, db, mock_http):
+    offer_ready(db)
+    add_lead(db, name="Asha", phone="+919811111111", stage="won")
+    add_lead(db, name="Ravi", phone="+919822222222", source="whatsapp")
+    add_lead(db, name="Cold", phone="+919833333333")  # never replied
+    add_lead(db, name="Gone", phone="+919844444444", stage="lost")
+    assert auth_client.get("/api/offers/audience").json() == {"count": 2, "problem": ""}
+    assert auth_client.get("/api/offers/audience?who=customers").json()["count"] == 1
+    r = auth_client.post("/api/offers", json={"text": "Diwali offer: 20% off facials", "agreed": True})
+    assert r.status_code == 200 and r.json()["people"] == 2
+    rows = list(db.scalars(select(WaScheduled)))
+    assert {tuple(x.params) for x in rows} == {("Asha", "Diwali offer: 20% off facials"), ("Ravi", "Diwali offer: 20% off facials")}
+    sent = mock_http.post(f"{GRAPH}/PN1/messages").respond(json={"messages": [{"id": "wamid.1"}]})
+    assert send_due(db) == 2
+    body = json.loads(sent.calls[0].request.content)
+    assert body["template"]["name"] == "festive_offer" and body["template"]["components"][0]["parameters"][1]["text"].startswith("Diwali")
+
+
+def test_one_offer_a_week_per_person(auth_client, db):
+    offer_ready(db)
+    add_lead(db, stage="won")
+    assert auth_client.post("/api/offers", json={"text": "First offer for you", "agreed": True}).status_code == 200
+    assert auth_client.get("/api/offers/audience").json()["count"] == 0
+    assert auth_client.post("/api/offers", json={"text": "Second offer for you", "agreed": True}).status_code == 400
+
+
+def test_planned_offer_can_be_cancelled(auth_client, db):
+    offer_ready(db)
+    add_lead(db, stage="won")
+    when = (utcnow() + timedelta(days=2)).isoformat() + "+00:00"
+    oid = auth_client.post("/api/offers", json={"text": "Weekend offer", "agreed": True, "send_at": when}).json()["id"]
+    assert auth_client.get("/api/offers").json()[0]["counts"] == {"scheduled": 1}
+    assert auth_client.delete(f"/api/offers/{oid}").json()["counts"] == {"cancelled": 1}
+
+
+def test_offers_stay_in_their_project(auth_client, other_client, db):
+    offer_ready(db)
+    add_lead(db, stage="won")
+    oid = auth_client.post("/api/offers", json={"text": "Weekend offer", "agreed": True}).json()["id"]
+    assert other_client.get("/api/offers").json() == []
+    assert other_client.delete(f"/api/offers/{oid}").status_code == 404
+
+
+# ---- posts to Facebook and Instagram ------------------------------------------------------------------------
+def picture(db, name="post.jpg") -> str:
+    rel = f"{owner(db).id}/generated/{name}"
+    (UPLOADS / rel).parent.mkdir(parents=True, exist_ok=True)
+    (UPLOADS / rel).write_bytes(b"\xff\xd8\xff fake jpg")
+    return f"/api/files/{rel}"
+
+
+def test_post_must_be_a_file_of_this_project(auth_client, db):
+    r = auth_client.post("/api/social/posts", json={"media_url": "/api/files/999/generated/x.jpg", "targets": ["facebook"]})
+    assert r.status_code == 400
+    r = auth_client.post("/api/social/posts", json={"media_url": "/api/files/../../etc/passwd", "targets": ["facebook"]})
+    assert r.status_code == 400
+
+
+def test_planned_post_waits_and_can_be_cancelled(auth_client, db):
+    when = (utcnow() + timedelta(days=1)).isoformat() + "+00:00"
+    r = auth_client.post("/api/social/posts", json={"media_url": picture(db), "targets": ["instagram"], "post_at": when, "caption": "Hi"})
+    assert r.status_code == 200 and r.json()["status"] == "scheduled"
+    job = db.scalar(select(Job).where(Job.kind == "social_post"))
+    assert job.run_at > utcnow() + timedelta(hours=20)
+    assert auth_client.delete(f"/api/social/posts/{r.json()['id']}").json()["status"] == "cancelled"
+    social.run(r.json()["id"])  # the job still fires: nothing is posted
+    db.expire_all()
+    assert db.get(SocialPost, r.json()["id"]).status == "cancelled"
+
+
+def meta_ready(db, mock_http):
+    connect(db, "owner@example.com", "meta", {"access_token": "tok"}, {"page_id": "PG1"})
+    mock_http.get(f"{GRAPH}/PG1", params={"fields": "access_token"}).respond(json={"access_token": "PAGE"})
+    mock_http.get(f"{GRAPH}/PG1", params={"fields": "instagram_business_account"}).respond(json={"instagram_business_account": {"id": "IG1"}})
+
+
+def test_post_goes_to_facebook_and_instagram(auth_client, db, mock_http):
+    meta_ready(db, mock_http)
+    fb = mock_http.post(f"{GRAPH}/PG1/photos").respond(json={"id": "P1", "post_id": "PG1_9"})
+    container = mock_http.post(f"{GRAPH}/IG1/media").respond(json={"id": "C1"})
+    mock_http.get(f"{GRAPH}/C1").respond(json={"status_code": "FINISHED"})
+    pub = mock_http.post(f"{GRAPH}/IG1/media_publish").respond(json={"id": "M1"})
+    r = auth_client.post("/api/social/posts", json={"media_url": picture(db), "targets": ["facebook", "instagram"], "caption": "New look"})
+    db.expire_all()
+    p = db.get(SocialPost, r.json()["id"])
+    assert p.status == "posted", p.results
+    assert fb.called and pub.called
+    link = dict(httpx.QueryParams(container.calls[0].request.content.decode()))["image_url"]
+    token = link.rsplit("/", 1)[1]
+    got = auth_client.get(f"/api/public/media/{token}")
+    assert got.status_code == 200 and got.content.startswith(b"\xff\xd8")
+    assert auth_client.get("/api/public/media/not-a-token").status_code == 404
+
+
+def test_missing_posting_permission_asks_to_reconnect(auth_client, db, mock_http):
+    meta_ready(db, mock_http)
+    mock_http.post(f"{GRAPH}/PG1/photos").respond(400, json={"error": {"message": "(#200) Requires pages_manage_posts permission"}})
+    r = auth_client.post("/api/social/posts", json={"media_url": picture(db), "targets": ["facebook"]})
+    db.expire_all()
+    p = db.get(SocialPost, r.json()["id"])
+    assert p.status == "failed" and "Reconnect" in p.error
+
+
+def test_post_without_meta_says_connect(auth_client, db):
+    r = auth_client.post("/api/social/posts", json={"media_url": picture(db), "targets": ["facebook"]})
+    db.expire_all()
+    p = db.get(SocialPost, r.json()["id"])
+    assert p.status == "failed" and "Connect Meta" in p.error
+
+
+# ---- missed-call text back -------------------------------------------------------------------------------------
+def test_missed_call_is_off_until_switched_on(auth_client):
+    assert auth_client.get("/api/voice/missed-call").json()["on"] is False
+
+
+def test_missed_call_becomes_a_lead_with_a_draft(auth_client, db):
+    text_back(owner(db).id, "+919855555555")
+    l = db.scalar(select(Lead).where(Lead.phone == "+919855555555"))
+    assert l and l.source == "voice"
+    titles = [e.title for e in events(db, l)]
+    assert "Called you and nobody answered" in titles and "Missed-call message ready to send" in titles
+    assert db.scalar(select(Job).where(Job.kind == "lead_alert", Job.payload["lead_id"].as_integer() == l.id)) is not None
+
+
+def test_missed_call_texts_back_inside_the_window(auth_client, db, mock_http):
+    connect(db, "owner@example.com", "whatsapp", {"access_token": "t"}, {"phone_number_id": "PN1"})
+    sent = mock_http.post(f"{GRAPH}/PN1/messages").respond(json={"messages": [{"id": "wamid.1"}]})
+    inbound(db, "919866666666")
+    text_back(owner(db).id, "+919866666666")
+    body = json.loads(sent.calls[0].request.content)
+    assert body["type"] == "text" and "missed your call" in body["text"]["body"]
+
+
+def test_hidden_numbers_are_not_texted(auth_client, db):
+    text_back(owner(db).id, "anonymous")
+    assert not db.scalar(select(Lead))
