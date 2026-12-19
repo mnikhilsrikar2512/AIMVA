@@ -706,3 +706,12 @@ def test_hashtags_go_on_the_ad_text(auth_client, db, mock_http):
     assert auth_client.post(f"/api/campaigns/{c['id']}/publish").status_code == 200
     spec = form(r["creative"].calls[0])["object_story_spec"]
     assert spec["link_data"]["message"] == "Same-day appointments.\n\n#SriDental #KukatpallyDentist"
+
+
+def test_genders_reach_meta_but_never_for_special_categories():
+    c = SimpleNamespace(targeting={"genders": [2]})
+    out = meta_ads.targeting(c, meta_ads.Account(token="t", ad_account="act_1", page_id="p"))
+    assert out["genders"] == [2]
+    special = meta_ads.Account(token="t", ad_account="act_1", page_id="p", special="HOUSING")
+    assert "genders" not in meta_ads.targeting(c, special) and any("men or women" in n for n in special.notes)
+    assert "genders" not in meta_ads.targeting(SimpleNamespace(targeting={}), meta_ads.Account(token="t", ad_account="act_1", page_id="p"))

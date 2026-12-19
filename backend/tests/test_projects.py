@@ -299,3 +299,41 @@ def test_gap_answers_after_start_reach_the_profile(auth_client, monkeypatch):
     wa = auth_client.get("/api/modules/whatsapp/prompt").json()["prompt"]
     assert "Tamil" in wa
     assert "Madurai" in auth_client.get("/api/modules/campaigns/prompt").json()["prompt"]
+
+
+def test_start_asks_the_business_name_first_when_the_idea_has_none(auth_client, db, monkeypatch):
+    """2026-12-18: an idea without a name made a page called "Hair salon in Madhapur" and ads under the owner's own
+    name. Now setup asks the name first and makes the page with it."""
+    ran = []
+    monkeypatch.setattr("app.routers.agents._run_launch", lambda job_id: ran.append(job_id))
+    me = _me(db)
+    me.company = ""
+    db.commit()
+    out = auth_client.post("/api/start", json={"idea": "Hair salon in Madhapur, Hyderabad. Haircuts and bridal makeup."}).json()
+    assert out["gaps"][0] == "business_name" and out["job_id"] is None and not ran
+    r = auth_client.post("/api/start/name", json={"name": "  Glow   Studio "})
+    assert r.status_code == 200, r.text
+    job = db.get(AgentJob, r.json()["job_id"])
+    assert job.input["business"] == "Glow Studio" and "Madhapur" in job.input["description"] and ran == [job.id]
+    db.refresh(me)
+    assert me.company == "Glow Studio" and me.onboarding_answers["profile"]["name"] == "Glow Studio"
+    assert "pending_launch" not in me.onboarding_answers
+    assert auth_client.post("/api/start/name", json={"name": "Again"}).json()["job_id"] is None  # never a second page
+
+
+def test_skipping_the_name_still_makes_the_page(auth_client, db, monkeypatch):
+    monkeypatch.setattr("app.routers.agents._run_launch", lambda job_id: None)
+    me = _me(db)
+    me.company = ""
+    db.commit()
+    auth_client.post("/api/start", json={"idea": "Hair salon in Madhapur, Hyderabad"})
+    assert auth_client.post("/api/start/name", json={"name": ""}).json()["job_id"]
+
+
+def test_setup_sent_twice_makes_one_page(auth_client, monkeypatch):
+    ran = []
+    monkeypatch.setattr("app.routers.agents._run_launch", lambda job_id: ran.append(job_id))  # job stays queued
+    idea = {"idea": "Dr. Rao's Dental, implants and braces in Kukatpally"}
+    a = auth_client.post("/api/start", json=idea).json()["job_id"]
+    b = auth_client.post("/api/start", json=idea).json()["job_id"]
+    assert a == b and ran == [a]

@@ -223,6 +223,11 @@ def targeting(c: Campaign, acct: Account) -> dict:
         age_max = 65  # Meta needs the top age open when it may widen the audience
     out = {"age_min": age_min, "age_max": age_max,
            "targeting_automation": {"advantage_audience": 1 if widen else 0}}
+    genders = [g for g in (t.get("genders") or []) if g in (1, 2)]
+    if genders and acct.special:
+        acct.notes.append("Meta shows ads in this category to everyone, so the ad isn't limited to men or women.")
+    elif len(genders) == 1:
+        out["genders"] = genders
     if not where:
         out["geo_locations"] = {"countries": [country]}
     else:

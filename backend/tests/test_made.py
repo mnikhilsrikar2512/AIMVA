@@ -277,7 +277,7 @@ def test_a_campaign_change_says_what_it_could_not_do(auth_client, db):
     assert out["daily_budget"] == 300 and out["targeting"]["radius_km"] == 5 and out["targeting"]["age_min"] == 18
     assert out["creative"]["image_url"] == "/api/files/wedding.png"
     assert out["creative"]["cta"] == "Book now"
-    assert [n["ask"] for n in out["not_done"]] == ["women"] and "everyone" in out["not_done"][0]["why"]
+    assert out["not_done"] == [] and out["targeting"]["genders"] == [2]  # women are targeted since 2026-12-18
 
 
 def test_a_change_nothing_could_read_is_said_back(auth_client, db):
@@ -286,4 +286,14 @@ def test_a_change_nothing_could_read_is_said_back(auth_client, db):
     out = auth_client.post(f"/api/campaigns/{c['id']}/change", json={"request": "₹400 a day and add a festive mood"}).json()
     assert out["daily_budget"] == 400 and [n["ask"] for n in out["not_done"]] == ["add a festive mood"]
     r = auth_client.post(f"/api/campaigns/{c['id']}/change", json={"request": "only women"})
-    assert r.status_code == 422 and "everyone" in r.json()["detail"]
+    assert r.status_code == 200 and r.json()["targeting"]["genders"] == [2]  # set since 2026-12-18
+
+
+def test_women_or_men_in_the_ask_limit_the_audience():
+    """2026-12-18: "bookings from women near Madhapur" left the ad open to everyone."""
+    assert made.place_in("Get more bridal bookings from women near Madhapur")["genders"] == [2]
+    assert made.place_in("A haircut offer for men in Kukatpally")["genders"] == [1]
+    assert "interests" not in made.place_in("A haircut offer for men in Kukatpally")
+    assert "genders" not in made.place_in("A salon ad for men and women in Madhapur") or \
+        made.place_in("A salon ad for men and women in Madhapur")["genders"] == []
+    assert "genders" not in made.place_in("Dental implants ad near Kukatpally")

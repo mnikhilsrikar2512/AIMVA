@@ -71,8 +71,9 @@ def test_salon_calendar_says_appointment(auth_client, db, monkeypatch):
 def test_salon_page_says_book_now(auth_client):
     # the page /api/start makes by itself (the test client runs the background job before returning)
     out = auth_client.post("/api/start", json={"idea": SALONS[0]}).json()
-    assert out["profile"]["industry"] == "beauty" and out["job_id"]
-    job = auth_client.get(f"/api/agents/jobs/{out['job_id']}").json()
+    assert out["profile"]["industry"] == "beauty"
+    job_id = out["job_id"] or auth_client.post("/api/start/name", json={"name": "Glow Studio"}).json()["job_id"]  # no name: asked first
+    job = auth_client.get(f"/api/agents/jobs/{job_id}").json()
     assert job["status"] == "done", job
     site = auth_client.get(f"/api/sites/{job['result']['site_id']}").json()
     assert site["brief"]["cta"] == "Book now" and site["brief"]["form_title"] == "Book an appointment"

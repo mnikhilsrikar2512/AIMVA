@@ -412,20 +412,74 @@ def start(body: StartIn, bg: BackgroundTasks, request: Request, user: User = Dep
     if link and not isinstance(answers.get(SITE_KEY), dict):
         bg.add_task(learn_quietly, ws.id, link)  # an already-running business: read their site so everything matches it
     job_id = None
-    if modules[0] == "page":
-        from .agents.launch import LaunchIn
-        from .routers.agents import _run_launch
-        launch_in = LaunchIn(url=link, business=profile["name"], description=(idea or link)[:1000],
-                             reference_id=body.reference_id)
-        j = AgentJob(user_id=ws.id, kind="launch", title="Making your page", status="queued", input=launch_in.model_dump())
-        db.add(j)
-        db.flush()
-        job_id = j.id
+    running = set(db.scalars(select(AgentJob.id).where(AgentJob.user_id == ws.id, AgentJob.kind == "launch",
+                                                       AgentJob.status.in_(("queued", "running")))))
+    launch = {"url": link, "description": (idea or link)[:1000], "reference_id": body.reference_id}
+    if modules[0] == "page" and not profile["name"]:
+        # No business name in the idea: ask it first (one short question), then make the page with it. Otherwise the
+        # page, its title and the ads carry a made-up name ("Hair salon in Madhapur") or the owner's own name.
+        gaps = ["business_name", *gaps]
+        ws.onboarding_answers = {**ws.onboarding_answers, "pending_launch": launch}
+    elif modules[0] == "page":
+        job_id = _queue_launch(db, ws, profile["name"], launch)
     db.commit()
-    if job_id:
+    if job_id and job_id not in running:
+        from .routers.agents import _run_launch
         bg.add_task(_run_launch, job_id)
     return {"project_id": ws.id, "profile": profile, "gaps": gaps,
             "modules": [module_out(k, i, profile) for i, k in enumerate(modules)], "job_id": job_id}
+
+
+def _queue_launch(db: Session, ws: User, name: str, launch: dict) -> int:
+    """The setup page job. Setup sent again while the first one is still making the page (a refresh during a slow
+    answer) reuses it instead of making a second page."""
+    from .agents.launch import LaunchIn
+    busy = db.scalar(select(AgentJob.id).where(AgentJob.user_id == ws.id, AgentJob.kind == "launch",
+                                               AgentJob.status.in_(("queued", "running"))).order_by(AgentJob.id.desc()))
+    if busy:
+        return busy
+    launch_in = LaunchIn(url=launch.get("url") or "", business=name, description=launch.get("description") or "",
+                         reference_id=launch.get("reference_id"))
+    j = AgentJob(user_id=ws.id, kind="launch", title="Making your page", status="queued", input=launch_in.model_dump())
+    db.add(j)
+    db.flush()
+    return j.id
+
+
+class NameIn(BaseModel):
+    name: str = Field("", max_length=120)
+    project_id: Optional[int] = None
+
+
+@router.post("/api/start/name")
+def start_name(body: NameIn, bg: BackgroundTasks, request: Request, user: User = Depends(current_user),
+               db: Session = Depends(get_db)):
+    """The answer to setup's business-name question (empty when skipped): save it, then make the page waiting on it."""
+    person = request.state.person
+    if body.project_id is not None:
+        ws, _ = _project(db, person, body.project_id)
+    else:
+        if request.state.role not in WRITERS:
+            raise HTTPException(403, "You can view this project but not change it.")
+        ws = user
+    answers = dict(ws.onboarding_answers or {})
+    profile = dict(answers.get("profile") or {})
+    name = " ".join(body.name.split())
+    if name:
+        profile["name"] = name
+        ws.company = name
+        if ws.kind == "workspace":
+            ws.name = name
+    launch = answers.pop("pending_launch", None)
+    ws.onboarding_answers = {**answers, "profile": profile}
+    running = set(db.scalars(select(AgentJob.id).where(AgentJob.user_id == ws.id, AgentJob.kind == "launch",
+                                                       AgentJob.status.in_(("queued", "running")))))
+    job_id = _queue_launch(db, ws, profile.get("name") or "", launch) if isinstance(launch, dict) else None
+    db.commit()
+    if job_id and job_id not in running:
+        from .routers.agents import _run_launch
+        bg.add_task(_run_launch, job_id)
+    return {"profile": profile, "job_id": job_id}
 
 
 # ---- Home prompt routing ----------------------------------------------------------------------------------
