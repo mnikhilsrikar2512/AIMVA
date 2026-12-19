@@ -1071,7 +1071,8 @@ def incoming_connect(user: User = Depends(current_user), db: Session = Depends(g
 
 
 @router.post("/api/public/voice/twilio/incoming/{token}")
-def twilio_incoming(token: str, From: str = Form(""), tw: TwilioRequest = Depends(twilio_request), db: Session = Depends(get_db)):
+def twilio_incoming(token: str, bg: BackgroundTasks, From: str = Form(""), tw: TwilioRequest = Depends(twilio_request),
+                    db: Session = Depends(get_db)):
     """Twilio's 'A call comes in' webhook for the business number: the assistant answers in the caller's language
     (from their lead, if they are one), asks its questions and books a time, like a call back."""
     import jwt
@@ -1084,6 +1085,11 @@ def twilio_incoming(token: str, From: str = Form(""), tw: TwilioRequest = Depend
     if d.get("p") != INCOMING_PURPOSE or not db.get(User, uid):
         raise HTTPException(404)
     tw.verify(_twilio_token(db, uid))
+    from ..agents import is_on
+    if is_on(db, uid, "missed_call_text"):  # calls the owner missed, forwarded here: say sorry, text them back
+        bg.add_task(text_back, uid, From)
+        return Response('<?xml version="1.0" encoding="UTF-8"?><Response><Say>Sorry we missed your call. We have sent you '
+                        'a WhatsApp message and will get back to you soon.</Say><Hangup/></Response>', media_type="application/xml")
     agent = _answering_agent(db, uid)
     if not agent:
         return Response('<?xml version="1.0" encoding="UTF-8"?><Response><Say>Sorry, no one can take your call right now. '
@@ -1097,6 +1103,72 @@ def twilio_incoming(token: str, From: str = Form(""), tw: TwilioRequest = Depend
     db.add(c)
     db.commit()
     return _twiml(agent, c, c.transcript[0]["text"], True)
+
+
+MISSED_NOTICE = "They called the business's number and nobody answered."
+FORWARD_CODE = "**004*{number}#"  # India: forward calls you don't answer, are busy on, or can't take (all conditional)
+
+
+def text_back(user_id: int, caller: str) -> None:
+    """A call the owner missed: the caller becomes a lead (or is found), the owner is alerted, and the caller gets one
+    WhatsApp message. Sent as free text inside WhatsApp's 24-hour window, otherwise as the business's approved first
+    message template, otherwise drafted on the lead for the owner to send from their own phone."""
+    from .. import booking as B, jobs, lead_reply, opt_out
+    from ..db import SessionLocal
+    from ..made import _business
+    from ..services import get_integration
+    from .leads import add_event
+    from .whatsapp import send_whatsapp
+    digits = re.sub(r"\D", "", caller)
+    if len(digits) < 10:  # a hidden or short number can't be texted
+        return
+    phone = "+" + (digits if len(digits) > 10 else "91" + digits)
+    db = SessionLocal()
+    try:
+        user = db.get(User, user_id)
+        if not user or opt_out.is_out(db, user_id, phone):
+            return
+        found = db.scalar(select(Lead).where(Lead.user_id == user_id, Lead.phone.like(f"%{digits[-10:]}")).order_by(Lead.id.desc()))
+        lead = found or create_lead(db, user_id, None, consent={"notice": MISSED_NOTICE}, phone=phone, source="voice",
+                                    message="Called and nobody answered.")
+        add_event(db, lead, "call", "Called you and nobody answered", "AIMVA texted them back on WhatsApp.")
+        db.commit()
+        if not found:
+            jobs.enqueue(db, "lead_alert", {"lead_id": lead.id}, user_id=user_id, key=f"lead_alert:{lead.id}", max_attempts=2)
+        link = B.page_url(B.get_settings(db, user_id)) if B.is_on(db, user_id) else ""
+        text = (f"Hi, this is {_business(user)}. Sorry we missed your call! Reply here and we'll get back to you soon"
+                + (f", or pick a time that suits you: {link}" if link else "."))
+        integ = get_integration(db, user_id, "whatsapp")
+        try:
+            if integ and lead_reply.window_open(db, user_id, lead.phone):
+                send_whatsapp(db, user_id, lead.phone, text, lead.name, sent_by="agent")
+                return
+            tpl = lead_reply.template_for(integ, "first", lead_reply.language_of(db, lead)) if integ else None
+            if tpl:
+                send_whatsapp(db, user_id, lead.phone, "", lead.name, tpl["name"], tpl["lang"],
+                              [lead_reply.first_name(lead)] if tpl["with_name"] else None, sent_by="agent")
+                return
+        except HTTPException as e:
+            add_event(db, lead, "note", "Missed-call message not sent", f"{e.detail}\n\n{text}", draft=True)
+            db.commit()
+            return
+        add_event(db, lead, "note", "Missed-call message ready to send",
+                  text + "\n\nWhatsApp only lets a business start a chat with an approved template. Press WhatsApp on "
+                         "this lead to send it from your own phone.", draft=True)
+        db.commit()
+    finally:
+        db.close()
+
+
+@router.get("/api/voice/missed-call")
+def missed_call_status(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """What the owner dials on their own phone so calls they miss reach AIMVA, and whether text back is on."""
+    from ..agents import is_on
+    from ..services import get_integration
+    integ = get_integration(db, user.id, "twilio")
+    number = ((integ.meta or {}).get("from_number") if integ else "") or ""
+    return {"number": number, "forward_code": FORWARD_CODE.format(number=number) if number else "", "cancel_code": "##004#",
+            "on": is_on(db, user.id, "missed_call_text"), "points_here": bool(integ and (integ.meta or {}).get("answers_incoming"))}
 
 
 @router.get("/api/public/voice/audio/{token}")

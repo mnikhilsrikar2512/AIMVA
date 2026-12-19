@@ -291,6 +291,7 @@ def patch_lead(lead_id: int, body: LeadPatch, bg: BackgroundTasks, user: User = 
     changes = body.model_dump(exclude_none=True)
     if "language" in changes and changes["language"] not in lead_reply.LANGUAGES and changes["language"] != "":
         raise HTTPException(400, "Pick one of the listed languages.")
+    won_now = changes.get("stage") == "won" and lead.stage != "won"
     if "stage" in changes and changes["stage"] != lead.stage:
         add_event(db, lead, "stage", f"Stage: {lead.stage} → {changes['stage']}", previous=lead.stage, stage=changes["stage"])
     if "value" in changes and changes["value"] != lead.value:
@@ -298,6 +299,9 @@ def patch_lead(lead_id: int, body: LeadPatch, bg: BackgroundTasks, user: User = 
     for k, v in changes.items():
         setattr(lead, k, v)
     db.commit()
+    if changes.get("stage") == "won" and won_now:
+        from .. import reviews  # a couple of hours later, the happy customer is asked for a Google review
+        reviews.queue(bg, db, user.id, lead)
     if changes.get("stage") == "won" and lead_quality.wants_signals(db, lead):
         from .. import jobs  # Meta hears about the win now, so its targeting learns from it the same day
         jobs.start(bg, db, "meta_won", {"user_id": user.id, "lead_id": lead.id}, user_id=user.id,

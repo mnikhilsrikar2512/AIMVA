@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Button, Card, Chip, Field, Modal, PageHeader, Spinner, Switch, Tabs, ListSkeleton, cx } from "../../components/ui";
 import { DEV_KEY, devTools } from "../../lib/modules";
 import { LoadError } from "../../components/LoadError";
-import { del, get, patch, post } from "../../lib/api";
+import { del, get, patch, post, put } from "../../lib/api";
 import { useAuth, useIsClient } from "../../lib/auth";
 import { useAction, useApi } from "../../lib/hooks";
 import { useOnboarding, useProjectsContext } from "../../components/AppLayout";
@@ -305,6 +305,42 @@ export default function Settings() {
   );
 }
 
+/** The Google review link the review ask sends (agent "review_ask", config.link). */
+function ReviewLink() {
+  const { data: agents, setData } = useApi("/api/agents", []);
+  const a = agents.find((x) => x.kind === "review_ask");
+  const [link, setLink] = useState("");
+  const [busy, run] = useAction();
+  useEffect(() => { if (a) setLink(a.config?.link || ""); }, [a?.config?.link]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!a) return null;
+  const saved = (a.config?.link || "") === link.trim();
+  return (
+    <form className="flex items-center gap-2 px-4 max-sm:px-0" onSubmit={(e) => {
+      e.preventDefault();
+      run(async () => {
+        const next = await put("/api/agents/review_ask", { config: { link: link.trim() } });
+        setData((all) => all.map((x) => (x.kind === "review_ask" ? next : x)));
+      }, "Review link saved");
+    }}>
+      <input className="input h-9 flex-1 text-sm" type="url" inputMode="url" value={link} onChange={(e) => setLink(e.target.value)}
+        placeholder="Your Google review link, e.g. https://g.page/r/…/review" aria-label="Google review link" />
+      <Button type="submit" size="sm" busy={busy} disabled={saved}>Save</Button>
+    </form>
+  );
+}
+
+/** How calls the owner misses reach AIMVA: their phone forwards unanswered calls to the business's phone line. */
+function MissedCallSetup() {
+  const { data } = useApi("/api/voice/missed-call", null);
+  if (!data) return null;
+  return (
+    <p className="px-4 text-xs text-muted max-sm:px-0">
+      {data.forward_code ? <>On the phone you take calls on, dial <span className="font-mono font-semibold text-strong">{data.forward_code}</span> and press call. Calls you don't answer then come to AIMVA. Dial <span className="font-mono">{data.cancel_code}</span> to stop.{!data.points_here && <> Then press <Link className="text-brand underline" to="/app/calls">Answer my number</Link> in Calls.</>}</>
+        : <>This needs a phone line for your business. <Link className="text-brand underline" to="/app/calls">Add one in Calls</Link>.</>}
+    </p>
+  );
+}
+
 /** "What AIMVA does for me" (owner, 2026-12-13): every job AIMVA does by itself, named by what it does, on one list. */
 function DoesForMe() {
   return (
@@ -315,6 +351,10 @@ function DoesForMe() {
       <AgentSwitch kind="lead_alerts" title="Tell me about every new lead" text="Email me the moment a new lead arrives, with a one-tap WhatsApp reply." />
       <AgentSwitch kind="weekly_report" title="Send me a weekly summary" text="Every Monday: enquiries, money spent and what to do next." />
       <AgentSwitch kind="page_fixer" title="Tidy every new page" text="Fixes small things like missing titles and unreadable buttons. Never changes your words or prices." />
+      <AgentSwitch kind="review_ask" title="Ask happy customers for a Google review" text="Two hours after you mark a lead as bought, they get one WhatsApp with your review link." />
+      <ReviewLink />
+      <AgentSwitch kind="missed_call_text" title="Text back calls I miss" text="Callers you couldn't answer get a WhatsApp from you right away, and show up in Leads." />
+      <MissedCallSetup />
       <PhoneAlerts />
     </section>
   );

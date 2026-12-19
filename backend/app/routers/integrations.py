@@ -38,7 +38,7 @@ OAUTH = {
         "auth_url": f"https://www.facebook.com/{settings.meta_graph_version}/dialog/oauth",
         "token_url": f"{settings.meta_graph}/oauth/access_token",
         "scope": "ads_management,ads_read,leads_retrieval,pages_show_list,pages_manage_ads,pages_read_engagement,"
-                 "pages_manage_metadata,business_management",
+                 "pages_manage_metadata,business_management,pages_manage_posts,instagram_basic,instagram_content_publish",
         "client_id": lambda: settings.meta_app_id, "client_secret": lambda: settings.meta_app_secret,
         "docs": "https://developers.facebook.com/docs/marketing-apis/get-started",
     },
