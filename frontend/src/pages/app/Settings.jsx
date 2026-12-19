@@ -335,7 +335,7 @@ function MissedCallSetup() {
   if (!data) return null;
   return (
     <p className="px-4 text-xs text-muted max-sm:px-0">
-      {data.forward_code ? <>On the phone you take calls on, dial <span className="font-mono font-semibold text-strong">{data.forward_code}</span> and press call. Calls you don't answer then come to AIMVA. Dial <span className="font-mono">##004#</span> to stop.{!data.points_here && <> Then press <Link className="text-brand underline" to="/app/calls">Answer my number</Link> in Calls.</>}</>
+      {data.forward_code ? <>On the phone you take calls on, dial <span className="font-mono font-semibold text-strong">{data.forward_code}</span> and press call. Calls you don't answer then come to AIMVA. Dial <span className="font-mono">{data.cancel_code}</span> to stop.{!data.points_here && <> Then press <Link className="text-brand underline" to="/app/calls">Answer my number</Link> in Calls.</>}</>
         : <>This needs a phone line for your business. <Link className="text-brand underline" to="/app/calls">Add one in Calls</Link>.</>}
     </p>
   );

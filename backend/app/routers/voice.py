@@ -1167,7 +1167,7 @@ def missed_call_status(user: User = Depends(current_user), db: Session = Depends
     from ..services import get_integration
     integ = get_integration(db, user.id, "twilio")
     number = ((integ.meta or {}).get("from_number") if integ else "") or ""
-    return {"number": number, "forward_code": FORWARD_CODE.format(number=number) if number else "",
+    return {"number": number, "forward_code": FORWARD_CODE.format(number=number) if number else "", "cancel_code": "##004#",
             "on": is_on(db, user.id, "missed_call_text"), "points_here": bool(integ and (integ.meta or {}).get("answers_incoming"))}
 
 
