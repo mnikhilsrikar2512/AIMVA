@@ -172,6 +172,9 @@ def revoke_integration(integ: Integration) -> bool:
     the stored token is deleted either way. API keys the user pasted (WhatsApp, Twilio, hosting) can't be revoked
     from here; the user rotates those in that service if they want."""
     from .routers.integrations import OAUTH
+    if integ.provider == "whatsapp":  # a number connected in one tap: stop its messages coming to AIMVA
+        from .wa_connect import revoke
+        return revoke(integ)
     try:
         tok = decrypt_json(integ.secret)
     except Exception:

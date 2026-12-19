@@ -14,6 +14,7 @@ const ProvidersPanel = lazy(() => import("../../components/ProvidersPanel"));
 import { TeamPanel } from "../../components/Team";
 import { PlanPicker } from "../../components/PlanPicker";
 import { AgentSwitch } from "../../components/Agents";
+import { connectWhatsAppOneTap, prepareWhatsAppOneTap } from "../../lib/whatsappOneTap";
 import { currentDevice, needsInstall, pushSupported, turnOffPhoneAlerts, turnOnPhoneAlerts } from "../../lib/push";
 
 /** Turn on a phone notification for every new lead, on this device. */
@@ -160,6 +161,9 @@ function Integrations({ dev }) {
   const [values, setValues] = useState({});
   const [advanced, setAdvanced] = useState(false);
   const [busy, run] = useAction();
+  const wa = data.find((i) => i.provider === "whatsapp");
+  const oneTap = !!(wa?.one_tap && !wa.connected);
+  useEffect(() => { if (oneTap) prepareWhatsAppOneTap().catch(() => {}); }, [oneTap]);
 
   const connect = (i) => {
     if (i.type === "api_key") { setValues({}); setKeyFor(i); return; }
@@ -174,9 +178,17 @@ function Integrations({ dev }) {
   useEffect(() => {
     if (opened.current || !asked || !data.length) return;
     const i = data.find((x) => x.provider === asked);
-    if (i && !i.connected) { opened.current = true; connect(i); }
+    // With one tap on, the Connect button on the WhatsApp card is the way in: Meta's popup needs the owner's own tap.
+    if (i && !i.connected && !(i.provider === "whatsapp" && oneTap)) { opened.current = true; connect(i); }
   }, [asked, data]);  // eslint-disable-line react-hooks/exhaustive-deps
   const done = () => { setKeyFor(null); reload(); if (back?.startsWith("/app")) navigate(back); };
+
+  // One tap: Meta's own popup opens straight from the tap (nothing awaited before it); no tokens to copy.
+  const connectWhatsApp = () => run(async () => {
+    const ok = await connectWhatsAppOneTap();
+    if (ok) { reload(); if (back?.startsWith("/app")) navigate(back); }
+    return ok;
+  }, (ok) => ok && `WhatsApp connected${ok.number ? `: ${ok.number}` : ""}`);
 
   if (loading) return <ListSkeleton />;
   if (error && !data.length) return <LoadError error={error} what="your connections" onRetry={reload} />;
@@ -204,12 +216,22 @@ function Integrations({ dev }) {
               "Not connected yet. Until it is, you send replies from your own WhatsApp: open a lead and press WhatsApp."],
             ["twilio", "Phone calls to your leads", "Your call assistant rings new leads back.",
               "Not connected yet, so nobody is called. You can practise the call on the Calls page."],
-          ].map(([k, label, yes, no]) => (
-            <div key={k} className="py-4">
-              <div className="flex items-center gap-2"><p className="font-semibold text-strong">{label}</p>{on(k) && <CheckCircle2 className="size-4 text-brand" />}</div>
-              <p className={cx("mt-0.5 text-xs", on(k) ? "text-muted" : "text-warm")}>{on(k) ? `Connected. ${yes}` : no}</p>
-            </div>
-          ))}
+          ].map(([k, label, yes, no]) => {
+            const tap = k === "whatsapp" && oneTap;
+            const number = k === "whatsapp" && wa?.meta?.display_phone_number;
+            return (
+              <div key={k} className="flex items-center justify-between gap-4 py-4">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2"><p className="font-semibold text-strong">{label}</p>{on(k) && <CheckCircle2 className="size-4 text-brand" />}</div>
+                  <p className={cx("mt-0.5 text-xs", on(k) || tap ? "text-muted" : "text-warm")}>
+                    {on(k) ? `Connected${number ? ` (${number})` : ""}. ${yes}` :
+                      tap ? "Sign in with Facebook and pick your number. Takes about two minutes." : no}
+                  </p>
+                </div>
+                {tap && <Button size="sm" busy={busy} onClick={connectWhatsApp}><Link2 className="size-3.5" /> Connect</Button>}
+              </div>
+            );
+          })}
         </div>
       </section>
       {groups.filter(([, keys]) => data.some((i) => keys.includes(i.provider))).map(([title, keys]) => (
@@ -224,7 +246,7 @@ function Integrations({ dev }) {
                     {i.connected && <CheckCircle2 className="size-4 text-brand" />}
                   </div>
                   <p className="mt-0.5 text-xs text-muted">
-                    {i.connected ? `Connected${i.meta?.phone_number_id ? ` · number ${i.meta.phone_number_id}` : ""}` :
+                    {i.connected ? `Connected${i.meta?.display_phone_number ? ` · ${i.meta.display_phone_number}` : i.meta?.phone_number_id ? ` · number ${i.meta.phone_number_id}` : ""}` :
                       i.app_configured ? (i.type === "oauth" ? "Sign in to your account" : "Paste your access key") :
                         <span className="text-warm">Not available yet</span>}
                   </p>
