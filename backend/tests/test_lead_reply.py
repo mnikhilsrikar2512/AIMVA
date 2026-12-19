@@ -156,3 +156,21 @@ def test_sending_from_your_own_whatsapp_is_recorded_without_the_api(auth_client,
     assert not route.called and v["stage"] == "contacted" and not v["needs_reply"]
     sent = next(i for i in v["timeline"] if i["kind"] == "whatsapp")
     assert sent["title"] == "Sent from your WhatsApp" and sent["meta"]["status"] == "own_app"
+
+
+def test_made_up_numbers_are_caught():
+    src = "Facts: Gym membership Rs 1,500 a month. Free booking times: Sat 10 AM, 4:30 PM."
+    assert lead_reply.unbacked_number("Membership is ₹1500 a month!", src) is None
+    assert lead_reply.unbacked_number("Come on Sat at 10 am or 4:30 pm", src) is None
+    assert lead_reply.unbacked_number("We have 2 plans for you", src) is None
+    assert lead_reply.unbacked_number("Membership is ₹999 a month", src) == "₹999"
+    assert lead_reply.unbacked_number("Get 20% off this week", src) == "20%"
+    assert lead_reply.unbacked_number("We are open till 9 pm", src) == "9 pm"
+    assert lead_reply.unbacked_number("कीमत ₹२००० है", src) == "₹2000"
+
+
+def test_draft_with_an_invented_price_falls_back(auth_client, monkeypatch):
+    lead = add(auth_client, message="How much is the membership?")
+    monkeypatch.setattr(lead_reply, "_write", lambda db, user, prompt, system: "Hi Ravi! It's just ₹799 a month.")
+    d = auth_client.post(f"/api/leads/{lead['id']}/reply-draft", json={}).json()
+    assert d["by"] == "ready_made" and "799" not in d["text"]
