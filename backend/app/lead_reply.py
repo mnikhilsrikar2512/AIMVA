@@ -11,6 +11,7 @@
   its approved templates on the WhatsApp connection (meta.first_message_template / follow_up_template).
 """
 import re
+import unicodedata
 from datetime import datetime, timedelta
 from typing import Optional
 
@@ -371,6 +372,28 @@ def _clean(text: str) -> str:
     return text[:1000]
 
 
+_NUM = re.compile(r"(₹|\brs\.?|\binr\b)?\s*(\d[\d,]*(?:\.\d+)?)\s*(%|am\b|pm\b|:\d|k\b|/-|lakh|lac)?", re.I)
+
+
+def _digits(text: str) -> str:
+    """Indian-script digits (०-९, ౦-౯, ௦-௯ ...) as ASCII, so a price written in Hindi digits is checked too."""
+    return "".join(str(unicodedata.digit(c)) if c.isdigit() and not c.isascii() else c for c in text)
+
+
+def unbacked_number(text: str, source: str) -> Optional[str]:
+    """The first price, time, percentage or larger number in a reply that appears nowhere in what the writer was
+    given, i.e. one it made up. Single digits on their own ("2 options") are allowed."""
+    have = {m.group(2).replace(",", "") for m in _NUM.finditer(_digits(source))}
+    for m in _NUM.finditer(_digits(text)):
+        n = m.group(2).replace(",", "").rstrip(".")
+        if n in have:
+            continue
+        if len(n.replace(".", "")) == 1 and not (m.group(1) or m.group(3)):
+            continue
+        return m.group(0).strip()
+    return None
+
+
 def _write(db: Session, user: User, prompt: str, system: str) -> Optional[str]:
     from .ai_engine import agent_writer
     write = agent_writer(db, user.id, "lead_replier")
@@ -495,7 +518,7 @@ def draft(db: Session, user: User, lead: Lead, intent: str = "auto") -> dict:
     ]))
     text = _clean(_write(db, user, prompt, system))
     by = "ai"
-    if not text or not fits_language(text, language):
+    if not text or not fits_language(text, language) or unbacked_number(text, prompt + " " + system):
         text, by = ready_made(language, intent, lead, business), "ready_made"
     return {"text": text, "language": language, "language_name": LANGUAGES.get(language, "English"), "intent": intent,
             "by": by, **send_state(db, user, lead, language, intent)}
