@@ -414,7 +414,7 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
                 <button className="mt-2 text-xs text-muted underline hover:text-ink" disabled={busy === "optout"}
                   onClick={() => window.confirm("Stop all WhatsApp messages and calls to this person?")
                     && act("optout", () => post(`/api/leads/${lead.id}/opt-out`, {}), "They won't be messaged or called again.")}>
-                  They asked not to be contacted
+                  Stop messaging this person
                 </button>
               )}
               </>}

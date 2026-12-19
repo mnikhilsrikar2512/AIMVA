@@ -52,6 +52,10 @@ function Setting({ label, value, shown, onSave, type = "text", placeholder, mult
   );
 }
 
+// "IN" reads as a typo to owners: country codes are shown by name ("India").
+const COUNTRY = (() => { try { return new Intl.DisplayNames(["en"], { type: "region" }); } catch { return null; } })();
+const placeNames = (v) => String(v).split(",").map((x) => x.trim()).map((x) => (/^[A-Z]{2}$/.test(x) && COUNTRY?.of(x)) || x).join(", ");
+
 export default function Ads() {
   const { platform = "meta" } = useParams();
   const navigate = useNavigate();
@@ -250,7 +254,7 @@ export default function Ads() {
       {sel && sel.status !== "draft" && <Link to={`/app/results?campaign=${sel.id}`} className="btn-ghost btn-sm"><BarChart3 className="size-3.5" /> See results</Link>}
       {sel && sel.status !== "active" && (connected
         ? <Button variant="accent" size="sm" onClick={() => setLaunching(true)}>{sel.status === "paused" ? <><Play className="size-3.5" /> Resume</> : "Launch"}</Button>
-        : <Link to="/app/settings?tab=integrations" className="btn-ghost btn-sm">Connect {PLATFORMS[platform]} to launch</Link>)}
+        : <Link to={`/app/settings?tab=integrations&connect=${platform}`} className="btn-ghost btn-sm">Connect {PLATFORMS[platform]} to launch</Link>)}
     </>
   );
 
@@ -267,7 +271,7 @@ export default function Ads() {
             <dl className="order-1 max-w-2xl border-t border-line xl:order-2">
               <Setting label="Budget" type="number" value={sel.daily_budget} shown={`${rupees(sel.daily_budget)} a day · about ${rupees(sel.daily_budget * 30)} a month`}
                 onSave={(v) => { const n = Number(v); if (n >= 0) save({ daily_budget: n }); }} />
-              <Setting label="Where" value={t.locations ? `${t.radius_km ? `${t.radius_km} km around ` : ""}${t.locations}` : ""} placeholder="A city or area, like “8 km around Kukatpally”"
+              <Setting label="Where" value={t.locations ? `${t.radius_km ? `${t.radius_km} km around ` : ""}${placeNames(t.locations)}` : ""} placeholder="A city or area, like “8 km around Kukatpally”"
                 onSave={(v) => { const m = v.match(/^\s*(\d{1,3})\s*km\s*(?:around|of|from)?\s*(.*)$/i); setTarget(m ? { radius_km: Number(m[1]), locations: m[2].trim() } : { radius_km: 0, locations: v }); }} />
               <div className="grid grid-cols-[9rem_1fr] items-center gap-3 border-b border-line py-2.5 text-sm">
                 <dt className="text-muted">Shown to</dt>

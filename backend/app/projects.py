@@ -439,7 +439,7 @@ def _queue_launch(db: Session, ws: User, name: str, launch: dict) -> int:
     if busy:
         return busy
     launch_in = LaunchIn(url=launch.get("url") or "", business=name, description=launch.get("description") or "",
-                         reference_id=launch.get("reference_id"))
+                         reference_id=launch.get("reference_id"), publish=True)  # live at once: the owner ends with a link to share
     j = AgentJob(user_id=ws.id, kind="launch", title="Making your page", status="queued", input=launch_in.model_dump())
     db.add(j)
     db.flush()

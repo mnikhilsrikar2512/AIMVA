@@ -44,6 +44,32 @@ class LaunchIn(BaseModel):
     motion: str = Field("", max_length=20)  # motion style for the page (app/site_motion.py), from the "/" menu or a typed "/smooth"
 
 
+_DEAL = re.compile(r"\d+\s*%|\boff\b|\bfree\b|₹\s*\d|\brs\.?\s*\d|\bdiscount\b|\boffer\b", re.I)
+
+
+def sentence_facts(desc: str) -> dict:
+    """Rules backup for a one-line description, e.g. "Glow Salon in Kondapur, Hyderabad: haircuts, facials and bridal
+    makeup for women. First facial 30% off." -> offer, location_line, audience and features. {} when nothing fits."""
+    out, parts = {}, [p.strip() for p in re.split(r"(?<=[.!])\s+", desc.strip()) if p.strip()]
+    deal = next((p for p in parts if _DEAL.search(p)), "")
+    if deal and len(deal) <= 160:
+        out["offer"] = deal.rstrip(".!")
+    head = parts[0] if parts else ""
+    if ":" in head and head != deal:
+        who, what = head.split(":", 1)
+        where = re.search(r"\b(?:in|at|near)\s+(.{3,80})$", who.strip(), re.I)
+        if where:
+            out["location_line"] = where.group(1).strip(" ,")
+        what = what.strip().rstrip(".!")
+        aud = re.search(r"\bfor\s+(.{3,160})$", what, re.I)
+        if aud:
+            out["audience"], what = aud.group(1).strip(), what[:aud.start()].strip()
+        items = [i.strip(" ,") for i in re.split(r",|\band\b|&", what) if i.strip(" ,")]
+        if 2 <= len(items) <= 8 and all(len(i) <= 40 for i in items):
+            out["features"] = [i[0].upper() + i[1:] for i in items]
+    return out
+
+
 def _facts(db: Session, user: User, body: LaunchIn, job: Job) -> dict:
     from ..quality import visible_text
     from ..routers import sites
@@ -70,6 +96,11 @@ def _facts(db: Session, user: User, body: LaunchIn, job: Job) -> dict:
         job.step("Read your brochure", "done" if got else "skipped", f"Found: {', '.join(sorted(got))}" if got else
                  "No AI writer was free to read it; its text still briefs the page writer.")
     if body.description:
+        # One sentence holds the name, place, services and deal: split them so the page leads with the deal, lists the
+        # services and names the area, instead of repeating the whole sentence (owner, 2026-12-17: output must make sense).
+        got = sites._ai_extract(write, body.description) if (write and not body.url) else {}
+        for k, v in {**sentence_facts(body.description), **{k: v for k, v in got.items() if v}}.items():
+            facts.setdefault(k, v)
         facts.setdefault("offer", body.description[:160])
         if len(body.description) > 160:
             facts.setdefault("about", body.description)
@@ -129,12 +160,15 @@ def _ad_copy(db: Session, user: User, facts: dict, playbook: str, product: str =
     from ..routers.providers import writer
     from .. import ad_insights
     offer = facts.get("offer") or facts.get("headline") or facts["business"]
-    bits = [offer.rstrip(".") + "."]
+    biz = facts.get("business", "")
+    # "Christmas offer." alone says nothing: name the business and end with what to do (2026-12-18).
+    bits = [offer.rstrip(".") + (f" at {biz}." if biz and biz.lower() not in offer.lower() else ".")]
     if facts.get("price_from"):
         bits.append(f"From {facts['price_from']}.")
     if facts.get("location_line") or facts.get("address"):
         bits.append(f"📍 {facts.get('location_line') or facts['address']}.")
     bits += [f"✓ {f}" for f in (facts.get("features") or [])[:3]]
+    bits.append("Tap below and send your details: we'll get back to you today.")
     copy = {"headline": _headline(facts, product), "text": "\n".join(bits)[:500], "cta": CTA.get(playbook, "Learn more")}
     from .. import hashtags  # built from the facts, no AI call: helps the ad get found (Ads page "Hashtags")
     where = facts.get("location_line") or facts.get("address") or ""
@@ -236,7 +270,7 @@ def run(db: Session, job_row: AgentJob) -> None:
         site = Site(user_id=user.id, name=b.business, slug=slug, brief=b.model_dump(), html=html, product_id=product.id)
         db.add(site)
         db.flush()
-        sites.add_version(db, site, "Made by the Launch Agent", source)
+        sites.add_version(db, site, "Made from your description", source)
         if body.publish and user.require_approval and agency_on(user):
             body.publish = False  # this client signs off first: the page stays a draft until they approve it
         if body.publish:

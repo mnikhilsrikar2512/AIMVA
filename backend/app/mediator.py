@@ -83,7 +83,7 @@ def register_enricher(fn: Enricher) -> Enricher:
     return fn
 
 
-def enrich(db, user, kind: str, idea: str, limit: int = 600) -> str:
+def enrich(db, user, kind: str, idea: str, limit: int = 1200) -> str:
     bits = []
     for fn in ENRICHERS:
         try:
@@ -115,3 +115,6 @@ def checked(make: Callable[[str], object], text_of: Callable[[object], str]):
     if second and len(problems(text_of(second))) < len(bad):
         return second
     return first
+
+
+from . import house_rules  # noqa: E402,F401 - registers the house rules for every generation (app/house_rules.py)

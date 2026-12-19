@@ -33,13 +33,47 @@ function said(a, first) {
 /** Editing a video, right under it (owner, 2026-12-03: whatever is easiest, not one prompt for everything). The common
  *  changes are one tap, each saying what it does; anything else is typed; a new version takes a couple of minutes and
  *  the current one is kept. */
+/** The words over the video (headline and button), set by AIMVA on the kept clean clip: changing them is instant
+ *  and never makes a new video (owner 2026-12-18). */
+function VideoWords({ video, onSaved }) {
+  const plan = video.params?.words_plan || {};
+  const [words, setWords] = useState(plan.words || "");
+  const [button, setButton] = useState(plan.button || "");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setWords(plan.words || ""); setButton(plan.button || ""); }, [video.id]);  // eslint-disable-line react-hooks/exhaustive-deps
+  const changed = words.trim() !== (plan.words || "") || button.trim() !== (plan.button || "");
+  const save = async (e) => {
+    e.preventDefault();
+    if (!changed || busy) return;
+    setBusy(true);
+    try { onSaved(await post(`/api/content/video/${video.id}/words`, { words: words.trim(), button: button.trim() })); toast("Words updated."); }
+    catch (err) { toast.error(err.message || "Couldn't change the words."); }
+    finally { setBusy(false); }
+  };
+  return (
+    <form onSubmit={save} className="mt-6 w-full max-w-2xl rounded-xl bg-surface-2/60 p-4" aria-label="Words on this video">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-sm font-semibold text-strong">Words on the video</h2>
+        <span className="text-xs text-muted">Changes in seconds. No new video is made.</span>
+      </div>
+      <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_12rem_auto]">
+        <input className="input" value={words} onChange={(e) => setWords(e.target.value)} maxLength={160} disabled={busy}
+          placeholder="Headline, e.g. Bridal makeup 20% off this December" aria-label="Headline on the video" />
+        <input className="input" value={button} onChange={(e) => setButton(e.target.value)} maxLength={40} disabled={busy}
+          placeholder="Button, e.g. WhatsApp to book" aria-label="Button on the video" />
+        <Button type="submit" busy={busy} disabled={!changed}>Update</Button>
+      </div>
+      <p className="mt-2 text-xs text-muted">Leave both empty to show the video without words.</p>
+    </form>
+  );
+}
+
 function VideoEdits({ busy, tall, onChange, onPoint }) {
   const [text, setText] = useState("");
   const quick = [
     tall ? ["Wide for YouTube and the web", "Make it wide, for YouTube and websites.", { aspect_ratio: "16:9" }]
       : ["Tall for Reels and Stories", "Make it tall, for Reels and Stories.", { aspect_ratio: "9:16" }],
     ["Shorter", "Make it shorter and faster, keep only the best moment.", {}],
-    ["Add our offer at the end", "End on our offer with the business name, clearly readable.", {}],
     ["More energy", "More energy: livelier movement and a faster start.", {}],
     ["Calmer", "Calmer and slower, a warm and relaxed feel.", {}],
   ];
@@ -48,7 +82,7 @@ function VideoEdits({ busy, tall, onChange, onPoint }) {
     <section className="mt-6 w-full max-w-2xl rounded-xl bg-surface-2/60 p-4" aria-label="Edit this video">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-sm font-semibold text-strong">Edit this video</h2>
-        <span className="text-xs text-muted">Each change makes a new version in about 2 minutes. This one is kept.</span>
+        <span className="text-xs text-muted">Each change makes a fresh version in a minute or two. This one is kept.</span>
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
         {quick.map(([label, request, over]) => (
@@ -284,6 +318,7 @@ export default function VideoGen() {
                 {p.has_audio ? "With sound" : p.stage === "audio" ? "Adding sound…" : "No sound yet"}
                 {!p.has_audio && p.stage !== "audio" && <button type="button" className="font-medium text-brand hover:underline" onClick={addSound}>Add sound</button>}
               </p>
+              {sel.status === "done" && <VideoWords video={sel} onSaved={(n) => setAssets((all) => all.map((x) => (x.id === n.id ? n : x)))} />}
               <VideoEdits busy={busy} tall={p.aspect_ratio === "9:16"} onChange={change} onPoint={() => setStudio(true)} />
             </div>
           )}

@@ -74,10 +74,9 @@ API_KEY = {
             "hints": {"api_key": "Paste the whole key, including the part after the colon (key-id:key-secret)."}},
     "gemini": {"label": "Google Gemini (AI writing)", "fields": ["api_key"], "docs": "https://aistudio.google.com/apikey",
                "hints": {"api_key": "Create a free key at aistudio.google.com/apikey. Powers AI landing pages, ad copy, voice replies and insights."}},
-    "whatsapp": {"label": "WhatsApp Cloud API", "fields": ["access_token", "phone_number_id"],
-                 "docs": "https://developers.facebook.com/docs/whatsapp/cloud-api/get-started"},
-    "twilio": {"label": "Twilio (phone calls)", "fields": ["account_sid", "auth_token", "from_number"],
-               "docs": "https://www.twilio.com/docs/voice/quickstart"},
+    # Owners see what it does, never the supplier's name or developer docs (standing rule, 2026-12-07).
+    "whatsapp": {"label": "WhatsApp business number", "fields": ["access_token", "phone_number_id"], "docs": ""},
+    "twilio": {"label": "Phone line for calls", "fields": ["account_sid", "auth_token", "from_number"], "docs": ""},
     "netlify": {"label": "Netlify hosting", "fields": ["api_token"], "docs": "https://app.netlify.com/user/applications#personal-access-tokens"},
     "vercel": {"label": "Vercel hosting", "fields": ["api_token"], "docs": "https://vercel.com/account/tokens"},
     "cloudflare": {"label": "Cloudflare Pages", "fields": ["api_token", "account_id"], "docs": "https://dash.cloudflare.com/profile/api-tokens"},

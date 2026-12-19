@@ -1,3 +1,4 @@
+import json
 """Image & video generation.
 
 Images: fal.ai models when a fal key is connected, otherwise the free, keyless Pollinations
@@ -298,7 +299,10 @@ def _image_prompt(db: Session, user: User, body: "ImageIn", kit, product: bool =
     brand = brand_prompt("", kit).strip(", ") if kit else ""
     prompt, brief = image_brief.brief_prompt(writer(db, user.id, agent="prompt_artist"), body.prompt, hint, brand, product=product,
                                              look=STYLE_PRESETS.get(body.style or "", ""))
-    return (prompt if brief else brand_prompt(body.prompt, kit)), brief
+    if brief:
+        return prompt, brief
+    from .. import house_rules  # no prompt writer: still send the house rules so the first picture is usable
+    return f"{brand_prompt(body.prompt, kit)}. {house_rules.rules('image', body.prompt, user.industry)}", brief
 
 
 def _reference_bytes(ref: str) -> bytes:
@@ -545,6 +549,7 @@ class VideoIn(BaseModel):
     start_asset_id: Optional[int] = None  # or one of your generated images
     start_ref: str = Field("", max_length=40)  # or any library/uploaded image: "brand:<id>" | "asset:<id>" | "ref:<id>"
     add_sound: bool = True  # silent models only: add matching audio with MMAudio once the clip is ready
+    add_words: bool = True  # AIMVA sets a headline and button over the finished clip (app/video_text.py)
     sound_prompt: str = Field("", max_length=500)
     # A new version of one of your videos, made from comments on it. The prompt already carries the changes;
     # the version keeps its parent's prompt as its title and remembers the comments.
@@ -682,20 +687,25 @@ def generate_video(body: VideoIn, user: User = Depends(current_user), db: Sessio
     ref = body.provider or "builtin:fal"
     if ref == "builtin:fal" and not body.model:
         body.model = VIDEO_MODELS[0]["id"]
+    sense = None
     if not body.parent_id:
-        mediator.before("video", body.prompt)  # understand + guard, before any credits (app/mediator.py)
+        sense = mediator.before("video", body.prompt)  # understand + guard, before any credits (app/mediator.py)
     elif body.request:
         mediator.before("video", body.request)
     from .. import usage
     if usage.aimva_pays(ref):  # fair-use cap and plan limit, before the video is queued
         usage.check(db, user, "videos")
-    prompt = _video_prompt(db, user, body)
+    plain_body = body  # words meant for the screen stay off the video model, which letters badly; they're set on later
+    if body.add_words and sense and (sense.get("words") or sense.get("button")) and len(sense.get("scene") or "") >= 3:
+        plain_body = body.model_copy(update={"prompt": sense["scene"][:2000]})
+    prompt = _video_prompt(db, user, plain_body)
     parent = None
     if body.parent_id is not None:
         parent = db.get(Asset, body.parent_id)
         if not parent or parent.user_id != user.id or parent.kind != "video":
             raise HTTPException(404, "That video isn't in your account.")
     title = parent.prompt if parent else body.prompt
+    plan = (parent.params or {}).get("words_plan") if parent else _video_words(db, user, body, sense)
     asked = body.request.strip() if parent else ""
     lineage = {"parent": parent.id, "changes": [c.model_dump() for c in body.changes], "request": asked} if parent else {}
     lineage["by_id"] = _by(req)
@@ -703,6 +713,11 @@ def generate_video(body: VideoIn, user: User = Depends(current_user), db: Sessio
         prompt += "\n\nKeep everything else the same, but make these changes:\n" + "\n".join(
             [f"- At {int(c.t // 60)}:{int(c.t % 60):02d}, {_where(c.x, c.y)}: {c.text.strip()}" for c in body.changes]
             + ([f"- {asked}"] if asked else []))
+    if parent and not (body.start_image_id or body.start_asset_id or body.start_ref):
+        # a new version starts from the same picture as the old one, so it keeps the same look
+        pstart = ((parent.params or {}).get("retry") or {}).get("start") or ""
+        if pstart:
+            body = body.model_copy(update={"start_ref": pstart})
     start = _start_image(db, user, body)
     spec = VIDEO_BY_ID.get(body.model) if ref == "builtin:fal" else None
     # Enough to make the same clip on the backup engine if the studio fails now or later (server-side only).
@@ -783,11 +798,50 @@ def generate_video(body: VideoIn, user: User = Depends(current_user), db: Sessio
                               "add_sound": body.add_sound and not body.generate_audio and has_fal,
                               "sound_prompt": body.sound_prompt.strip(), "camera": body.camera, "style": body.style,
                               **({"retry": retry} if retry else {}), **lineage})
+    if plan:
+        a.params = {**(a.params or {}), "words_plan": plan}
     db.add(a)
     if usage.aimva_pays(ref, (a.params or {}).get("served_by", "")):
         usage.record(db, user, "videos", 1, ref="video")  # counted when queued: that is when the engine starts charging
     db.commit()
     return asset_out(a)
+
+
+def _video_words(db: Session, user: User, body: VideoIn, sense: Optional[dict]) -> Optional[dict]:
+    """The headline and button AIMVA sets over the finished clip (app/video_text.py), like a picture's words: the
+    words the owner asked for, else a short headline written from the idea (nothing invented), else none."""
+    if not getattr(body, "add_words", True):
+        return None
+    said = {"words": (sense or {}).get("words") or "", "button": (sense or {}).get("button") or ""}
+    kit = effective_kit(db, user) if body.use_brand else None
+    if not said["words"] and not said["button"]:
+        from .. import ad_words
+        said = ad_words.write_words(writer(db, user.id, agent="copywriter"), body.prompt, kit or effective_kit(db, user)) or said
+    if not said.get("words") and not said.get("button"):
+        return None
+    return {"words": (said["words"] or "")[:160], "button": (said.get("button") or "")[:40],
+            "colors": list(getattr(kit, "colors", None) or []), "context": f"{body.prompt} {getattr(kit, 'name', '') or ''}"}
+
+
+def _video_with_words(user: User, a: Asset) -> bool:
+    """Once a clip is done, set its words over it once; the plain clip is kept so the words can change later."""
+    plan = (a.params or {}).get("words_plan")
+    if a.status != "done" or not plan or a.params.get("text_plain_url") or a.params.get("words_failed") \
+            or a.params.get("stage") == "audio" or not a.url:
+        return False
+    from .. import video_text
+    try:
+        raw = _asset_bytes(a) if a.url.startswith("/api/files/") else P.download(a.url, P.MAX_VIDEO_BYTES, "the video host")
+    except Exception:  # noqa: BLE001 - keep the plain clip
+        raw = None
+    done = video_text.typeset(raw, plan["words"], plan.get("button", ""), plan.get("colors"), plan.get("context", "")) if raw else None
+    if not done:
+        a.params = {**a.params, "words_failed": True}
+        return True
+    plain = a.url
+    a.url = "/api/files/" + save_media(a.user_id, done[0], "video")
+    a.params = {**a.params, "text_plain_url": plain, "text_layers": done[1]}
+    return True
 
 
 def _backup_asset(user: User, title: str, job: dict, body: VideoIn, start, ref: str, retry: dict, lineage: dict) -> Asset:
@@ -873,6 +927,7 @@ def video_status(asset_id: int, user: User = Depends(current_user), db: Session 
         return asset_out(a)
     if a.params.get("job") and a.params.get("stage") == "video":
         _finish_video(db, user, a)
+        _video_with_words(user, a)
         db.commit()
         return asset_out(a)
     key = _fal_key(db, user)
@@ -906,6 +961,45 @@ def video_status(asset_id: int, user: User = Depends(current_user), db: Session 
         elif not _switch_to_backup(db, user, a, str(s.get("error") or s.get("status"))[:200]):
             a.status = "failed"
         db.commit()
+    if _video_with_words(user, a):
+        db.commit()
+    return asset_out(a)
+
+
+class WordsIn(BaseModel):
+    words: str = Field("", max_length=160)
+    button: str = Field("", max_length=40)
+
+
+@router.post("/video/{asset_id}/words")
+def video_words(asset_id: int, body: WordsIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Change the words over a finished video without making a new one: they're set again on the kept plain clip
+    (owner 2026-12-18: fixing text must never cost a new generation). Empty words take them off."""
+    a = db.get(Asset, asset_id)
+    if not a or a.user_id != user.id or a.kind != "video":
+        raise HTTPException(404, "That video isn't in your account.")
+    if a.status != "done" or not a.url:
+        raise HTTPException(409, "The video is still being made. Change the words once it's ready.")
+    if (body.words + body.button).strip():
+        problem = mediator.guard(f"{body.words} {body.button}")  # same guard as any other words AIMVA prints
+        if problem:
+            raise HTTPException(422, problem)
+    plain = a.params.get("text_plain_url") or a.url
+    old = a.params.get("words_plan") or {}
+    plan = {**old, "words": body.words.strip(), "button": body.button.strip()}
+    params = {k: v for k, v in a.params.items() if k not in ("text_plain_url", "text_layers", "words_failed")}
+    if not plan["words"] and not plan["button"]:
+        a.url, a.params = plain, {**params, "words_plan": plan}
+        db.commit()
+        return asset_out(a)
+    from .. import video_text
+    raw = _asset_bytes(SimpleNamespace(url=plain)) if plain.startswith("/api/files/") else P.download(plain, P.MAX_VIDEO_BYTES, "the video host")
+    done = video_text.typeset(raw, plan["words"], plan["button"], plan.get("colors"), plan.get("context", a.prompt))
+    if not done:
+        raise HTTPException(502, "Couldn't set those words on the video. Try shorter words.")
+    a.url = "/api/files/" + save_media(user.id, done[0], "video")
+    a.params = {**params, "words_plan": plan, "text_plain_url": plain, "text_layers": done[1]}
+    db.commit()
     return asset_out(a)
 
 
@@ -994,26 +1088,38 @@ def ad_copy(body: CopyIn, user: User = Depends(current_user), db: Session = Depe
     audience = body.audience or (kit.audience if kit else "")
     write = writer(db, user.id, agent="copywriter")
     extra = mediator.enrich(db, user, "copy", body.product)
-    text = write and mediator.checked(lambda note: write(f"Write 3 ad variants for {body.platform} ads. Product: {body.product}. Audience: {audience}. "
-               f"Tone: {tone}. " + _insight_bits(db, user, body.example)
-               + (extra + " " if extra else "")
-               + "Return each as 'Headline: ...' newline 'Text: ...' separated by blank lines. " + note),
-        lambda t: t or "")  # mediator step 4: redo once, quietly, if the copy breaks ad rules
+    # JSON, not "Headline:/Text:" lines: the line format lost the body whenever the model added a blank line or bold
+    # labels, and the product comes first and last so trends or festivals never replace it (2026-12-17 live test:
+    # a bridal-makeup brief came back as a holiday line with no body).
+    text = write and mediator.checked(lambda note: write(
+        f"Write 3 different {body.platform} ads for exactly this: {body.product}. Audience: {audience or 'local customers'}. "
+        f"Tone: {tone}. " + _insight_bits(db, user, body.example) + (extra + " " if extra else "")
+        + "Use a festival or trend only if it fits this product. Every ad must be about the product above and name it. "
+        + 'Return only JSON: [{"headline": max 40 chars, "text": 1-3 short sentences, max 300 chars, ending with what to do next}]. '
+        + note), lambda t: t or "")  # mediator step 4: redo once, quietly, if the copy breaks ad rules
     if text:
         variants = []
-        for block in text.split("\n\n"):
-            lines = dict(l.split(":", 1) for l in block.splitlines() if ":" in l)
-            if "Headline" in lines:
-                variants.append({"headline": lines["Headline"].strip(), "text": lines.get("Text", "").strip()})
+        try:
+            got = json.loads(re.search(r"\[.*\]", text, re.S).group(0))
+            variants = [{"headline": str(v["headline"]).strip()[:60], "text": str(v.get("text") or "").strip()[:500]}
+                        for v in got if isinstance(v, dict) and str(v.get("headline") or "").strip()]
+        except (AttributeError, ValueError, TypeError, KeyError):
+            pass
+        if not variants:  # older line format, tolerant of **bold** labels and blank lines
+            clean = re.sub(r"\*+", "", text)
+            for h, t in re.findall(r"Headline\s*:\s*(.+?)\s*\n\s*(?:Text|Body|Primary text)\s*:\s*(.+?)(?=\n\s*\n\s*Headline|\Z)", clean, re.S | re.I):
+                variants.append({"headline": h.strip(), "text": " ".join(t.split())})
+        variants = [v for v in variants if v["text"]]  # a headline with no body isn't an ad
         if variants:
             return {"variants": variants[:3], "source": "ai"}
     p, a = body.product, audience or "you"
     if kit and kit.tagline:
         p = f"{p}: {kit.tagline}" if kit.tagline.lower() not in p.lower() else p
-    return {"source": "template", "tone": tone, "variants": [
-        {"headline": f"{p} — built for {a}", "text": f"Discover why {a} are switching to {p}. Get started today."},
-        {"headline": f"Ready to try {p}?", "text": f"Limited-time offer for {a}. Book a free consultation now."},
-        {"headline": f"The smarter way: {p}", "text": f"Save time and grow faster with {p}. Tap to learn more."},
+    short = p if len(p) <= 40 else p[:38].rsplit(" ", 1)[0] + "…"
+    return {"source": "template", "tone": tone, "variants": [  # plain and true: no claims the owner never made
+        {"headline": f"{p} for {audience}" if audience else short, "text": f"Looking for {p[0].lower() + p[1:]}? Send your details and we'll call you back today."},
+        {"headline": "Book your slot this week", "text": f"{p}. Tap to send your details and pick a time that suits you."},
+        {"headline": f"Ask us about {short}"[:60], "text": "Questions about price or timing? Send your details and we'll reply on WhatsApp."},
     ]}
 
 

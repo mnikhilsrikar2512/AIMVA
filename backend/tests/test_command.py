@@ -1,6 +1,7 @@
 """Command center: products, attribution, period maths, next steps and decisions."""
 from datetime import timedelta
 
+from app.config import settings
 from app.db import SessionLocal
 from app.models import CampaignStat, Lead, User, utcnow
 
@@ -184,7 +185,8 @@ def test_offline_campaigns_get_tracking_advice_not_pause(auth_client):
 
 def test_lifetime_totals_are_spread_over_the_running_period(auth_client):
     c = auth_client.post("/api/campaigns", json={"platform": "meta", "name": "Old campaign"}).json()
-    since = (utcnow() - timedelta(days=60)).date().isoformat()
+    # the owner's local day (IST), as the app counts days: a UTC date is a day behind after 18:30 UTC
+    since = (utcnow() + timedelta(minutes=settings.tz_offset_minutes) - timedelta(days=60)).date().isoformat()
     auth_client.post(f"/api/campaigns/{c['id']}/results", json={"spend": 60000, "impressions": 600000, "clicks": 6000,
                                                                 "mode": "total", "since": since})
     week = auth_client.get("/api/command/overview?days=7").json()["unassigned"]["campaigns"][0]

@@ -88,7 +88,7 @@ export default function Hosting() {
                     <p className="text-xs text-muted">{t.note}</p>
                   </div>
                   {t.id === "aimva" || connected.has(t.id) ? <Chip tone="green">Ready</Chip> :
-                    <Link to="/app/settings?tab=integrations" className="btn-ghost btn-sm">Connect</Link>}
+                    <Link to={`/app/settings?tab=integrations&connect=${t.id}&back=/app/web-address`} className="btn-ghost btn-sm">Connect</Link>}
                 </div>
               ))}
             </div>

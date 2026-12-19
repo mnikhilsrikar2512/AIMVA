@@ -54,7 +54,7 @@ export function starters({ hasPage, waiting, modules, videoOn = false }) {
   return out.slice(0, 4);
 }
 
-export function AskBox({ hasPage, waiting = 0, modules = [], chips: showChips = true }) {
+export function AskBox({ hasPage, waiting = 0, modules = [], chips: showChips = true, compact = false }) {
   const navigate = useNavigate();
   const lang = readUiLang();
   const w = WORDS[lang] || WORDS.en;
@@ -113,28 +113,28 @@ export function AskBox({ hasPage, waiting = 0, modules = [], chips: showChips = 
   };
 
   return (
-    <section aria-label="Ask AIMVA" className="max-w-3xl">
+    <section aria-label="Ask AIMVA" className={compact ? "" : "max-w-3xl"}>
       <form onSubmit={(e) => { e.preventDefault(); ask(); }}
-        className="flex items-end gap-2 rounded-[14px] bg-surface p-2 pl-4 ring-1 ring-field focus-within:ring-2 focus-within:ring-brand/50">
+        className={cx("flex items-end gap-2 bg-surface ring-1 focus-within:ring-2 focus-within:ring-brand/50", compact ? "rounded-xl p-1 pl-3 ring-line" : "rounded-[14px] p-2 pl-4 ring-field")}>
         <textarea ref={ref} rows={1} value={text} maxLength={1000} disabled={busy} aria-label={w.placeholder} placeholder={w.placeholder}
           onChange={(e) => { setText(e.target.value); setUnsure(null); setReply(null); e.target.style.height = "auto"; e.target.style.height = `${Math.min(e.target.scrollHeight, 132)}px`; }}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(); } }}
-          className="block max-h-[132px] min-h-[40px] flex-1 resize-none bg-transparent py-2 text-base text-strong placeholder:text-muted focus:outline-none" />
+          className={cx("block max-h-[132px] flex-1 resize-none bg-transparent text-sm text-strong placeholder:text-muted focus:outline-none", compact ? "min-h-[32px] py-1.5" : "min-h-[40px] py-2 sm:text-base")} />
         <input ref={fileRef} type="file" multiple hidden accept={ACCEPT_ALL} onChange={(e) => { upload([...e.target.files]); e.target.value = ""; }} />
         <button type="button" onClick={() => fileRef.current?.click()} disabled={busy || uploading} aria-label="Attach a reference file"
           title="Add a reference: a picture, PDF, Word or text file"
-          className={cx("grid size-10 shrink-0 place-items-center rounded-[10px] text-muted hover:bg-surface-2 hover:text-strong", uploading && "animate-pulse")}>
+          className={cx(compact ? "size-8" : "size-10", "grid shrink-0 place-items-center rounded-[10px] text-muted hover:bg-surface-2 hover:text-strong", uploading && "animate-pulse")}>
           <Paperclip className="size-5" />
         </button>
         {Speech && (
           <button type="button" onClick={listen} disabled={busy} aria-label={listening ? "Stop listening" : "Speak your question"} aria-pressed={listening}
             title="Talk instead of typing"
-            className={cx("grid size-10 shrink-0 place-items-center rounded-[10px] text-muted hover:bg-surface-2 hover:text-strong", listening && "animate-pulse bg-accent-soft text-strong")}>
+            className={cx(compact ? "size-8" : "size-10", "grid shrink-0 place-items-center rounded-[10px] text-muted hover:bg-surface-2 hover:text-strong", listening && "animate-pulse bg-accent-soft text-strong")}>
             <Mic className="size-5" />
           </button>
         )}
         <button type="submit" disabled={!text.trim() || busy || uploading} aria-label="Ask"
-          className={cx("grid size-10 shrink-0 place-items-center rounded-[10px] bg-accent text-accent-ink transition-opacity disabled:opacity-40", busy && "animate-pulse")}>
+          className={cx(compact ? "size-8" : "size-10", "grid shrink-0 place-items-center rounded-[10px] bg-accent text-accent-ink transition-opacity disabled:opacity-40", busy && "animate-pulse")}>
           <ArrowUp className="size-5" strokeWidth={2.2} />
         </button>
       </form>
@@ -175,7 +175,7 @@ export function AskBox({ hasPage, waiting = 0, modules = [], chips: showChips = 
         </div>
       ) : (
         <>
-          <p className="mt-2 px-1 text-xs text-muted">{w.hint}</p>
+          {!compact && <p className="mt-2 px-1 text-xs text-muted">{w.hint}</p>}
           {showChips && <div className="mt-3 flex flex-wrap gap-2">
             {chips.map((c) => (
               <button key={c.text} type="button" disabled={busy}
