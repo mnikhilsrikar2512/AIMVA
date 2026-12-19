@@ -236,8 +236,8 @@ function StartScreen({ first, onBrowse }) {
   return (
     <div className="mx-auto flex min-h-[calc(100dvh-9rem)] max-w-3xl flex-col justify-center py-6">
       <h1 className="text-center text-h1 font-semibold leading-tight text-strong">Let's get you customers, {first}</h1>
-      <p className="mt-2 text-center text-body-lg text-muted">Paste your website or Instagram link, or say what you sell in one line. AIMVA does the rest.</p>
-      <div className="mt-8"><LaunchCard /></div>
+      <p className="mt-2 text-center text-body-lg text-muted">Paste your website or Instagram link, or say what you sell in one line. AIMVA builds your page, ad drafts, call-back assistant and follow-ups.</p>
+      <div className="mt-8"><LaunchCard bare /></div>
       <div className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm">
         <span className="text-muted">Or make one thing:</span>
         {[{ to: "/app/campaigns?view=prompt", label: "An ad" }, ...starts].map((x) => (

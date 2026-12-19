@@ -48,7 +48,7 @@ function Steps({ steps, running }) {
 const PLATFORMS = [["meta", "Meta"], ["google", "Google"], ["linkedin", "LinkedIn"]];
 
 /** One link, brochure or sentence → product, page, ad drafts, voice assistant and follow-ups (the Launch Agent). */
-export function LaunchCard({ initialWhat = "" } = {}) {
+export function LaunchCard({ initialWhat = "", bare = false } = {}) {
   const { data: docs } = useApi("/api/references?kind=document", []);
   const { user } = useAuth();
   // One box first (owner, 2026-12-13): brochure, budget and platforms wait under "More options"; the page goes live by
@@ -86,16 +86,16 @@ export function LaunchCard({ initialWhat = "" } = {}) {
 
   return (
     <Card className="relative overflow-hidden">
-      <div className="relative flex items-start gap-3">
+      {!bare && <div className="relative flex items-start gap-3">
         <span className="grid size-10 shrink-0 place-items-center rounded-md bg-surface-2 text-strong"><Rocket className="size-5" /></span>
         <div className="min-w-0">
           <h2 className="font-semibold text-strong">Launch from a link or a sentence</h2>
           <p className="text-sm text-muted">Paste your website or describe what you sell. AIMVA builds the landing page, ad drafts, call-back assistant and follow-ups for you.</p>
         </div>
-      </div>
+      </div>}
 
       {!job ? (
-        <form onSubmit={start} className="relative mt-4 space-y-3">
+        <form onSubmit={start} className={cx("relative space-y-3", !bare && "mt-4")}>
           <div className="relative">
             <Globe className="pointer-events-none absolute left-3.5 top-3.5 size-4 text-muted" />
             <textarea className="input min-h-[52px] pl-10" rows={2} required={!f.reference_id} maxLength={1000} value={f.what}

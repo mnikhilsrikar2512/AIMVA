@@ -25,11 +25,17 @@ def _uri(name: str) -> str:
     return "data:image/webp;base64," + base64.b64encode(f.read_bytes()).decode() if f.is_file() else ""
 
 
-def default_media(industry: str = "", business: str = "", page_type: str = "") -> dict:
+def default_media(industry: str = "", business: str = "", page_type: str = "", about: str = "") -> dict:
     s = stock_set(industry, business, page_type)
     if not (STOCK / f"{s}-hero.webp").is_file():  # no photos for this trade: none beats a stranger's shop
         return {"hero": "", "gallery": [], "logo": ""}
-    return {"hero": _uri(f"{s}-hero"), "gallery": [g for g in (_uri(f"{s}-g{i}") for i in (1, 2, 3)) if g], "logo": ""}
+    names = ["hero", "g1", "g2", "g3"]
+    if s == "beauty" and _WOMEN.search(f"{industry} {business} {about}"):
+        names = ["g3", "g1", "g2"]  # a ladies' salon: the beauty hero shows a man's haircut, so lead with the women's floor
+    return {"hero": _uri(f"{s}-{names[0]}"), "gallery": [g for g in (_uri(f"{s}-{n}") for n in names[1:]) if g], "logo": ""}
+
+
+_WOMEN = re.compile(r"\b(?:ladies|lady|women|womens|women's|female|girls|bridal|brides?|parlou?r)\b", re.I)
 
 
 # What each default set shows, for the page AI ("remove the classroom photo"). Keyed by set name.

@@ -36,3 +36,10 @@ def test_trade_named_first_wins():
     assert preset_for("Beauty and Wellness", "Glow Beauty Studio") == "beauty"
     assert preset_for("Skin clinic", "Glow") == "clinic"
     assert preset_for("Dental care", "Smile Studio") == "clinic"
+
+
+def test_ladies_salon_leads_with_the_womens_photo():
+    from app.site_stock import _uri, default_media
+    ladies = default_media("Beauty and Wellness", "Glow Beauty Studio", "", "Bridal makeup, hair spa for ladies")
+    assert ladies["hero"] == _uri("beauty-g3") and _uri("beauty-hero") not in ladies["gallery"]
+    assert default_media("beauty", "Cuts", "", "")["hero"] == _uri("beauty-hero")

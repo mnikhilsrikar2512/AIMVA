@@ -39,7 +39,8 @@ const QUALITY = { real: ["Real", "text-brand"], cold: ["Cold", "text-muted"], ju
 export function QualityTag({ q, className }) {
   const g = q?.grade && QUALITY[q.grade];
   if (!g) return null;
-  return <span className={cx("text-xs font-medium", g[1], className)} title={q.why}>{g[0]}</span>;
+  // Phones have no hover, so a junk lead says why right there ("This number can't be real"): it's left out of the counts.
+  return <span className={cx("text-xs font-medium", g[1], className)} title={q.why}>{g[0]}{q.grade === "junk" && q.why && <span className="font-normal sm:hidden">: {q.why}</span>}</span>;
 }
 
 /** Last night's summary ("Today ₹400 spent, 9 new leads: 6 real, 2 junk"), which the owner can hear aloud. */
