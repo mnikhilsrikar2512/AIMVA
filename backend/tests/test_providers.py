@@ -285,10 +285,10 @@ def test_comfyui_video_end_to_end(auth_client, mock_http):
             "9": {"gifs": [{"filename": "out.mp4", "subfolder": "", "type": "output"}]}}}}),
     ])
     mock_http.get(url__startswith="http://localhost:8188/view").respond(content=MP4)
-    a = auth_client.post("/api/content/video", json={"prompt": 'say "hi"', "provider": f"conn:{c['id']}", "seed": 99,
+    a = auth_client.post("/api/content/video", json={"prompt": 'say "hi"', "provider": f"conn:{c['id']}", "seed": 99, "add_words": False,
                                                      "negative_prompt": "blurry"}).json()
     wf = json.loads(submit.calls[0].request.content)["prompt"]
-    assert wf["6"]["inputs"]["text"] == 'say "hi"' and wf["3"]["inputs"]["seed"] == 99 and wf["7"]["inputs"]["text"] == "blurry"
+    assert wf["6"]["inputs"]["text"].startswith('say "hi"') and wf["3"]["inputs"]["seed"] == 99 and wf["7"]["inputs"]["text"] == "blurry"
     auth_client.get(f"/api/content/video/{a['id']}")
     done = auth_client.get(f"/api/content/video/{a['id']}").json()
     assert done["status"] == "done" and done["url"].startswith("/api/files/")

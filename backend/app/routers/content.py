@@ -696,7 +696,7 @@ def generate_video(body: VideoIn, user: User = Depends(current_user), db: Sessio
     if usage.aimva_pays(ref):  # fair-use cap and plan limit, before the video is queued
         usage.check(db, user, "videos")
     plain_body = body  # words meant for the screen stay off the video model, which letters badly; they're set on later
-    if sense and (sense.get("words") or sense.get("button")) and len(sense.get("scene") or "") >= 3:
+    if body.add_words and sense and (sense.get("words") or sense.get("button")) and len(sense.get("scene") or "") >= 3:
         plain_body = body.model_copy(update={"prompt": sense["scene"][:2000]})
     prompt = _video_prompt(db, user, plain_body)
     parent = None
