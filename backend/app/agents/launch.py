@@ -179,7 +179,7 @@ def _ad_copy(db: Session, user: User, facts: dict, playbook: str, product: str =
         from ..brand_book import build, copy_rules
         out = write("Write one Meta lead ad for this business as JSON {\"headline\": max 40 chars, \"text\": max 300 chars, \"more_headlines\": 2 other headlines, max 40 chars each, different angles}. "
                     "Use only these facts; no invented numbers, awards or claims; no exclamation marks. "
-                    + copy_rules(build(db, user)) + " " + ad_insights.hint(db, user.industry) + " Facts: "
+                    + copy_rules(build(db, user)) + " " + ad_insights.hint(db, user.industry, user=user) + " Facts: "
                     + json.dumps({k: facts[k] for k in facts if k in ("business", "offer", "features", "price_from", "location_line", "audience")},
                                  ensure_ascii=False), max_tokens=400)
         m = re.search(r"\{.*\}", out or "", re.S)

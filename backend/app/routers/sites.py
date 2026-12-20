@@ -1036,7 +1036,7 @@ def _generate(db: Session, user: User, b: Brief, slug: str) -> tuple:
                                  "reference file) so the AI doesn't have to make things up.")
     ref_text = reference_text(db, user.id, b.references) if b.references else ""
     from ..ad_insights import hint as ad_hint
-    tips = ad_hint(db, user.industry)
+    tips = ad_hint(db, user.industry, user=user)
     if tips:  # what wins leads in this trade's ads: style guidance, not facts
         ref_text = (ref_text + "\n\n" if ref_text else "") + "What wins enquiries for this kind of business (style only, not facts): " + tips
     playbook = match_playbook(b.industry, user.industry)
