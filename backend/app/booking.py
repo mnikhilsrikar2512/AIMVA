@@ -408,17 +408,18 @@ def _remind_lead(db: Session, user: User, b: Booking, step: str) -> None:
         if lead_reply.window_open(db, user.id, lead.phone):
             send_whatsapp(db, user.id, lead.phone, text, lead.name, sent_by="agent")
         else:
-            name = str((integ.meta or {}).get("reminder_template") or "")
-            if not re.fullmatch(r"[a-z0-9_]{1,120}", name):
+            tpl = lead_reply.named_template(integ, "reminder_template", language)  # in the lead's language when approved
+            if not tpl:
                 _event(db, lead, title, text + "\n\nWhatsApp only lets a business message someone who hasn't written in "
                        "24 hours with an approved template. Add a reminder template in WhatsApp settings and AIMVA will "
                        "send these itself.", draft=True)
                 db.commit()
                 return
-            send_whatsapp(db, user.id, lead.phone, "", lead.name, name, "en",
+            send_whatsapp(db, user.id, lead.phone, "", lead.name, tpl["name"], tpl["lang"],
                           [lead_reply.first_name(lead), label(b.starts_at)], sent_by="agent")
-    except HTTPException as e:
-        _event(db, lead, "Reminder not sent", f"{e.detail}\n\n{text}", draft=True)
+    except Exception as e:  # refused or unreachable: draft it rather than retry a send that may have gone out
+        why = e.detail if isinstance(e, HTTPException) else "Couldn't reach WhatsApp just now."
+        _event(db, lead, "Reminder not sent", f"{why}\n\n{text}", draft=True)
         db.commit()
 
 

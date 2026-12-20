@@ -32,8 +32,8 @@ function PhoneAlerts() {
   };
   return (
     <p className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 text-xs text-muted">
-      <BellRing className="size-3.5" />
-      {needsInstall() ? <>On iPhone, first tap Share, then <b className="text-strong">Add to Home Screen</b>, and open AIMVA from there to get alerts.</>
+      <BellRing className="size-3.5 shrink-0" />
+      {needsInstall() ? <span className="min-w-0 flex-1">On iPhone, first tap Share, then <b className="text-strong">Add to Home Screen</b>, and open AIMVA from there to get alerts.</span>
         : on ? <>New leads pop up on this device.</> : <>Get a notification on this device too, even when AIMVA is closed.</>}
       {!needsInstall() && on !== null && <button type="button" disabled={busy} onClick={toggle} className="font-medium text-brand hover:underline disabled:opacity-50">{on ? "Turn off here" : "Turn on here"}</button>}
     </p>
@@ -336,7 +336,7 @@ function ReviewLink() {
   useEffect(() => { if (a) setLink(a.config?.link || ""); }, [a?.config?.link]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!a) return null;
   const saved = (a.config?.link || "") === link.trim();
-  return (
+  return (<>
     <form className="flex items-center gap-2 px-4 max-sm:px-0" onSubmit={(e) => {
       e.preventDefault();
       run(async () => {
@@ -345,9 +345,11 @@ function ReviewLink() {
       }, "Review link saved");
     }}>
       <input className="input h-9 flex-1 text-sm" type="url" inputMode="url" value={link} onChange={(e) => setLink(e.target.value)}
-        placeholder="Your Google review link, e.g. https://g.page/r/…/review" aria-label="Google review link" />
+        placeholder="Paste your Google review link" aria-label="Google review link" />
       <Button type="submit" size="sm" busy={busy} disabled={saved}>Save</Button>
     </form>
+    {a.enabled && !a.config?.link && <p className="px-4 text-xs text-muted max-sm:px-0">Nothing goes out until you add your link.</p>}
+    </>
   );
 }
 
