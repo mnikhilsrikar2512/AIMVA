@@ -291,7 +291,9 @@ function OfferDialog({ open, onClose, onTemplates }) {
             <option value="talked">Everyone who talked with you</option>
             <option value="customers">Only people who bought</option>
           </select>
-          <input className="input h-9 w-auto text-sm" type="datetime-local" aria-label="Send later (leave empty to send now)" value={f.when} onChange={(e) => setF({ ...f, when: e.target.value })} />
+          <label className="flex items-center gap-2 text-sm text-muted">Send later
+            <input className="input h-9 w-auto text-sm" type="datetime-local" aria-label="Send later (leave empty to send now)" value={f.when} onChange={(e) => setF({ ...f, when: e.target.value })} />
+          </label>
         </div>
         <p className="text-sm text-muted">
           {!aud ? "Counting…" : aud.problem ? <>{aud.problem} {aud.problem.includes("template") ? <button type="button" className="font-medium text-brand hover:underline" onClick={onTemplates}>Add it now</button>
