@@ -17,6 +17,7 @@ import { UsageMeters } from "../../components/Usage";
 import { refreshUsage } from "../../lib/usage";
 import { AgentSwitch } from "../../components/Agents";
 import { connectWhatsAppOneTap, prepareWhatsAppOneTap } from "../../lib/whatsappOneTap";
+import { GoogleCards, useGoogleReturn } from "../../components/GoogleConnect";
 import { currentDevice, needsInstall, pushSupported, turnOffPhoneAlerts, turnOnPhoneAlerts } from "../../lib/push";
 
 /** Turn on a phone notification for every new lead, on this device. */
@@ -192,6 +193,8 @@ function Integrations({ dev }) {
   const [advanced, setAdvanced] = useState(false);
   const [busy, run] = useAction();
   const wa = data.find((i) => i.provider === "whatsapp");
+  const google = data.find((i) => i.provider === "google");
+  useGoogleReturn(reload);
   const oneTap = !!(wa?.one_tap && !wa.connected);
   useEffect(() => { if (oneTap) prepareWhatsAppOneTap().catch(() => {}); }, [oneTap]);
 
@@ -209,7 +212,7 @@ function Integrations({ dev }) {
     if (opened.current || !asked || !data.length) return;
     const i = data.find((x) => x.provider === asked);
     // With one tap on, the Connect button on the WhatsApp card is the way in: Meta's popup needs the owner's own tap.
-    if (i && !i.connected && !(i.provider === "whatsapp" && oneTap)) { opened.current = true; connect(i); }
+    if (i && !i.connected && !(i.provider === "whatsapp" && oneTap) && i.provider !== "google") { opened.current = true; connect(i); }
   }, [asked, data]);  // eslint-disable-line react-hooks/exhaustive-deps
   const done = () => { setKeyFor(null); reload(); if (back?.startsWith("/app")) navigate(back); };
 
@@ -228,7 +231,7 @@ function Integrations({ dev }) {
   const hosts = dev ? ["netlify", "vercel", "cloudflare", "github"] : ["cloudflare", "github"];
   const keyed = ["whatsapp", "twilio", ...hosts];
   const groups = [
-    ["Advertising & data", ["meta", "google", "linkedin", "microsoft"]],
+    ["Advertising & data", ["meta", ...(google?.ads_available ? ["google"] : []), "linkedin", "microsoft"]],
     ["AIMVA engines (owner only)", data.filter((i) => i.platform).map((i) => i.provider)],
     ...(advanced ? [
       ["Messaging & voice: access keys", ["whatsapp", "twilio"]],
@@ -264,6 +267,12 @@ function Integrations({ dev }) {
           })}
         </div>
       </section>
+      {google && (
+        <section id="google">
+          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">Your Google</h2>
+          <div className="card px-5 sm:px-6"><GoogleCards google={google} reload={reload} back="/app/settings?tab=integrations" /></div>
+        </section>
+      )}
       {groups.filter(([, keys]) => data.some((i) => keys.includes(i.provider))).map(([title, keys]) => (
         <section key={title}>
           <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">{title}</h2>
@@ -332,8 +341,10 @@ export default function Settings() {
   const projects = useProjectsContext();
   const tab = (params.get("tab") === "providers" && !owner ? "profile" : params.get("tab")) || "profile";
   useEffect(() => {
-    if (params.get("connected")) toast.success(`${params.get("connected")} connected`);
-    if (params.get("error")) toast.error(`Connection failed: ${params.get("error")}`);
+    // Google says it itself, in plain words (components/GoogleConnect.jsx useGoogleReturn).
+    const google = (v) => (v || "").startsWith("google_");
+    if (params.get("connected") && !google(params.get("connected"))) toast.success(`${params.get("connected")} connected`);
+    if (params.get("error") && !google(params.get("error"))) toast.error(`Connection failed: ${params.get("error")}`);
   }, [params]);
   return (
     <div>

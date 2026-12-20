@@ -51,17 +51,19 @@ def test_oauth_refuses_when_app_not_configured(auth_client):
 def test_oauth_full_flow(auth_client, mock_http, monkeypatch, db):
     monkeypatch.setattr(settings, "google_client_id", "gid")
     monkeypatch.setattr(settings, "google_client_secret", "gsecret")
-    url = auth_client.get("/api/integrations/google/connect").json()["url"]
+    url = auth_client.get("/api/integrations/google/connect", params={"want": "sheets"}).json()["url"]
     q = parse_qs(urlparse(url).query)
     assert url.startswith("https://accounts.google.com/") and q["client_id"] == ["gid"]
     assert q["redirect_uri"] == ["http://testserver/api/integrations/google/callback"]
     assert q["access_type"] == ["offline"]
+    assert q["scope"] == ["openid email https://www.googleapis.com/auth/drive.file"]  # narrow: only files AIMVA made
 
     token_route = mock_http.post("https://oauth2.googleapis.com/token").respond(
-        json={"access_token": "ya29", "refresh_token": "1//r", "expires_in": 3600})
+        json={"access_token": "ya29", "refresh_token": "1//r", "expires_in": 3600,
+              "scope": "openid https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email"})
     r = auth_client.get("/api/integrations/google/callback", params={"code": "abc", "state": q["state"][0]},
                         follow_redirects=False)
-    assert r.status_code == 307 and r.headers["location"].endswith("connected=google")
+    assert r.status_code == 307 and r.headers["location"].endswith("connected=google_sheets")
     assert token_route.called
     assert b"client_secret=gsecret" in token_route.calls[0].request.content
     assert decrypt_json(db.scalar(select(Integration)).secret)["access_token"] == "ya29"
@@ -140,13 +142,13 @@ def test_oauth_callback_must_finish_in_the_browser_that_started_it(auth_client, 
     opening someone else's connect link linked their ad account into the other person's AIMVA login."""
     monkeypatch.setattr(settings, "google_client_id", "gid")
     monkeypatch.setattr(settings, "google_client_secret", "gsecret")
-    state = parse_qs(urlparse(auth_client.get("/api/integrations/google/connect").json()["url"]).query)["state"][0]
-    token_route = mock_http.post("https://oauth2.googleapis.com/token").respond(json={"access_token": "victim"})
+    state = parse_qs(urlparse(auth_client.get("/api/integrations/google/connect", params={"want": "sheets"}).json()["url"]).query)["state"][0]
+    token_route = mock_http.post("https://oauth2.googleapis.com/token").respond(json={"access_token": "victim", "scope": "openid https://www.googleapis.com/auth/drive.file"})
     r = other_client.get("/api/integrations/google/callback", params={"code": "abc", "state": state}, follow_redirects=False)
     assert "error=invalid_state" in r.headers["location"]
     assert not token_route.called and db.scalar(select(Integration)) is None
     # The browser that started it still finishes, and the nonce can't be replayed afterwards.
     r = auth_client.get("/api/integrations/google/callback", params={"code": "abc", "state": state}, follow_redirects=False)
-    assert r.headers["location"].endswith("connected=google")
+    assert r.headers["location"].endswith("connected=google_sheets")
     r = auth_client.get("/api/integrations/google/callback", params={"code": "abc", "state": state}, follow_redirects=False)
     assert "error=invalid_state" in r.headers["location"]

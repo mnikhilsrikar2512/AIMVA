@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { BadgeCheck, LayoutGrid, List, Download, FileSpreadsheet, MessageCircle, Phone, Plus, RefreshCw, Search, Users, Cloud, Volume2, Square } from "lucide-react";
+import { BadgeCheck, LayoutGrid, List, Download, MessageCircle, Phone, Plus, RefreshCw, Search, Users, Cloud, Volume2, Square } from "lucide-react";
 import { Button, Chip, Empty, Field, Modal, PageHeader, Spinner, cx, ListSkeleton, IconButton, Pager, usePaged } from "../../components/ui";
 import { LoadError, LoadErrorBar } from "../../components/LoadError";
 import { AgentSwitch } from "../../components/Agents";
@@ -14,6 +14,7 @@ import { useLeadEvents } from "../../lib/live";
 import { useAuth, useIsClient } from "../../lib/auth";
 import { StoryLine } from "../../components/Story";
 import { adPlatformOn } from "../../lib/modules";
+import { GoogleCards, SheetsNudge, useGoogleReturn } from "../../components/GoogleConnect";
 
 // The source filter in plain words. Ad platforms switched off for this install ("Coming soon") aren't offered.
 const SOURCE_LABEL = { website: "Your page", meta: "Meta ads", google: "Google ads", linkedin: "LinkedIn ads",
@@ -79,12 +80,10 @@ export const waited = (iso) => {
   return t === "just now" ? "Waiting, just now" : `Waiting ${t.replace(" ago", "")}`;
 };
 
-function SyncPanel() {
-  const { data: integrations, reload, error: integError } = useApi("/api/integrations", []);
+function SyncPanel({ integrations, reload, integError }) {
   const [busy, run] = useAction();
   const google = integrations.find((i) => i.provider === "google");
   const ms = integrations.find((i) => i.provider === "microsoft");
-  const [sheet, setSheet] = useState("");
 
   const Target = ({ integ, icon: Icon, title, target, children }) => (
     <div className="rounded-2xl bg-surface-2/60 p-4">
@@ -111,12 +110,7 @@ function SyncPanel() {
   if (integError) return <LoadErrorBar what="your connections" onRetry={reload} />;
   return (
     <div className="space-y-3">
-      <Target integ={google} icon={FileSpreadsheet} title="Google Sheets" target="google">
-        <div className="flex gap-2">
-          <input aria-label="Google Sheet ID" className="input" placeholder={google?.meta?.sheet_id || "Spreadsheet ID from the sheet URL"} value={sheet} onChange={(e) => setSheet(e.target.value)} />
-          <Button size="sm" variant="ghost" className="h-10" disabled={!sheet} onClick={() => run(async () => { await patch("/api/integrations/google/meta", { meta: { sheet_id: sheet.trim() } }); setSheet(""); reload(); }, "Sheet saved")}>Save</Button>
-        </div>
-      </Target>
+      {google && <div className="rounded-2xl bg-surface-2/60 px-4"><GoogleCards google={google} reload={reload} back="/app/leads" /></div>}
       <Target integ={ms} icon={Cloud} title="Microsoft OneDrive" target="onedrive">
         <p className="text-xs text-muted">Writes <code className="text-ink">/AIMVA/leads.csv</code> in your OneDrive.</p>
       </Target>
@@ -141,6 +135,8 @@ export default function Leads() {
   const [view, setViewState] = useState(() => { try { return localStorage.getItem(VIEW_KEY) === "list" ? "list" : "cards"; } catch { return "cards"; } });
   const setView = (v) => { setViewState(v); try { localStorage.setItem(VIEW_KEY, v); } catch { /* private mode */ } };
   const setSort = (v) => { setSortState(v); try { localStorage.setItem(SORT_KEY, v); } catch { /* private mode */ } };
+  const { data: integrations, reload: reloadInteg, error: integError } = useApi(isClient ? null : "/api/integrations", []);
+  useGoogleReturn(reloadInteg);
   const { data: leads, setData, loading, reload, error } = useApi(`/api/leads?q=${encodeURIComponent(q)}&source=${source}&stage=${stage}&sort=${sort}`, []);
   const waiting = leads.filter((l) => l.needs_reply).length;
   const junk = leads.filter((l) => l.quality?.grade === "junk").length;
@@ -194,6 +190,7 @@ export default function Leads() {
         </>} />
       <StoryLine module="leads" className="sm:-mt-6" />
       <DaySummary />
+      {!isClient && <SheetsNudge user={user} google={integrations.find((i) => i.provider === "google")} leadCount={leads.length} />}
       {!isClient && <div className="mb-6">
         <AgentSwitch kind="concierge" title="Reply to new leads for me"
           text="Welcomes every new lead on WhatsApp within seconds, then follows up on day 2 and day 7 until they reply." />
@@ -358,7 +355,7 @@ export default function Leads() {
       {!isClient && (
         <section className="mt-12 max-w-3xl">
           <h2 className="mb-3 text-base font-semibold text-strong">Send leads somewhere else too</h2>
-          <SyncPanel />
+          <SyncPanel integrations={integrations} reload={reloadInteg} integError={integError} />
         </section>
       )}
       {openId && <LeadPanel leadId={openId} startReply={replying} onClose={closeLead} onChanged={reload} onDelete={(l) => { closeLead(); removeLead(l); }}

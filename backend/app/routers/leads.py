@@ -140,20 +140,6 @@ def unseen_count(db: Session, user_id: int) -> int:
     return db.scalar(q) or 0
 
 
-def _sync_google(db: Session, user_id: int, leads: list) -> str:
-    integ = get_integration(db, user_id, "google")
-    sheet_id = (integ.meta or {}).get("sheet_id") if integ else None
-    if not sheet_id:
-        raise HTTPException(400, "Connect Google and set a Sheet ID in Lead Sync settings.")
-    token = oauth_access_token(db, user_id, "google")
-    r = httpx.post(f"https://sheets.googleapis.com/v4/spreadsheets/{sheet_id}/values/A1:append",
-                   params={"valueInputOption": "RAW", "insertDataOption": "INSERT_ROWS"},
-                   headers={"Authorization": f"Bearer {token}"}, json={"values": [_row(l) for l in leads]}, timeout=30)
-    if r.status_code >= 400:
-        raise refused("Google Sheets", r)
-    return "google_sheets"
-
-
 def _sync_onedrive(db: Session, user_id: int) -> str:
     token = oauth_access_token(db, user_id, "microsoft")
     if not token:
@@ -175,8 +161,8 @@ def auto_sync(user_id: int, lead_id: int) -> None:
     db = SessionLocal()
     try:
         lead = db.get(Lead, lead_id)
-        for provider, fn in (("google", lambda: _sync_google(db, user_id, [lead])),
-                             ("microsoft", lambda: _sync_onedrive(db, user_id))):
+        # Google Sheets keeps itself up to date (app/google_sheets.py); OneDrive gets the file again.
+        for provider, fn in (("microsoft", lambda: _sync_onedrive(db, user_id)),):
             integ = get_integration(db, user_id, provider)
             if integ and (integ.meta or {}).get("auto_sync"):
                 try:
@@ -365,13 +351,7 @@ def export_csv(user: User = Depends(current_user), db: Session = Depends(get_db)
 
 @router.post("/sync/{target}")
 def sync_now(target: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    if target == "google":
-        leads = list(db.scalars(select(Lead).where(Lead.user_id == user.id).order_by(Lead.id)))
-        if not leads:
-            return {"ok": True, "count": 0}
-        _sync_google(db, user.id, leads)
-        key = "google_sheets"
-    elif target == "onedrive":
+    if target == "onedrive":
         _sync_onedrive(db, user.id)
         key, leads = "onedrive", list(db.scalars(select(Lead).where(Lead.user_id == user.id)))
     else:
