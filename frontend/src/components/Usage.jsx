@@ -52,7 +52,7 @@ export function LimitStage({ meter, m: given, compact = false }) {
 }
 
 /** A small round progress ring once a limit is close (owner 2026-12-20: "a progressive round bar like Claude"):
- *  the ring fills with the percent used, the details sit in the tooltip, a tap opens Plan and usage. */
+ *  the ring alone fills with the share used (no number beside it), the details sit in the tooltip, a tap opens Plan and usage. */
 export function UsageNote({ meter, className }) {
   const m = useMeter(meter);
   if (!m || m.level !== "low") return null;
@@ -60,13 +60,12 @@ export function UsageNote({ meter, className }) {
   return (
     <Tooltip content={limitWords(m).line}>
       <Link to="/app/settings?tab=usage" aria-label={limitWords(m).line}
-        className={cx("inline-flex shrink-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-xs font-medium tabular-nums text-warm hover:bg-surface-2", className)}>
+        className={cx("inline-grid size-8 shrink-0 place-items-center rounded-md hover:bg-surface-2", className)}>
         <svg viewBox="0 0 18 18" className="size-[18px] -rotate-90" aria-hidden>
           <circle cx="9" cy="9" r={r} fill="none" strokeWidth="2.5" className="stroke-surface-2" />
           <circle cx="9" cy="9" r={r} fill="none" strokeWidth="2.5" strokeLinecap="round" className="stroke-warm transition-[stroke-dashoffset] duration-700"
             strokeDasharray={c} strokeDashoffset={c * (1 - (m.pct ?? 0) / 100)} />
         </svg>
-        {m.pct}%
       </Link>
     </Tooltip>
   );
