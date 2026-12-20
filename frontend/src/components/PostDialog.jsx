@@ -55,7 +55,9 @@ export function PostDialog({ open, onClose, url, words }) {
           {TARGETS.map(([t, label]) => (
             <label key={t} className="flex items-center gap-2"><input type="checkbox" checked={f.targets.includes(t)} disabled={webm && t === "instagram"} onChange={() => toggle(t)} /> {label}</label>
           ))}
-          <input className="input h-9 w-auto text-sm" type="datetime-local" aria-label="Post later (leave empty to post now)" value={f.when} onChange={(e) => setF({ ...f, when: e.target.value })} />
+          <label className="flex items-center gap-2 text-muted">Post later
+            <input className="input h-9 w-auto text-sm" type="datetime-local" aria-label="Post later (leave empty to post now)" value={f.when} onChange={(e) => setF({ ...f, when: e.target.value })} />
+          </label>
         </div>
         {result && (
           <p className={result.status === "posted" ? "text-sm text-brand" : "text-sm text-muted"}>

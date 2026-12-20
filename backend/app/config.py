@@ -130,6 +130,13 @@ class Settings:
     # OAuth apps (connect later)
     meta_app_id = _env("META_APP_ID")
     meta_app_secret = _env("META_APP_SECRET")
+    # One-tap WhatsApp connect (Meta Embedded Signup, app/wa_connect.py): the "Facebook Login for Business"
+    # configuration id made for WhatsApp Embedded Signup in the Meta app. Empty = owners connect the manual way.
+    meta_wa_config_id = _env("META_WA_CONFIG_ID")
+    # "" = the standard flow (a number not on WhatsApp yet). "whatsapp_business_app_onboarding" = also let owners keep
+    # the number they already use in the WhatsApp Business app on their phone (Meta "coexistence"; check it's offered
+    # for your app first, docs/WHATSAPP_CONNECT.md).
+    meta_wa_feature_type = _env("META_WA_FEATURE_TYPE")
     # One Graph API version for every Meta call (ads, lead forms, WhatsApp, Conversions API). Meta retires a version
     # about two years after release, so bump this when Meta's changelog says the current one is going away.
     meta_graph_version = _env("META_GRAPH_VERSION", "v24.0")

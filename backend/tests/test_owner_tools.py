@@ -363,3 +363,35 @@ def test_translated_review_ask_keeps_the_link(auth_client, db, monkeypatch):
     db.commit()
     monkeypatch.setattr(lead_reply, "translate", lambda *a, **k: "ನಮಸ್ಕಾರ ರಿವ್ಯೂ https://g.page/r/other")
     assert LINK in reviews.message(db, owner(db), l, LINK)
+
+
+def test_missed_call_text_back_in_the_callers_language(auth_client, db, mock_http):
+    connect(db, "owner@example.com", "whatsapp", {"access_token": "t"}, {"phone_number_id": "PN1"})
+    sent = mock_http.post(f"{GRAPH}/PN1/messages").respond(json={"messages": [{"id": "wamid.1"}]})
+    l = add_lead(db, phone="+919877777777")
+    l.language = "te-Latn"
+    db.commit()
+    inbound(db, "919877777777")
+    text_back(owner(db).id, "+919877777777")
+    assert "Namaskaram" in json.loads(sent.calls[0].request.content)["text"]["body"]
+
+
+def test_missed_call_new_caller_gets_english(auth_client, db):
+    text_back(owner(db).id, "+919888888888")
+    l = db.scalar(select(Lead).where(Lead.phone == "+919888888888"))
+    assert any("Sorry we missed your call" in e.body for e in events(db, l))
+
+
+def test_booking_reminder_template_in_the_leads_language(auth_client, db, mock_http):
+    from app import booking
+    from app.models import Booking
+    connect(db, "owner@example.com", "whatsapp", {"access_token": "t"},
+            {"phone_number_id": "PN1", "reminder_template": "visit_reminder", "template_languages": ["en", "hi"]})
+    sent = mock_http.post(f"{GRAPH}/PN1/messages").respond(json={"messages": [{"id": "wamid.1"}]})
+    l = add_lead(db)
+    l.language = "hi-IN"
+    b = Booking(user_id=owner(db).id, lead_id=l.id, starts_at=utcnow() + timedelta(days=1), ends_at=utcnow() + timedelta(days=1, hours=1))
+    db.add(b)
+    db.commit()
+    booking._remind_lead(db, owner(db), b, "day")
+    assert json.loads(sent.calls[0].request.content)["template"]["language"]["code"] == "hi"

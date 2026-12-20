@@ -16,7 +16,7 @@ import httpx
 import jwt
 from fastapi import APIRouter, Request, Depends, HTTPException
 from fastapi.responses import JSONResponse, RedirectResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -25,6 +25,7 @@ from ..db import get_db
 from ..models import Integration, User, utcnow
 from ..security import current_user, encrypt_json
 from ..services import get_integration
+from .. import wa_connect
 
 log = logging.getLogger("aimva.integrations")
 router = APIRouter(prefix="/api/integrations", tags=["integrations"])
@@ -113,6 +114,7 @@ def list_integrations(request: Request, user: User = Depends(current_user), db: 
             "app_configured": bool(p["client_id"]()) if key in OAUTH else True,
             "connected": bool(i), "account_name": i.account_name if i else "", "meta": i.meta if i else {},
             "connected_at": i.connected_at.isoformat() if i else None,
+            **({"one_tap": wa_connect.available()} if key == "whatsapp" else {}),
         })
     return out
 
@@ -194,6 +196,25 @@ def ai_status(user: User = Depends(current_user), db: Session = Depends(get_db))
     own = ai_registry.user_keys_allowed() and bool(get_integration(db, user.id, "gemini"))
     on = own or ai_registry.resolve("text").live
     return {"ai": on or settings.free_ai, "full": on, "free": settings.free_ai}  # neutral: no supplier, model or key source
+
+
+@router.get("/whatsapp/one-tap")
+def whatsapp_one_tap(user: User = Depends(current_user)):
+    """Settings asks this before showing Connect: Meta's popup settings, or available: false (manual way)."""
+    return wa_connect.client_config()
+
+
+class OneTapIn(BaseModel):
+    code: str = Field(min_length=4, max_length=2048)
+    phone_number_id: str = Field(pattern=r"^[0-9]{5,25}$")
+    waba_id: str = Field(pattern=r"^[0-9]{5,25}$")
+    event: str = Field("FINISH", max_length=60)
+
+
+@router.post("/whatsapp/one-tap")
+def whatsapp_one_tap_finish(body: OneTapIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    integ = wa_connect.finish(db, user.id, body.code, body.phone_number_id, body.waba_id, body.event)
+    return {"ok": True, "number": integ.meta.get("display_phone_number", ""), "name": integ.meta.get("verified_name", "")}
 
 
 @router.get("/{provider}/connect")
@@ -290,6 +311,9 @@ def oauth_access_token(db: Session, user_id: int, provider: str) -> Optional[str
     return tok.get("access_token")
 
 
+LOCKED_WA_META = {"phone_number_id", "waba_id", "via", "display_phone_number", "verified_name", "shared_with_app"}
+
+
 class MetaIn(BaseModel):
     meta: dict
 
@@ -300,6 +324,9 @@ def update_meta(provider: str, body: MetaIn, user: User = Depends(current_user),
     integ = get_integration(db, user.id, provider)
     if not integ:
         raise HTTPException(400, "Connect this account first.")
+    if provider == "whatsapp" and LOCKED_WA_META & set(body.meta):
+        # The number decides whose webhook messages land where: it changes only by connecting again.
+        raise HTTPException(400, "To use a different number, disconnect WhatsApp and connect again.")
     _one_project_per_number(db, user, provider, body.meta)
     integ.meta = {**(integ.meta or {}), **body.meta}
     db.commit()
