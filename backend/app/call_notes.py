@@ -16,6 +16,7 @@ from typing import Optional
 
 from sqlalchemy.orm import Session
 
+from . import owner_lang as _owner_lang
 from .models import Call
 
 log = logging.getLogger("aimva.call_notes")
@@ -121,10 +122,16 @@ def as_text(n: dict) -> str:
 
 
 # ---- written by the AI after the call -------------------------------------------------------------------------
-SYSTEM = (f"You write short call notes for a small business owner who reads {OWNER_LANGUAGE}. The call may have been in "
-          f"any language. Write everything in plain {OWNER_LANGUAGE}, translating what the caller said; never say which "
-          "language the call was in. Keep names, phone numbers, emails, prices and times exactly as said. Do not invent "
-          "anything that was not said. Reply with JSON only.")
+def system_for(language: str = OWNER_LANGUAGE) -> str:
+    """Notes in the owner's reading language (app/owner_lang.py), English by default. JSON keys stay English."""
+    script = f", in {language} script" if language != "English" else ""
+    return (f"You write short call notes for a small business owner who reads {language}. The call may have been in "
+            f"any language. Write everything in plain {language}{script}, translating what the caller said; never say "
+            "which language the call was in. Keep names, phone numbers, emails, prices and times exactly as said. Do "
+            "not invent anything that was not said. Reply with JSON only.")
+
+
+SYSTEM = system_for()
 
 
 def _prompt(call: Call, facts: dict) -> str:
@@ -139,7 +146,7 @@ def _prompt(call: Call, facts: dict) -> str:
             "at most 6, labels of one or two words.")
 
 
-def _parse(raw: Optional[str]) -> Optional[dict]:
+def _parse(raw: Optional[str], reads: str = "en") -> Optional[dict]:
     if not raw:
         return None
     m = re.search(r"\{.*\}", raw, re.S)
@@ -156,7 +163,8 @@ def _parse(raw: Optional[str]) -> Optional[dict]:
             details.append({"label": str(d["label"]).strip()[:40], "value": str(d["value"]).strip()[:200]})
     out = {"wanted": wanted, "details": details[:6], "next": nxt}
     shown = " ".join([wanted, nxt] + [d["label"] + " " + d["value"] for d in details])
-    if not wanted or not in_owner_language(shown):
+    readable = in_owner_language(shown) if reads == "en" else not _owner_lang.needs_translation(shown, reads)
+    if not wanted or not readable:
         return None  # not usable, or not in the owner's language: the notes from the call stay
     return out
 
@@ -169,8 +177,10 @@ def write(db: Session, call: Call) -> Optional[dict]:
     w = agent_writer(db, call.user_id, "call_notes")
     if not w:
         return None
+    from .models import User
+    reads = _owner_lang.project_language(db, db.get(User, call.user_id))
     try:
-        written = _parse(w(_prompt(call, from_call(call)), SYSTEM, 500))
+        written = _parse(w(_prompt(call, from_call(call)), system_for(_owner_lang.READING[reads]), 500), reads)
     except Exception:
         log.exception("Call notes failed for call %s", call.id)
         return None

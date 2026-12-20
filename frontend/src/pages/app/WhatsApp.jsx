@@ -198,6 +198,7 @@ export default function WhatsApp() {
                     <div key={m.id} className={cx("flex", m.direction === "out" ? "justify-end" : "justify-start")}>
                       <div className={cx("max-w-[75%] rounded-2xl px-3.5 py-2 text-sm", m.direction === "out" ? "rounded-br-sm bg-accent-soft text-strong" : "rounded-bl-sm bg-surface-2 text-ink")}>
                         <p className="whitespace-pre-wrap">{m.body}</p>
+                        {m.translation && <p className="mt-1 whitespace-pre-wrap border-t border-line/60 pt-1 text-xs text-muted">{m.translation}</p>}
                         <p className="mt-1 flex items-center justify-end gap-1 text-xs text-muted">
                           {timeAgo(m.created_at)}
                           {m.direction === "out" && (m.status === "read" ? <CheckCheck className="size-3 text-brand" /> : m.status === "delivered" ? <CheckCheck className="size-3" /> : m.status === "failed" ? <span className="text-danger">· not sent</span> : m.status === "undeliverable" ? <span className="text-danger">· not on WhatsApp</span> : m.status === "simulated" ? "· not delivered" : m.status === "own_app" ? "· from your phone" : <Check className="size-3" />)}

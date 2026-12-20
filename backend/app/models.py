@@ -810,3 +810,16 @@ class Booking(Base):
     note: Mapped[str] = mapped_column(String(500), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class Translation(Base):
+    """A customer's words (a WhatsApp message, a form message) in the language a reader of the project picked, so the
+    owner sees what was said whatever language the lead used (app/owner_lang.py). Keyed by a hash of the original."""
+    __tablename__ = "translations"
+    __table_args__ = (UniqueConstraint("user_id", "key", "lang", name="uq_translation"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    key: Mapped[str] = mapped_column(String(64))
+    lang: Mapped[str] = mapped_column(String(12))
+    text: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

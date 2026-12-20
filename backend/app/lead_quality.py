@@ -365,8 +365,12 @@ def summary_text(n: dict) -> str:
 
 
 def owner_language(user: User) -> str:
-    """The language the owner hears the summary in: the first Indian language their customers speak, else English."""
+    """The language the owner hears the summary in: the reading language they picked in Settings; before they pick
+    one, the first Indian language their customers speak, else English."""
     from .lead_reply import LANGUAGES
     ans = user.onboarding_answers or {}
+    if ans.get("reading_language"):
+        from .owner_lang import reading_language
+        return reading_language(user)
     langs = (ans.get("profile") or {}).get("customer_languages") or ans.get("customer_languages") or []
     return next((l for l in langs if l in LANGUAGES and l != "en"), "en")

@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { Logo } from "../components/Logo";
 import { Button, Field, cx } from "../components/ui";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "../components/shadcn/sheet";
-import { get, patch, post } from "../lib/api";
+import { get, patch, post, put } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useAgentEvents, LiveProvider } from "../lib/live";
 import { MODULE_LABEL, MODULE_ROUTES } from "../lib/projects";
@@ -275,7 +275,12 @@ function StartFlow() {
         {!revealing && (
           <span className="flex items-center gap-3 text-sm text-muted">
             <select className="h-8 rounded-md bg-transparent px-1 text-sm text-ink hover:bg-surface-2 focus:bg-surface-2 focus:outline-none" aria-label={t.language}
-              value={lang} onChange={(e) => { setLang(e.target.value); saveUiLang(e.target.value); }}>
+              value={lang} onChange={(e) => {
+                setLang(e.target.value); saveUiLang(e.target.value);
+                // The language picked here is also the one customers' messages are shown in (changeable in Settings).
+                const language = { en: "en", hi: "hi-IN", te: "te-IN", ta: "ta-IN" }[e.target.value] || "en";
+                put("/api/auth/reading-language", { language }).then((d) => setUser({ ...user, ...d.user })).catch(() => {});
+              }}>
               {UI_LANGS.map(([c, n]) => <option key={c} value={c}>{n}</option>)}
             </select>
             <span>

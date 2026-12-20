@@ -40,6 +40,24 @@ function PhoneAlerts() {
   );
 }
 
+/** The language this person reads customers' words in (their own or English). AIMVA replies to each lead in the
+ *  lead's language either way; this only decides the translation shown next to what customers wrote and said. */
+const READING = [["en", "English"], ["hi-IN", "हिन्दी"], ["te-IN", "తెలుగు"], ["ta-IN", "தமிழ்"]];
+function ReadingLanguage() {
+  const { user, setUser } = useAuth();
+  const [busy, run] = useAction();
+  return (
+    <Field label="Show customers' messages in" hint="AIMVA still replies to each customer in their own language.">
+      <select className="input" disabled={busy} value={user.reading_language || "en"} onChange={(e) => {
+        const language = e.target.value;
+        run(async () => { const d = await put("/api/auth/reading-language", { language }); setUser({ ...user, ...d.user }); }, "Saved");
+      }}>
+        {READING.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+      </select>
+    </Field>
+  );
+}
+
 function Profile() {
   const { user, setUser } = useAuth();
   const onboarding = useOnboarding();
@@ -59,6 +77,7 @@ function Profile() {
           <Field label="Email" hint="Verified"><input className="input opacity-60" value={user.email} disabled /></Field>
           <Button type="submit" busy={busy}>Save</Button>
         </form>
+        <div className="mt-4"><ReadingLanguage /></div>
       </Card>
       <Card>
         <h2 className="mb-4 font-semibold text-strong">Change password</h2>

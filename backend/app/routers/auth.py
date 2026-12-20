@@ -14,6 +14,7 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from .. import owner_lang
 from ..config import settings
 from ..db import get_db
 from ..mailer import send_code_email
@@ -82,7 +83,7 @@ def user_out(u: User) -> dict:
     return {"staff_role": staff_role(None, u), "id": u.id, "name": u.name, "email": u.email, "company": u.company, "industry": u.industry,
             "goal": u.goal, "created_at": u.created_at.isoformat(), "is_admin": u.email.lower() in settings.admin_emails,
             "can_simulate": not settings.is_production or u.email.lower() in settings.admin_emails,
-            "features": settings.features()}
+            "features": settings.features(), "reading_language": owner_lang.reading_language(u)}
 
 
 def _issue_code(db: Session, user: User, purpose: str, bg: BackgroundTasks) -> dict:
@@ -290,6 +291,22 @@ def update_profile(body: ProfileIn, request: Request, user: User = Depends(curre
         ws = db.get(User, user.id)
         out["workspace"] = {"id": ws.id, "name": ws.company or ws.name, "role": request.state.role}
     return out
+
+
+class ReadingIn(BaseModel):
+    language: str
+
+
+@router.put("/reading-language")
+def reading_language(body: ReadingIn, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The language this person reads customers' words in: their own language or English (owner rule 2026-12-20)."""
+    person = db.get(User, request.state.person.id)
+    try:
+        owner_lang.set_reading_language(person, body.language)
+    except ValueError:
+        raise HTTPException(400, "Pick English, Hindi, Telugu or Tamil.")
+    db.commit()
+    return {"user": user_out(person)}
 
 
 @router.post("/change-password")

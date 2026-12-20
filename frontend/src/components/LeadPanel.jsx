@@ -121,7 +121,7 @@ function TimelineItem({ item }) {
           <p className={cx(
             "mt-1.5 whitespace-pre-wrap rounded-xl px-3 py-2 text-sm",
             item.kind === "whatsapp" ? (inbound ? "bg-surface-2 text-ink" : "bg-accent-soft text-brand") : "bg-ink/[0.03] text-muted"
-          )}>{item.body}</p>
+          )}>{item.body}{item.translation && <span className="mt-1 block border-t border-line/60 pt-1 text-xs text-muted">{item.translation}</span>}</p>
         )}
         {transcript.length > 0 && !item.meta?.notes && (
           <>
@@ -198,10 +198,13 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
   const panelRef = useRef(null);
   useLeadEvents((d) => { if (d.lead.id === leadId) load(); });
 
-  const load = async () => {
+  const load = async (again = true) => {
     try {
-      setLead(await get(`/api/leads/${leadId}`));
+      const l = await get(`/api/leads/${leadId}`);
+      setLead(l);
       setError(null);
+      // Customers' words in the owner's reading language are made in the background: look once more shortly.
+      if (again && l.translating) setTimeout(() => load(false), 6000);
     } catch (e) {
       setError(e.message);
     }
