@@ -1112,6 +1112,39 @@ TEXT_BACK_TITLES = ("Texted them back on WhatsApp", "Missed-call message ready t
 FORWARD_CODE = "**004*{number}#"  # India: forward calls you don't answer, are busy on, or can't take (all conditional)
 
 
+# {business}; {link_part} is MISSED_LINK[lang] with the booking link, or "." Hindi/Telugu/Tamil are Claude translations:
+# native-speaker check before launch (same list as the review ask).
+MISSED_TEXT = {
+    "en": "Hi, this is {business}. Sorry we missed your call! Reply here and we'll get back to you soon{link_part}",
+    "hi-IN": "नमस्ते, यह {business} है। माफ़ कीजिए, हम आपका कॉल नहीं उठा पाए! यहाँ जवाब दीजिए, हम जल्द ही आपसे संपर्क करेंगे{link_part}",
+    "hi-Latn": "Namaste, yeh {business} hai. Maaf kijiye, hum aapka call nahi utha paaye! Yahan reply kijiye, hum jaldi "
+               "aapse baat karenge{link_part}",
+    "te-Latn": "Namaskaram, idi {business}. Mee call ethalekapoyinanduku kshaminchandi! Ikkada reply cheyyandi, memu "
+               "tondaraga mimmalni contact chestamu{link_part}",
+    "ta-Latn": "Vanakkam, idhu {business}. Ungal call edukka mudiyalai, mannikkavum! Inga reply pannunga, seekiram "
+               "ungalai thodarbu kolvom{link_part}",
+}
+MISSED_LINK = {
+    "en": ", or pick a time that suits you: {link}", "hi-IN": ", या अपने लिए सही समय चुनिए: {link}",
+    "hi-Latn": ", ya apne liye sahi time chuniye: {link}", "te-Latn": ", leda meeku anukoolamaina time enchukondi: {link}",
+    "ta-Latn": ", illai ungalukku vasathiyana neram therndhedunga: {link}",
+}
+
+
+def missed_text(db, user, lead, business: str, link: str) -> str:
+    """The text back, in the caller's language when AIMVA knows it (an existing lead); new callers get English."""
+    from .. import lead_reply
+
+    def fill(lang):
+        part = MISSED_LINK[lang].format(link=link) if link else ("।" if lang == "hi-IN" else ".")
+        return MISSED_TEXT[lang].format(business=business, link_part=part)
+    language = lead_reply.language_of(db, lead)
+    if language in MISSED_TEXT:
+        return fill(language)
+    out = lead_reply.translate(db, user, fill("en"), language)
+    return out if out and (not link or link in out) else fill("en")
+
+
 def text_back(user_id: int, caller: str) -> None:
     """A call the owner missed: the caller becomes a lead (or is found), the owner is alerted, and the caller gets one
     WhatsApp message. Sent as free text inside WhatsApp's 24-hour window, otherwise as the business's approved first
@@ -1147,8 +1180,7 @@ def text_back(user_id: int, caller: str) -> None:
         if not found:
             jobs.enqueue(db, "lead_alert", {"lead_id": lead.id}, user_id=user_id, key=f"lead_alert:{lead.id}", max_attempts=2)
         link = B.page_url(B.get_settings(db, user_id)) if B.is_on(db, user_id) else ""
-        text = (f"Hi, this is {_business(user)}. Sorry we missed your call! Reply here and we'll get back to you soon"
-                + (f", or pick a time that suits you: {link}" if link else "."))
+        text = missed_text(db, user, lead, _business(user), link)
         integ = get_integration(db, user_id, "whatsapp")
         try:
             sent = False
