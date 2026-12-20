@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { ArrowUp, FileText, Mic, Globe, Image as ImageIcon, Megaphone, Paperclip, Video, X } from "lucide-react";
+import { ArrowUp, Mic, Globe, Image as ImageIcon, Megaphone, Paperclip, Video } from "lucide-react";
 import { post } from "../lib/api";
 import { useVideoOn } from "../lib/hooks";
 import { moduleHref } from "../lib/projects";
@@ -12,7 +12,7 @@ import { readUiLang } from "../lib/setupCopy";
 import { Mascot } from "./Mascot";
 import { cueMascot } from "../lib/cue";
 import { markAutoRun } from "./ModulePrompt";
-import { ACCEPT_ALL, useReferenceUpload } from "./References";
+import { ACCEPT_ALL, AttachmentChips, pastedFiles, useAttachments, useFileDrop } from "./References";
 import { cx } from "./ui";
 
 const Speech = typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition);
@@ -67,8 +67,10 @@ export function AskBox({ hasPage, waiting = 0, modules = [], chips: showChips = 
   const ref = useRef(null);
   const fileRef = useRef(null);
   const [reply, setReply] = useState(null);  // {q, text, module}: an answer to a question about their own numbers
-  const [refs, setRefs] = useState([]);  // pictures or documents attached as a reference (owner, 2026-11-29)
-  const [uploading, upload] = useReferenceUpload((r) => setRefs((all) => [...all, r]));
+  // Pictures or documents attached as references (owner, 2026-11-29), as many as a message takes (owner, 2026-12-20).
+  const files = useAttachments("all");
+  const { refs, uploading } = files;
+  const [dropOver, dropHandlers] = useFileDrop(files.add, !busy);
   const videoOn = useVideoOn();
   const chips = useMemo(() => starters({ hasPage, waiting, modules, videoOn: videoOn === true }), [hasPage, waiting, modules, videoOn]);
 
@@ -114,15 +116,17 @@ export function AskBox({ hasPage, waiting = 0, modules = [], chips: showChips = 
 
   return (
     <section aria-label="Ask AIMVA" className={compact ? "" : "max-w-3xl"}>
-      <form onSubmit={(e) => { e.preventDefault(); ask(); }}
-        className={cx("flex items-end gap-2 bg-surface ring-1 focus-within:ring-2 focus-within:ring-brand/50", compact ? "rounded-xl p-1 pl-3 ring-line" : "rounded-[14px] p-2 pl-4 ring-field")}>
+      <form onSubmit={(e) => { e.preventDefault(); ask(); }} {...dropHandlers}
+        className={cx("flex items-end gap-2 bg-surface ring-1 focus-within:ring-2 focus-within:ring-brand/50", compact ? "rounded-xl p-1 pl-3 ring-line" : "rounded-[14px] p-2 pl-4 ring-field",
+          dropOver && "bg-accent-soft/40 ring-2 ring-brand")}>
         <textarea ref={ref} rows={1} value={text} maxLength={1000} disabled={busy} aria-label={w.placeholder} placeholder={w.placeholder}
           onChange={(e) => { setText(e.target.value); setUnsure(null); setReply(null); e.target.style.height = "auto"; e.target.style.height = `${Math.min(e.target.scrollHeight, 132)}px`; }}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(); } }}
+          onPaste={(e) => { const got = pastedFiles(e); if (got.length) { e.preventDefault(); files.add(got); } }}
           className={cx("block max-h-[132px] flex-1 resize-none bg-transparent text-sm text-strong placeholder:text-muted focus:outline-none", compact ? "min-h-[32px] py-1.5" : "min-h-[40px] py-2 sm:text-base")} />
-        <input ref={fileRef} type="file" multiple hidden accept={ACCEPT_ALL} onChange={(e) => { upload([...e.target.files]); e.target.value = ""; }} />
-        <button type="button" onClick={() => fileRef.current?.click()} disabled={busy || uploading} aria-label="Attach a reference file"
-          title="Add a reference: a picture, PDF, Word or text file"
+        <input ref={fileRef} type="file" multiple hidden accept={ACCEPT_ALL} onChange={(e) => { files.add([...e.target.files]); e.target.value = ""; }} />
+        <button type="button" onClick={() => fileRef.current?.click()} disabled={busy || files.full} aria-label="Attach files"
+          title={files.full ? "That's the most files for one message" : "Add files: pictures, PDF, Word or text (or drop or paste them here)"}
           className={cx(compact ? "size-8" : "size-10", "grid shrink-0 place-items-center rounded-[10px] text-muted hover:bg-surface-2 hover:text-strong", uploading && "animate-pulse")}>
           <Paperclip className="size-5" />
         </button>
@@ -138,17 +142,7 @@ export function AskBox({ hasPage, waiting = 0, modules = [], chips: showChips = 
           <ArrowUp className="size-5" strokeWidth={2.2} />
         </button>
       </form>
-      {refs.length > 0 && (
-        <ul className="mt-2 flex flex-wrap gap-2" aria-label="Attached files">
-          {refs.map((r) => (
-            <li key={r.id} className="flex items-center gap-2 rounded-lg bg-surface-2 py-1 pl-1 pr-2 text-sm text-ink">
-              {r.kind === "image" ? <img src={r.url} alt="" className="size-8 rounded object-cover" /> : <span className="grid size-8 place-items-center rounded bg-surface"><FileText className="size-4 text-muted" /></span>}
-              <span className="max-w-[12rem] truncate">{r.filename}</span>
-              <button type="button" onClick={() => setRefs((all) => all.filter((x) => x.id !== r.id))} aria-label={`Remove ${r.filename}`} className="text-muted hover:text-strong"><X className="size-3.5" /></button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <AttachmentChips items={files.items} onRemove={files.remove} className="mt-2" />
 
       {reply && (
         <div className="mt-3 rounded-[14px] bg-surface-2 p-4" role="status" aria-live="polite">

@@ -210,7 +210,7 @@ def _question(text: str) -> str:
 class ScriptIn(BaseModel):
     prompt: str = Field(min_length=3, max_length=1000)
     agent_id: Optional[int] = None
-    references: List[int] = Field(default_factory=list, max_length=5)  # files attached in the prompt box
+    references: List[int] = Field(default_factory=list, max_length=10)  # files attached in the prompt box
 
 
 class ChangeIn(BaseModel):
@@ -388,7 +388,7 @@ class DraftIn(BaseModel):
     prompt: str = Field(min_length=3, max_length=1000)
     platform: Literal["meta", "google", "linkedin"] = "meta"
     asset_id: Optional[int] = None  # a picture or video from "Use in a campaign"
-    references: List[int] = Field(default_factory=list, max_length=5)  # files attached in the prompt box
+    references: List[int] = Field(default_factory=list, max_length=10)  # files attached in the prompt box
 
 
 def _attached_text(db: Session, user: User, ids: List[int]) -> str:
@@ -396,7 +396,7 @@ def _attached_text(db: Session, user: User, ids: List[int]) -> str:
     if not ids:
         return ""
     from .routers.references import reference_text
-    return reference_text(db, user.id, ids, 3000)
+    return reference_text(db, user.id, ids, 6000)
 
 
 def _attached_image(db: Session, user: User, ids: List[int]) -> Optional[str]:

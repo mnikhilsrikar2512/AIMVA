@@ -23,7 +23,8 @@ from ..security import current_user, rate_limit
 router = APIRouter(prefix="/api/references", tags=["references"])
 MAX_BYTES = 15 * 1024 * 1024
 MAX_TEXT = 20_000
-MAX_FILES = 60
+MAX_FILES = 300  # kept in the library; people attach many files per prompt, like any AI chat
+MAX_PROMPT_FILES = 10  # files one prompt can carry (the prompt box stops at this many)
 IMAGE_FORMATS = {"PNG": ("image/png", "png"), "JPEG": ("image/jpeg", "jpg"), "WEBP": ("image/webp", "webp"), "GIF": ("image/gif", "gif")}
 TEXT_EXT = {".txt", ".md", ".csv"}
 

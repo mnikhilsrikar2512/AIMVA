@@ -36,11 +36,13 @@ class LaunchIn(BaseModel):
     business: str = Field("", max_length=160)  # the business being launched; else read from the site, the profile or the description
     description: str = Field("", max_length=1000)  # or just one line: "3 BHK flats in Kokapet from ₹1.2 Cr, ready by 2027"
     reference_id: Optional[int] = None  # an uploaded brochure / document
+    reference_ids: List[int] = Field(default_factory=list, max_length=10)  # or several, all read for the page
     product: str = Field("", max_length=160)
     monthly_budget: float = Field(0, ge=0, le=1e8)
     platforms: List[Literal["meta", "google", "linkedin"]] = Field(default_factory=lambda: ["meta"], max_length=3)
     publish: bool = False  # put the page live straight away
     image: str = Field("", max_length=1000)  # optional hero photo (https:// or asset:/brand:/ref: id)
+    gallery: List[str] = Field(default_factory=list, max_length=8)  # more attached photos: the page's gallery
     motion: str = Field("", max_length=20)  # motion style for the page (app/site_motion.py), from the "/" menu or a typed "/smooth"
 
 
@@ -88,8 +90,8 @@ def _facts(db: Session, user: User, body: LaunchIn, job: Job) -> dict:
             job.step("Read your website", detail=f"Found: {', '.join(sorted(facts)) or 'nothing usable'}")
         except P.ProviderError as e:
             job.step("Read your website", "failed", e.message)
-    if body.reference_id:
-        text = reference_text(db, user.id, [body.reference_id])
+    if _docs(body):
+        text = reference_text(db, user.id, _docs(body), limit=12000)
         got = sites._ai_extract(write, text) if (write and text) else {}
         for k, v in got.items():
             facts.setdefault(k, v)
@@ -111,6 +113,25 @@ def _facts(db: Session, user: User, body: LaunchIn, job: Job) -> dict:
     if not facts.get("industry") and user.industry:
         facts["industry"] = PLAYBOOKS[match_playbook("", user.industry)]["label"]
     return {k: v for k, v in facts.items() if k in FACT_KEYS and v}
+
+
+def _docs(body: LaunchIn) -> list:
+    """Every attached document, in order, each once."""
+    out = []
+    for rid in ([body.reference_id] if body.reference_id else []) + list(body.reference_ids):
+        if rid not in out:
+            out.append(rid)
+    return out[:10]
+
+
+def _gallery(body: LaunchIn) -> list:
+    """The other attached photos (not the hero), in order, for the page's gallery."""
+    out = []
+    for g in body.gallery:
+        g = (g or "").strip()
+        if g and g != body.image and g not in out and re.match(r"^(https://\S+|(asset|brand|ref):\d+)$", g):
+            out.append(g)
+    return out[:8]
 
 
 def short_name(text: str) -> str:
@@ -247,8 +268,10 @@ def run(db: Session, job_row: AgentJob) -> None:
                  "page_type": playbook if playbook in ("real_estate", "restaurant") else "lead_gen",
                  # the trade's own button and form title ("Book now" for a salon), not the generic "Get a free quote"
                  "cta": PLAYBOOKS[playbook]["cta"], "form_title": PLAYBOOKS[playbook]["form_title"],
-                 "hero_image": _hero(db, user, body), "references": [body.reference_id] if body.reference_id else [],
-                 "sections": ["features", *(["faq"] if facts.get("faqs") else []), *(["about"] if facts.get("about") else [])]}
+                 "hero_image": _hero(db, user, body), "references": _docs(body),
+                 **({"gallery": _gallery(body)} if _gallery(body) else {}),
+                 "sections": ["features", *(["faq"] if facts.get("faqs") else []), *(["about"] if facts.get("about") else []),
+                              *(["gallery"] if _gallery(body) else [])]}
         if not facts.get("headline") and name != facts["business"] and not name.endswith("…"):
             brief["headline"] = name  # the project / product name reads better than "Business: whole description"
         if kit and kit.colors:
