@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useUrlState } from "../../lib/nav";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { ArrowLeft, ChevronDown, Megaphone, Code2, ExternalLink, Eye, FileText, Globe, Languages, MoreHorizontal, Palette, Plus, RefreshCw, Rocket, ShieldCheck, Trash2 } from "lucide-react";
+import { ArrowLeft, ChevronDown, Megaphone, Code2, ExternalLink, Eye, FileText, Globe, Languages, MoreHorizontal, Palette, Pencil, Plus, RefreshCw, Rocket, ShieldCheck, Trash2 } from "lucide-react";
 import { Button, Card, Chip, Empty, Field, IconButton, Modal, PageHeader, Spinner, Tabs, cx, ListSkeleton, JobProgress, Select } from "../../components/ui";
 import { Mascot, stageSize } from "../../components/Mascot";
 import { ChangesList } from "../../components/ChangesPanel";
@@ -718,7 +718,8 @@ function SiteRow({ s, onOpen, onDelete, viewOnly }) {
       <span className="flex shrink-0 items-center gap-1">
         {s.published && <IconButton label="Open the live page" href={s.deploy_url || s.url} target="_blank" rel="noreferrer"><ExternalLink className="size-4" /></IconButton>}
         {viewOnly ? <IconButton label="Preview" onClick={onOpen}><Eye className="size-4" /></IconButton>
-          : <IconButton label="Delete" danger onClick={onDelete}><Trash2 className="size-4" /></IconButton>}
+          : <><IconButton label="Edit" onClick={onOpen}><Pencil className="size-4" /></IconButton>
+            <IconButton label="Delete" danger onClick={onDelete}><Trash2 className="size-4" /></IconButton></>}
       </span>
     </li>
   );

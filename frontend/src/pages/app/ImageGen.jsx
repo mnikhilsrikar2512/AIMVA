@@ -3,7 +3,7 @@
 // panel, point at a spot (C opens the comment editor), or edit directly (words, crop, colour in the same editor).
 // Engine, count, style and seed are hidden from owners; the platform admin finds them under ⋯ → Advanced.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useUrlView } from "../../lib/nav";
+import { useUrlState, useUrlView } from "../../lib/nav";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Download, Image as ImageIcon, Send, LayoutGrid, MessageSquarePlus, MoreHorizontal, Pencil, Plus, SlidersHorizontal, Trash2, Upload } from "lucide-react";
@@ -56,6 +56,19 @@ function useKey(key, fn, on) {
   }, [key, on]);
 }
 
+/** "Edit" on a picture itself (owner 2026-12-20: no choosing the picture again after pressing Edit). Shows on hover,
+ *  and always on touch screens, which have no hover. */
+function EditOnPicture({ onClick, small = false }) {
+  return (
+    <button type="button" onClick={(e) => { e.stopPropagation(); onClick(); }} aria-label="Edit this picture" title="Edit this picture"
+      className={cx("absolute z-[1] inline-flex items-center gap-1 rounded-full bg-strong/85 font-medium text-white shadow-sm backdrop-blur-sm transition",
+        "opacity-0 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100",
+        small ? "right-1 top-1 p-1.5" : "right-2 top-2 px-3 py-1.5 text-sm")}>
+      <Pencil className={small ? "size-3" : "size-3.5"} />{!small && " Edit"}
+    </button>
+  );
+}
+
 export default function ImageGen() {
   const { data: assets, setData: setAssets, loading, error, reload } = useApi("/api/content/assets?kind=image", []);
   const { data: options, loading: optsLoading } = useApi("/api/providers/options?kind=image", []);
@@ -72,7 +85,15 @@ export default function ImageGen() {
   const [changing, setChanging] = useState(false);
   const [panelOpen, togglePanel] = usePanelOpen();
   const [comparing, setComparing] = useState(null);
-  const [editing, setEditing] = useState(false);
+  // The editor is open while the address says edit=1: Back closes it, and a link (Home's "Edit") opens straight into it.
+  const [urlParams, setUrlParams] = useUrlState();
+  const editing = urlParams.get("edit") === "1";
+  const openedEditor = useRef(false);
+  const setEditing = (on) => {
+    if (on) { if (!editing) { openedEditor.current = true; setUrlParams({ edit: 1 }); } return; }
+    if (!editing) return;
+    if (openedEditor.current) { openedEditor.current = false; navigate(-1); } else setUrlParams({ edit: null }, { replace: true });
+  };
   const [adSet, setAdSet] = useState(false);
   const [advOpen, setAdvOpen] = useState(false);
   const [adv, setAdv] = useState({ provider: null, model: "", count: 4, style: "", negative_prompt: "", seed: null });
@@ -86,6 +107,7 @@ export default function ImageGen() {
     if (want && start) { setSelId(start.id); setView("work"); }
     else if (assets.filter((a) => !isAdSize(a) && !a.params?.edited_from).length > 1) setView("all");
     else if (start) { setSelId(start.id); setView("work"); } else setView("prompt");
+    if (!(want && start)) setUrl({ edit: null }, { replace: true });  // nothing to edit: never leave the editor flag behind
     if (params.get("prompt") || params.get("asset")) setUrl({ prompt: null, asset: null }, { replace: true });
   }, [loading]);  // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -212,9 +234,12 @@ export default function ImageGen() {
           <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">
             {roots.map((a) => (
               <li key={a.id}>
+                <div className="group relative">
                 <button type="button" onClick={() => { setSelId(a.id); setView("work"); }} className="block w-full overflow-hidden rounded-[10px] ring-1 ring-line hover:ring-field">
                   <img src={a.url} alt={a.prompt} loading="lazy" className="aspect-square w-full bg-surface-2 object-cover" />
                 </button>
+                <EditOnPicture onClick={() => { setSelId(a.id); setView("work"); setEditing(true); }} />
+                </div>
                 <p className="mt-1.5 line-clamp-1 text-xs text-muted">{a.by ? `${a.by} · ` : ""}{a.prompt}</p>
               </li>
             ))}
@@ -231,7 +256,7 @@ export default function ImageGen() {
         <span className="flex items-center gap-1">
           <span className="hidden sm:inline-flex"><Rate kind="image" id={sel.id} initial={ratings[sel.id]} /></span>
           {/* Always a visible way to edit (owner, 2026-11-29: "I can't edit a picture once it is done"). */}
-          <Button variant="ghost" size="sm" onClick={() => { if (!panelOpen) togglePanel(); setTimeout(() => document.querySelector('[aria-label="What should change?"]')?.focus(), 60); }}>
+          <Button variant="ghost" size="sm" onClick={() => setEditing(true)}>
             <Pencil className="size-3.5" /> Edit
           </Button>
           <IconButton label="Download" href={sel.url} download target="_blank" rel="noreferrer"><Download className="size-4" /></IconButton>
@@ -272,9 +297,12 @@ export default function ImageGen() {
         ) : (
           <div className="flex flex-col items-center">
             <div className="relative w-full">
+              <div className="group relative mx-auto w-fit">
               <button type="button" onClick={() => !changing && setEditing(true)} title="Click to change one spot" aria-label="Change one spot in this picture" className="mx-auto block cursor-crosshair">
                 <img key={sel.id} src={sel.url} alt={sel.prompt} className={cx("mx-auto max-h-[calc(100dvh-24rem)] min-h-[16rem] w-auto max-w-full rounded-[10px] bg-surface-2 object-contain", changing && "opacity-60")} />
               </button>
+              {!changing && <EditOnPicture onClick={() => setEditing(true)} />}
+              </div>
               {!changing && <p className="mt-2 text-center text-xs text-muted">Click the picture to change one spot, or say any change in the box on the right.</p>}
               {changing && <div className="absolute inset-x-0 bottom-4 mx-auto w-[min(22rem,90%)] rounded-md bg-surface p-3 ring-1 ring-line"><JobProgress seconds={20} label="Making the change…" /></div>}
             </div>
@@ -285,10 +313,13 @@ export default function ImageGen() {
                 <button type="button" onClick={() => setView("all")} className="font-medium text-brand hover:underline">See them all</button></div>
               <div className="flex w-full max-w-full gap-2 overflow-x-auto pb-1" role="list" aria-label="Your pictures">
                 {[...batch, ...allRoots.filter((a) => !batch.some((b) => rootId(b) === rootId(a)))].map((a, i) => (
-                  <button key={a.id} type="button" role="listitem" onClick={() => setSelId(a.id)} aria-label={`Picture ${i + 1}`} aria-current={rootId(a) === rootId(sel) || undefined}
-                    className={cx("size-24 shrink-0 overflow-hidden rounded-md ring-1", rootId(a) === rootId(sel) ? "ring-2 ring-strong" : "ring-line hover:ring-field")}>
+                  <div key={a.id} role="listitem" className="group relative shrink-0">
+                  <button type="button" onClick={() => setSelId(a.id)} aria-label={`Picture ${i + 1}`} aria-current={rootId(a) === rootId(sel) || undefined}
+                    className={cx("block size-24 overflow-hidden rounded-md ring-1", rootId(a) === rootId(sel) ? "ring-2 ring-strong" : "ring-line hover:ring-field")}>
                     <img src={a.url} alt="" className="size-full object-cover" />
                   </button>
+                  <EditOnPicture small onClick={() => { setSelId(a.id); setEditing(true); }} />
+                  </div>
                 ))}
               </div>
               </div>
