@@ -522,12 +522,12 @@ def _with_text(user: User, url: str, words: dict) -> tuple:
     try:
         img = IE.open_rgb(_asset_bytes(SimpleNamespace(url=url)))
         plain, marked = url, False
+        # The words go where they hide the least of the subject; the logo then takes the corner they leave free.
+        layers = TL.design(img, words["words"], words.get("button"), words.get("colors"), words.get("context", ""))
         if words.get("logo"):
-            v, h = TL.calm_side(img)
-            corner = ("top" if v == "bottom" else "bottom") + "-" + ("left" if h == "right" else "right")
+            corner = TL.free_corner(img, layers)
             img = IE.open_rgb(composite_logo(IE.png_bytes(img), words["logo"], corner))
             plain, marked = "/api/files/" + save_media(user.id, IE.png_bytes(img), "image"), True
-        layers = TL.design(img, words["words"], words.get("button"), words.get("colors"), words.get("context", ""))
         if not layers:
             return plain, [], plain, marked
         return "/api/files/" + save_media(user.id, IE.png_bytes(TL.render(img, layers)), "image"), layers, plain, marked

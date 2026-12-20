@@ -261,10 +261,39 @@ def test_words_keep_off_faces_and_prices_stand_out():
     ImageDraw.Draw(img).ellipse((40, 30, 230, 200), fill=(198, 134, 102))
     side = TL.calm_side(img)
     assert side != ("top", "left")
-    head = TL.design(img, "Weekend special: 2 coffees for ₹199", context="cafe")[0]
-    assert head["accent"] and head["align"] == side[1]
+    layers = TL.design(img, "Weekend special: 2 coffees for ₹199", context="cafe")
+    head = layers[0]
+    patch = (40 / 512, 30 / 512, 230 / 512, 200 / 512)
+    for l in layers:  # no word or button lands on the face
+        x0, y0, x1, y1 = TL.layer_box(512, 512, l)
+        assert min(x1, patch[2]) <= max(x0, patch[0]) or min(y1, patch[3]) <= max(y0, patch[1]), l["text"]
+    assert head["accent"]
     assert [w for w in "2 coffees for ₹199 30% off FREE 3 months".split() if TL.PRICE.match(w)] == ["₹199", "30%", "FREE"]
     assert "accent" not in TL.design(img, "Fresh coffee every morning")[0]  # nothing to pick out
+
+
+def test_words_frame_the_product_instead_of_covering_it():
+    # Owner, 2026-12-20: "in the generated images the text is overshadowing the important props". A product with
+    # smooth sides on a plain backdrop has little edge detail, so the old corner check could put a headline on it.
+    # Every layout is now checked against what matters in the picture before one is kept.
+    import pytest
+    pytest.importorskip("cv2")
+    img = Image.new("RGB", (600, 600), (222, 214, 200))
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle((60, 40, 330, 330), radius=40, fill=(150, 70, 40))  # a big cup in the top left
+    d.ellipse((380, 380, 560, 560), fill=(40, 120, 60))  # and a plate in the bottom right
+    layers = TL.design(img, "Weekend special: 2 coffees for ₹199", context="cafe")
+    boxes = [TL.layer_box(600, 600, l) for l in layers]
+    for x0, y0, x1, y1 in boxes:
+        for o in ((60 / 600, 40 / 600, 330 / 600, 330 / 600), (380 / 600, 380 / 600, 560 / 600, 560 / 600)):
+            assert min(x1, o[2]) <= max(x0, o[0]) or min(y1, o[3]) <= max(y0, o[1])
+    assert TL.hidden_share(img, boxes) < 0.05  # the self-check agrees: nothing important is hidden
+    # The logo takes a corner that keeps clear of the words.
+    corner = TL.free_corner(img, layers)
+    assert corner in ("top-right", "bottom-left", "bottom-right", "top-left")
+    v, h = corner.split("-")
+    logo = (0.76 if h == "right" else 0, 0.86 if v == "bottom" else 0, 1 if h == "right" else 0.24, 1 if v == "bottom" else 0.14)
+    assert all(min(b[2], logo[2]) <= max(b[0], logo[0]) or min(b[3], logo[3]) <= max(b[1], logo[1]) for b in boxes)
 
 
 def test_a_picture_without_words_comes_out_as_a_finished_ad():
