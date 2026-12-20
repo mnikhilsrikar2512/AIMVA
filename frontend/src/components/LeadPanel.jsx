@@ -15,6 +15,7 @@ import { useLeadEvents } from "../lib/live";
 import { useIsClient } from "../lib/auth";
 import { FollowUps } from "./Agents";
 import { CallNotes } from "./CallNotes";
+import { useTranslations } from "../lib/translations";
 
 const STAGES = ["new", "contacted", "qualified", "won", "lost"];
 const STAGE_STYLE = {
@@ -98,6 +99,7 @@ function TimelineItem({ item }) {
   const k = KIND[item.kind] || KIND.note;
   const inbound = item.kind === "whatsapp" && item.meta.direction === "in";
   const transcript = item.meta?.transcript || [];
+  const tr = useTranslations(transcript.filter((t) => t?.text).map((t) => t.text), open && !item.meta?.notes);
   return (
     <motion.li variants={rise} className="relative flex gap-3 pb-5 last:pb-0">
       <span className="absolute left-[15px] top-8 bottom-0 w-px bg-line" aria-hidden />
@@ -131,7 +133,8 @@ function TimelineItem({ item }) {
             {open && (
               <div className="mt-2 space-y-1 rounded-2xl bg-surface-2/60 p-3 text-xs">
                 {transcript.map((t, i) => (
-                  <p key={i}><b className={t.role === "agent" ? "text-brand" : "text-brand"}>{t.role === "agent" ? "Agent" : "Lead"}:</b> <span className="text-ink">{t.text}</span></p>
+                  <p key={i}><b className={t.role === "agent" ? "text-brand" : "text-brand"}>{t.role === "agent" ? "Agent" : "Lead"}:</b> <span className="text-ink">{t.text}</span>
+                    {tr[t.text] && <span className="block pl-4 text-muted">{tr[t.text]}</span>}</p>
                 ))}
               </div>
             )}

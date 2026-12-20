@@ -97,3 +97,37 @@ def test_what_needs_a_translation():
     assert not owner_lang.needs_translation("Hello, price please", "hi-IN")  # English is always fine
     assert owner_lang.needs_translation(TELUGU, "hi-IN")
     assert not owner_lang.needs_translation(HINDI, "hi-IN")
+
+
+def test_leads_list_shows_translated_previews(auth_client, db, monkeypatch):
+    fake_ai(monkeypatch)
+    db.add(Lead(user_id=owner(db).id, name="Ravi", phone="+919800000007", message=HINDI, source="website"))
+    db.add(Lead(user_id=owner(db).id, name="Sam", phone="+919800000008", message="Price for a haircut?", source="website"))
+    db.commit()
+    auth_client.get("/api/leads")
+    rows = {r["name"]: r for r in auth_client.get("/api/leads").json()}
+    assert rows["Ravi"]["message_translation"] == "I need an appointment tomorrow"
+    assert rows["Sam"]["message_translation"] is None
+
+
+def test_call_conversation_lines_translated_in_one_go(auth_client, db, monkeypatch):
+    calls = []
+
+    def many(db_, user, texts, lang):
+        calls.append(list(texts))
+        return {t: f"EN: {i}" for i, t in enumerate(texts)}
+    monkeypatch.setattr(owner_lang, "translate_many", many)
+    lines = [TELUGU, HINDI, "Okay, thank you"]
+    first = auth_client.post("/api/auth/translations", json={"texts": lines}).json()
+    assert first == {"translations": {}, "pending": True}
+    again = auth_client.post("/api/auth/translations", json={"texts": lines}).json()
+    assert again["translations"] == {TELUGU: "EN: 0", HINDI: "EN: 1"} and again["pending"] is False
+    assert calls == [[TELUGU, HINDI]]  # one AI call for the whole conversation; English left alone
+
+
+def test_batch_answer_that_cant_be_read_falls_back_to_one_by_one(auth_client, db, monkeypatch):
+    import app.ai_engine as E
+    monkeypatch.setattr(E, "agent_writer", lambda *a, **k: (lambda *x, **y: "sorry, no JSON here"))
+    fake_ai(monkeypatch, "translated")
+    out = owner_lang.translate_many(db, owner(db), [TELUGU, HINDI], "en")
+    assert out == {TELUGU: "translated", HINDI: "translated"}

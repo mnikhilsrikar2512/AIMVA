@@ -2,6 +2,7 @@
 // The notes lead; the conversation word for word, as it was said, stays one tap away.
 import { useState } from "react";
 import { cx } from "./ui";
+import { useTranslations } from "../lib/translations";
 
 export function callHeadline(c) {
   return c?.notes?.wanted || c?.notes?.outcome || "";
@@ -12,6 +13,7 @@ export function CallNotes({ notes, transcript = [], compact = false }) {
   const n = notes || {};
   const details = n.details || [];
   const said = transcript.filter((t) => t && t.text);
+  const tr = useTranslations(said.map((t) => t.text), open);
   return (
     <div className={cx("space-y-2", compact ? "text-sm" : "text-body-lg")}>
       {n.wanted && <p className="font-medium text-strong">{n.wanted}</p>}
@@ -39,7 +41,8 @@ export function CallNotes({ notes, transcript = [], compact = false }) {
           {open && (
             <div className="space-y-1 rounded-2xl bg-surface-2/60 p-3 text-xs">
               {said.map((t, i) => (
-                <p key={i}><b className="text-brand">{t.role === "agent" ? "Assistant" : "Caller"}:</b> <span className="text-ink">{t.text}</span></p>
+                <p key={i}><b className="text-brand">{t.role === "agent" ? "Assistant" : "Caller"}:</b> <span className="text-ink">{t.text}</span>
+                  {tr[t.text] && <span className="block pl-4 text-muted">{tr[t.text]}</span>}</p>
               ))}
             </div>
           )}

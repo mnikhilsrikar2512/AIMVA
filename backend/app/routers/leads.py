@@ -251,8 +251,8 @@ def with_activity(db: Session, user_id: int, leads: list) -> list:
 
 
 @router.get("")
-def list_leads(q: str = "", source: str = "", stage: str = "", sort: Literal["needs", "newest"] = "needs",
-               user: User = Depends(current_user), db: Session = Depends(get_db)):
+def list_leads(request: Request, bg: BackgroundTasks, q: str = "", source: str = "", stage: str = "",
+               sort: Literal["needs", "newest"] = "needs", user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Everyone who asked. sort=needs (default) puts leads waiting on you first; each row says who is waiting and since when."""
     stmt = select(Lead).where(Lead.user_id == user.id).order_by(Lead.created_at.desc()).limit(500)
     if source:
@@ -265,7 +265,14 @@ def list_leads(q: str = "", source: str = "", stage: str = "", sort: Literal["ne
     leads = list(db.scalars(stmt))
     if sort == "needs":
         leads = lead_reply.needs_first(leads, lead_reply.activity(db, user.id, leads))
-    return with_activity(db, user.id, leads)
+    rows = with_activity(db, user.id, leads)
+    # Each lead's message in the language this person reads (the first screenful; the rest as they come back).
+    from .. import owner_lang
+    lang = owner_lang.reading_language(getattr(request.state, "person", None) or user)
+    tr = owner_lang.shown(db, bg, user.id, lang, [r["message"] for r in rows[:40]])
+    for r in rows:
+        r["message_translation"] = tr.get(r["message"])
+    return rows
 
 
 @router.get("/summary")

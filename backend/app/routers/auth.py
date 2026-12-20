@@ -309,6 +309,22 @@ def reading_language(body: ReadingIn, request: Request, user: User = Depends(cur
     return {"user": user_out(person)}
 
 
+class TranslateIn(BaseModel):
+    texts: list[str] = Field(max_length=60)
+
+
+@router.post("/translations")
+def translations(body: TranslateIn, request: Request, bg: BackgroundTasks, user: User = Depends(current_user),
+                 db: Session = Depends(get_db)):
+    """Customers' words opened on screen (a call's word-for-word conversation) in this person's reading language:
+    what's ready now, and whether more is on its way (look again in a few seconds)."""
+    rate_limit(f"translations:{user.id}", 120, 3600)
+    texts = [t[:2000] for t in body.texts if t and t.strip()]
+    lang = owner_lang.reading_language(request.state.person)
+    have = owner_lang.shown(db, bg, user.id, lang, texts)
+    return {"translations": have, "pending": bool(owner_lang.pending(texts, have, lang))}
+
+
 @router.post("/change-password")
 def change_password(body: ChangePasswordIn, request: Request, response: Response, user: User = Depends(current_person),
                     db: Session = Depends(get_db)):
