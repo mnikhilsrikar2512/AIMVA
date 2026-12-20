@@ -96,13 +96,77 @@ def upcoming(today: Optional[date] = None, days: int = 21) -> list:
     return out
 
 
-def hint(db: Session, industry: str, today: Optional[date] = None) -> str:
-    """One line for an AI writer: what wins leads in this trade, and any festival coming up. "" when there's nothing."""
+# Country of the business -> how to adapt a European reference (owner, 2026-12-20: India gets an Indian feel, the US an
+# American one, the UK and EU need no change). Only tone, offers and imagery change; the structure stays.
+EU_UK = {"GB", "IE", "DE", "FR", "NL", "ES", "IT", "SE", "BE", "PL", "PT", "AT", "DK", "FI", "GR", "CZ", "RO", "HU"}
+FEEL = {"IN": "India: the way Indian customers talk and decide, rupee prices, local areas and landmarks, Indian festivals "
+              "and family occasions, Indian people and places in any picture",
+        "US": "the United States: the way American customers talk and decide, dollar prices, American neighborhoods, "
+              "holidays and people in any picture"}
+_PHONE = [("+91", "IN"), ("+1", "US"), ("+44", "GB"), ("+353", "IE"), ("+49", "DE"), ("+33", "FR"), ("+31", "NL"),
+          ("+34", "ES"), ("+39", "IT")]
+
+
+def business_country(db: Session, user: User) -> str:
+    """Two-letter country of the business, from what it already told AIMVA (no extra question): the country its ads
+    target, else its phone number's country code, else the install's time zone (India by default)."""
+    from .config import settings
+    c = db.scalar(select(Campaign).where(Campaign.user_id == user.id).order_by(Campaign.id.desc()))
+    chosen = str(((c.targeting or {}).get("country") if c else "") or "").upper()[:2]
+    if chosen:
+        return chosen
+    prof = dict((user.onboarding_answers or {}).get("profile") or {})
+    phone = re.sub(r"[^\d+]", "", str(prof.get("phone") or getattr(user, "phone", "") or ""))
+    for prefix, cc in sorted(_PHONE, key=lambda p: -len(p[0])):
+        if phone.startswith(prefix):
+            return cc
+    return "IN" if settings.tz_offset_minutes == 330 else ""
+
+
+def country_line(country: str) -> str:
+    """How a writer should adapt a European reference to this business's country, or "" (UK/EU or unknown)."""
+    feel = FEEL.get(country)
+    return (f"These come from ads in Europe: keep what makes them work, but write for {feel}. Change only what needs "
+            "changing to catch attention there.") if feel else ""
+
+
+def reference(db: Session, user: Optional[User], industry: str) -> str:
+    """What long-running ads for this trade in Europe do (app/ad_library.py), adapted to the business's country."""
+    from . import ad_library
+    pats = ad_library.patterns(industry)[:3]
+    if not pats:
+        return ""
+    line = ("Ads for this kind of business that keep running for months tend to "
+            + "; ".join(PATTERNS[k][1] for k, _ in pats) + ". Use these only where the facts allow; never invent prices or offers.")
+    adapt = country_line(business_country(db, user)) if user else ""
+    return f"{line} {adapt}".strip()
+
+
+def picture_hint(db: Session, user: User) -> str:
+    """For an ad picture: look and feel for the business's country, plus the reference's offer style. "" if nothing."""
+    bits = []
+    country = business_country(db, user)
+    if country in FEEL:
+        bits.append(f"the people, places and styling should feel natural to customers in {'India' if country == 'IN' else 'the United States'}")
+    from . import ad_library
+    pats = dict(winning_patterns(db, user.industry) or ad_library.patterns(user.industry))
+    if "offer" in pats or "price" in pats:
+        bits.append("leave clear space for an offer or price line")
+    return "; ".join(bits)
+
+
+def hint(db: Session, industry: str, today: Optional[date] = None, user: Optional[User] = None) -> str:
+    """One line for an AI writer: what wins leads in this trade, and any festival coming up. "" when there's nothing.
+    AIMVA's own results come first; until there are enough, the European reference (adapted to the country) fills in."""
     bits = []
     pats = winning_patterns(db, industry)[:3]
     if pats:
         bits.append("In ads for this kind of business, the ones that got the cheapest leads "
                     + "; ".join(PATTERNS[k][1] for k, _ in pats) + ". Use these only where the facts allow; never invent prices or offers.")
+    else:
+        ref = reference(db, user, industry)
+        if ref:
+            bits.append(ref)
     fest = upcoming(today, 14)
     if fest:
         bits.append(f"{fest[0][0]} is {fest[0][1]} days away: a festive angle fits if the business has a real festive offer.")

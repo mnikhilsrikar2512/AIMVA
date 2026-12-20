@@ -141,3 +141,20 @@ map the CRM stages as above. Only digits are accepted.
   (it uses `ctwa_clid`) is not built yet.
 - The minimum daily budget is set by Meta, not AIMVA. Meta's own error is shown when a budget is too low.
 - Only checked against mocked Meta answers so far. Run the sandbox script before the first real launch.
+
+## Ad Library reference (app/ad_library.py)
+
+Before AIMVA has enough of its own results for a trade, the ad writer and ad pictures use patterns from ads that have
+kept running for 30+ days in the EU/UK (Meta's Ad Library API returns business ads only for ads shown there). Only
+patterns are kept (price up front, a concrete offer, the area named...), never anyone's words. The writer adapts tone,
+offers and imagery to the business's country: India and the US get their own feel, UK/EU businesses get it unchanged.
+The country comes from the campaign's target country, else the phone code, else the time zone.
+
+Turn it on with `META_AD_LIBRARY_TOKEN`:
+1. With the Meta account that owns the AIMVA app, confirm your identity and location at https://www.facebook.com/ID
+   (Meta asks for an ID document; it can take a day or two).
+2. Accept the Ad Library API terms at https://www.facebook.com/ads/library/api.
+3. In Graph API Explorer (developers.facebook.com/tools/explorer) pick the AIMVA app, generate a user token, then
+   swap it for a long-lived (about 60 days) token in the Access Token Debugger. No extra permission or App Review.
+4. Put it in backend/.env as META_AD_LIBRARY_TOKEN and restart. The scheduler searches each customer trade once a week.
+   Renew the token before it runs out (the feature quietly switches off when Meta refuses it).

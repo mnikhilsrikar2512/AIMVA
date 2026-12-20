@@ -294,6 +294,11 @@ def _image_prompt(db: Session, user: User, body: "ImageIn", kit, product: bool =
     fest = upcoming(days=14)
     if fest and getattr(body, "for_ad", False):
         hint += f"; {fest[0][0]} is {fest[0][1]} days away, so a subtle festive touch can fit if the idea allows"
+    if getattr(body, "for_ad", False):  # what works for this trade's ads, in the business's own country's feel
+        from ..ad_insights import picture_hint
+        extra_ad = picture_hint(db, user)
+        if extra_ad:
+            hint += f"; {extra_ad}"
     extra = mediator.enrich(db, user, "image", body.prompt)  # mediator step 3 (app/mediator.py)
     hint = f"{hint} {extra}".strip()
     brand = brand_prompt("", kit).strip(", ") if kit else ""
@@ -1072,7 +1077,7 @@ def ad_insights_view(competitor: str = Query("", max_length=200), user: User = D
 
 def _insight_bits(db: Session, user: User, example: str = "") -> str:
     from .. import ad_insights
-    out = ad_insights.hint(db, user.industry)
+    out = ad_insights.hint(db, user.industry, user=user)
     if example.strip():
         out += (f" An ad the owner likes, for style and structure only (don't copy its words, names, prices or claims): "
                 f"\"{example.strip()[:800]}\".")
