@@ -304,7 +304,7 @@ export default function ImageGen() {
               {!changing && <EditOnPicture onClick={() => setEditing(true)} />}
               </div>
               {!changing && <p className="mt-2 text-center text-xs text-muted">Click the picture to change one spot, or say any change in the box on the right.</p>}
-              {changing && <div className="absolute inset-x-0 bottom-4 mx-auto w-[min(22rem,90%)] rounded-md bg-surface p-3 ring-1 ring-line"><JobProgress seconds={20} label="Making the change…" /></div>}
+              {changing && <div className="absolute inset-x-0 bottom-4 mx-auto w-[min(22rem,90%)] rounded-md bg-surface p-3 ring-1 ring-line"><JobProgress seconds={15} label="Making the change…" /></div>}
             </div>
             {allRoots.length > 1 && (
               // Every earlier picture stays in view after a new one is made (owner, 2026-11-29).

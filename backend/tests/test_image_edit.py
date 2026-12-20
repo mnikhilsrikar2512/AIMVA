@@ -326,3 +326,19 @@ def test_style_presets_restyle_the_whole_image(auth_client, mock_http, monkeypat
     p = r.json()["params"]
     assert p["restyle"] == "Skeleton" and p["edit_kind"] == "style" and p["provider_label"] == "Skeleton style"
     assert p["instruction"] == "keep the red hat"
+
+
+def test_grow_matches_maxfilter_and_is_fast():
+    """grow() moved from PIL's MaxFilter (size² per pixel: ~a minute for a 1024 edit) to OpenCV; same pixels."""
+    import time
+    from PIL import ImageFilter
+    from app import image_edit as IE
+    m = IE.circle_mask((300, 200), IE.Pin(0.3, 0.6, 0.15, "", "", ""))
+    m.putpixel((2, 2), 255)  # a dot at the edge: the border must behave the same
+    for px in (2, 7, 30):
+        size = px * 2 + 1
+        assert list(IE.grow(m, px).getdata()) == list(m.filter(ImageFilter.MaxFilter(size)).getdata())
+    big = IE.circle_mask((1024, 1024), IE.Pin(0.5, 0.5, 0.1, "", "", ""))
+    t = time.time()
+    IE.grow(big, 102)  # the "room around the comment" in changed_blend
+    assert time.time() - t < 2

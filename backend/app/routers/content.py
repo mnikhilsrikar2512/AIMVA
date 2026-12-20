@@ -1437,7 +1437,7 @@ def _google_extend(canvas, scene: str):
     if not gk:
         return None
     try:
-        return IE.open_rgb(google_media.edit_image(gk, IE.png_bytes(canvas), IE.EXTEND_EDIT_PROMPT.format(scene[:500])))
+        return IE.open_rgb(google_media.edit_image(gk, IE.jpeg_bytes(canvas), IE.EXTEND_EDIT_PROMPT.format(scene[:500])))
     except P.ProviderError as e:
         log.warning("google extend failed (%s): %s; trying the free engine", e.status, e.message)
     except Exception:  # noqa: BLE001
@@ -1570,8 +1570,8 @@ def edit_image(asset_id: int, body: EditIn, user: User = Depends(current_user), 
             gk = google_media.primary_key()
             if gk:
                 try:
-                    base = out
-                    out = IE.checked(lambda text: IE._fit(IE.open_rgb(google_media.edit_image(gk, IE.png_bytes(base), text)), base.size),
+                    base, sent = out, IE.jpeg_bytes(out)
+                    out = IE.checked(lambda text: IE._fit(IE.open_rgb(google_media.edit_image(gk, sent, text)), base.size),
                                      base, instruction, instruction, _checker(gk))
                     google_done = google_used = True
                 except IE.EditFailed:

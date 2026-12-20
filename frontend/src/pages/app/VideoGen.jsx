@@ -128,16 +128,22 @@ export default function VideoGen() {
     if (params.get("prompt") || params.get("asset")) setUrl({ prompt: null, asset: null }, { replace: true });
   }, [loading]);  // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Renders take minutes: check the unfinished ones every 6 seconds (also picks up the sound stage).
+  // Renders take minutes: check the unfinished ones every 4 seconds, all at once (also picks up the sound stage).
+  // One at a time every 6 s added up to 6 s, plus the other clips' checks, before a finished edit showed (2026-12-20).
   const queued = assets.filter((a) => a.status === "queued").map((a) => a.id).join(",");
   useEffect(() => {
     if (!queued) return undefined;
+    let inFlight = false;
     const t = setInterval(async () => {
-      for (const id of queued.split(",")) {
-        const a = await get(`/api/content/video/${id}`).catch(() => null);
-        if (a) setAssets((all) => all.map((x) => (x.id === a.id ? { ...x, ...a } : x)));
-      }
-    }, 6000);
+      if (inFlight) return;  // a slow check (setting words on a finished clip) never stacks up repeats
+      inFlight = true;
+      try {
+        await Promise.all(queued.split(",").map(async (id) => {
+          const a = await get(`/api/content/video/${id}`).catch(() => null);
+          if (a) setAssets((all) => all.map((x) => (x.id === a.id ? { ...x, ...a } : x)));
+        }));
+      } finally { inFlight = false; }
+    }, 4000);
     return () => clearInterval(t);
   }, [queued, setAssets]);
 

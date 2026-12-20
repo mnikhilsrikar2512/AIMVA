@@ -105,6 +105,21 @@ def png_bytes(img: Image.Image) -> bytes:
     return buf.getvalue()
 
 
+def jpeg_bytes(img: Image.Image, max_side: int = 0, quality: int = 95) -> bytes:
+    """A light copy to send to a model: a 1024 PNG is ~2 MB, the same picture as a q95 JPEG ~0.3 MB, which saved ~3 s of
+    upload per call (2026-12-20). Only model inputs use it; saved versions stay PNG."""
+    if max_side and max(img.size) > max_side:
+        img = img.copy()
+        img.thumbnail((max_side, max_side), Image.LANCZOS)
+    buf = io.BytesIO()
+    img.convert("RGB").save(buf, "JPEG", quality=quality)
+    return buf.getvalue()
+
+
+# The self-check only has to judge the edit, not repaint it: a 1024 JPEG reads the same and halves its time.
+CHECK_SIDE = 1024
+
+
 def data_uri_png(img: Image.Image) -> str:
     return "data:image/png;base64," + base64.b64encode(png_bytes(img)).decode()
 
@@ -130,9 +145,20 @@ def soften(mask: Image.Image) -> Image.Image:
 
 
 def grow(mask: Image.Image, px: int) -> Image.Image:
-    """Dilate a hard mask a little so edits cover the object's edge (halo) too."""
+    """Dilate a hard mask a little so edits cover the object's edge (halo) too.
+    OpenCV's square dilation gives the same pixels as PIL's MaxFilter in milliseconds; MaxFilter costs size² per pixel,
+    so the edit's "room around the comment" (min side / 10) took about a minute on a 1024 picture (2026-12-20)."""
     size = max(3, px * 2 + 1)
-    return mask.filter(ImageFilter.MaxFilter(size if size % 2 else size + 1))
+    size = size if size % 2 else size + 1
+    try:
+        import cv2
+        import numpy as np
+    except ImportError:  # pragma: no cover - both are in requirements.txt
+        return mask.filter(ImageFilter.MaxFilter(size))
+    m = mask if mask.mode == "L" else mask.convert("L")
+    out = cv2.dilate(np.asarray(m), cv2.getStructuringElement(cv2.MORPH_RECT, (size, size)),
+                     borderType=cv2.BORDER_CONSTANT, borderValue=0)
+    return Image.fromarray(out, "L")
 
 
 def as_mask(data: bytes, size) -> Optional[Image.Image]:
@@ -331,7 +357,8 @@ def google_redraw(edit: Callable[[bytes, str], bytes], img: Image.Image, pins: L
                    "'ise', 'idi', 'idhu' mean the thing at that spot.")
     whole = [Image.new("L", img.size, 255)]
     # The retry keeps real changes anywhere (a saree's skirt far below the comment, 2026-11-30); the check vets it.
-    return checked(lambda text, retry=False: changed_blend(img, _fit(open_rgb(edit(png_bytes(img), text)), img.size),
+    sent = jpeg_bytes(img)  # encoded once: the retry sends the same picture
+    return checked(lambda text, retry=False: changed_blend(img, _fit(open_rgb(edit(sent, text)), img.size),
                                                            whole if retry else (masks or pins)),
                    img, instruction, "; ".join(p.text for p in pins), check)
 
@@ -347,7 +374,8 @@ def checked(attempt: Callable[[str], Image.Image], img: Image.Image, instruction
     out = attempt(instruction)
     if not check:
         return out
-    verdict = check(png_bytes(img), png_bytes(out), ask)
+    before = jpeg_bytes(img, CHECK_SIDE, 90)
+    verdict = check(before, jpeg_bytes(out, CHECK_SIDE, 90), ask)
     if verdict.get("ok", True):
         return out
     fix = f"{instruction} Important: {verdict.get('fix') or 'do exactly what the comment asks, fully'}."
@@ -355,7 +383,7 @@ def checked(attempt: Callable[[str], Image.Image], img: Image.Image, instruction
         out = attempt(fix, retry=True)
     except TypeError:
         out = attempt(fix)
-    if check(png_bytes(img), png_bytes(out), ask).get("ok", True):
+    if check(before, jpeg_bytes(out, CHECK_SIDE, 90), ask).get("ok", True):
         return out
     raise EditFailed("That change didn't come out right, so nothing was changed. Try saying it another way.", 422)
 
