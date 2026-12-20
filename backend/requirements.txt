@@ -73,4 +73,4 @@ rpds-py==2026.9.1
 scikit-image==0.26.0
 scipy==1.18.1
 tifffile==2026.11.26
-tqdm==4.70.1
+tqdm==4.70.2
