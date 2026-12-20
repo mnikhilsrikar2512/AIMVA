@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { CalendarDays, ExternalLink, FileSpreadsheet, RefreshCw, X } from "lucide-react";
+import { CalendarDays, ExternalLink, FileSpreadsheet, FolderOpen, RefreshCw, X } from "lucide-react";
 import { Button, IconButton, cx } from "./ui";
 import { del, get, patch, post } from "../lib/api";
 import { timeAgo, useAction } from "../lib/hooks";
@@ -13,6 +13,38 @@ import { projectKey } from "../lib/projects";
 export async function connectGoogle(want, back = "") {
   const q = new URLSearchParams({ want, ...(back ? { back } : {}) });
   window.location.href = (await get(`/api/integrations/google/connect?${q}`)).url;
+}
+
+let pickerReady = null;
+/** Google's own file picker script, loaded once, only when the owner asks for it. */
+function loadPicker() {
+  pickerReady ??= new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = "https://apis.google.com/js/api.js";
+    s.async = true;
+    s.onload = () => window.gapi.load("picker", { callback: resolve, onerror: reject });
+    s.onerror = () => { pickerReady = null; reject(new Error("Couldn't open Google's file list. Check your connection and try again.")); };
+    document.head.appendChild(s);
+  });
+  return pickerReady;
+}
+
+/** Opens Google's file list (spreadsheets only). Resolves with the picked sheet's id, or "" when closed. Picking a
+ * file is what lets AIMVA open it: AIMVA's access covers only files it made or the owner picks. */
+export async function pickSheet() {
+  const [cfg] = await Promise.all([get("/api/integrations/google/sheets/picker"), loadPicker()]);
+  const g = window.google.picker;
+  return new Promise((resolve) => {
+    new g.PickerBuilder()
+      .addView(new g.DocsView(g.ViewId.SPREADSHEETS).setMode(g.DocsViewMode.LIST))
+      .setOAuthToken(cfg.token).setDeveloperKey(cfg.api_key).setAppId(cfg.app_id)
+      .setTitle("Pick the sheet for your leads")
+      .setCallback((d) => {
+        if (d.action === g.Action.PICKED) resolve(d.docs?.[0]?.id || "");
+        else if (d.action === g.Action.CANCEL) resolve("");
+      })
+      .build().setVisible(true);
+  });
 }
 
 function Row({ icon: Icon, title, text, warn, children }) {
@@ -42,7 +74,7 @@ export function GoogleCards({ google, reload, back = "" }) {
 
   const sheetText = !configured ? "Not available yet." :
     reconnect ? "Google access was removed. Connect again to keep the sheet up to date." :
-      sheets.on ? (sheets.url ? `Every lead goes to your sheet${who}${sheets.last_synced_at ? `, updated ${timeAgo(sheets.last_synced_at)}` : ""}.`
+      sheets.on ? (sheets.url ? `Every lead goes to ${sheets.adopted && sheets.title ? `"${sheets.title}", in the tabs starting with AIMVA` : "your sheet"}${who}${sheets.last_synced_at ? `, updated ${timeAgo(sheets.last_synced_at)}` : ""}.`
         : "Making your sheet. It appears in your Google Drive within a minute.") :
         "A copy of every lead in a Google Sheet in your own Drive. It updates by itself.";
   return (
@@ -50,6 +82,13 @@ export function GoogleCards({ google, reload, back = "" }) {
       <Row icon={FileSpreadsheet} title="Leads in Google Sheets" text={sheetText} warn={reconnect || sheets.problem}>
         {sheets.on && !reconnect ? (
           <>
+            {sheets.can_pick && <IconButton label="Use a sheet I already have" onClick={() => run(async () => {
+              const id = await pickSheet();
+              if (!id) return null;
+              await post("/api/integrations/google/sheets/use", { spreadsheet_id: id });
+              reload();
+              return id;
+            }, (id) => id && "Done. Your leads now go to that sheet, in tabs starting with AIMVA.")}><FolderOpen className="size-4" /></IconButton>}
             {sheets.url && <IconButton label="Open the sheet" href={sheets.url} target="_blank" rel="noreferrer"><ExternalLink className="size-4" /></IconButton>}
             <IconButton label="Update now" busy={busy} onClick={() => run(async () => { await post("/api/integrations/google/sheets/sync"); reload(); }, "Sheet updated")}><RefreshCw className="size-4" /></IconButton>
             <IconButton label="Stop updating the sheet" onClick={() => confirm("Stop copying leads to the sheet? The sheet stays in your Drive as it is.") && run(async () => { await patch("/api/integrations/google/meta", { meta: { sheets_on: false } }); reload(); }, "Sheet updates stopped")}><X className="size-4" /></IconButton>

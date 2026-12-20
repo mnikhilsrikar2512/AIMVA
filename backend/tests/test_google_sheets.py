@@ -245,3 +245,75 @@ def test_event_ids_are_ones_google_accepts(auth_client, db):
     b = Booking(id=123, user_id=45)
     eid = google_calendar.event_id(b)
     assert 5 <= len(eid) and all(ch in "abcdefghijklmnopqrstuv0123456789" for ch in eid)
+
+
+# ---- a sheet the owner already has (Google's file picker) -----------------------------------------------------------
+def test_picked_sheet_gets_aimva_tabs_and_owner_tabs_are_left_alone(auth_client, db, mock_http):
+    integ = _sheets_on(db)
+    _leads(db, integ.user_id)
+    sid = "OwnersOldSheet_1"
+    meta = mock_http.get(f"{SHEETS}/{sid}").respond(json={
+        "properties": {"title": "Cyber Homes Website Leads"}, "spreadsheetUrl": "https://docs.google.com/x",
+        "sheets": [{"properties": {"title": "Sheet1"}}, {"properties": {"title": "All leads"}}]})
+    add = mock_http.post(f"{SHEETS}/{sid}:batchUpdate").respond(json={})
+    write = mock_http.post(f"{SHEETS}/{sid}/values:batchUpdate").respond(json={})
+    clear = mock_http.post(f"{SHEETS}/{sid}/values:batchClear").respond(json={})
+    r = auth_client.post("/api/integrations/google/sheets/use", json={"spreadsheet_id": sid})
+    assert r.status_code == 200 and r.json()["adopted"] and r.json()["title"] == "Cyber Homes Website Leads"
+    added = [q["addSheet"]["properties"]["title"] for q in json.loads(add.calls[0].request.content)["requests"]]
+    assert added[0] == "AIMVA · All leads" and len(added) == 6  # their own "All leads" tab is not ours to rewrite
+    db.refresh(integ)
+    assert google_sheets.sync(db, integ.user_id)
+    ranges = [d["range"] for d in json.loads(write.calls[0].request.content)["data"]]
+    assert all(x.startswith("'AIMVA · ") for x in ranges)
+    assert all(x.startswith("'AIMVA · ") for x in json.loads(clear.calls[0].request.content)["ranges"])
+    assert meta.called
+
+
+def test_a_sheet_aimva_cannot_open_is_refused(auth_client, db, mock_http):
+    _sheets_on(db)
+    mock_http.get(f"{SHEETS}/NotGranted").respond(404, json={})
+    r = auth_client.post("/api/integrations/google/sheets/use", json={"spreadsheet_id": "NotGranted"})
+    assert r.status_code == 400
+    integ = db.scalar(select(Integration).where(Integration.provider == "google"))
+    db.refresh(integ)
+    assert not integ.meta.get("spreadsheet_id")
+
+
+def test_bad_sheet_ids_never_reach_google(auth_client, db):
+    _sheets_on(db)
+    for bad in ("../../x", "a/b", "x?y=1"):
+        assert auth_client.post("/api/integrations/google/sheets/use", json={"spreadsheet_id": bad}).status_code == 422
+
+
+def test_back_to_a_fresh_aimva_sheet(auth_client, db):
+    integ = _sheets_on(db, spreadsheet_id="Old", sheets_adopted=True)
+    r = auth_client.post("/api/integrations/google/sheets/use", json={"spreadsheet_id": ""})
+    assert r.status_code == 200 and not r.json()["adopted"]
+    db.refresh(integ)
+    assert integ.meta["spreadsheet_id"] == ""
+
+
+def test_a_deleted_tab_is_added_back(auth_client, db, mock_http):
+    integ = _sheets_on(db, spreadsheet_id="S3")
+    writes = mock_http.post(f"{SHEETS}/S3/values:batchUpdate").mock(side_effect=[httpx.Response(400, json={}), httpx.Response(200, json={})])
+    mock_http.get(f"{SHEETS}/S3").respond(json={"sheets": [{"properties": {"title": "All leads"}}]})
+    add = mock_http.post(f"{SHEETS}/S3:batchUpdate").respond(json={})
+    mock_http.post(f"{SHEETS}/S3/values:batchClear").respond(json={})
+    assert google_sheets.sync(db, integ.user_id)
+    assert writes.call_count == 2 and len(json.loads(add.calls[0].request.content)["requests"]) == 5
+
+
+def test_picker_needs_its_keys_and_a_connection(auth_client, db, monkeypatch):
+    assert auth_client.get("/api/integrations/google/sheets/picker").status_code == 400
+    _sheets_on(db)
+    assert auth_client.get("/api/integrations/google/sheets/picker").status_code == 400  # no picker keys yet
+    monkeypatch.setattr(settings, "google_picker_api_key", "AIza-browser")
+    monkeypatch.setattr(settings, "google_project_number", "1234")
+    d = auth_client.get("/api/integrations/google/sheets/picker").json()
+    assert d == {"api_key": "AIza-browser", "app_id": "1234", "token": "ya29"}
+
+
+def test_browser_cannot_mark_a_sheet_adopted(auth_client, db):
+    _sheets_on(db)
+    assert auth_client.patch("/api/integrations/google/meta", json={"meta": {"sheets_adopted": True}}).status_code == 400
