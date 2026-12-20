@@ -63,6 +63,7 @@ def mock_chain(m, place=None):
     """Meta answering every step of a publish. Returns the routes by step."""
     place = place if place is not None else {"key": "1035921", "name": "Hyderabad", "type": "city"}
     return {
+        "account": m.get(ACT, params={"fields": "currency"}).respond(json={"id": "act_1", "currency": "INR"}),
         "page": m.get(f"{GRAPH}/PG1").respond(json={"id": "PG1", "name": "Sri Dental", "access_token": "PAGE-TOK"}),
         "subscribe": m.post(f"{GRAPH}/PG1/subscribed_apps").respond(json={"success": True}),
         "image": m.post(f"{ACT}/adimages").respond(json={"images": {"bytes": {"hash": "HASH1"}}}),
@@ -371,7 +372,9 @@ def test_editing_or_restoring_the_form_keeps_the_live_ids(auth_client, db, mock_
     auth_client.patch(f"/api/campaigns/{c['id']}", json={"name": "Sri Dental · before launch"})  # a version without ids
     mock_chain(mock_http)
     auth_client.post(f"/api/campaigns/{c['id']}/publish")
-    p = auth_client.patch(f"/api/campaigns/{c['id']}", json={"lead_form": {"fields": ["full_name"]}}).json()
+    # a launched ad's questions can't change (Meta wouldn't get them), but an edit that sends the form without ids keeps them
+    assert auth_client.patch(f"/api/campaigns/{c['id']}", json={"lead_form": {"fields": ["full_name"]}}).status_code == 409
+    p = auth_client.patch(f"/api/campaigns/{c['id']}", json={"lead_form": {"fields": ["full_name", "phone_number"]}}).json()
     assert p["lead_form"]["form_id"] == "FORM9" and p["lead_form"]["meta"]["campaign_id"] == "C77"
     versions = auth_client.get(f"/api/versions/campaign/{c['id']}").json()
     before = next(v for v in versions if "form_id" not in ((v.get("data") or {}).get("lead_form") or auth_client.get(f"/api/versions/{v['id']}").json()["data"]["lead_form"]))
@@ -586,6 +589,7 @@ def test_sandbox_script_lists_pages_when_the_page_id_is_wrong(mock_http, monkeyp
     monkeypatch.setattr(settings, "meta_sandbox_page", "61596889985890")  # the address-bar profile id
     pic = tmp_path / "ad.png"
     pic.write_bytes(b"\x89PNG")
+    mock_http.get(ACT, params={"fields": "currency"}).respond(json={"currency": "INR"})
     mock_http.get(f"{GRAPH}/61596889985890").respond(400, json={"error": {"message": "Unsupported get request.", "code": 100}})
     mock_http.get(f"{GRAPH}/me/accounts").respond(json={"data": [{"id": "1421928364345978", "name": "AIMVA Demo"}]})
     monkeypatch.setattr(sys, "argv", ["meta_sandbox.py", "--image", str(pic)])

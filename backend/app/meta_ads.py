@@ -60,9 +60,10 @@ QUESTIONS = {"full_name": "FULL_NAME", "phone_number": "PHONE", "email": "EMAIL"
 class MetaError(Exception):
     """Something the owner can act on (or a refusal from Meta, in Meta's words). status is the HTTP status to answer."""
 
-    def __init__(self, message: str, status: int = 502):
+    def __init__(self, message: str, status: int = 502, code: int = 0):
         super().__init__(message)
         self.status = status
+        self.code = code  # Meta's own error code when Meta answered (100: no such object / bad parameter)
 
 
 @dataclass
@@ -113,7 +114,7 @@ def _fail(r: httpx.Response, what: str) -> MetaError:
         return MetaError(LEADGEN_TOS_HELP, 400)
     if "whatsapp" in low and what in ("audience and budget", "ad"):
         return MetaError(WHATSAPP_HELP, 400)
-    return MetaError(f"Meta didn't accept the {what}: {msg[:300]}")
+    return MetaError(f"Meta didn't accept the {what}: {msg[:300]}", code=int(err.get("code") or 0))
 
 
 def _call(method: str, path: str, token: str, what: str, **kw) -> dict:
@@ -459,6 +460,7 @@ def publish(c: Campaign, acct: Account, load: Optional[Callable] = None, video_w
     if dest == "page" and not link.startswith("https://"):
         raise MetaError("This ad sends people to your page, but the page isn't online yet. Publish it first.", 400)
     ids = dict((c.lead_form or {}).get("meta") or {})
+    check_currency(acct)
 
     def save():
         lf = {**(c.lead_form or {}), "meta": dict(ids)}
@@ -469,6 +471,12 @@ def publish(c: Campaign, acct: Account, load: Optional[Callable] = None, video_w
     def step(name: str, sig: str, make: Callable[[], dict]) -> None:
         if ids.get(name) and ids.get(f"{name}_sig") == sig:
             return
+        if ids.get(name) and name in _SPENDS:
+            # Made by an earlier Launch that stopped halfway, and the ad changed since (budget, area, words...).
+            # The old one must go first: an old ad set left ACTIVE would spend alongside the new one.
+            _retire(acct, ids[name], _SPENDS[name])
+            ids.pop(name)
+            save()
         ids.update(make())
         ids[f"{name}_sig"] = sig
         save()
@@ -537,8 +545,33 @@ def publish(c: Campaign, acct: Account, load: Optional[Callable] = None, video_w
         "POST", f"{_act(acct.ad_account)}/ads", acct.token, "ad", data={
             "name": f"{c.name} · ad", "adset_id": ids["adset_id"], "creative": {"creative_id": ids["creative_id"]},
             "status": "ACTIVE"})["id"])})
+    ids["notes"] = list(dict.fromkeys(acct.notes))[:6]  # kept on the campaign: what Meta changed from what the owner set
     save()
     return ids
+
+
+_SPENDS = {"campaign_id": "campaign", "adset_id": "audience and budget", "ad_id": "ad"}
+
+
+def _retire(acct: Account, object_id: str, what: str) -> None:
+    """Delete a campaign, ad set or ad an earlier, unfinished Launch made, before its replacement is made."""
+    try:
+        _call("POST", object_id, acct.token, f"earlier {what}", data={"status": "DELETED"})
+    except MetaError as e:
+        if e.code == 100:  # already gone (deleted in Ads Manager, or with its campaign)
+            return
+        raise MetaError(f"Couldn't remove the earlier {what} on Meta, so nothing new was made (both would spend). "
+                        "Press Launch again in a minute.", e.status)
+
+
+def check_currency(acct: Account) -> None:
+    """AIMVA budgets are rupees. An ad account billed in another currency would read ₹500 as 500 dollars (or euros)."""
+    info = _call("GET", _act(acct.ad_account), acct.token, "ad account", params={"fields": "currency"})
+    acct.currency = str(info.get("currency") or acct.currency or "INR").upper()
+    if acct.currency != "INR":
+        raise MetaError(f"This Meta ad account is billed in {acct.currency}, but AIMVA budgets are in rupees, so "
+                        f"the ad would spend in {acct.currency}. Choose an ad account billed in Indian rupees (INR) "
+                        "from ⋯ → Choose the ad account.", 400)
 
 
 def keep_ids(old: Optional[dict], new: Optional[dict]) -> dict:

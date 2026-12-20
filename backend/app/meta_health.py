@@ -33,8 +33,8 @@ _ACCOUNT = {2: ("account_disabled", "Meta has disabled your ad account, so your 
             9: ("payment", "Your Meta ad account is in its grace period: add funds in Ads Manager → Billing so the ads don't stop."),
             100: ("account_disabled", "Your Meta ad account is being closed."),
             101: ("account_disabled", "Your Meta ad account is closed.")}
-ALERT_STATES = {"rejected", "payment", "account_disabled", "issues"}
-LABEL = {"ok": "Running", "in_review": "Meta is reviewing the ad", "rejected": "Meta rejected the ad",
+ALERT_STATES = {"rejected", "payment", "account_disabled", "issues", "deleted_on_meta"}
+LABEL = {"ok": "Running", "paused": "Paused", "deleted_on_meta": "Deleted in Meta Ads Manager", "in_review": "Meta is reviewing the ad", "rejected": "Meta rejected the ad",
          "paused_on_meta": "Paused in Meta Ads Manager", "issues": "Meta reports a problem",
          "payment": "Stopped: payment needed", "account_review": "Meta is reviewing your ad account",
          "account_disabled": "Stopped: ad account disabled"}
@@ -45,8 +45,15 @@ def _feedback(ad: dict) -> str:
     return "; ".join(str(v) for v in fb.values())[:400] if isinstance(fb, dict) else ""
 
 
-def health_of(camp: dict, ads: list, account: dict) -> tuple:
-    """(state, why) from Meta's answers about a campaign, its ads and the ad account."""
+ON_META = {"ACTIVE", "IN_PROCESS", "WITH_ISSUES"}  # campaign effective_status values that mean it is switched on
+
+
+def health_of(camp: dict, ads: list, account: dict, status: str = "active") -> tuple:
+    """(state, why) from Meta's answers about a campaign, its ads and the ad account. status is what AIMVA shows."""
+    if camp.get("effective_status") in ("DELETED", "ARCHIVED"):
+        return "deleted_on_meta", "This campaign was deleted in Meta Ads Manager, so it no longer runs. Make a new campaign to run it again."
+    if camp.get("effective_status") == "PAUSED" and status == "paused":
+        return "paused", ""  # paused from AIMVA (or after Launch, before it was switched on): nothing to report
     st = account.get("account_status")
     if st in _ACCOUNT:
         return _ACCOUNT[st]
@@ -81,17 +88,27 @@ def sync_status(db: Session, c: Campaign, token: str, now: Optional[datetime] = 
     account_id = (integ.meta or {}).get("ad_account_id") if integ else ""
     account = _call("GET", _act(account_id), token, "ad account status",
                     params={"fields": "account_status,disable_reason"}) if account_id else {}
-    state, why = health_of(camp, ads, account)
+    if c.status == "paused" and camp.get("effective_status") in ON_META:
+        c.status = "active"  # switched on in Ads Manager: AIMVA must not say "paused" while Meta spends
+    state, why = health_of(camp, ads, account, c.status)
     meta = dict((c.lead_form or {}).get("meta") or {})
     before = (meta.get("health") or {}).get("state")
     meta["health"] = {"state": state, "why": why, "label": LABEL.get(state, "Stopped by Meta"), "checked_at": now.isoformat()}
     c.lead_form = {**(c.lead_form or {}), "meta": meta}
-    if state == "paused_on_meta" and c.status == "active":
+    if state in ("paused_on_meta", "deleted_on_meta") and c.status == "active":
         c.status = "paused"  # AIMVA must not say "active" while Meta isn't running it
         mark_paused(c, now)
     if state in ALERT_STATES and state != before:
         _email(db, c, why)
     return meta["health"]
+
+
+def after_switch(c: Campaign, status: str) -> None:
+    """The owner paused or resumed the campaign from AIMVA: the last answer from Meta (say "Paused in Meta Ads
+    Manager") no longer holds. The next check, within CHECK_EVERY, fills it in again."""
+    meta = dict((c.lead_form or {}).get("meta") or {})
+    if meta.pop("health", None) is not None:
+        c.lead_form = {**(c.lead_form or {}), "meta": meta}
 
 
 def _email(db: Session, c: Campaign, why: str) -> None:
@@ -115,7 +132,8 @@ def sync_all(now: Optional[datetime] = None) -> int:
     db = SessionLocal()
     done = 0
     try:
-        for c in list(db.scalars(select(Campaign).where(Campaign.platform == "meta", Campaign.status == "active",
+        # Paused ones too: a campaign switched back on in Ads Manager spends while AIMVA would still say "paused".
+        for c in list(db.scalars(select(Campaign).where(Campaign.platform == "meta", Campaign.status.in_(("active", "paused")),
                                                         Campaign.external_id != ""))):
             try:
                 sync_status(db, c, oauth_access_token(db, c.user_id, "meta"), now)
