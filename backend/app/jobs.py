@@ -35,6 +35,7 @@ HANDLERS = {
     "call_retry": "app.routers.voice:retry_call",
     "review_ask": "app.reviews:ask",
     "social_post": "app.social:run",
+    "page_setup": "app.page_setup:run",
 }
 LOCK = timedelta(minutes=5)  # a running job whose process died is taken over after this
 BACKOFF = (30, 120, 600, 1800)  # seconds before the 2nd, 3rd, 4th... attempt

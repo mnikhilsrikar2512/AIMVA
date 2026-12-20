@@ -224,13 +224,15 @@ def _hex(c: str, fallback=(15, 40, 47)) -> tuple:
 
 
 def render_ad(image_bytes: bytes, size: tuple, headline: str = "", subline: str = "", cta: str = "",
-              position: str = "bottom", accent: str = "#0f282f", logo: Optional[BrandAsset] = None) -> bytes:
+              position: str = "bottom", accent: str = "#0f282f", logo: Optional[BrandAsset] = None,
+              safe_circle: bool = False) -> bytes:
     """Crop to the placement size, then typeset copy on a soft scrim. Text is rendered by us, so it's always
     spelled right and stays sharp — image models still garble lettering."""
     W, H = size
     img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
     upscale = max(W / img.width, H / img.height)
-    img = ImageOps.fit(img, (W, H), Image.Resampling.LANCZOS, centering=(0.5, 0.42))
+    # A profile picture is shown as a circle, so its subject is kept dead centre (the corners get cut off).
+    img = ImageOps.fit(img, (W, H), Image.Resampling.LANCZOS, centering=(0.5, 0.5) if safe_circle else (0.5, 0.42))
     if upscale > 1.05:  # the source was smaller than the placement: win back some edge crispness
         img = img.filter(ImageFilter.UnsharpMask(radius=1.2, percent=min(90, int((upscale - 1) * 160)), threshold=2))
     img = img.convert("RGBA")

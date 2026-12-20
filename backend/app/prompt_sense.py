@@ -95,6 +95,7 @@ EDIT_NUDGE = {"nonsense": "Tell us what to change, like \"make it brighter\" or 
 
 # ---- new-picture prompts: format and words ----------------------------------------------------------------
 FORMATS = [  # first match wins, so the specific ones come first
+    ("1:1", r"\bprofile (?:pic(?:ture)?|photo|image)\b|\bdp\b|display picture|\bavatar\b"),  # a page's round picture
     ("4:5", r"\b4\s*[:x]\s*5\b|portrait (?:feed )?post|feed post portrait"),
     ("9:16", r"\b9\s*[:x]\s*16\b|\bstor(?:y|ies)\b|\breels?\b|\bstatus\b|\bshorts\b|\bvertical\b|\btall\b|1080\s*x\s*1920"),
     ("16:9", r"\b16\s*[:x]\s*9\b|thumbnail|\bbanner\b|\bheader\b|\bcover\b|\bhero\b|\bwide\b|landscape|panoram|1920\s*x\s*1080"),

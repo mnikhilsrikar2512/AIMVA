@@ -2,6 +2,8 @@
 
 Images (PNG/JPG/WebP/GIF) guide image & video generation or go into page galleries.
 Documents (PDF, Word .docx, .txt/.md/.csv) are read to text and given to the AI writer as background.
+A PDF's photos and drawings (a brochure's elevations, floor plans, location map) are also saved as image references,
+one per picture, so the owner never crops and exports brochure pages by hand.
 Everything else (executables, archives, HTML, SVG...) is refused.
 """
 import io
@@ -46,6 +48,49 @@ def _pdf_text(data: bytes) -> str:
         raise
     except (PdfReadError, ValueError, KeyError, TypeError, OSError):
         raise HTTPException(400, "That PDF couldn't be read. It may be damaged or scanned without text.")
+
+
+MAX_PDF_PICTURES = 12
+MIN_PICTURE_SIDE = 300  # smaller ones are icons, bullets and logos repeated on every page
+
+
+def pdf_pictures(data: bytes, room: int = MAX_PDF_PICTURES) -> list:
+    """The real pictures inside a PDF: [(jpeg bytes, width, height, page number, what the page says)].
+
+    Pictures embedded as images only; a page drawn purely as vector shapes has none to give. Repeats (a logo or
+    background on every page) are kept once, and broken or odd ones are skipped, never failing the upload."""
+    import hashlib
+    from pypdf import PdfReader
+    out, seen = [], set()
+    try:
+        reader = PdfReader(io.BytesIO(data))
+        if reader.is_encrypted:
+            return []
+        for no, page in enumerate(reader.pages[:40], start=1):
+            try:
+                images = list(page.images)
+            except Exception:  # noqa: BLE001 - one odd page shouldn't lose the rest
+                continue
+            words = " ".join((page.extract_text() or "").split())[:120]
+            for im in images:
+                if len(out) >= room:
+                    return out
+                try:
+                    pic = im.image
+                    if pic is None or min(pic.size) < MIN_PICTURE_SIDE or pic.width * pic.height > 40_000_000:
+                        continue
+                    key = hashlib.sha1(pic.convert("L").resize((16, 16)).tobytes()).hexdigest()
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    buf = io.BytesIO()
+                    pic.convert("RGB").save(buf, "JPEG", quality=90)
+                    out.append((buf.getvalue(), pic.width, pic.height, no, words))
+                except Exception:  # noqa: BLE001 - masks, odd colour spaces, damaged streams: skip that picture
+                    continue
+    except Exception:  # noqa: BLE001 - the text was already read; pictures are a bonus
+        return out
+    return out
 
 
 def _docx_text(data: bytes) -> str:
@@ -119,17 +164,32 @@ async def upload_ref(file: UploadFile = File(...), user: User = Depends(current_
     malware.scan(data, user.id)
     info = classify(file.filename or "upload", data)
     text = " ".join(info["text"].split())[:MAX_TEXT]  # collapse whitespace, cap length
-    if info["kind"] == "document" and len(text) < 20:
+    name = (file.filename or "upload")[:200]
+    pictures = []
+    if info["ext"] == "pdf":
+        room = MAX_FILES - 1 - db.query(ReferenceFile).filter(ReferenceFile.user_id == user.id).count()
+        pictures = pdf_pictures(data, max(0, min(MAX_PDF_PICTURES, room)))
+    if info["kind"] == "document" and len(text) < 20 and not pictures:
         raise HTTPException(400, "We couldn't find readable text in that document.")
-    rel = Path(str(user.id)) / "refs" / f"{uuid.uuid4().hex}.{info['ext']}"
+    r = _save(db, user, info["kind"], name, info["content_type"], info["ext"], data, text,
+              info.get("width", 0), info.get("height", 0))
+    stem = Path(name).stem[:120]
+    made = [_save(db, user, "image", f"{stem} · page {no}.jpg", "image/jpeg", "jpg", pic, words, w, h)
+            for pic, w, h, no, words in pictures]
+    db.commit()
+    return {**ref_out(r), "pictures": [ref_out(m) for m in made]}
+
+
+def _save(db: Session, user: User, kind: str, filename: str, ctype: str, ext: str, data: bytes, text: str,
+          width: int, height: int) -> ReferenceFile:
+    rel = Path(str(user.id)) / "refs" / f"{uuid.uuid4().hex}.{ext}"
     (UPLOADS / rel).parent.mkdir(parents=True, exist_ok=True)
     (UPLOADS / rel).write_bytes(data)
-    r = ReferenceFile(user_id=user.id, kind=info["kind"], filename=(file.filename or "upload")[:200],
-                      content_type=info["content_type"], path=str(rel), size=len(data), text=text,
-                      width=info.get("width", 0), height=info.get("height", 0))
+    r = ReferenceFile(user_id=user.id, kind=kind, filename=filename[:200], content_type=ctype, path=str(rel),
+                      size=len(data), text=text, width=width, height=height)
     db.add(r)
-    db.commit()
-    return ref_out(r)
+    db.flush()
+    return r
 
 
 @router.delete("/{rid}")
