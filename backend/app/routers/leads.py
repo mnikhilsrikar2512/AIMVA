@@ -5,7 +5,7 @@ from datetime import timedelta
 from typing import Literal, Optional
 
 import httpx
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, or_, select
@@ -420,9 +420,26 @@ def lead_view(db: Session, lead: Lead) -> dict:
             "booking": booking.booking_out(db, nxt) if nxt else None, "consents": consent.history(db, lead)}
 
 
+def with_translations(db: Session, bg, user: User, request: Request, view: dict) -> dict:
+    """Adds, next to every customer's words in the lead panel, those words in the language this person reads."""
+    from .. import owner_lang
+    lang = owner_lang.reading_language(getattr(request.state, "person", None) or user)
+    items = view.get("timeline") or []
+    texts = [view.get("message") or ""] + [i.get("body") or "" for i in items if i.get("kind") in ("whatsapp", "form", "ad", "created")]
+    tr = owner_lang.shown(db, bg, user.id, lang, texts)
+    wait = owner_lang.pending(texts, tr, lang)
+    for i in items:
+        if i.get("body") in tr and i.get("kind") in ("whatsapp", "form", "ad", "created"):
+            i["translation"] = tr[i["body"]]
+    view["translating"] = bool(wait)
+    view["message_translation"] = tr.get(view.get("message") or "")
+    return view
+
+
 @router.get("/{lead_id}")
-def get_lead(lead_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    return lead_view(db, _own(db, user, lead_id))
+def get_lead(lead_id: int, request: Request, bg: BackgroundTasks, user: User = Depends(current_user),
+             db: Session = Depends(get_db)):
+    return with_translations(db, bg, user, request, lead_view(db, _own(db, user, lead_id)))
 
 
 @router.get("/meta/languages")

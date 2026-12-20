@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from ..config import settings
 from ..provider_errors import refused
 from ..db import SessionLocal, get_db
-from .. import lead_quality, opt_out
+from .. import lead_quality, opt_out, owner_lang
 from ..lead_reply import wa_number, window_open
 from ..models import Integration, OptOut, User, WaMessage, WaScheduled, utcnow
 from ..security import current_user, decrypt_json
@@ -49,9 +49,16 @@ def conversations(user: User = Depends(current_user), db: Session = Depends(get_
 
 
 @router.get("/api/whatsapp/messages/{contact}")
-def messages(contact: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def messages(contact: str, request: Request, bg: BackgroundTasks, user: User = Depends(current_user),
+             db: Session = Depends(get_db)):
     q = select(WaMessage).where(WaMessage.user_id == user.id, WaMessage.contact == contact).order_by(WaMessage.id)
-    return [msg_out(m) for m in db.scalars(q)]
+    rows = list(db.scalars(q))
+    # What the customer wrote (and what AIMVA answered in their language), in the language this person reads.
+    lang = owner_lang.reading_language(getattr(request.state, "person", None) or user)
+    texts = [m.body for m in rows[-60:]]
+    tr = owner_lang.shown(db, bg, user.id, lang, texts)
+    wait = owner_lang.pending(texts, tr, lang)
+    return [{**msg_out(m), "translation": tr.get(m.body), "translating": m.body in wait} for m in rows]
 
 
 class SendIn(BaseModel):

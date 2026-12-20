@@ -32,13 +32,23 @@ def wa_link(phone: str, text: str) -> str:
     return f"https://wa.me/{digits}?text={quote(text)}" if len(digits) >= 11 else ""
 
 
-def _push_all(db: Session, s, who: str, lead: Lead, title: str = "") -> int:
+def _in_owner_language(db: Session, owner: User, text: str) -> str:
+    """The customer's words in the language the owner reads, or "" when they already read it (or no AI now)."""
+    from . import owner_lang
+    try:
+        return owner_lang.for_person(db, owner.id, owner_lang.project_language(db, owner), text or "") or ""
+    except Exception:  # an alert must go out even when translation can't
+        log.exception("Translating an alert failed")
+        return ""
+
+
+def _push_all(db: Session, s, who: str, lead: Lead, title: str = "", text: str = "") -> int:
     """A phone notification on every device the owner turned alerts on for. Devices that are gone are dropped."""
     from . import push
     subs = list((s.config or {}).get("push") or [])
     if not subs:
         return 0
-    body = json.dumps({"title": title or f"New lead: {who}", "body": (lead.message or SOURCE.get(lead.source, lead.source))[:140],
+    body = json.dumps({"title": title or f"New lead: {who}", "body": (text or lead.message or SOURCE.get(lead.source, lead.source))[:140],
                        "url": f"/app/leads?lead={lead.id}&reply=1", "tag": f"lead-{lead.id}"}).encode()
     keep, sent = [], 0
     for sub in subs:
@@ -72,7 +82,8 @@ def on_new_lead(db: Session, lead_id: int) -> bool:
     except HTTPException:
         return False
     who = lead.name or lead.phone or lead.email or "Someone"
-    _push_all(db, s, who, lead)
+    said = _in_owner_language(db, owner, lead.message[:400]) if lead.message else ""
+    _push_all(db, s, who, lead, text=said)
     if not (s.config or {}).get("email", True):
         return False
     first = (lead.name or "").split(" ")[0] or "there"
@@ -82,14 +93,15 @@ def on_new_lead(db: Session, lead_id: int) -> bool:
     src = SOURCE.get(lead.source, lead.source)
     lines = [f"{who} just asked through {src}.", ""]
     if lead.message:
-        lines += [f"“{lead.message[:400]}”", ""]
+        lines += [f"“{lead.message[:400]}”"] + ([f"In your language: {said}"] if said else []) + [""]
     lines += [x for x in (f"Phone: {lead.phone}" if lead.phone else "", f"Email: {lead.email}" if lead.email else "") if x]
     lines += ["", f"Reply on WhatsApp: {wa}" if wa else "", f"Open in AIMVA: {open_url}", "",
               "Leads answered in the first 5 minutes are far more likely to buy.",
               "Turn these emails off in AIMVA under Settings, Lead alerts."]
     btn = "display:inline-block;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:600;margin-right:8px"
     html = (f"<p style='font-size:16px'><b>{escape(who)}</b> just asked through {escape(src)}.</p>"
-            + (f"<blockquote style='margin:0 0 12px;padding:8px 12px;border-left:3px solid #f4a21c;color:#333'>{escape(lead.message[:400])}</blockquote>" if lead.message else "")
+            + (f"<blockquote style='margin:0 0 12px;padding:8px 12px;border-left:3px solid #f4a21c;color:#333'>{escape(lead.message[:400])}"
+               + (f"<br><span style='color:#555'>{escape(said)}</span>" if said else "") + "</blockquote>" if lead.message else "")
             + (f"<p style='color:#555'>{escape(lead.phone)}{' · ' + escape(lead.email) if lead.email else ''}</p>" if lead.phone else
                f"<p style='color:#555'>{escape(lead.email)}</p>" if lead.email else "")
             + (f"<a href='{escape(wa)}' style='{btn};background:#1f7a4d;color:#fff'>Reply on WhatsApp</a>" if wa else "")
@@ -110,16 +122,18 @@ def on_handoff(db: Session, lead: Lead, said: str) -> bool:
     if not owner or not s.enabled:
         return False
     who = lead.name or lead.phone or "A lead"
-    _push_all(db, s, who, lead, title=f"{who} wants to talk to you")
+    shown = _in_owner_language(db, owner, said[:400])
+    _push_all(db, s, who, lead, title=f"{who} wants to talk to you", text=shown or said)
     if not (s.config or {}).get("email", True):
         return False
     open_url = f"{settings.frontend_url}/app/leads?lead={lead.id}&reply=1"
     wa = wa_link(lead.phone, "")
     text = "\n".join(x for x in [
         f"{who} asked to talk to a person on WhatsApp, so AIMVA has stopped auto-replying to them for 24 hours.", "",
-        f"“{said[:400]}”", "", f"Reply on WhatsApp: {wa}" if wa else "", f"Open in AIMVA: {open_url}"] if x is not None)
+        f"“{said[:400]}”", f"In your language: {shown}" if shown else None, "", f"Reply on WhatsApp: {wa}" if wa else "", f"Open in AIMVA: {open_url}"] if x is not None)
     html = (f"<p style='font-size:16px'><b>{escape(who)}</b> asked to talk to a person on WhatsApp.</p>"
-            f"<blockquote style='margin:0 0 12px;padding:8px 12px;border-left:3px solid #f4a21c;color:#333'>{escape(said[:400])}</blockquote>"
+            f"<blockquote style='margin:0 0 12px;padding:8px 12px;border-left:3px solid #f4a21c;color:#333'>{escape(said[:400])}"
+            + (f"<br><span style='color:#555'>{escape(shown)}</span>" if shown else "") + "</blockquote>"
             "<p style='color:#555'>AIMVA has stopped auto-replying to them for 24 hours.</p>"
             f"<a href='{escape(open_url)}' style='display:inline-block;padding:10px 16px;border-radius:8px;text-decoration:none;"
             "font-weight:600;background:#0f2b2d;color:#fff'>Open in AIMVA</a>")
