@@ -56,7 +56,25 @@ def campaign_out(c: Campaign) -> dict:
             "daily_budget": c.daily_budget, "status": c.status, "creative": c.creative, "targeting": c.targeting,
             "lead_form": c.lead_form, "external_id": c.external_id, "spend": c.spend, "product_id": c.product_id, "started_on": c.started_on,
             "impressions": c.impressions, "clicks": c.clicks, "ctr": ctr, "created_at": c.created_at.isoformat(),
-            "meta_health": ((c.lead_form or {}).get("meta") or {}).get("health")}
+            "meta_health": ((c.lead_form or {}).get("meta") or {}).get("health"),
+            "meta_notes": ((c.lead_form or {}).get("meta") or {}).get("notes") or [],
+            "shown": shown_on_meta(c) if c.platform == "meta" else None}
+
+
+BUTTON = {"GET_QUOTE": "Get quote", "APPLY_NOW": "Apply now", "SUBSCRIBE": "Subscribe", "DOWNLOAD": "Download",
+          "GET_OFFER": "Get offer", "BOOK_NOW": "Book now", "SIGN_UP": "Sign up", "CONTACT_US": "Contact us",
+          "SHOP_NOW": "Shop now", "LEARN_MORE": "Learn more", "WHATSAPP_MESSAGE": "Send WhatsApp message"}
+
+
+def shown_on_meta(c: Campaign) -> dict:
+    """The headline, text and button exactly as the Meta ad carries them (hashtags added, the button Meta allows for
+    this kind of ad), so the preview matches what people will see."""
+    from .. import meta_ads
+    from ..hashtags import with_tags
+    cr = c.creative or {}
+    return {"headline": str(cr.get("headline") or c.name)[:255],
+            "text": with_tags(str(cr.get("text") or ""), cr.get("hashtags"))[:2000],
+            "button": BUTTON.get(meta_ads.cta_type(cr.get("cta", ""), meta_ads.destination(c)), "Learn more")}
 
 
 class CampaignIn(BaseModel):
@@ -123,13 +141,57 @@ class CampaignPatch(BaseModel):
     product_id: Optional[int] = Field(None, ge=0)  # 0 = unassign
 
 
+LIVE_FIXED = ("This ad is already on Meta, and Meta doesn't take changes to a running ad's words, picture, audience "
+              "or form from here, so they wouldn't reach it. The budget can still change. For other changes, pause "
+              "this one and make a new campaign.")
+_FORM_KEYS = ("fields", "privacy_url", "thank_you", "higher_intent", "call_back", "locale")
+
+
+def live_on_meta(c: Campaign) -> bool:
+    return bool(c.external_id) and c.platform == "meta"
+
+
+def fixed_part(c: Campaign) -> dict:
+    """What a launched Meta ad was made from and AIMVA can't send again: words, picture, audience, form, goal."""
+    lf = c.lead_form or {}
+    return {"creative": c.creative or {}, "targeting": c.targeting or {}, "objective": c.objective,
+            "form": {k: lf.get(k) for k in _FORM_KEYS}}
+
+
+def put_back(c: Campaign, before: dict) -> None:
+    c.creative, c.targeting, c.objective = before["creative"], before["targeting"], before["objective"]
+    c.lead_form = {**(c.lead_form or {}), **before["form"]}
+
+
+def send_budget(db: Session, user: User, c: Campaign, before_budget: float) -> None:
+    """A launched Meta campaign's new budget goes to its ad set, or the change is refused (AIMVA mustn't show a budget
+    Meta isn't spending). Callers roll back on the HTTPException."""
+    if not live_on_meta(c) or c.daily_budget == before_budget:
+        return
+    from .. import meta_ads
+    if c.daily_budget <= 0:
+        raise HTTPException(400, "A running ad needs a daily budget. To stop spending, pause it instead.")
+    try:
+        meta_ads.set_budget(c, oauth_access_token(db, user.id, "meta"))
+    except meta_ads.MetaError as e:
+        raise HTTPException(502, f"{e} Your budget stays as it was.")
+
+
+def _meta_status(token: str, c: Campaign, status: str) -> bool:
+    try:
+        r = httpx.post(f"{GRAPH}/{c.external_id}", data={"status": status.upper(), "access_token": token}, timeout=30)
+    except httpx.HTTPError:
+        return False
+    return r.status_code < 400
+
+
 @router.patch("/{cid}")
 def update_campaign(cid: int, body: CampaignPatch, user: User = Depends(current_user), db: Session = Depends(get_db),
                     req: Request = None):
     from .. import made
     c = _own(db, user, cid)
     before = made.snapshot("campaign", c)
-    before_budget = c.daily_budget
+    before_budget, before_fixed = c.daily_budget, fixed_part(c)
     changes = body.model_dump(exclude_none=True)
     if "product_id" in changes:
         changes["product_id"] = changes["product_id"] or None
@@ -141,19 +203,20 @@ def update_campaign(cid: int, body: CampaignPatch, user: User = Depends(current_
         changes["lead_form"] = keep_ids(c.lead_form, changes["lead_form"])
     for k, v in changes.items():
         setattr(c, k, v)
-    if c.external_id and c.platform == "meta" and "daily_budget" in changes and changes["daily_budget"] != before_budget:
-        from .. import meta_ads
-        try:
-            meta_ads.set_budget(c, oauth_access_token(db, user.id, "meta"))
-        except meta_ads.MetaError as e:
-            db.rollback()
-            raise HTTPException(502, f"{e} Your budget stays as it was.")
-    if c.external_id and c.platform == "meta" and body.status in ("active", "paused"):
-        token = oauth_access_token(db, user.id, "meta")
-        r = httpx.post(f"{GRAPH}/{c.external_id}", data={"status": body.status.upper(), "access_token": token}, timeout=30)
-        if r.status_code >= 400:  # before: ignored, so AIMVA said "paused" while Meta kept spending
-            db.rollback()
+    if live_on_meta(c) and fixed_part(c) != before_fixed:
+        db.rollback()
+        raise HTTPException(409, LIVE_FIXED)
+    try:
+        send_budget(db, user, c, before_budget)
+    except HTTPException:
+        db.rollback()
+        raise
+    if live_on_meta(c) and body.status in ("active", "paused"):
+        if not _meta_status(oauth_access_token(db, user.id, "meta"), c, body.status):
+            db.rollback()  # before: ignored, so AIMVA said "paused" while Meta kept spending
             raise HTTPException(502, "Meta didn't accept the change. Try again, or change it in Meta Ads Manager.")
+        from ..meta_health import after_switch
+        after_switch(c, body.status)
         if body.status == "paused":
             from ..meta_leads import mark_paused
             mark_paused(c)
@@ -370,8 +433,14 @@ def translate_campaign(cid: int, body: TranslateIn, user: User = Depends(current
     cr.update(dict(zip(keys, done)))
     lang = T.LANGUAGES[body.language]
     c = Campaign(user_id=user.id, platform=src.platform, name=f"{src.name} ({lang})"[:200], objective=src.objective,
-                 daily_budget=src.daily_budget, creative=cr, targeting=dict(src.targeting or {}), lead_form=dict(src.lead_form or {}),
+                 daily_budget=src.daily_budget, creative=cr, targeting=dict(src.targeting or {}), lead_form=_fresh_form(src.lead_form),
                  product_id=src.product_id)
     db.add(c)
     db.commit()
     return campaign_out(c)
+
+
+def _fresh_form(lf: Optional[dict]) -> dict:
+    """A copy's lead form: the questions, never the original's Meta ids. A copy that kept them would "launch" by
+    reusing the original's live campaign, and take its leads."""
+    return {k: v for k, v in (lf or {}).items() if k not in ("meta", "form_id", "variant_results")}

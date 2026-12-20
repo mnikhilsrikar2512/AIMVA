@@ -36,22 +36,30 @@ class PostError(Exception):
     pass
 
 
-def media_token(user_id: int, path: str) -> str:
-    return jwt.encode({"u": user_id, "f": path, "p": MEDIA_PURPOSE, "exp": int(time.time()) + MEDIA_TTL_S},
-                      settings.secret_key, "HS256")
+def media_token(user_id: int, path: str, fit: bool = False) -> str:
+    body = {"u": user_id, "f": path, "p": MEDIA_PURPOSE, "exp": int(time.time()) + MEDIA_TTL_S}
+    if fit:
+        body["fit"] = 1  # for Instagram: a picture outside its shapes is padded to the nearest one it takes
+    return jwt.encode(body, settings.secret_key, "HS256")
 
 
-def media_path(token: str) -> Optional[str]:
-    """The /api/files path a signed media link stands for, or None when it's wrong or expired."""
+def media_claims(token: str) -> Optional[dict]:
     try:
         d = jwt.decode(token, settings.secret_key, algorithms=["HS256"])
     except jwt.PyJWTError:
         return None
-    return d.get("f") if d.get("p") == MEDIA_PURPOSE else None
+    return d if d.get("p") == MEDIA_PURPOSE and d.get("f") else None
 
 
-def public_link(user_id: int, media_url: str) -> str:
-    return f"{settings.public_url.rstrip('/')}/api/public/media/{media_token(user_id, media_url[len('/api/files/'):])}"
+def media_path(token: str) -> Optional[str]:
+    """The /api/files path a signed media link stands for, or None when it's wrong or expired."""
+    d = media_claims(token)
+    return d.get("f") if d else None
+
+
+def public_link(user_id: int, media_url: str, fit: bool = False) -> str:
+    rel = media_url[len('/api/files/'):]
+    return f"{settings.public_url.rstrip('/')}/api/public/media/{media_token(user_id, rel, fit)}"
 
 
 def _transient(e: Exception) -> bool:
@@ -140,14 +148,16 @@ def publish(db: Session, post: SocialPost) -> None:
         post.status, post.error = "failed", str(e)[:500]
         db.commit()
         return
-    link = public_link(post.user_id, post.media_url)
     retry = False
     for t in post.targets or []:
         state = dict(results.get(t) or {})
         if state.get("id"):
             continue
+        link = public_link(post.user_id, post.media_url, fit=t == "instagram")
         try:
             state["id"] = _facebook(acct, post, link) if t == "facebook" else _instagram(acct, post, link, state)
+            if not state["id"]:
+                raise PostError("Meta didn't confirm the post. Check your page before trying again.")
             state.pop("error", None)
         except RuntimeError as e:
             state["error"], retry = str(e), True
@@ -166,6 +176,25 @@ def publish(db: Session, post: SocialPost) -> None:
                                                           if (results.get(t) or {}).get("error")), "")[:500]
     post.posted_at = utcnow() if done else None
     db.commit()
+    tell_owner(db, post)
+
+
+def tell_owner(db: Session, post: SocialPost) -> None:
+    """A post that didn't fully go out: the owner hears it, since a planned post fails while nobody is looking."""
+    if post.status not in ("failed", "partly"):
+        return
+    from .mailer import send_email
+    from .models import User
+    owner = db.get(User, post.user_id)
+    if not owner:
+        return
+    names = {"facebook": "Facebook", "instagram": "Instagram"}
+    done = [names[t] for t in post.targets if ((post.results or {}).get(t) or {}).get("id")]
+    head = f"Your post went to {' and '.join(done)}, but not everywhere." if done else "Your post didn't go out."
+    try:
+        send_email(owner.email, "Your post needs a look", f"{head}\n\n{post.error}\n\nOpen AIMVA: {settings.frontend_url}/app")
+    except Exception as e:  # noqa: BLE001  a failed email mustn't undo the post's state
+        log.warning("couldn't email owner about post %s: %s", post.id, e)
 
 
 def run(post_id: int) -> None:
@@ -191,6 +220,7 @@ def run(post_id: int) -> None:
                 post.error = (str(e) if isinstance(e, RuntimeError) else "Posting didn't finish. Try again.")[:500]
                 post.posted_at = utcnow() if done else None
                 db.commit()
+                tell_owner(db, post)
                 return
             post.status = "scheduled"  # the job retries; the next run picks up where this one stopped
             db.commit()

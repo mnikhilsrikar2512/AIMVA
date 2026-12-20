@@ -110,15 +110,47 @@ def get_version(vid: int, user: User = Depends(current_user), db: Session = Depe
 def restore(vid: int, req: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
     v = _version(db, user, vid)
     obj = _target(db, user, v.kind, v.ref_id)
+    live = v.kind == "campaign" and _live_before(obj)
     for k, val in v.data.items():
         if k in (SCRIPT_KEYS if v.kind == "call_script" else CAMPAIGN_KEYS):
             if k == "lead_form":
                 from .meta_ads import keep_ids
                 val = keep_ids(obj.lead_form, val)
             setattr(obj, k, val)
+    if live:
+        _live_after(db, user, obj, live, refuse=True)
     record(db, v.kind, obj, _person(req), note=f"Back to v{v.number}")
     db.commit()
     return _out(v.kind, obj)
+
+
+LIVE_FIXED_WHY = ("The ad is already on Meta, which doesn't take changes to a running ad's words, picture or audience "
+                  "from here. Only the budget changed. Pause it and make a new campaign for the rest.")
+
+
+def _live_before(c) -> Optional[dict]:
+    """For a campaign running on Meta: its budget and what Meta can't take again, before a change. Else None."""
+    from .routers.campaigns import fixed_part, live_on_meta
+    return {"budget": c.daily_budget, "fixed": fixed_part(c)} if live_on_meta(c) else None
+
+
+def _live_after(db: Session, user: User, c, before: dict, refuse: bool = False) -> bool:
+    """After a chat change or a restored version of a launched Meta campaign: send a new budget to Meta, and put back
+    what Meta can't take (or refuse the whole change when refuse). True when something was put back."""
+    from fastapi import HTTPException
+    from .routers.campaigns import LIVE_FIXED, fixed_part, put_back, send_budget
+    kept = fixed_part(c) != before["fixed"]
+    if kept and refuse:
+        db.rollback()
+        raise HTTPException(409, LIVE_FIXED)
+    if kept:
+        put_back(c, before["fixed"])
+    try:
+        send_budget(db, user, c, before["budget"])
+    except HTTPException:
+        db.rollback()
+        raise
+    return kept
 
 
 def _out(kind: str, obj) -> dict:
@@ -654,7 +686,10 @@ def change_campaign_route(cid: int, body: ChangeIn, req: Request, user: User = D
     c = _target(db, user, "campaign", cid)
     if not db.scalar(select(MadeVersion.id).where(MadeVersion.kind == "campaign", MadeVersion.ref_id == c.id)):
         record(db, "campaign", c, None, note="Before your changes")
+    live = _live_before(c)
     not_done = change_campaign(db, user, c, body.request)
+    if live and _live_after(db, user, c, live):
+        not_done = [*not_done, {"ask": body.request, "why": LIVE_FIXED_WHY}]
     record(db, "campaign", c, _person(req), request=body.request)
     db.commit()
     from .routers.campaigns import campaign_out

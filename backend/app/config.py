@@ -144,6 +144,8 @@ class Settings:
     # Meta's sandbox ad account, for trying real publishing without spending (docs/META_ADS.md). Developer use only:
     # scripts/meta_sandbox.py reads these; the app itself always uses each owner's own connected Meta account.
     meta_sandbox_token = _env("META_SANDBOX_ACCESS_TOKEN")
+    # Meta Ad Library API (app/ad_library.py): a user token from an identity-confirmed Meta account. Empty = off.
+    meta_ad_library_token = _env("META_AD_LIBRARY_TOKEN")
     meta_sandbox_ad_account = _env("META_SANDBOX_AD_ACCOUNT_ID")
     meta_sandbox_page = _env("META_SANDBOX_PAGE_ID")
     # Developer-only: scripts/google_ads_sandbox.py reads these to publish on a Google Ads test account. The app itself

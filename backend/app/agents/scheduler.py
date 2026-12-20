@@ -86,6 +86,12 @@ def tick(now=None) -> dict:
             out["meta_reconnect"] = meta_health.remind_tokens(now)
         except Exception:
             log.exception("Meta status check failed")
+        from .. import ad_library
+        try:  # what long-running ads for each customer trade do in Europe (weekly per trade; off without a token)
+            if settings.meta_ad_library_token:
+                out["ad_library"] = ad_library.refresh([i for (i,) in db.execute(select(User.industry).distinct()) if i], now)
+        except Exception:
+            log.exception("Ad Library refresh failed")
         from . import watch
         try:  # fresh spend and clicks for every live Meta ad (every 3 hours), then the spend guard (log-only)
             out["insights"] = watch.pull_all(now)

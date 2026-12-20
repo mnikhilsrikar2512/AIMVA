@@ -37,7 +37,9 @@ def pause_campaign(db: Session, c: Campaign) -> bool:
             if r.status_code >= 400:
                 log.warning("Meta pause for campaign %s returned %s", c.id, r.status_code)
                 return False
+            from .meta_health import after_switch
             from .meta_leads import mark_paused
+            after_switch(c, "paused")
             mark_paused(c)
         else:
             from . import ad_platforms

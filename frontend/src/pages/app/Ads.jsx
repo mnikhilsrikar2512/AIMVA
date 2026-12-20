@@ -27,14 +27,16 @@ const FIELD_LABEL = { full_name: "Name", email: "Email", phone_number: "Phone", 
 const rupees = (n) => `₹${Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
 
 /** A setting shown as plain words that becomes a text box when clicked. */
-function Setting({ label, value, shown, onSave, type = "text", placeholder, multiline = false }) {
+function Setting({ label, value, shown, onSave, type = "text", placeholder, multiline = false, locked = false }) {
   const [draft, setDraft] = useState(null);
   const save = () => { const v = (draft ?? "").trim(); setDraft(null); if (v !== String(value ?? "")) onSave(v); };
   return (
     <div className="grid grid-cols-[9rem_1fr] items-start gap-3 border-b border-line py-2.5 text-sm">
       <dt className="pt-1 text-muted">{label}</dt>
       <dd className="min-w-0">
-        {draft !== null && multiline ? (
+        {locked ? (  // live on Meta: what it shows is what's running, and a change wouldn't reach it
+          <p className={cx("whitespace-pre-wrap px-2 py-1", value ? "text-strong" : "text-muted")}>{shown ?? (value || placeholder || "—")}</p>
+        ) : draft !== null && multiline ? (
           <textarea autoFocus aria-label={label} value={draft} placeholder={placeholder} onChange={(e) => setDraft(e.target.value)} onBlur={save}
             rows={Math.min(5, Math.max(2, draft.split("\n").length + 1))}
             onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); save(); } if (e.key === "Escape") setDraft(null); }}
@@ -229,6 +231,9 @@ export default function Ads() {
   }
 
   const t = sel?.targeting || {}, cr = sel?.creative || {};
+  const locked = platform === "meta" && !!sel?.external_id;  // Meta takes only budget changes for a launched ad
+  // The preview shows the words and button exactly as Meta carries them (hashtags added, the button Meta allows).
+  const shownCr = platform === "meta" && sel?.shown ? { ...cr, headline: sel.shown.headline, text: sel.shown.text || cr.text, cta: sel.shown.button } : cr;
   const connected = !!integ?.connected;
   const toolbar = (
     <>
@@ -267,44 +272,44 @@ export default function Ads() {
       }>
         {sel && (
           <div className="grid gap-8 xl:grid-cols-[300px_minmax(0,1fr)]">
-            <div className="order-2 xl:order-1"><AdPlacements creative={cr} platform={platform} still {...preview} /></div>
+            <div className="order-2 xl:order-1"><AdPlacements creative={shownCr} platform={platform} still {...preview} /></div>
             <dl className="order-1 max-w-2xl border-t border-line xl:order-2">
               <Setting label="Budget" type="number" value={sel.daily_budget} shown={`${rupees(sel.daily_budget)} a day · about ${rupees(sel.daily_budget * 30)} a month`}
                 onSave={(v) => { const n = Number(v); if (n >= 0) save({ daily_budget: n }); }} />
-              <Setting label="Where" value={t.locations ? `${t.radius_km ? `${t.radius_km} km around ` : ""}${placeNames(t.locations)}` : ""} placeholder="A city or area, like “8 km around Kukatpally”"
+              <Setting locked={locked} label="Where" value={t.locations ? `${t.radius_km ? `${t.radius_km} km around ` : ""}${placeNames(t.locations)}` : ""} placeholder="A city or area, like “8 km around Kukatpally”"
                 onSave={(v) => { const m = v.match(/^\s*(\d{1,3})\s*km\s*(?:around|of|from)?\s*(.*)$/i); setTarget(m ? { radius_km: Number(m[1]), locations: m[2].trim() } : { radius_km: 0, locations: v }); }} />
               <div className="grid grid-cols-[9rem_1fr] items-center gap-3 border-b border-line py-2.5 text-sm">
                 <dt className="text-muted">Shown to</dt>
                 <dd className="flex gap-1.5" role="radiogroup" aria-label="Shown to">
                   {[["Everyone", []], ["Women", [2]], ["Men", [1]]].map(([l, g]) => {
                     const on = JSON.stringify(t.genders || []) === JSON.stringify(g);
-                    return <button key={l} type="button" role="radio" aria-checked={on} onClick={() => !on && setTarget({ genders: g })}
+                    return <button key={l} type="button" role="radio" aria-checked={on} disabled={locked && !on} onClick={() => !on && !locked && setTarget({ genders: g })}
                       className={cx("h-7 rounded-full px-3 text-sm", on ? "bg-accent-soft font-medium text-brand ring-1 ring-brand" : "text-ink ring-1 ring-line hover:ring-line-strong")}>{l}</button>;
                   })}
                 </dd>
               </div>
-              <Setting label="Who" value={t.interests} placeholder="Anyone" onSave={(v) => setTarget({ interests: v })} />
-              <Setting label="Ages" value={`${t.age_min || 18}-${t.age_max || 65}`} shown={`${t.age_min || 18} to ${t.age_max || 65}`}
+              <Setting locked={locked} label="Who" value={t.interests} placeholder="Anyone" onSave={(v) => setTarget({ interests: v })} />
+              <Setting locked={locked} label="Ages" value={`${t.age_min || 18}-${t.age_max || 65}`} shown={`${t.age_min || 18} to ${t.age_max || 65}`}
                 onSave={(v) => { const m = v.match(/(\d{2})\D+(\d{2})/); if (m) setTarget({ age_min: Number(m[1]), age_max: Number(m[2]) }); }} />
-              <Setting label="Headline" value={cr.headline} onSave={setCreative("headline")} />
+              <Setting locked={locked} label="Headline" value={cr.headline} onSave={setCreative("headline")} />
               {platform === "meta" && !cr.video_url && (
-                <Setting label="Other headlines" multiline value={(cr.headlines || []).join("\n")} placeholder="Up to 4 more, one per line. The ad tries each and keeps the best."
+                <Setting locked={locked} label="Other headlines" multiline value={(cr.headlines || []).join("\n")} placeholder="Up to 4 more, one per line. The ad tries each and keeps the best."
                   onSave={(v) => save({ creative: { ...cr, headlines: v.split(/\n|;/).map((h) => h.trim()).filter(Boolean).slice(0, 4) } })} />
               )}
-              <Setting label="Text" value={cr.text} onSave={setCreative("text")} />
+              <Setting locked={locked} label="Text" value={cr.text} onSave={setCreative("text")} />
               {platform === "meta" && (
-                <Setting label="Hashtags" value={(cr.hashtags || []).join(" ")} placeholder="Added for you at launch"
+                <Setting locked={locked} label="Hashtags" value={(cr.hashtags || []).join(" ")} placeholder="Added for you at launch"
                   onSave={(v) => save({ creative: { ...cr, hashtags: v.split(/[\s,]+/).map((h) => h.replace(/^#*/, "")).filter(Boolean).slice(0, 8).map((h) => `#${h}`) } })} />
               )}
               {platform === "google" && (
-                <Setting label="Search words" value={(cr.keywords || []).join(", ")} placeholder="Added for you at launch"
+                <Setting locked={locked} label="Search words" value={(cr.keywords || []).join(", ")} placeholder="Added for you at launch"
                   onSave={(v) => save({ creative: { ...cr, keywords: v.split(",").map((k) => k.trim()).filter(Boolean).slice(0, 20) } })} />
               )}
-              <Setting label="Button" value={cr.cta} onSave={setCreative("cta")} />
+              <Setting locked={locked} label="Button" value={cr.cta} shown={platform === "meta" && sel.shown ? sel.shown.button : undefined} onSave={setCreative("cta")} />
               <div className="grid grid-cols-[9rem_1fr] gap-3 border-b border-line py-2.5 text-sm">
                 <dt className="text-muted">Sends people to</dt>
                 <dd className="px-2 text-strong">{cr.destination === "whatsapp" ? "Your WhatsApp" : cr.link ? <a href={cr.link} target="_blank" rel="noreferrer" className="text-brand hover:underline">Your page</a>
-                  : sites.some((s) => s.published)
+                  : !locked && sites.some((s) => s.published)
                     // A live page exists but this ad isn't pointed at one yet (publishing would refuse): pick it here.
                     ? <select className="h-8 rounded-md bg-transparent text-sm text-brand hover:bg-surface-2 focus:bg-surface-2 focus:outline-none" value="" aria-label="Page this ad sends people to"
                         onChange={(e) => { const s = sites.find((x) => String(x.id) === e.target.value); if (s) save({ creative: { ...cr, link: `${s.deploy_url || s.url}?aimva_c=${sel.id}` } }); }}>
@@ -324,10 +329,10 @@ export default function Ads() {
                     <span className="text-strong">{sel.lead_form?.call_back
                       ? "The form asks “Can we call you back?” and your assistant calls those who say yes"
                       : "Off: leads get a WhatsApp message, no call"}</span>
-                    <button type="button" className="text-xs font-medium text-brand hover:underline"
+                    {!locked && <button type="button" className="text-xs font-medium text-brand hover:underline"
                       onClick={() => save({ lead_form: { ...(sel.lead_form || {}), call_back: !sel.lead_form?.call_back } })}>
                       {sel.lead_form?.call_back ? "Turn off" : "Turn on"}
-                    </button>
+                    </button>}
                   </dd>
                 </div>
               )}
@@ -338,9 +343,9 @@ export default function Ads() {
                     <span className="text-strong">{t.widen
                       ? "On: your area stays, and ads can also reach people outside the ages and interests you picked if they are likely to reply"
                       : "Off: ads show only to the ages and interests you picked"}</span>
-                    <button type="button" className="text-xs font-medium text-brand hover:underline" onClick={() => setTarget({ widen: !t.widen })}>
+                    {!locked && <button type="button" className="text-xs font-medium text-brand hover:underline" onClick={() => setTarget({ widen: !t.widen })}>
                       {t.widen ? "Turn off" : "Turn on"}
-                    </button>
+                    </button>}
                   </dd>
                 </div>
               )}
@@ -363,8 +368,12 @@ export default function Ads() {
                   <dd className="px-2"><video src={cr.video_url} controls className="max-h-40 rounded-md bg-strong" /></dd>
                 </div>
               )}
-              {sel.meta_health && sel.meta_health.state !== "ok" && (
-                <p className={cx("border-b border-line py-3 text-sm", ["rejected", "payment", "account_disabled", "issues"].includes(sel.meta_health.state) ? "text-danger" : "text-muted")}>
+              {sel.meta_notes?.length > 0 && (  // what Meta changed from the settings above when it was launched
+                <p className="border-b border-line py-3 text-sm text-muted">{sel.meta_notes.join(" ")}</p>
+              )}
+              {locked && <p className="border-b border-line py-3 text-sm text-muted">Live on Meta: only the budget can change here. For other changes, pause it and make a new campaign.</p>}
+              {sel.meta_health && !["ok", "paused"].includes(sel.meta_health.state) && (
+                <p className={cx("border-b border-line py-3 text-sm", ["rejected", "payment", "account_disabled", "issues", "deleted_on_meta"].includes(sel.meta_health.state) ? "text-danger" : "text-muted")}>
                   <b className="font-medium">{sel.meta_health.label}.</b> {sel.meta_health.why}
                 </p>
               )}

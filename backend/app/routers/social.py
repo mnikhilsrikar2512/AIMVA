@@ -1,4 +1,5 @@
 """Posts to the owner's Facebook page and Instagram (app/social.py does the posting)."""
+import re
 from datetime import datetime, timedelta
 from typing import List, Literal, Optional
 
@@ -18,6 +19,8 @@ from .whatsapp import _to_utc
 router = APIRouter(tags=["social"])
 
 MAX_AHEAD = timedelta(days=60)
+IG_MAX_TAGS = 30
+IG_SHAPES = (4 / 5, 1.91)  # the tallest and widest feed pictures Instagram accepts (width / height)
 VIDEO = (".mp4", ".mov", ".webm")
 
 
@@ -49,6 +52,8 @@ def create_post(body: PostIn, bg: BackgroundTasks, user: User = Depends(current_
     _own_file(user, body.media_url)
     if "instagram" in body.targets and body.media_url.lower().endswith(".webm"):
         raise HTTPException(400, "Instagram only takes MP4 or MOV videos. Post this one to Facebook, or make the video again.")
+    if "instagram" in body.targets and len(re.findall(r"#\w", body.caption)) > IG_MAX_TAGS:
+        raise HTTPException(400, f"Instagram takes at most {IG_MAX_TAGS} hashtags. Remove a few and post again.")
     now = utcnow()
     post_at = _to_utc(body.post_at) if body.post_at else now
     if post_at < now - timedelta(minutes=1):
@@ -81,6 +86,11 @@ def cancel_post(pid: int, user: User = Depends(current_user), db: Session = Depe
         raise HTTPException(404, "Post not found.")
     if not r.rowcount:
         raise HTTPException(409, f"This post is already {p.status}.")
+    done = [t for t in p.targets if ((p.results or {}).get(t) or {}).get("id")]
+    if done:  # stopped between retries: part of it is already out, so "cancelled" would be wrong
+        p.status, p.error = "partly", f"You stopped it after it went to {' and '.join(done)}."
+        p.posted_at = p.posted_at or utcnow()
+        db.commit()
     return post_out(p)
 
 
@@ -97,17 +107,22 @@ def caption(user: User = Depends(current_user)):
 @router.get("/api/public/media/{token}")
 def public_media(token: str):
     """Signed, short-lived link Meta fetches a post's picture or video from. Nothing else is reachable here."""
-    rel = social.media_path(token)
+    claims = social.media_claims(token) or {}
+    rel = claims.get("f")
     f = (UPLOADS / rel).resolve() if rel else None
     if not f or UPLOADS.resolve() not in f.parents or not f.is_file():
         raise HTTPException(404)
     headers = {"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"}
-    if f.suffix.lower() in (".png", ".webp", ".gif"):  # Instagram only takes JPEG pictures
-        return Response(_as_jpeg(f), media_type="image/jpeg", headers=headers)
+    fit = bool(claims.get("fit")) and f.suffix.lower() in (".png", ".webp", ".gif", ".jpg", ".jpeg")
+    if fit or f.suffix.lower() in (".png", ".webp", ".gif"):  # Instagram only takes JPEG pictures
+        try:
+            return Response(_as_jpeg(f, fit), media_type="image/jpeg", headers=headers)
+        except OSError:  # a picture Pillow can't read: send it as it is and let Meta say what it thinks
+            pass
     return FileResponse(f, headers=headers)
 
 
-def _as_jpeg(f) -> bytes:
+def _as_jpeg(f, fit: bool = False) -> bytes:
     import io
     from PIL import Image
     img = Image.open(f)
@@ -117,6 +132,26 @@ def _as_jpeg(f) -> bytes:
         flat = Image.new("RGB", img.size, (255, 255, 255))
         flat.paste(img, mask=img.getchannel("A"))
         img = flat
+    if fit:
+        img = _ig_shape(img.convert("RGB"))
     buf = io.BytesIO()
     img.convert("RGB").save(buf, "JPEG", quality=92)
     return buf.getvalue()
+
+
+def _ig_shape(img):
+    """A picture taller than 4:5 or wider than 1.91:1 padded to that shape (Instagram refuses others), in the
+    picture's own edge colour so the bars read as part of it. Nothing is cut off."""
+    from PIL import Image, ImageStat
+    w, h = img.size
+    tall, wide = IG_SHAPES
+    if w / h < tall:
+        size = (round(h * tall), h)
+    elif w / h > wide:
+        size = (w, round(w / wide))
+    else:
+        return img
+    edge = img.crop((0, 0, w, max(1, h // 40))) if size[1] > h else img.crop((0, 0, max(1, w // 40), h))
+    out = Image.new("RGB", size, tuple(int(v) for v in ImageStat.Stat(edge).mean[:3]))
+    out.paste(img, ((size[0] - w) // 2, (size[1] - h) // 2))
+    return out
