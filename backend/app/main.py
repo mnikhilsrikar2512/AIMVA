@@ -64,6 +64,8 @@ from .alerts import router as alerts_router  # noqa: E402
 app.include_router(alerts_router)
 from .billing import router as billing_router  # noqa: E402
 app.include_router(billing_router)
+from .usage import router as usage_router  # noqa: E402
+app.include_router(usage_router)
 from .workspaces import router as workspaces_router  # noqa: E402
 app.include_router(workspaces_router)
 from .account import router as account_router  # noqa: E402
@@ -128,6 +130,8 @@ OWNER_PATHS = ("/api/providers", "/api/admin", "/api/integrations/fal", "/api/in
 async def discreet_http_errors(request: Request, exc: StarletteHTTPException):
     """No error a customer sees names a supplier, a model or a server setting; the real text goes to the log."""
     path = request.url.path
+    if getattr(exc, "limit", None):  # usage.LimitReached: owner-written words plus when more opens up
+        return JSONResponse({"detail": exc.detail, "limit": exc.limit}, status_code=exc.status_code, headers=exc.headers)
     try:  # the request's session may be closed by now; a detached user can't always be read
         person = getattr(request.state, "person", None)
         owner = bool(person and (person.email or "").lower() in settings.admin_emails)

@@ -88,3 +88,43 @@ def test_projects_share_one_cap(auth_client, mock_http, db, monkeypatch):
     assert ws.status_code == 200, ws.text
     assert auth_client.post(f"/api/workspaces/{ws.json()['id']}/switch").status_code == 200
     assert auth_client.post("/api/content/image", json={"prompt": "chai", "smart_prompt": False}).status_code == 429
+
+
+def test_usage_shows_each_meter_and_warns_before_the_cap(auth_client, mock_http, db, monkeypatch):
+    _google(monkeypatch)
+    monkeypatch.setenv("USAGE_CAP_IMAGES_DAY", "5")
+    mock_http.post(IMAGEN_URL).respond(json=imagen_answer())
+    r = auth_client.get("/api/usage")
+    assert r.status_code == 200, r.text
+    pics = {m["meter"]: m for m in r.json()["meters"]}["images"]
+    assert pics["used"] == 0 and pics["limit"] == 5 and pics["level"] == "ok" and pics["window"] == "day"
+    assert {m["meter"] for m in r.json()["meters"]} == {"images", "videos", "voice_minutes"}
+    for _ in range(4):
+        assert auth_client.post("/api/content/image", json={"prompt": "chai", "smart_prompt": False}).status_code == 200
+    pics = {m["meter"]: m for m in auth_client.get("/api/usage").json()["meters"]}["images"]
+    assert pics["left"] == 1 and pics["pct"] == 80 and pics["level"] == "low" and pics["resets_at"].endswith("Z")
+    assert auth_client.post("/api/content/image", json={"prompt": "chai", "smart_prompt": False}).status_code == 200
+    pics = {m["meter"]: m for m in auth_client.get("/api/usage").json()["meters"]}["images"]
+    assert pics["level"] == "out" and pics["resets_at"]
+    assert {o["window"] for o in pics["others"]} == {"month"}
+
+
+def test_a_stopped_request_says_when_more_opens_up(auth_client, mock_http, db, monkeypatch):
+    _google(monkeypatch)
+    monkeypatch.setenv("USAGE_CAP_IMAGES_DAY", "1")
+    mock_http.post(IMAGEN_URL).respond(json=imagen_answer())
+    assert auth_client.post("/api/content/image", json={"prompt": "chai", "smart_prompt": False}).status_code == 200
+    r = auth_client.post("/api/content/image", json={"prompt": "chai", "smart_prompt": False})
+    assert r.status_code == 429
+    limit = r.json()["limit"]
+    assert limit["meter"] == "images" and limit["window"] == "day" and limit["level"] == "out" and limit["resets_at"]
+    assert 0 < int(r.headers["Retry-After"]) <= 24 * 3600
+
+
+def test_the_plan_limit_is_shown_once_enforced(auth_client, db, monkeypatch):
+    from app import billing
+    monkeypatch.setenv("BILLING_ENFORCE", "true")
+    monkeypatch.setitem(billing.PLANS["trial"]["limits"], "videos", 2)
+    vids = {m["meter"]: m for m in auth_client.get("/api/usage").json()["meters"]}["videos"]
+    assert vids["window"] == "trial" and vids["limit"] == 2 and vids["resets_at"] is None
+    assert auth_client.get("/api/usage").json()["trial_days_left"] is not None

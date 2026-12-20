@@ -5,6 +5,7 @@ import { ArrowRight, FileText, Paperclip, Sparkles, X } from "lucide-react";
 import { get } from "../lib/api";
 import { Button, cx } from "./ui";
 import { Mascot, stageSize } from "./Mascot";
+import { LimitStage, UsageNote, useLimitReached } from "./Usage";
 import { ACCEPT_ALL, ACCEPT_IMAGES, useReferenceUpload } from "./References";
 import { StyleChip, StyleMenu, slashAt, useStyleMenu, useStyles } from "./StylePicker";
 
@@ -44,7 +45,10 @@ export function useModulePrompt(key, given) {
  * `styles`: "image" or "video" adds the look picker ("/" in the box, or the style button); the pick goes to
  * onSubmit(prompt, refs, styleId).
  */
-export function ModulePrompt({ moduleKey, given, outcome, submitLabel, onSubmit, busy, secondary, className, disabled, note, minH, attach = "all", styles }) {
+export function ModulePrompt({ moduleKey, given, outcome, submitLabel, onSubmit, busy, secondary, className, disabled: off, note, minH, attach = "all", styles, meter }) {
+  // A reached limit (pictures, videos) takes the stage: no asking for work that would only be refused.
+  const stopped = useLimitReached(meter) && !busy;
+  const disabled = off || stopped;
   const [{ prompt, line, loading }, setPrompt] = useModulePrompt(moduleKey, given);
   const [refs, setRefs] = useState([]);
   const [uploading, upload] = useReferenceUpload((r) => setRefs((all) => [...all, r]));
@@ -105,6 +109,7 @@ export function ModulePrompt({ moduleKey, given, outcome, submitLabel, onSubmit,
     <form onSubmit={submit} className={cx("mx-auto flex max-w-3xl flex-col", minH || "min-h-[calc(100dvh-8rem)] md:min-h-[calc(100dvh-9.5rem)]", className)}>
       {/* He stands centre stage in the empty space above the box (owner 2026-11-23: "is there any better placement"),
           and shows his work there: a "Making it..." screen while busy, a coin burst when it's done. */}
+      {stopped ? <div className="flex flex-1 flex-col items-center justify-center pb-5"><LimitStage meter={meter} /></div> : (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 pb-5 text-center">
         <Mascot stage watch={!busy && !done} mood={busy ? "busy" : done ? "cheer" : "idle"} size={stageSize(200, 130)} />
         <p className="max-w-md text-body-lg leading-relaxed text-ink" role={busy || done ? "status" : undefined}>
@@ -113,10 +118,11 @@ export function ModulePrompt({ moduleKey, given, outcome, submitLabel, onSubmit,
         {note && <p role="status" className="text-sm text-warm">{note}</p>}
         {secondary && <div className="text-sm">{secondary}</div>}
       </div>
+      )}
       <div className="sticky bottom-2 z-10 rounded-[14px] bg-surface shadow-lg ring-1 ring-field focus-within:ring-2 focus-within:ring-brand/50 md:bottom-4">
         {menu.open && <StyleMenu id="look-menu" items={menu.items} active={menu.active} onPick={pickLook} onHover={menu.setActive} />}
         <textarea ref={ref} rows={2} className="block max-h-48 w-full resize-none rounded-t-[14px] bg-transparent px-4 py-3.5 text-base text-strong placeholder:text-muted focus:outline-none [field-sizing:content]"
-          value={prompt} onChange={typed} maxLength={1000} disabled={busy || loading} aria-label="What should it make?"
+          value={prompt} onChange={typed} maxLength={1000} disabled={busy || loading || stopped} aria-label="What should it make?"
           placeholder={loading ? "" : styles ? "Say what you want, the way you'd tell a friend. Type / for a style." : "Say what you want, the way you'd tell a friend."}
           aria-controls={menu.open ? "look-menu" : undefined} aria-expanded={styles ? menu.open : undefined}
           aria-activedescendant={menu.open && menu.items[menu.active] ? `look-menu-${menu.items[menu.active].id}` : undefined}
@@ -153,6 +159,7 @@ export function ModulePrompt({ moduleKey, given, outcome, submitLabel, onSubmit,
             </Button>
           )}
           <span className="mr-auto hidden text-xs text-muted sm:block">{attach ? "Attach a picture or document · " : ""}Enter to send</span>
+          <UsageNote meter={meter} />
           <Button type="submit" variant="accent" busy={busy} disabled={!prompt.trim() || loading || disabled || uploading}>{submitLabel} <ArrowRight className="size-4" /></Button>
         </div>
       </div>
