@@ -186,7 +186,7 @@ export default function ImageGen() {
       <div>
         <PageHeader title="Pictures" />
         {hiddenUpload}
-        <ModulePrompt moduleKey="pictures" given={given.current} busy={!!making} submitLabel="Make" onSubmit={make} attach="images" styles="image"
+        <ModulePrompt moduleKey="pictures" given={given.current} busy={!!making} submitLabel="Make" meter="images" onSubmit={make} attach="images" styles="image"
           disabled={optsLoading} note={failed}
           outcome="You'll get pictures in your colours, ready for posts, ads and your page."
           secondary={<span className="flex flex-wrap gap-x-5 gap-y-2">

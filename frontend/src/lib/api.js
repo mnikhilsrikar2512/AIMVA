@@ -1,4 +1,5 @@
 import { cueMascot } from "./cue";
+import { limitMessage } from "./limits";
 // Thin fetch wrapper: same-origin /api (Vite proxies to FastAPI in dev), cookie session.
 export class ApiError extends Error {
   constructor(message, status, data) {
@@ -33,17 +34,25 @@ export function api(path, opts = {}) {
   if (method === "GET" || opts.form) return watched(request(path, opts), false);
   const key = `${method} ${path} ${opts.body === undefined ? "" : JSON.stringify(opts.body)}`;
   if (inflight.has(key)) return inflight.get(key);
-  const p = watched(request(path, opts), true).finally(() => inflight.delete(key));
+  const p = watched(request(path, opts), true).then((d) => { if (METERED.test(path)) usageChanged(); return d; })
+    .finally(() => inflight.delete(key));
   inflight.set(key, p);
   return p;
 }
+
+// Work that counts toward the pictures, videos or call-minutes limits: the usage shown on screen refreshes after it.
+const METERED = /^\/api\/(content\/(image|video)|voice\/(agents\/\d+\/calls|calls\/\d+\/end))/;
+const usageChanged = (limit = null) => window.dispatchEvent(new CustomEvent("aimva:usage", { detail: { limit } }));
 
 // The mascot mirrors what the app is doing: busy while a change is saving, cheer when it lands, sorry when it fails.
 function watched(promise, change) {
   if (change) cueMascot("busy", "Working on it…");
   return promise.then(
     (data) => { if (change) cueMascot("cheer", "Done!", 2500); return data; },
-    (e) => { cueMascot("sorry", String(e?.message || "That didn't work.").slice(0, 90), 5000); throw e; },
+    (e) => {  // a limit isn't a mistake: he rests until it opens up instead of looking sorry
+      cueMascot(e?.data?.limit ? "sit" : "sorry", String(e?.message || "That didn't work.").slice(0, 90), 5000);
+      throw e;
+    },
   );
 }
 
@@ -67,6 +76,11 @@ async function request(path, { method = "GET", body, form } = {}) {
     // Removed from a client's workspace: the app frame switches back to the person's own account.
     if (res.status === 403 && /access to that workspace/i.test(String(data.detail || ""))) {
       window.dispatchEvent(new CustomEvent("aimva:workspace-lost"));
+    }
+    // A usage limit stopped it: say when more opens up, in the owner's own time zone, and let the screens catch up.
+    if (data.limit && (res.status === 429 || res.status === 402)) {
+      usageChanged(data.limit);
+      throw new ApiError(limitMessage(data.limit) || plainError(data.detail, res.status), res.status, data);
     }
     throw new ApiError(plainError(data.detail, res.status), res.status, data);
   }

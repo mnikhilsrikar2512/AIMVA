@@ -16,6 +16,9 @@ import { api, get, patch, post, put } from "../../lib/api";
 import { timeAgo, useAction, useApi } from "../../lib/hooks";
 import { speakWithPulse } from "../../lib/audio";
 import { CallNotes, callHeadline } from "../../components/CallNotes";
+import { LimitStage, UsageNote, useLimitReached } from "../../components/Usage";
+import { useMeter } from "../../lib/usage";
+import { limitWords } from "../../lib/limits";
 
 const SpeechRecognition = typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition);
 const CanRecord = typeof window !== "undefined" && !!window.MediaRecorder && !!navigator.mediaDevices?.getUserMedia;
@@ -319,6 +322,7 @@ function TestCall({ agent, onEnded }) {
     }
   };
   const [kind, setKind] = useState("new_lead");
+  const minutesOut = useLimitReached("voice_minutes");
   const types = agent.call_types || {};
   const start = () => run(async () => {
     const d = await post(`/api/voice/agents/${agent.id}/calls`, { kind, incoming: kind === "inbound" });
@@ -347,6 +351,7 @@ function TestCall({ agent, onEnded }) {
     callRef.current = c; setCall(c); setState("ended"); onEnded?.();
   });
 
+  if (!call && minutesOut) return <div className="py-6"><LimitStage meter="voice_minutes" compact /></div>;
   if (!call) {
     return (
       <div className="flex flex-col items-center py-6 text-center">
@@ -360,6 +365,7 @@ function TestCall({ agent, onEnded }) {
           </select>
           <Button busy={busy} onClick={start}>{kind === "inbound" ? <PhoneIncoming className="size-4" /> : <Phone className="size-4" />} Start the call</Button>
         </div>
+        <UsageNote meter="voice_minutes" className="mt-3" />
       </div>
     );
   }
@@ -393,6 +399,18 @@ function TestCall({ agent, onEnded }) {
         </form>
       ) : <Button className="mt-3 self-center" variant="ghost" onClick={() => { setCall(null); callRef.current = null; setMessages([]); setState("idle"); }}>Practise again</Button>}
     </div>
+  );
+}
+
+/** Call minutes at their limit: calls (real and practice) wait until more open up. One line, with the way out. */
+function CallsPaused() {
+  const m = useMeter("voice_minutes");
+  if (m?.level !== "out") return <UsageNote meter="voice_minutes" className="mb-4" />;
+  return (
+    <p className="mb-4 text-sm text-warm" role="status">
+      {limitWords(m).line} {m.window === "day" || m.window === "month" ? "Calls wait until then." : "Calls wait until you choose a plan."}{" "}
+      <Link to="/app/settings?tab=usage" className="font-medium text-brand hover:underline">See usage</Link>
+    </p>
   );
 }
 
@@ -496,6 +514,7 @@ export default function VoiceAgent() {
       }>
         {agent && (
           <div className="max-w-2xl">
+            <CallsPaused />
             <IncomingCalls phoneLine={phoneLine} />
             {!phoneLine && (
               <p className="mb-6 text-sm text-muted">

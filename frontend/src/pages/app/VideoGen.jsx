@@ -234,7 +234,7 @@ export default function VideoGen() {
     return (
       <div>
         <PageHeader title="Videos" />
-        <ModulePrompt moduleKey="videos" given={given.current} busy={busy} submitLabel="Make" onSubmit={make} attach="images" styles="video" disabled={optsLoading}
+        <ModulePrompt moduleKey="videos" given={given.current} busy={busy} submitLabel="Make" meter="videos" onSubmit={make} attach="images" styles="video" disabled={optsLoading}
           outcome="You'll get a short video with sound. It takes a few minutes, and you can leave this page."
           secondary={assets.length > 0 && <button type="button" className="font-medium text-brand hover:underline" onClick={() => setView(sel ? "work" : "all")}>Back to my videos</button>} />
         {advanced}

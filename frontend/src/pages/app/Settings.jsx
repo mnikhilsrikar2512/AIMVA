@@ -13,6 +13,8 @@ import { useOnboarding, useProjectsContext } from "../../components/AppLayout";
 const ProvidersPanel = lazy(() => import("../../components/ProvidersPanel"));
 import { TeamPanel } from "../../components/Team";
 import { PlanPicker } from "../../components/PlanPicker";
+import { UsageMeters } from "../../components/Usage";
+import { refreshUsage } from "../../lib/usage";
 import { AgentSwitch } from "../../components/Agents";
 import { connectWhatsAppOneTap, prepareWhatsAppOneTap } from "../../lib/whatsappOneTap";
 import { currentDevice, needsInstall, pushSupported, turnOffPhoneAlerts, turnOnPhoneAlerts } from "../../lib/push";
@@ -121,37 +123,46 @@ function YourData() {
   );
 }
 
-/** One plain line about the plan, and this month's pictures, videos and call minutes (layman walkthrough 2026-11-29:
- *  no way to see the plan or what was used, while pricing talked about both early access and a trial). */
-function PlanLine() {
+/** Settings → Plan and usage (owner 2026-12-20: show usage limits like Claude does). The plan in one line, then
+ *  every meter with how much is used, the nearest limit and when it opens up. ?pick=1 opens the plan picker. */
+function PlanAndUsage() {
   const { data, reload } = useApi("/api/billing", null);
+  const [params, setParams] = useSearchParams();
   const [picking, setPicking] = useState(false);
-  if (!data) return null;
-  const used = Object.fromEntries((data.usage || []).map((u) => [u.meter, u]));
-  // Counts only while plans are on: during early access not everything is metered, so the numbers would be wrong.
-  const parts = !data.enforced ? [] : [["images", "pictures"], ["videos", "videos"], ["voice_minutes", "call minutes"]]
-    .filter(([m]) => used[m]).map(([m, w]) => (data.enforced && used[m].limit != null ? `${used[m].used} of ${used[m].limit} ${w}` : `${used[m].used} ${w}`));
+  useEffect(() => {
+    if (params.get("pick") && data?.payments_enabled && data?.pays_here) { setPicking(true); setParams({ tab: "usage" }, { replace: true }); }
+  }, [data]);  // eslint-disable-line react-hooks/exhaustive-deps
+  if (!data) return <ListSkeleton rows={4} />;
   const plan = !data.enforced ? "Free during early access. Nothing is charged, and we'll tell you at least 30 days before paid plans start."
     : data.trial_days_left != null ? `${data.plan_name}: ${data.trial_days_left} day${data.trial_days_left === 1 ? "" : "s"} left.`
       : `${data.plan_name}.`;
   return (
-    <Card className="p-5 sm:p-6">
-      <h2 className="font-semibold text-strong">Your plan</h2>
-      <p className="mt-1 text-sm text-ink">{plan}</p>
-      {parts.length > 0 && <p className="mt-1 text-sm text-muted">This month: {parts.join(" · ")}.</p>}
-      {data.status === "past_due" && <p className="mt-1 text-sm text-danger">Your last payment didn't go through. Pay again to keep your plan.</p>}
-      {data.payments_enabled && data.enforced ? (
-        data.pays_here
-          ? <Button size="sm" className="mt-3" onClick={() => setPicking(true)}>{data.status === "active" ? "Change plan" : "Choose a plan"}</Button>
-          : <p className="mt-2 text-sm text-muted">The owner of this business looks after the plan.</p>
-      ) : (
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <Link to="/pricing" className="text-sm font-medium text-brand hover:underline">See the plans</Link>
-          {!data.payments_enabled && <Chip>Online payment coming soon</Chip>}
+    <div className="space-y-6">
+      <Card className="p-5 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="font-semibold text-strong">Your plan</h2>
+            <p className="mt-1 text-sm text-ink">{plan}</p>
+            {data.status === "past_due" && <p className="mt-1 text-sm text-danger">Your last payment didn't go through. Pay again to keep your plan.</p>}
+          </div>
+          {data.payments_enabled && data.enforced ? (
+            data.pays_here
+              ? <Button size="sm" onClick={() => setPicking(true)}>{data.status === "active" ? "Change plan" : "Choose a plan"}</Button>
+              : <p className="text-sm text-muted">The owner of this business looks after the plan.</p>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              <Link to="/pricing" className="text-sm font-medium text-brand hover:underline">See the plans</Link>
+              {!data.payments_enabled && <Chip>Online payment coming soon</Chip>}
+            </div>
+          )}
         </div>
-      )}
-      {data.payments_enabled && <PlanPicker open={picking} onClose={() => setPicking(false)} billing={data} onPaid={reload} />}
-    </Card>
+      </Card>
+      <Card className="px-5 pb-4 pt-5 sm:px-6">
+        <h2 className="font-semibold text-strong">Usage</h2>
+        <UsageMeters />
+      </Card>
+      {data.payments_enabled && <PlanPicker open={picking} onClose={() => setPicking(false)} billing={data} onPaid={() => { reload(); refreshUsage(); }} />}
+    </div>
   );
 }
 
@@ -312,10 +323,9 @@ export default function Settings() {
           ? `Team, connected accounts and lead alerts here are for ${projects.active.name} only. Your plan covers all your projects.`
           : "Your profile, team and connected accounts."}
 />
-      <div className="mb-6"><Tabs value={tab} onChange={(v) => setParams({ tab: v })} tabs={[{ value: "profile", label: "Profile" }, { value: "team", label: "Team" }, ...(isClient ? [] : [{ value: "integrations", label: "Accounts" }]), ...(owner ? [{ value: "providers", label: "AI providers" }] : [])]} /></div>
-      {tab === "profile" && !isClient && <div className="mb-6"><PlanLine /></div>}
+      <div className="mb-6"><Tabs value={tab} onChange={(v) => setParams({ tab: v })} tabs={[{ value: "profile", label: "Profile" }, { value: "team", label: "Team" }, ...(isClient ? [] : [{ value: "usage", label: "Plan and usage" }, { value: "integrations", label: "Accounts" }]), ...(owner ? [{ value: "providers", label: "AI providers" }] : [])]} /></div>
       {tab === "profile" && !isClient && <DoesForMe />}
-      {tab === "profile" ? <Profile /> : tab === "team" ? <TeamPanel /> : tab === "providers" ? <Suspense fallback={<ListSkeleton />}><ProvidersPanel /></Suspense> : isClient ? <Profile /> : <Integrations dev={dev} />}
+      {tab === "usage" && !isClient ? <PlanAndUsage /> : tab === "profile" || tab === "usage" ? <Profile /> : tab === "team" ? <TeamPanel /> : tab === "providers" ? <Suspense fallback={<ListSkeleton />}><ProvidersPanel /></Suspense> : isClient ? <Profile /> : <Integrations dev={dev} />}
       {user?.is_admin && tab === "profile" && (
         <label className="mt-8 flex items-center justify-between gap-4 rounded-lg border border-line p-4 text-sm">
           <span><span className="font-medium text-strong">Developer tools</span><span className="block text-muted">AI providers, engine, model and seed pickers. Only AIMVA admins see this switch.</span></span>

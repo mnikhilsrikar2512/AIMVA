@@ -58,7 +58,7 @@ def test_limits_block_when_enforced(auth_client, db, monkeypatch):
     billing.charge(db, u, "videos", 2)
     with pytest.raises(Exception) as e:
         billing.charge(db, u, "videos")
-    assert e.value.status_code == 402 and "Upgrade" in e.value.detail
+    assert e.value.status_code == 402 and "bigger plan" in e.value.detail
 
 
 def test_trial_ends_into_the_free_allowance(auth_client, db):

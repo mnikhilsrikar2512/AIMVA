@@ -1,17 +1,18 @@
 import { Component, createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, matchPath, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { ForYou } from "./ForYou";
-import { ArrowLeft, Check, ChevronsUpDown, Compass, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, SquareStack, Users, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronsUpDown, Compass, Gauge, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, SquareStack, Users, X } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "./shadcn/dialog";
 import { Sheet, SheetContent, SheetTitle } from "./shadcn/sheet";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "./shadcn/dropdown-menu";
 import { Tooltip } from "./shadcn/tooltip";
 import { MotionConfig } from "framer-motion";
-import { useAuth } from "../lib/auth";
+import { useAuth, useIsClient } from "../lib/auth";
 import { NAV, visibleNav } from "../lib/modules";
 import { CommandPalette } from "./CommandPalette";
 import { Celebrations } from "./Celebrate";
 import { MascotCorner } from "./Mascot";
+import { UsageDot } from "./Usage";
 import { openProject, useProjectGuards, useProjects } from "../lib/projects";
 import { post } from "../lib/api";
 import { PageTitleContext, cx } from "./ui";
@@ -182,13 +183,15 @@ function Rail({ pinned, setPinned }) {
 /** Header right side: search, bell, account. The person's name and email live here, not in the rail. */
 function AccountMenu() {
   const { user, logout } = useAuth();
+  const isClient = useIsClient();
   const navigate = useNavigate();
   return (
     <DropdownMenu>
       <Tooltip content="Account">
         <DropdownMenuTrigger asChild>
-          <button type="button" aria-label="Account" className="grid size-9 place-items-center rounded-md hover:bg-surface-2">
+          <button type="button" aria-label="Account" className="relative grid size-9 place-items-center rounded-md hover:bg-surface-2">
             <span className="grid size-7 place-items-center rounded-full bg-surface-2 text-xs font-semibold text-strong ring-1 ring-line">{user?.name?.[0]?.toUpperCase() || "?"}</span>
+            {!isClient && <UsageDot />}
           </button>
         </DropdownMenuTrigger>
       </Tooltip>
@@ -199,6 +202,7 @@ function AccountMenu() {
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => navigate("/app/settings")}><Settings /> Settings</DropdownMenuItem>
+        {!isClient && <DropdownMenuItem onSelect={() => navigate("/app/settings?tab=usage")}><Gauge /> Plan and usage</DropdownMenuItem>}
         <DropdownMenuItem onSelect={async () => { await logout(); navigate("/"); }}><LogOut /> Sign out</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
