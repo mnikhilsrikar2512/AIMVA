@@ -182,9 +182,13 @@ def imagen_images(k: str, prompt: str, width: int, height: int, count: int = 1) 
     return [base64.b64decode(g) for g in got]
 
 
+def _mime(data: bytes) -> str:
+    return "image/jpeg" if data[:3] == b"\xff\xd8\xff" else "image/webp" if data[8:12] == b"WEBP" else "image/png"
+
+
 def edit_image(k: str, image_png: bytes, instruction: str) -> bytes:
-    """A whole-image change from a sentence ("make it night"). Returns the edited picture's bytes."""
-    uri = "data:image/png;base64," + base64.b64encode(image_png).decode()
+    """A whole-image change from a sentence ("make it night"). Returns the edited picture's bytes. Takes PNG or JPEG."""
+    uri = f"data:{_mime(image_png)};base64," + base64.b64encode(image_png).decode()
     from PIL import Image
     import io
     w, h = Image.open(io.BytesIO(image_png)).size
@@ -202,8 +206,8 @@ def check_edit(k: str, before_png: bytes, after_png: bytes, ask: str) -> dict:
          "\"fix\": \"one short instruction for a better attempt, or empty\"}. ok is false if the ask was not fully done "
          "(for example only part of the object changed), if something unasked was added, or if other parts changed or "
          "got blurred or words got damaged.")
-    parts = [{"text": q}, {"inlineData": {"mimeType": "image/png", "data": base64.b64encode(before_png).decode()}},
-             {"inlineData": {"mimeType": "image/png", "data": base64.b64encode(after_png).decode()}}]
+    parts = [{"text": q}, {"inlineData": {"mimeType": _mime(before_png), "data": base64.b64encode(before_png).decode()}},
+             {"inlineData": {"mimeType": _mime(after_png), "data": base64.b64encode(after_png).decode()}}]
     try:
         data = _post(f"models/{model}:generateContent", k, {"contents": [{"role": "user", "parts": parts}],
                      "generationConfig": {"responseMimeType": "application/json", "temperature": 0}}, timeout=60)

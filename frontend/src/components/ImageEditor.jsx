@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowUp, ChevronDown, Expand, Eye, FlipHorizontal2, Hand, ImageUp, Palette, Plus, Redo2, Search, SlidersHorizontal, Trash2, Type, Undo2, Wand2, X } from "lucide-react";
-import { Button, Field, Tabs, cx, Select } from "./ui";
+import { Button, Field, JobProgress, Tabs, cx, Select } from "./ui";
 import { Dialog, DialogContent, DialogTitle } from "./shadcn/dialog";
 import { post } from "../lib/api";
 import { useAction, useApi } from "../lib/hooks";
@@ -154,8 +154,8 @@ export default function ImageEditor({ asset, open, onClose, onEdited }) {
             ))}
             {busy && (
               <div className="absolute inset-0 grid place-items-center rounded-2xl bg-strong/30 backdrop-blur-[2px]">
-                <div className="rounded-full bg-white/95 px-4 py-2 text-sm font-semibold text-strong shadow-lg">
-                  <Wand2 className="mr-1.5 inline size-4 animate-pulse text-brand" /> Working on it… up to a minute
+                <div className="w-[min(22rem,90%)] rounded-md bg-surface p-3 shadow-lg ring-1 ring-line">
+                  <JobProgress seconds={15} label="Making the change…" />
                 </div>
               </div>
             )}
