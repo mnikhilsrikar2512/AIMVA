@@ -120,7 +120,6 @@ export function ModulePrompt({ moduleKey, given, outcome, submitLabel, onSubmit,
       </div>
       )}
       <div className="sticky bottom-2 z-10 rounded-[14px] bg-surface shadow-lg ring-1 ring-field focus-within:ring-2 focus-within:ring-brand/50 md:bottom-4">
-        <UsageNote meter={meter} className="px-4 pt-2.5" />
         {menu.open && <StyleMenu id="look-menu" items={menu.items} active={menu.active} onPick={pickLook} onHover={menu.setActive} />}
         <textarea ref={ref} rows={2} className="block max-h-48 w-full resize-none rounded-t-[14px] bg-transparent px-4 py-3.5 text-base text-strong placeholder:text-muted focus:outline-none [field-sizing:content]"
           value={prompt} onChange={typed} maxLength={1000} disabled={busy || loading || stopped} aria-label="What should it make?"
@@ -160,6 +159,7 @@ export function ModulePrompt({ moduleKey, given, outcome, submitLabel, onSubmit,
             </Button>
           )}
           <span className="mr-auto hidden text-xs text-muted sm:block">{attach ? "Attach a picture or document · " : ""}Enter to send</span>
+          <UsageNote meter={meter} />
           <Button type="submit" variant="accent" busy={busy} disabled={!prompt.trim() || loading || disabled || uploading}>{submitLabel} <ArrowRight className="size-4" /></Button>
         </div>
       </div>
