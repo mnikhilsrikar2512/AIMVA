@@ -3,7 +3,7 @@ import io
 
 from sqlalchemy import select
 
-from app.models import Lead
+from app.models import Integration, Lead
 
 from .helpers import connect
 
@@ -173,25 +173,19 @@ def test_csv_export_neutralises_formula_injection(auth_client):
     assert not rows[1][2].startswith("=")
 
 
-def test_google_sheets_sync(auth_client, db, mock_http):
-    assert auth_client.post("/api/leads/sync/google").status_code == 200  # no leads -> no-op
+def test_google_sheets_sync(auth_client, db):
+    """The old paste-a-Sheet-ID sync is gone: Google Sheets now keeps itself up to date (tests/test_google_sheets.py)."""
     auth_client.post("/api/leads", json={"name": "Asha", "email": "a@x.com"})
-    assert auth_client.post("/api/leads/sync/google").status_code == 400  # not connected
-    connect(db, "owner@example.com", "google", {"access_token": "ya29", "expires_in": 3600}, {"sheet_id": "SHEET"})
-    route = mock_http.post("https://sheets.googleapis.com/v4/spreadsheets/SHEET/values/A1:append").respond(json={})
-    r = auth_client.post("/api/leads/sync/google")
-    assert r.json() == {"ok": True, "count": 1}
-    assert route.calls[0].request.headers["authorization"] == "Bearer ya29"
-    assert auth_client.get("/api/leads").json()[0]["synced"] == {"google_sheets": True}
+    assert auth_client.post("/api/leads/sync/google").status_code == 404
 
 
-def test_auto_sync_on_new_lead(auth_client, db, mock_http):
+def test_auto_sync_on_new_lead(auth_client, db):
+    from app.models import Job
     connect(db, "owner@example.com", "google", {"access_token": "ya29", "expires_in": 3600},
-            {"sheet_id": "SHEET", "auto_sync": True})
-    route = mock_http.post("https://sheets.googleapis.com/v4/spreadsheets/SHEET/values/A1:append").respond(json={})
+            {"scopes": ["https://www.googleapis.com/auth/drive.file"], "sheets_on": True})
     auth_client.post("/api/leads", json={"email": "a@x.com"})
-    assert route.called
-    assert auth_client.get("/api/leads").json()[0]["synced"] == {"google_sheets": True}
+    job = db.scalar(select(Job).where(Job.kind == "sheets_sync"))
+    assert job and job.payload["user_id"] == db.scalar(select(Integration.user_id))
 
 
 def test_onedrive_sync(auth_client, db, mock_http):
