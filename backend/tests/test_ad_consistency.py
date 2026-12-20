@@ -209,3 +209,31 @@ def test_tall_picture_is_padded_for_instagram_only(auth_client, db):
     assert abs(w / h - 0.8) < 0.01 and h == 1600
     fb = auth_client.get(f"/api/public/media/{social.media_token(uid, url[len('/api/files/'):])}")
     assert Image.open(io.BytesIO(fb.content)).size == (900, 1600)
+
+
+def test_disabled_ad_account_is_refused_before_anything_is_made(auth_client, db, mock_http):
+    setup_owner(db)
+    c = new_campaign(auth_client)
+    r = mock_chain(mock_http)
+    r["account_check"].respond(json={"account_status": 2})
+    out = auth_client.post(f"/api/campaigns/{c['id']}/publish")
+    assert out.status_code == 400 and "disabled" in out.json()["detail"] and "billing_hub" in out.json()["detail"]
+    assert not r["campaign"].called
+
+
+def test_budget_under_metas_minimum_is_refused_with_the_number(auth_client, db, mock_http):
+    setup_owner(db)
+    c = new_campaign(auth_client, daily_budget=50)
+    r = mock_chain(mock_http)
+    r["account_check"].respond(json={"account_status": 1, "min_daily_budget": 8900})
+    out = auth_client.post(f"/api/campaigns/{c['id']}/publish")
+    assert out.status_code == 400 and "₹89" in out.json()["detail"]
+    assert not r["campaign"].called
+
+
+def test_account_check_meta_wont_answer_never_blocks(auth_client, db, mock_http):
+    setup_owner(db)
+    c = new_campaign(auth_client)
+    r = mock_chain(mock_http)
+    r["account_check"].respond(400, json={"error": {"message": "Tried accessing nonexisting field (min_daily_budget)"}})
+    assert auth_client.post(f"/api/campaigns/{c['id']}/publish").status_code == 200

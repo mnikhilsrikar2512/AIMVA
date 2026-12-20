@@ -44,11 +44,13 @@ OAUTH = {
         "docs": "https://developers.facebook.com/docs/marketing-apis/get-started",
     },
     "google": {
-        "label": "Google (Ads, Sheets, Business)",
+        # One Google connection per project. Each feature asks only for its own access when it's switched on
+        # (GOOGLE_WANTS); include_granted_scopes keeps what was granted before, so one token covers them all.
+        "label": "Google",
         "auth_url": "https://accounts.google.com/o/oauth2/v2/auth",
         "token_url": "https://oauth2.googleapis.com/token",
-        "scope": "openid email profile https://www.googleapis.com/auth/adwords https://www.googleapis.com/auth/spreadsheets",
-        "extra": {"access_type": "offline", "prompt": "consent"},
+        "scope": "openid email",
+        "extra": {"access_type": "offline", "prompt": "consent", "include_granted_scopes": "true"},
         "client_id": lambda: settings.google_client_id, "client_secret": lambda: settings.google_client_secret,
         "docs": "https://developers.google.com/google-ads/api/docs/oauth/overview",
     },
@@ -69,6 +71,21 @@ OAUTH = {
         "docs": "https://learn.microsoft.com/en-us/graph/auth-v2-user",
     },
 }
+
+GOOGLE_WANTS = {  # feature -> the one extra access it needs
+    "sheets": "https://www.googleapis.com/auth/drive.file",  # only files AIMVA made: the leads sheet
+    "calendar": "https://www.googleapis.com/auth/calendar.app.created",  # only the calendar AIMVA made
+    "ads": "https://www.googleapis.com/auth/adwords",
+}
+# Set by AIMVA, never by the browser.
+LOCKED_GOOGLE_META = {"scopes", "email", "spreadsheet_id", "spreadsheet_url", "calendar_id", "needs_reconnect",
+                      "sheets_synced_at", "sheets_problem"}
+
+
+def _google_want_ok(want: str) -> bool:
+    return want == "sheets" or (want == "calendar" and settings.feature_google_calendar) or \
+        (want == "ads" and settings.feature_google_ads)
+
 
 API_KEY = {
     "fal": {"label": "fal.ai (image & video models)", "fields": ["api_key"], "docs": "https://fal.ai/dashboard/keys",
@@ -115,8 +132,15 @@ def list_integrations(request: Request, user: User = Depends(current_user), db: 
             "connected": bool(i), "account_name": i.account_name if i else "", "meta": i.meta if i else {},
             "connected_at": i.connected_at.isoformat() if i else None,
             **({"one_tap": wa_connect.available()} if key == "whatsapp" else {}),
+            **(_google_extra(i) if key == "google" else {}),
         })
     return out
+
+
+def _google_extra(i: Optional[Integration]) -> dict:
+    from .. import google_calendar, google_sheets
+    return {"ads_available": settings.feature_google_ads, "email": ((i.meta or {}).get("email", "") if i else ""),
+            "sheets": google_sheets.status(i), "calendar": google_calendar.status(i)}
 
 
 class KeyIn(BaseModel):
@@ -217,19 +241,46 @@ def whatsapp_one_tap_finish(body: OneTapIn, user: User = Depends(current_user), 
     return {"ok": True, "number": integ.meta.get("display_phone_number", ""), "name": integ.meta.get("verified_name", "")}
 
 
+@router.post("/google/sheets/sync")
+def google_sheets_sync(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """"Update now" on the sheet card: sync while the owner waits, so the sheet they open next is current."""
+    from .. import google_sheets
+    integ = google_sheets.integration(db, user.id)
+    if not google_sheets.is_on(integ):
+        raise HTTPException(400, "Connect Google Sheets first.")
+    try:
+        ok = google_sheets.sync(db, user.id)
+    except Exception:  # noqa: BLE001
+        log.info("sheets: sync now failed for %s", user.id, exc_info=True)
+        ok = False
+    if not ok and google_sheets.status(google_sheets.integration(db, user.id))["needs_reconnect"]:
+        raise HTTPException(409, "Google access was removed. Connect Google Sheets again.")
+    if not ok:
+        google_sheets.queue(db, user.id)  # tried again in the background
+        raise HTTPException(502, "Google didn't take the update just now. AIMVA will keep trying.")
+    return google_sheets.status(google_sheets.integration(db, user.id))
+
+
 @router.get("/{provider}/connect")
-def oauth_start(provider: str, user: User = Depends(current_user)):
+def oauth_start(provider: str, want: str = "", back: str = "", user: User = Depends(current_user)):
     p = OAUTH.get(provider)
     if not p or (provider == "linkedin" and not settings.feature_linkedin_ads):
         raise HTTPException(404, "Unknown provider.")
     if not p["client_id"]():
         log.warning("OAuth app for %s has no client id/secret in backend/.env", provider)
         raise HTTPException(400, f"Connecting {p['label']} isn't switched on yet. Please check back soon.")
+    scope = p["scope"]
+    if provider == "google":
+        want = want or ("ads" if settings.feature_google_ads else "sheets")
+        if not _google_want_ok(want):
+            raise HTTPException(404, "Unknown provider.")
+        scope = f"{scope} {GOOGLE_WANTS[want]}"
+    back = back if back.startswith("/app/") and "//" not in back and "\\" not in back else ""
     nonce = secrets.token_urlsafe(24)
-    state = jwt.encode({"uid": user.id, "p": provider, "n": nonce,
-                        "exp": int(time.time()) + OAUTH_TTL_S}, settings.secret_key, "HS256")
+    state = jwt.encode({"uid": user.id, "p": provider, "n": nonce, "w": want if provider == "google" else "",
+                        "b": back, "exp": int(time.time()) + OAUTH_TTL_S}, settings.secret_key, "HS256")
     params = {"client_id": p["client_id"](), "redirect_uri": _redirect_uri(provider), "response_type": "code",
-              "scope": p["scope"], "state": state, **p.get("extra", {})}
+              "scope": scope, "state": state, **p.get("extra", {})}
     # The same nonce goes into a cookie on this browser. The callback only accepts a state whose nonce matches,
     # so a connect link someone else started can't link their ad account into your login (or yours into theirs).
     resp = JSONResponse({"url": f"{p['auth_url']}?{urlencode(params)}"})
@@ -261,6 +312,8 @@ def oauth_callback(request: Request, provider: str, code: str = "", state: str =
     if provider == "meta":
         tokens = _meta_long_lived(tokens)
     integ = get_integration(db, st["uid"], provider) or Integration(user_id=st["uid"], provider=provider)
+    if provider == "google":
+        return _google_connected(db, integ, tokens, st)
     integ.secret = encrypt_json(tokens)
     integ.account_name = p["label"]
     integ.connected_at = utcnow()
@@ -272,6 +325,46 @@ def oauth_callback(request: Request, provider: str, code: str = "", state: str =
         from ..page_setup import queue
         queue(db, integ.user_id, "auto")
     return _oauth_done(f"{back}&connected={provider}")
+
+
+def _google_connected(db: Session, integ: Integration, tokens: dict, st: dict) -> RedirectResponse:
+    """Keep the new token (it covers everything granted so far), note what was granted, and switch the feature on.
+    Google lets people untick an access on its consent page; then the feature stays off and Settings says so."""
+    from ..security import decrypt_json
+    from .. import google_calendar, google_sheets
+    want = st.get("w") or ""
+    old = decrypt_json(integ.secret) if integ.secret else {}
+    if not tokens.get("refresh_token") and old.get("refresh_token"):
+        tokens["refresh_token"] = old["refresh_token"]
+    granted = sorted(set((tokens.get("scope") or "").split()))
+    email = ""
+    try:  # straight from Google's token endpoint over TLS: shown to the owner only, never used to sign anyone in
+        email = str(jwt.decode(tokens.get("id_token", ""), options={"verify_signature": False}).get("email") or "")
+    except Exception:  # noqa: BLE001
+        pass
+    integ.secret = encrypt_json(tokens)
+    integ.account_name = email or "Google"
+    integ.connected_at = utcnow()
+    meta = {**(integ.meta or {}), "scopes": granted, "needs_reconnect": False}
+    if email:
+        meta["email"] = email
+    ok = want in GOOGLE_WANTS and GOOGLE_WANTS[want] in granted
+    if want == "sheets" and ok:
+        meta["sheets_on"] = True
+    if want == "calendar" and ok:
+        meta["calendar_on"] = True
+    integ.meta = meta
+    db.add(integ)
+    db.commit()
+    dest = st.get("b") or "/app/settings?tab=integrations"
+    sep = "&" if "?" in dest else "?"
+    if not ok:
+        return _oauth_done(f"{settings.frontend_url}{dest}{sep}error=google_{want or 'access'}_unticked")
+    if want == "sheets":
+        google_sheets.queue(db, integ.user_id)  # makes the sheet and fills it within a minute
+    elif want == "calendar":
+        google_calendar.queue_all(db, integ.user_id)
+    return _oauth_done(f"{settings.frontend_url}{dest}{sep}connected=google_{want}")
 
 
 def _meta_long_lived(tokens: dict) -> dict:
@@ -313,6 +406,11 @@ def oauth_access_token(db: Session, user_id: int, provider: str) -> Optional[str
             tok = {**tok, **r.json()}
             integ.secret, integ.connected_at = encrypt_json(tok), utcnow()
             db.commit()
+        elif r.status_code in (400, 401) and "invalid_grant" in r.text:
+            # The owner removed AIMVA's access in their account (or the token aged out): ask them to connect again.
+            integ.meta = {**(integ.meta or {}), "needs_reconnect": True}
+            db.commit()
+            return None
     return tok.get("access_token")
 
 
@@ -326,16 +424,24 @@ class MetaIn(BaseModel):
 @router.patch("/{provider}/meta")
 def update_meta(provider: str, body: MetaIn, bg: BackgroundTasks, user: User = Depends(current_user),
                 db: Session = Depends(get_db)):
-    """Non-secret per-integration settings, e.g. google {sheet_id, auto_sync}, meta {ad_account_id}."""
+    """Non-secret per-integration settings, e.g. google {sheets_on, calendar_on}, meta {ad_account_id}."""
     integ = get_integration(db, user.id, provider)
     if not integ:
         raise HTTPException(400, "Connect this account first.")
     if provider == "whatsapp" and LOCKED_WA_META & set(body.meta):
         # The number decides whose webhook messages land where: it changes only by connecting again.
         raise HTTPException(400, "To use a different number, disconnect WhatsApp and connect again.")
+    if provider == "google" and LOCKED_GOOGLE_META & set(body.meta):
+        raise HTTPException(400, "That setting can't be changed here.")
     _one_project_per_number(db, user, provider, body.meta)
     integ.meta = {**(integ.meta or {}), **body.meta}
     db.commit()
+    if provider == "google" and body.meta.get("sheets_on"):
+        from .. import google_sheets
+        google_sheets.queue(db, user.id, bg)
+    if provider == "google" and body.meta.get("calendar_on"):
+        from .. import google_calendar
+        google_calendar.queue_all(db, user.id, bg)
     if provider == "meta" and body.meta.get("page_id"):  # finish the chosen Page's About and pictures, quietly
         from ..page_setup import queue
         queue(db, user.id, str(body.meta["page_id"]), bg)

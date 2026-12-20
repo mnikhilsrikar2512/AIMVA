@@ -86,6 +86,9 @@ class Settings:
     feature_google_ads = _env("FEATURE_GOOGLE_ADS", _untested).lower() == "true"
     feature_linkedin_ads = _env("FEATURE_LINKEDIN_ADS", _untested).lower() == "true"
     feature_payments = _env("FEATURE_PAYMENTS", _untested).lower() == "true"
+    # Bookings copied into the owner's Google Calendar. Off until Google has verified AIMVA's calendar access
+    # (the consent screen warns "unverified app" before that), whatever PILOT_HIDE_UNTESTED says.
+    feature_google_calendar = _env("FEATURE_GOOGLE_CALENDAR", "false").lower() == "true"
 
     def ad_platforms(self) -> tuple:
         """Ad platforms a customer can use right now ("other" = results entered by hand)."""
@@ -94,7 +97,7 @@ class Settings:
 
     def features(self) -> dict:
         return {"google_ads": self.feature_google_ads, "linkedin_ads": self.feature_linkedin_ads,
-                "payments": self.feature_payments}
+                "payments": self.feature_payments, "google_calendar": self.feature_google_calendar}
 
     # Owners who can see platform-wide quality and usage metrics (comma-separated emails).
     admin_emails = {e.strip().lower() for e in _env("ADMIN_EMAILS").split(",") if e.strip()}

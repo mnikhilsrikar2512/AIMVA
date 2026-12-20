@@ -4,7 +4,8 @@ from app.config import settings
 
 def test_flags_are_off_by_default(auth_client):
     me = auth_client.get("/api/auth/me").json()["user"]
-    assert me["features"] == {"google_ads": False, "linkedin_ads": False, "payments": False}
+    assert me["features"] == {"google_ads": False, "linkedin_ads": False, "payments": False,
+                              "google_calendar": False}
     assert settings.ad_platforms() == ("meta", "other")
 
 
