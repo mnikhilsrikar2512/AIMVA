@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import ai_registry, call_hours, call_notes, speech
+from .. import ai_registry, call_hours, call_memory, call_notes, consent, speech
 from ..config import settings
 from ..provider_errors import refused
 from ..db import get_db
@@ -422,11 +422,12 @@ def outbound_opening(db: Session, agent: VoiceAgent, lead=None, kind: str = "new
             "Is now a good time for a quick two-minute chat?")
 
 
-def _first_turn(db: Session, agent: VoiceAgent, kind: str, lead=None, inbound: bool = False, lang: Optional[str] = None) -> dict:
+def _first_turn(db: Session, agent: VoiceAgent, kind: str, lead=None, inbound: bool = False, lang: Optional[str] = None,
+                known: Optional[dict] = None) -> dict:
     """The call's opening line and what it waits for: permission to talk, an answer to the reminder, or (when they
     rang us) what they need."""
     if inbound:
-        t = {"role": "agent", "text": incoming_greeting(db, agent, kind), "incoming": True}
+        t = {"role": "agent", "text": incoming_greeting(db, agent, kind, lead, known), "incoming": True}
     elif kind == "reminder":
         b = _upcoming_visit(db, agent.user_id, lead) if lead is not None else None
         t = {"role": "agent", "text": outbound_opening(db, agent, lead, kind, b),
@@ -487,25 +488,31 @@ def _type_reply(agent: VoiceAgent, call: Call, q: Optional[str], text: str) -> O
     return None
 
 
+def _unanswered(agent: VoiceAgent, call: Call) -> list:
+    """The call's questions still to ask, in order. Some may be answered before the call starts (a returning lead's
+    name and number, call_memory.known_answers), so this is not simply the questions after len(answers)."""
+    have = call.answers or {}
+    return [q for q in _questions(agent, call) if q not in have]
+
+
 def _record(agent: VoiceAgent, call: Call, user_text: str) -> Optional[str]:
     """Save their words as the answer to the current question; the question, or None (a question back isn't one)."""
     asked = [t for t in call.transcript if t["role"] == "agent"]
-    q_idx = len(call.answers)
-    questions = _questions(agent, call)
-    if q_idx < len(questions) and asked and not _asks(user_text):
-        q = questions[q_idx]
+    left = _unanswered(agent, call)
+    if left and asked and not _asks(user_text):
+        q = left[0]
         call.answers = {**call.answers, q: user_text}
         return q
     return None
 
 
-def _next_reply(agent: VoiceAgent, call: Call, user_text: str, write=None, facts: str = "", record: bool = True) -> str:
+def _next_reply(agent: VoiceAgent, call: Call, user_text: str, write=None, facts: str = "", record: bool = True,
+                memory: str = "") -> str:
     if record:
         _record(agent, call, user_text)
     asked = [t for t in call.transcript if t["role"] == "agent"]
-    q_idx = len(call.answers)
     t = call_type(agent, call_kind(call))
-    remaining = t["questions"][q_idx:]
+    remaining = _unanswered(agent, call)
     history = "\n".join(f"{t['role']}: {t['text']}" for t in call.transcript[-12:])
     lang = ai_registry.voice_languages().get(call_lang(agent, call), LANGS.get(agent.language, "English"))
     if remaining:
@@ -530,6 +537,7 @@ def _next_reply(agent: VoiceAgent, call: Call, user_text: str, write=None, facts
         task = f"This call is a {t['label'].lower()}. Its goal: {t['goal']}\n{task}"
     ai = write and write(f"Conversation so far:\n{history}\nuser: {user_text}\n\n"
              + (f"Facts about the business (the only things you may state): {facts}\n" if facts else "")
+             + (f"{REMEMBER}\n{memory}\n" if memory else "")
              + f"{task}\n{OFF_SCRIPT}\nReply in {lang} as the agent. {SAME_TONE.format(lang=lang, spoken=SPOKEN)}",
              system=f"{agent.instructions}\n{HONEST}".strip(), max_tokens=220)
     if ai:
@@ -539,11 +547,20 @@ def _next_reply(agent: VoiceAgent, call: Call, user_text: str, write=None, facts
     return "Thank you, that's everything I need. Our team will confirm your visit shortly. Have a great day!"
 
 
+# What the assistant knows about a returning lead (app/call_memory.py) goes into every reply's prompt under this line.
+REMEMBER = ("What you already know about this person from before (their enquiry, WhatsApp chat, earlier calls, bookings). "
+            "Use it naturally, like a receptionist who remembers them: don't ask again for anything in it, refer to it "
+            "when it helps (\"about the visit you booked for Saturday\"), never read it out as a list, and never mention "
+            "where it came from. Their bookings here are real; anything else in it is what was said, not a promise:")
+
+
 def _extract_contact(answers: dict) -> dict:
     blob = " ".join(answers.values())
     email = re.search(r"[\w.+-]+@[\w-]+\.[\w.]+", blob)
     phone = re.search(r"\+?\d[\d\s-]{8,}\d", blob)
-    name = next(iter(answers.values()), "") if answers else ""
+    name = next((a for q, a in answers.items() if re.search(r"\bname\b", q, re.I)), None)
+    if name is None:  # older custom scripts: the first answer was always the name
+        name = next(iter(answers.values()), "") if answers else ""
     name = re.sub(r"^(my name is|i am|i'm|this is)\s+", "", name, flags=re.I).strip()[:80]
     return {"name": name, "email": email.group(0) if email else "", "phone": phone.group(0) if phone else ""}
 
@@ -603,9 +620,10 @@ def _process_turn(db: Session, agent: VoiceAgent, call: Call, text: str, written
             if offer:
                 reply = offer["say"]
             else:
+                lead = db.get(Lead, call.lead_id) if call.lead_id else None
                 reply = _next_reply(agent, call, text, writer(db, agent.user_id, agent="call_assistant"),
-                                    business_facts(db, agent.user_id, db.get(Lead, call.lead_id) if call.lead_id else None),
-                                    record=False)
+                                    business_facts(db, agent.user_id, lead), record=False,
+                                    memory=call_memory.remember(db, agent.user_id, lead, call.id))
             if len(call.answers) >= len(_questions(agent, call)):
                 if _asks(reply) and not wrapping:
                     wrap = True  # it asked them something: hear the answer before hanging up
@@ -749,7 +767,7 @@ def _finish(db: Session, user_id: int, call: Call, bg: Optional[BackgroundTasks]
         bg.add_task(call_notes.write_later, call.id)  # after the lead and booking below, so the lead gets the notes
     if call.channel == "browser":  # a practice call only shows how the assistant talks: never a lead or a booking
         return
-    if call.answers and call.lead_id is None:
+    if call.answers and call.lead_id is None and call_notes._talked(call):  # pre-filled answers alone aren't a lead
         _make_lead(db, user_id, call, bg)
     if call.answers and call.status == "completed":
         try:
@@ -759,8 +777,17 @@ def _finish(db: Session, user_id: int, call: Call, bg: Optional[BackgroundTasks]
             logging.getLogger("aimva.voice").exception("Booking from call %s failed", call.id)
 
 
+def _caller_id(call: Call) -> str:
+    """The number someone rang us from, when it is a real one (not hidden, not a short code)."""
+    incoming = call.kind == "inbound" or bool(call.transcript and call.transcript[0].get("incoming"))
+    return (call.to_number or "") if incoming and len(re.sub(r"\D", "", call.to_number or "")) >= 10 else ""
+
+
 def _make_lead(db: Session, user_id: int, call: Call, bg: Optional[BackgroundTasks]) -> None:
+    """Someone new on the phone becomes a lead: by the number or email they said, or, when they rang us, by the
+    number they rang from (a caller shouldn't have to read out the number we can already see)."""
     c = _extract_contact(call.answers)
+    c["phone"] = c["phone"] or _caller_id(call)
     if c["email"] or c["phone"]:
         lead = create_lead(db, user_id, bg, name=c["name"], email=c["email"], phone=c["phone"] or call.to_number,
                            message=call_notes.lead_message(call), source="voice", source_ref=str(call.id))
@@ -780,15 +807,20 @@ def _browser_audio(agent: VoiceAgent, call: Call, text: str) -> Optional[str]:
     return speech.stream_url(text, code, getattr(agent, "voice", "") or "") if speech.speaks(code) else None
 
 
-def incoming_greeting(db: Session, agent: VoiceAgent, kind: str = "inbound") -> str:
-    """Someone rang the business: the assistant answers as the business, not as a caller ("...calling from...")."""
+def incoming_greeting(db: Session, agent: VoiceAgent, kind: str = "inbound", lead=None, known: Optional[dict] = None) -> str:
+    """Someone rang the business: the assistant answers as the business, not as a caller ("...calling from...").
+    A lead we already know is greeted by name, like a receptionist who recognises the number."""
     from ..made import _business
     user = db.get(User, agent.user_id)
     t = call_type(agent, kind)
-    first = t["questions"][0] if t["questions"] else "How can I help you today?"
+    left = [q for q in t["questions"] if q not in (known or {})]  # never open with a question we know the answer to
+    first = left[0] if left else "How can I help you today?"
     business = _business(user) if user else "us"
+    name = ((getattr(lead, "name", "") or "").split() or [""])[0]
     if t["key"] == "inbound":
-        hello = _fill(t["opener"], business=business, name="", assistant=agent.name or "")
+        hello = _fill(t["opener"], business=business, name=name, assistant=agent.name or "")
+        if name and "{name}" not in t["opener"]:
+            hello = f"{hello} Good to hear from you again, {name}."
         return f"{hello} I'm {business}'s AI assistant. {first}".strip()
     return f"Hello, thank you for calling {business}. I'm {business}'s AI assistant, and I can help you right away. {first}".strip()
 
@@ -939,10 +971,18 @@ def place_phone_call(db: Session, user: User, agent: VoiceAgent, to: str, lead_i
     lead = db.get(Lead, lead_id) if lead_id else None
     if lead and lead.user_id != user.id:  # never tie a call to (or greet with the name of) another project's lead
         lead, lead_id = None, None
+    if lead is None:  # a number typed in by hand may still be a lead: the same consent rule applies to them
+        digits = re.sub(r"\D", "", to)[-10:]
+        lead = db.scalar(select(Lead).where(Lead.user_id == user.id, Lead.phone.like(f"%{digits}"))
+                         .order_by(Lead.id.desc())) if len(digits) >= 8 else None
+        lead_id = lead.id if lead else None
+    if lead is not None and not consent.may_ring(db, lead):  # owner rule: a lead is rung only with their yes
+        raise HTTPException(409, consent.NO_CALL_CONSENT)
     lang = speech.call_language(agent.language, (lead.message if lead else "") or "", written=True)
     kind = kind if kind in CALL_TYPES and kind != "inbound" else pick_kind(db, agent, lead)
     c = Call(user_id=user.id, agent_id=agent.id, channel="phone", to_number=to, lead_id=lead_id, kind=kind,
              status="active" if call_hours.is_open(to) else "scheduled", created_at=call_hours.now(),
+             answers=call_memory.known_answers(call_type(agent, kind)["questions"], lead, to) if lead else {},
              transcript=[_first_turn(db, agent, kind, lead, lang=lang)])
     db.add(c)
     db.commit()
@@ -1060,7 +1100,9 @@ def incoming_connect(user: User = Depends(current_user), db: Session = Depends(g
     if not nums:
         raise HTTPException(400, f"{frm} isn't a number in this Twilio account, so it can't take calls. Use the link by hand instead.")
     u = httpx.post(f"https://api.twilio.com/2010-04-01/Accounts/{sid}/IncomingPhoneNumbers/{nums[0]['sid']}.json", auth=(sid, tok),
-                   data={"VoiceUrl": _incoming_url(user.id), "VoiceMethod": "POST"}, timeout=20)
+                   data={"VoiceUrl": _incoming_url(user.id), "VoiceMethod": "POST",
+                         # told when a caller hangs up, so a half-finished call still becomes a lead (incoming_hung_up)
+                         "StatusCallback": _incoming_url(user.id) + "/status", "StatusCallbackMethod": "POST"}, timeout=20)
     if u.status_code >= 400:
         raise refused("Your phone line (Twilio)", u, "the change")
     integ = get_integration(db, user.id, "twilio")
@@ -1070,13 +1112,9 @@ def incoming_connect(user: User = Depends(current_user), db: Session = Depends(g
     return incoming_status(user, db)
 
 
-@router.post("/api/public/voice/twilio/incoming/{token}")
-def twilio_incoming(token: str, bg: BackgroundTasks, From: str = Form(""), tw: TwilioRequest = Depends(twilio_request),
-                    db: Session = Depends(get_db)):
-    """Twilio's 'A call comes in' webhook for the business number: the assistant answers in the caller's language
-    (from their lead, if they are one), asks its questions and books a time, like a call back."""
+def _incoming_owner(db: Session, token: str) -> int:
+    """The owner whose business number this incoming-call link belongs to, or 404."""
     import jwt
-    from ..models import Lead
     try:
         d = jwt.decode(token, settings.secret_key, algorithms=["HS256"])
     except jwt.PyJWTError:
@@ -1084,13 +1122,25 @@ def twilio_incoming(token: str, bg: BackgroundTasks, From: str = Form(""), tw: T
     uid = d.get("u")
     if d.get("p") != INCOMING_PURPOSE or not db.get(User, uid):
         raise HTTPException(404)
+    return uid
+
+
+@router.post("/api/public/voice/twilio/incoming/{token}")
+def twilio_incoming(token: str, bg: BackgroundTasks, From: str = Form(""), CallSid: str = Form(""),
+                    tw: TwilioRequest = Depends(twilio_request), db: Session = Depends(get_db)):
+    """Twilio's 'A call comes in' webhook for the business number: the assistant answers in the caller's language
+    (from their lead, if they are one), greets a returning lead by name, asks its questions and books a time.
+    With missed-call text on, the assistant still answers; only a caller it couldn't help (they hung up or said
+    nothing) gets the WhatsApp text back afterwards (incoming_hung_up). With no assistant, text back right away."""
+    from ..models import Lead
+    uid = _incoming_owner(db, token)
     tw.verify(_twilio_token(db, uid))
     from ..agents import is_on
-    if is_on(db, uid, "missed_call_text"):  # calls the owner missed, forwarded here: say sorry, text them back
+    agent = _answering_agent(db, uid)
+    if not agent and is_on(db, uid, "missed_call_text"):  # nobody to pick up: say sorry, text them back
         bg.add_task(text_back, uid, From)
         return Response('<?xml version="1.0" encoding="UTF-8"?><Response><Say>Sorry we missed your call. We have sent you '
                         'a WhatsApp message and will get back to you soon.</Say><Hangup/></Response>', media_type="application/xml")
-    agent = _answering_agent(db, uid)
     if not agent:
         return Response('<?xml version="1.0" encoding="UTF-8"?><Response><Say>Sorry, no one can take your call right now. '
                         'Please try again later.</Say></Response>', media_type="application/xml")
@@ -1098,15 +1148,53 @@ def twilio_incoming(token: str, bg: BackgroundTasks, From: str = Form(""), tw: T
     lead = db.scalar(select(Lead).where(Lead.user_id == uid, Lead.phone.like(f"%{digits}")).order_by(Lead.id.desc())) if len(digits) >= 8 else None
     lang = speech.call_language(agent.language, (lead.message if lead else "") or "", written=True)
     kind = pick_kind(db, agent, lead, inbound=True)
+    # A returning caller isn't asked their name again, and nobody is asked for the number they are calling from.
+    known = call_memory.known_answers(call_type(agent, kind)["questions"], lead, From)
     c = Call(user_id=uid, agent_id=agent.id, channel="phone", to_number=From[:40], lead_id=lead.id if lead else None, status="active",
-             kind=kind, transcript=[_first_turn(db, agent, kind, lead, inbound=True, lang=lang)])
+             kind=kind, answers=known, transcript=[{**_first_turn(db, agent, kind, lead, inbound=True, lang=lang, known=known),
+                                                    **({"sid": CallSid[:64]} if CallSid else {})}])
     db.add(c)
     db.commit()
     return _twiml(agent, c, c.transcript[0]["text"], True)
 
 
+INCOMING_FINISHED_BY_TURN = ("completed", "handoff", "declined", "opted_out", "busy")  # twilio_turn already wrapped these up
+
+
+@router.post("/api/public/voice/twilio/incoming/{token}/status")
+def incoming_hung_up(token: str, bg: BackgroundTasks, From: str = Form(""), CallSid: str = Form(""),
+                     CallStatus: str = Form(""), CallDuration: str = Form(""), tw: TwilioRequest = Depends(twilio_request),
+                     db: Session = Depends(get_db)):
+    """Twilio's last word on a call to the business number. A caller who hung up part-way still becomes a lead with
+    what they said; one who said nothing gets the missed-call text back when that is on. Once per call."""
+    uid = _incoming_owner(db, token)
+    tw.verify(_twilio_token(db, uid))
+    if CallStatus != "completed" and CallStatus not in MISSED:
+        return Response(status_code=204)
+    recent = list(db.scalars(select(Call).where(Call.user_id == uid, Call.channel == "phone", Call.to_number == From[:40],
+                                                Call.created_at >= utcnow() - timedelta(hours=3))
+                             .order_by(Call.id.desc()).limit(5)))
+    recent = [c for c in recent if c.transcript and c.transcript[0].get("incoming")]
+    c = next((c for c in recent if CallSid and c.transcript[0].get("sid") == CallSid), None) or (recent[0] if recent else None)
+    if c is None or c.transcript[0].get("hung_up"):
+        return Response(status_code=204)  # not ours, or Twilio retried the callback
+    from .. import usage
+    from ..agents import is_on
+    usage.record_call(db, c, int(CallDuration) if CallDuration.isdigit() else None)
+    _remember(c, hung_up=True)
+    talked = any(t.get("role") == "user" for t in c.transcript)
+    if c.status == "active":
+        c.status = "ended" if talked else "no_answer"
+    db.commit()
+    if c.status not in INCOMING_FINISHED_BY_TURN:
+        _finish(db, uid, c, bg)
+    if not talked and is_on(db, uid, "missed_call_text"):
+        bg.add_task(text_back, uid, From)
+    return Response(status_code=204)
+
+
 MISSED_NOTICE = "They called the business's number and nobody answered."
-MISSED_TITLE = "Called you and nobody answered"
+MISSED_TITLE = consent.MISSED_CALL_TITLE  # "Called you and nobody answered"
 MISSED_QUIET = timedelta(hours=12)  # one text back per caller in this time
 TEXT_BACK_TITLES = ("Texted them back on WhatsApp", "Missed-call message ready to send", "Missed-call message not sent")
 FORWARD_CODE = "**004*{number}#"  # India: forward calls you don't answer, are busy on, or can't take (all conditional)
