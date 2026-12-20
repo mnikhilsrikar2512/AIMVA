@@ -124,6 +124,8 @@ export default function ImageEditor({ asset, open, onClose, onEdited }) {
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) onClose?.(); }}>
       <DialogContent hideClose aria-describedby={undefined}
+        // Edit opens ready to type a change (on a laptop; on a phone the keyboard would cover the picture).
+        onOpenAutoFocus={(e) => { if (window.matchMedia?.("(min-width: 1024px)").matches && composer.current) { e.preventDefault(); composer.current.focus(); } }}
         className="inset-0 h-dvh max-h-none rounded-none bg-bg p-0 sm:inset-0 sm:left-0 sm:top-0 sm:max-w-none sm:translate-x-0 sm:translate-y-0 sm:rounded-none lg:overflow-hidden">
       <div className="flex min-h-full flex-col lg:h-full lg:flex-row">
         <div className="flex min-w-0 flex-1 flex-col lg:min-h-0">

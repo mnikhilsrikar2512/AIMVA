@@ -6,7 +6,7 @@ import { useUrlView } from "../../lib/nav";
 import { shareToWhatsApp } from "../../lib/utils";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Download, Send, LayoutGrid, MessageSquarePlus, MoreHorizontal, Plus, SlidersHorizontal, Trash2, Video } from "lucide-react";
+import { Download, Send, LayoutGrid, MessageSquarePlus, MoreHorizontal, Pencil, Plus, SlidersHorizontal, Trash2, Video } from "lucide-react";
 import { PostButton } from "../../components/PostDialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../components/shadcn/dropdown-menu";
 import { Tooltip } from "../../components/shadcn/tooltip";
@@ -80,7 +80,7 @@ function VideoEdits({ busy, tall, onChange, onPoint }) {
   ];
   const send = (e) => { e.preventDefault(); if (text.trim() && !busy) { onChange(text.trim()).then((ok) => ok && setText("")); } };
   return (
-    <section className="mt-6 w-full max-w-2xl rounded-xl bg-surface-2/60 p-4" aria-label="Edit this video">
+    <section id="video-edit" className="mt-6 w-full max-w-2xl scroll-mt-24 rounded-xl bg-surface-2/60 p-4" aria-label="Edit this video">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-sm font-semibold text-strong">Edit this video</h2>
         <span className="text-xs text-muted">Each change makes a fresh version in a minute or two. This one is kept.</span>
@@ -171,6 +171,26 @@ export default function VideoGen() {
       setSelId(out.id);
       return true;
     } catch (err) { toast.error(err.message); return false; } finally { setBusy(false); }
+  };
+  // A version that didn't finish is made again the same way (same words, same change, same opening picture). It is
+  // made on top of the failed one, so it shows as the next version and the failed one stays in Changes.
+  const retry = async () => {
+    if (!sel) return;
+    const p = sel.params || {};
+    const root = byId.get(rootOf(sel)) || sel;
+    setBusy(true);
+    try {
+      const out = await post("/api/content/video", { prompt: root.prompt, parent_id: sel.id, request: p.request || "", changes: p.changes || [],
+        aspect_ratio: p.aspect_ratio || "16:9", duration: String(p.duration || "5s"), add_sound: true, use_brand: !!p.brand, style: p.style || null });
+      setAssets((a) => [out, ...a]);
+      setSelId(out.id);
+    } catch (err) { toast.error(err.message); } finally { setBusy(false); }
+  };
+  // Edit: the change box sits under the video; bring it into view, ready to type.
+  const goEdit = () => {
+    const box = document.getElementById("video-edit");
+    box?.scrollIntoView({ behavior: "smooth", block: "center" });
+    setTimeout(() => box?.querySelector("input")?.focus({ preventScroll: true }), 300);
   };
   const remove = (a) => {
     const keep = assets;
@@ -282,6 +302,7 @@ export default function VideoGen() {
       {sel?.status === "done" && (
         <span className="flex items-center gap-1">
           <span className="hidden sm:inline-flex"><Rate kind="video" id={sel.id} initial={ratings[sel.id]} /></span>
+          <Button variant="ghost" size="sm" onClick={goEdit}><Pencil className="size-3.5" /> Edit</Button>
           <IconButton label="Download" href={sel.url} download target="_blank" rel="noreferrer"><Download className="size-4" /></IconButton>
           <IconButton label="Send on WhatsApp" onClick={() => shareToWhatsApp(sel.url, "video").then((r) => r === "downloaded" && toast("Saved. Attach it in the WhatsApp tab that just opened.")).catch((e) => toast.error(e.message))}><Send className="size-4" /></IconButton>
           <PostButton url={sel.url} />
@@ -311,7 +332,8 @@ export default function VideoGen() {
           ) : sel.status === "failed" ? (
             <div className="max-w-xl">
               <p role="alert" className="text-sm text-danger">This version didn't finish{p.error ? `: ${p.error}` : "."}</p>
-              <p className="mt-2 text-sm text-muted">Try the change again in the panel, or pick an earlier version.</p>
+              <p className="mt-2 text-sm text-muted">{chain.length > 1 ? "Make it again, or pick an earlier version in Changes." : "Make it again. It takes a minute or two."}</p>
+              <Button className="mt-4" busy={busy} onClick={retry}>Try again</Button>
             </div>
           ) : (
             <div className="flex flex-col items-center">

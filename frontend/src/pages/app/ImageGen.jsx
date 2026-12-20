@@ -3,7 +3,7 @@
 // panel, point at a spot (C opens the comment editor), or edit directly (words, crop, colour in the same editor).
 // Engine, count, style and seed are hidden from owners; the platform admin finds them under ⋯ → Advanced.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useUrlView } from "../../lib/nav";
+import { useUrlState, useUrlView } from "../../lib/nav";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Download, Image as ImageIcon, Send, LayoutGrid, MessageSquarePlus, MoreHorizontal, Pencil, Plus, SlidersHorizontal, Trash2, Upload } from "lucide-react";
@@ -72,7 +72,15 @@ export default function ImageGen() {
   const [changing, setChanging] = useState(false);
   const [panelOpen, togglePanel] = usePanelOpen();
   const [comparing, setComparing] = useState(null);
-  const [editing, setEditing] = useState(false);
+  // The editor is open while the address says edit=1: Back closes it, and a link (Home's "Edit") opens straight into it.
+  const [urlParams, setUrlParams] = useUrlState();
+  const editing = urlParams.get("edit") === "1";
+  const openedEditor = useRef(false);
+  const setEditing = (on) => {
+    if (on) { if (!editing) { openedEditor.current = true; setUrlParams({ edit: 1 }); } return; }
+    if (!editing) return;
+    if (openedEditor.current) { openedEditor.current = false; navigate(-1); } else setUrlParams({ edit: null }, { replace: true });
+  };
   const [adSet, setAdSet] = useState(false);
   const [advOpen, setAdvOpen] = useState(false);
   const [adv, setAdv] = useState({ provider: null, model: "", count: 4, style: "", negative_prompt: "", seed: null });
@@ -86,6 +94,7 @@ export default function ImageGen() {
     if (want && start) { setSelId(start.id); setView("work"); }
     else if (assets.filter((a) => !isAdSize(a) && !a.params?.edited_from).length > 1) setView("all");
     else if (start) { setSelId(start.id); setView("work"); } else setView("prompt");
+    if (!(want && start)) setUrl({ edit: null }, { replace: true });  // nothing to edit: never leave the editor flag behind
     if (params.get("prompt") || params.get("asset")) setUrl({ prompt: null, asset: null }, { replace: true });
   }, [loading]);  // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -231,7 +240,7 @@ export default function ImageGen() {
         <span className="flex items-center gap-1">
           <span className="hidden sm:inline-flex"><Rate kind="image" id={sel.id} initial={ratings[sel.id]} /></span>
           {/* Always a visible way to edit (owner, 2026-11-29: "I can't edit a picture once it is done"). */}
-          <Button variant="ghost" size="sm" onClick={() => { if (!panelOpen) togglePanel(); setTimeout(() => document.querySelector('[aria-label="What should change?"]')?.focus(), 60); }}>
+          <Button variant="ghost" size="sm" onClick={() => setEditing(true)}>
             <Pencil className="size-3.5" /> Edit
           </Button>
           <IconButton label="Download" href={sel.url} download target="_blank" rel="noreferrer"><Download className="size-4" /></IconButton>
