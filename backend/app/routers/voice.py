@@ -1324,7 +1324,8 @@ def _missed_message(db: Session, user_id: int, lead) -> None:
             + (f", or pick a time that suits you: {link}" if link else ".") )
     lang = lead_reply.language_of(db, lead)
     if lang and lang != "en":
-        text = lead_reply.translate(db, user, text, lang) or text
+        out = lead_reply.translate(db, user, text, lang)
+        text = out if out and (not link or link in out) else text  # never send a translation that lost the booking link
     if get_integration(db, user_id, "whatsapp") and lead_reply.window_open(db, user_id, lead.phone):
         try:
             send_whatsapp(db, user_id, lead.phone, text, lead.name, sent_by="agent")
