@@ -111,7 +111,7 @@ export default function ImageGen() {
     return best ? { provider: best.ref, model: best.model, max: best.max_count || 1 } : { provider: "", model: "", max: 1 };
   };
   const make = async (prompt, refs = [], look = null) => {
-    const pic = refs.find((r) => r.kind === "image");
+    const pics = refs.filter((r) => r.kind === "image").map((r) => r.ref);  // every attached picture guides it
     const e = engine();
     const max = e.max || options.find((o) => o.ref === e.provider)?.max_count || 1;
     const count = Math.max(1, Math.min(admin ? adv.count : 3, max));
@@ -120,7 +120,7 @@ export default function ImageGen() {
     setView("work");
     try {
       const out = await post("/api/content/image", {
-        prompt, provider: e.provider, model: e.model || "", size_auto: true, count, ...(pic ? { reference: pic.ref } : {}),
+        prompt, provider: e.provider, model: e.model || "", size_auto: true, count, ...(pics.length ? { reference: pics[0], references: pics.slice(1) } : {}),
         use_brand: !!brandKit?.is_set_up, style: look || (admin ? adv.style || null : null), ...(admin ? { negative_prompt: adv.negative_prompt, seed: adv.seed } : {}),
       });
       setAssets((a) => [...out, ...a]);

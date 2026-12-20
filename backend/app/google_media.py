@@ -138,15 +138,32 @@ def closest_aspect(w: int, h: int, allowed=IMAGE_ASPECTS) -> str:
 
 
 # ---- pictures ---------------------------------------------------------------------------------------------------
+def max_image_refs(model: str) -> int:
+    """How many guide pictures the image model takes in one request (Google's spec: 14 for the 3.x image models,
+    3 for the first one). Extra pictures are left out quietly; the owner never sees a limit message."""
+    over = _env("GOOGLE_IMAGE_MAX_REFS")
+    if over.isdigit() and int(over) > 0:
+        return int(over)
+    return 3 if "2.5" in (model or "") else 14
+
+
+def max_video_refs() -> int:
+    """Pictures besides the opening frame that the video model is shown (kept small: each one adds upload time)."""
+    over = _env("GOOGLE_VIDEO_MAX_REFS")
+    return int(over) if over.isdigit() else 3
+
+
 def generate_images(k: str, prompt: str, width: int, height: int, count: int = 1,
-                    reference: Optional[str] = None) -> list:
-    """List of PNG/JPEG bytes: Imagen from words alone, the Gemini image model when there's a reference picture.
-    Raises P.ProviderError on any failure, including a free key that can't make pictures."""
-    if not reference:
+                    reference: Optional[str] = None, references: Optional[list] = None) -> list:
+    """List of PNG/JPEG bytes: Imagen from words alone, the Gemini image model when there are reference pictures
+    (`references`, or the single `reference`). Raises P.ProviderError on any failure, including a free key that
+    can't make pictures."""
+    refs = [r for r in (references or ([reference] if reference else [])) if r]
+    if not refs:
         if picture_model().startswith("imagen"):
             return imagen_images(k, prompt, width, height, count)
         return gemini_images(k, prompt, width, height, count, model=picture_model())
-    return gemini_images(k, prompt, width, height, count, reference, as_guide=True)
+    return gemini_images(k, prompt, width, height, count, references=refs, as_guide=True)
 
 
 def imagen_images(k: str, prompt: str, width: int, height: int, count: int = 1) -> list:
@@ -230,25 +247,31 @@ def segment(k: str, png: bytes, x: float, y: float) -> Optional[dict]:
 
 REFERENCE_RULE = ("Use the attached picture only as a guide for the subject, style, colours and composition. "
                   "Do not copy any words, letters, numbers, prices, logos or watermarks from it, and add no text of your own.")
+REFERENCES_RULE = ("Use the attached pictures only as a guide: together they show the subject, products, people, style, "
+                   "colours and composition to bring into one new picture. Do not copy any words, letters, numbers, "
+                   "prices, logos or watermarks from them, and add no text of your own.")
 
 
 def gemini_images(k: str, prompt: str, width: int, height: int, count: int = 1,
-                  reference: Optional[str] = None, model: Optional[str] = None, as_guide: bool = False) -> list:
-    """The Gemini image model makes one picture per call, so `count` calls (capped). `as_guide`: the reference is
-    inspiration for a new picture (not the picture being edited), so its writing is not copied."""
+                  reference: Optional[str] = None, model: Optional[str] = None, as_guide: bool = False,
+                  references: Optional[list] = None) -> list:
+    """The Gemini image model makes one picture per call, so `count` calls (capped). `as_guide`: the references are
+    inspiration for a new picture (not the picture being edited), so their writing is not copied. `references`: many
+    guide pictures, cut to what the model takes."""
     model = model or image_model()
     parts = [{"text": prompt}]
-    if reference:
+    refs = [r for r in (references or ([reference] if reference else [])) if r][:max_image_refs(model)]
+    for ref in refs:
         try:
-            mime, data = _split_data_uri(reference)
-        except Exception:  # noqa: BLE001 - a missing reference shouldn't stop the backup; draw from the words
-            log.warning("backup image engine: couldn't load the reference image", exc_info=True)
-        else:
-            # A reference guides the look; its writing must not come along (2026-11-27 live run: a poster's words
-            # were copied into the new picture, where nobody can edit them). AIMVA typesets any words afterwards.
-            if as_guide:
-                parts[0] = {"text": f"{prompt}\n\n{REFERENCE_RULE}"}
-            parts.append({"inlineData": {"mimeType": mime, "data": data}})
+            mime, data = _split_data_uri(ref)
+        except Exception:  # noqa: BLE001 - a missing reference shouldn't stop the picture; draw from the rest
+            log.warning("image engine: couldn't load a reference image", exc_info=True)
+            continue
+        parts.append({"inlineData": {"mimeType": mime, "data": data}})
+    if as_guide and len(parts) > 1:
+        # A reference guides the look; its writing must not come along (2026-11-27 live run: a poster's words
+        # were copied into the new picture, where nobody can edit them). AIMVA typesets any words afterwards.
+        parts[0] = {"text": f"{prompt}\n\n{REFERENCE_RULE if len(parts) == 2 else REFERENCES_RULE}"}
     body = {"contents": [{"role": "user", "parts": parts}],
             "generationConfig": {"responseModalities": ["IMAGE"],
                                  "imageConfig": {"aspectRatio": closest_aspect(width, height)}}}
@@ -262,6 +285,7 @@ def gemini_images(k: str, prompt: str, width: int, height: int, count: int = 1,
                 raise
             log.warning("image model %s failed; trying %s", model, backup)
             model = backup
+            del parts[1 + max_image_refs(model):]  # the stand-in may take fewer guide pictures
             data = _post(f"models/{model}:generateContent", k, body, timeout=150)
         try:
             got = [p["inlineData"]["data"] for c in data.get("candidates", []) for p in (c.get("content") or {}).get("parts", [])
@@ -292,11 +316,12 @@ def _veo_aspect(aspect: str) -> str:
 
 
 def start_video(k: str, prompt: str, aspect_ratio: str = "16:9", duration="8", negative_prompt: str = "",
-                start_image: Optional[str] = None) -> dict:
-    """Queue a clip (it renders its own sound). Returns the job stored on the asset."""
+                start_image: Optional[str] = None, references: Optional[list] = None) -> dict:
+    """Queue a clip (it renders its own sound). Returns the job stored on the asset. `references`: more pictures
+    showing the subject or look (Omni only; Veo takes just the opening frame)."""
     model = video_model()
     if model.startswith("gemini-omni"):
-        return _start_omni(k, model, prompt, aspect_ratio, duration, negative_prompt, start_image)
+        return _start_omni(k, model, prompt, aspect_ratio, duration, negative_prompt, start_image, references)
     instance = {"prompt": prompt}
     if start_image:
         mime, data = _split_data_uri(start_image)
@@ -313,7 +338,7 @@ def start_video(k: str, prompt: str, aspect_ratio: str = "16:9", duration="8", n
 
 
 def _start_omni(k: str, model: str, prompt: str, aspect_ratio: str, duration, negative_prompt: str,
-                start_image: Optional[str]) -> dict:
+                start_image: Optional[str], references: Optional[list] = None) -> dict:
     """Omni takes shape and length from the words. Checked live 2026-12-01: video_config takes no fields, and
     image_config.aspect_ratio makes the job fail; "Vertical 9:16 video, 6 seconds long." gave 720x1280, 6.0 s."""
     aspect = _veo_aspect(aspect_ratio)
@@ -326,6 +351,20 @@ def _start_omni(k: str, model: str, prompt: str, aspect_ratio: str, duration, ne
         mime, data = _split_data_uri(start_image)
         parts[0]["text"] = "Animate this picture as the opening frame. " + parts[0]["text"]
         parts.append({"type": "image", "data": data, "mime_type": mime})
+    extra = 0
+    for ref in [r for r in (references or []) if r][:max_video_refs()]:
+        try:
+            mime, data = _split_data_uri(ref)
+        except Exception:  # noqa: BLE001 - one unreadable picture shouldn't stop the clip
+            log.warning("video engine: couldn't load a reference image", exc_info=True)
+            continue
+        parts.append({"type": "image", "data": data, "mime_type": mime})
+        extra += 1
+    if extra:
+        parts[0]["text"] += (" The other attached pictures show the subject, products, people and look to keep; "
+                             "do not copy any words or logos from them." if start_image else
+                             " The attached pictures show the subject, products, people and look to use; "
+                             "do not copy any words or logos from them.")
     body = {"model": model, "background": True, "response_modalities": ["video"], "input": parts}
     data = _post("interactions", k, body, timeout=60)
     iid = str(data.get("id") or "")

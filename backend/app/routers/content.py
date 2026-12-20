@@ -134,6 +134,7 @@ def models(user: User = Depends(current_user), db: Session = Depends(get_db)):
 
 
 LogoPosition = Literal["bottom-right", "bottom-left", "top-right", "top-left"]
+from .references import MAX_PROMPT_FILES  # noqa: E402 - files one prompt can carry
 from ..gen_styles import PRESETS as STYLE_PRESETS  # one list for the "/" menu, the style button and Advanced
 Style = str  # an id from app/gen_styles.py, checked by _style_ok
 
@@ -150,6 +151,7 @@ class ImageIn(BaseModel):
     seed: Optional[int] = Field(None, ge=0, le=2**31 - 1)
     style: Optional[Style] = Field(None, max_length=40)
     reference: str = Field("", max_length=40)  # "brand:<id>", "asset:<id>" or "ref:<id>": image to guide the result
+    references: List[str] = Field(default_factory=list, max_length=MAX_PROMPT_FILES)  # more guide images, same forms
     size_auto: bool = False  # the person never picked a shape: take it from the prompt ("story" -> 9:16) when it says one
     use_brand: bool = False  # fold the saved Brand Kit (style, colours, audience, avoid) into the prompt
     add_logo: bool = False  # composite the primary brand logo onto each result
@@ -186,6 +188,16 @@ def _styled(prompt: str, style: Optional[str], negative: str = "", inline_negati
     if negative and inline_negative:
         out += f". Avoid: {negative}"
     return out
+
+
+def _ref_list(first: str, more: List[str]) -> List[str]:
+    """All the guide images asked for, in order, each once ("ref:3" sent twice counts once)."""
+    out = []
+    for r in [first, *more]:
+        r = (r or "").strip()
+        if r and r not in out:
+            out.append(r)
+    return out[:MAX_PROMPT_FILES]
 
 
 def _reference(db: Session, user: User, ref: str) -> Optional[str]:
@@ -254,7 +266,7 @@ def _pollinations(url: str) -> bytes:
 
 
 def _image_backup(user: User, prompt: str, body: "ImageIn", w: int, h: int, reference: Optional[str],
-                  failure: HTTPException, skip_google: bool = False) -> tuple:
+                  failure: HTTPException, skip_google: bool = False, guides: Optional[list] = None) -> tuple:
     """The studio engine failed: Google's image model next, then the free engine where it is allowed (never in
     production). Returns (results, model_label, served_by), or raises the studio's own error when nothing works,
     so the customer sees the usual neutral message and never learns a backup exists (app/google_media.py)."""
@@ -264,7 +276,7 @@ def _image_backup(user: User, prompt: str, body: "ImageIn", w: int, h: int, refe
     if gkey:
         try:
             pics = google_media.generate_images(gkey, _styled(prompt, None, body.negative_prompt, inline_negative=True),
-                                                w, h, body.count, reference)
+                                                w, h, body.count, reference, references=guides)
             return [("bytes", b) for b in pics], google_media.image_model(), "google"
         except P.ProviderError as e:
             log.warning("backup image engine failed too (%s): %s%s", e.status, e.message,
@@ -370,7 +382,9 @@ def generate_image(body: ImageIn, user: User = Depends(current_user), db: Sessio
     from .. import usage
     if usage.aimva_pays(ref):  # fair-use cap and plan limit, before any paid work starts
         usage.check(db, user, "images", body.count)
-    reference = _reference(db, user, body.reference)
+    guides = [_reference(db, user, r) for r in _ref_list(body.reference, body.references)]
+    guides = [g for g in guides if g]
+    reference = guides[0] if guides else None  # engines that take one picture get the first one
     results = []  # ("url", str) | ("bytes", bytes)
     served_by = ""  # internal only: which backup stood in when the studio engine failed
     seed = body.seed
@@ -391,7 +405,8 @@ def generate_image(body: ImageIn, user: User = Depends(current_user), db: Sessio
         base, brief = _brief()
         sent = _styled(base, body.style, body.negative_prompt, inline_negative=True)
         try:
-            results = [("bytes", b) for b in google_media.generate_images(gkey, sent, w, h, body.count, reference)]
+            results = [("bytes", b) for b in google_media.generate_images(gkey, sent, w, h, body.count, reference,
+                                                                                   references=guides)]
             model_label = google_media.image_model() if reference else google_media.picture_model()
             served_by = "google"
         except P.ProviderError as e:
@@ -443,7 +458,7 @@ def generate_image(body: ImageIn, user: User = Depends(current_user), db: Sessio
             if ref != "builtin:fal":  # the backups stand in for AIMVA's own studio engine only
                 raise failure
             results, model_label, served_by = _image_backup(user, prompt, body, w, h, reference, failure,
-                                                            skip_google=google_failed)
+                                                            skip_google=google_failed, guides=guides)
         if conn["adapter"] in ("replicate", "openai_images"):  # their links expire: keep our own copy
             try:
                 results = [r if r[0] == "bytes" else ("bytes", P.download(r[1], P.MAX_IMAGE_BYTES, conn["name"])) for r in results]
@@ -481,6 +496,7 @@ def generate_image(body: ImageIn, user: User = Depends(current_user), db: Sessio
                   params={"size": body.size if not body.width else f"{w}x{h}", "width": w, "height": h, "brand": bool(kit),
                           "logo": bool(logo) or marked, "provider": ref, "style": body.style, "seed": seed,
                           "negative_prompt": body.negative_prompt, "reference": bool(reference), "batch": batch,
+                          **({"references": len(guides)} if len(guides) > 1 else {}),
                           "kept_product": body.keep_product, "brief": brief, "prompt_sent": sent, "words": sense["words"],
                           "by_id": _by(req),
                           **({"served_by": served_by} if served_by else {}),
@@ -556,6 +572,7 @@ class VideoIn(BaseModel):
     start_image_id: Optional[int] = None  # a Brand Kit image to animate (image-to-video)
     start_asset_id: Optional[int] = None  # or one of your generated images
     start_ref: str = Field("", max_length=40)  # or any library/uploaded image: "brand:<id>" | "asset:<id>" | "ref:<id>"
+    refs: List[str] = Field(default_factory=list, max_length=MAX_PROMPT_FILES)  # more pictures that show the subject or look
     add_sound: bool = True  # silent models only: add matching audio with MMAudio once the clip is ready
     add_words: bool = True  # AIMVA sets a headline and button over the finished clip (app/video_text.py)
     sound_prompt: str = Field("", max_length=500)
@@ -659,8 +676,10 @@ def _video_backup(db: Session, user: User, retry: dict) -> Optional[dict]:
         return None
     try:
         start = _reference(db, user, retry["start"]) if retry.get("start") else None
+        extra = [_reference(db, user, r) for r in retry.get("refs") or []]
         return google_media.start_video(gkey, retry["prompt"], retry.get("aspect_ratio") or "16:9",
-                                        retry.get("duration") or "8", retry.get("negative_prompt") or "", start)
+                                        retry.get("duration") or "8", retry.get("negative_prompt") or "", start,
+                                        references=[x for x in extra if x])
     except P.ProviderError as e:
         log.warning("backup video engine failed too (%s): %s%s", e.status, e.message,
                     " - Google video generation needs billing on the AI Studio project" if e.status in (400, 402, 429) else "")
@@ -726,11 +745,15 @@ def generate_video(body: VideoIn, user: User = Depends(current_user), db: Sessio
         pstart = ((parent.params or {}).get("retry") or {}).get("start") or ""
         if pstart:
             body = body.model_copy(update={"start_ref": pstart})
+        prefs = ((parent.params or {}).get("retry") or {}).get("refs") or []
+        if prefs and not body.refs:  # and keeps the other pictures it was shown
+            body = body.model_copy(update={"refs": prefs})
     start = _start_image(db, user, body)
     spec = VIDEO_BY_ID.get(body.model) if ref == "builtin:fal" else None
     # Enough to make the same clip on the backup engine if the studio fails now or later (server-side only).
     retry = {"prompt": prompt, "aspect_ratio": body.aspect_ratio, "duration": body.duration,
-             "negative_prompt": body.negative_prompt, "start": _start_ref(body)} if ref == "builtin:fal" else None
+             "negative_prompt": body.negative_prompt, "start": _start_ref(body),
+             "refs": [r for r in _ref_list("", body.refs) if r != _start_ref(body)]} if ref == "builtin:fal" else None
 
     a = None
     from .. import google_media

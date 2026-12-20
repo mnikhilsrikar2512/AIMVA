@@ -1,12 +1,12 @@
 // Every module starts from one prompt (design.md 5.1): the first visit shows only the prompt, already written from
 // the business profile, with one line saying what will come out. Pressing Enter as is works.
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, FileText, Paperclip, Sparkles, X } from "lucide-react";
+import { ArrowRight, Paperclip, Sparkles } from "lucide-react";
 import { get } from "../lib/api";
 import { Button, cx } from "./ui";
 import { Mascot, stageSize } from "./Mascot";
 import { LimitStage, UsageNote, useLimitReached } from "./Usage";
-import { ACCEPT_ALL, ACCEPT_IMAGES, useReferenceUpload } from "./References";
+import { ACCEPT_ALL, ACCEPT_IMAGES, AttachmentChips, pastedFiles, useAttachments, useFileDrop } from "./References";
 import { StyleChip, StyleMenu, slashAt, useStyleMenu, useStyles } from "./StylePicker";
 
 const AUTO_KEY = "aimva_autorun";
@@ -50,8 +50,10 @@ export function ModulePrompt({ moduleKey, given, outcome, submitLabel, onSubmit,
   const stopped = useLimitReached(meter) && !busy;
   const disabled = off || stopped;
   const [{ prompt, line, loading }, setPrompt] = useModulePrompt(moduleKey, given);
-  const [refs, setRefs] = useState([]);
-  const [uploading, upload] = useReferenceUpload((r) => setRefs((all) => [...all, r]));
+  // Many files, like any AI chat: pick, drop on the box or paste; each shows at once and can be removed (owner 2026-12-20).
+  const files = useAttachments(attach === "images" ? "images" : "all");
+  const { refs, uploading } = files;
+  const [dropOver, dropHandlers] = useFileDrop(files.add, !!attach && !busy && !loading && !stopped);
   const fileRef = useRef(null);
   const ref = useRef(null);
   const styleList = useStyles(styles);
@@ -92,7 +94,7 @@ export function ModulePrompt({ moduleKey, given, outcome, submitLabel, onSubmit,
   }, [busy]);
   const submit = (e) => {
     e?.preventDefault();
-    if (prompt.trim() && !busy && !disabled && !uploading) { onSubmit(prompt.trim(), refs, look?.id || null); setRefs([]); }
+    if (prompt.trim() && !busy && !disabled && !uploading) { onSubmit(prompt.trim(), refs, look?.id || null); files.clear(); }
   };
   // Asked from Home: run it straight away instead of asking twice (plan S3). Only the exact sentence Home sent, once.
   // Also waits while the page is still `disabled` (e.g. its engine list is loading): before, the request went out
@@ -119,7 +121,8 @@ export function ModulePrompt({ moduleKey, given, outcome, submitLabel, onSubmit,
         {secondary && <div className="text-sm">{secondary}</div>}
       </div>
       )}
-      <div className="sticky bottom-2 z-10 rounded-[14px] bg-surface shadow-lg ring-1 ring-field focus-within:ring-2 focus-within:ring-brand/50 md:bottom-4">
+      <div {...dropHandlers} className={cx("sticky bottom-2 z-10 rounded-[14px] bg-surface shadow-lg ring-1 ring-field focus-within:ring-2 focus-within:ring-brand/50 md:bottom-4",
+        dropOver && "ring-2 ring-brand bg-accent-soft/40")}>
         {menu.open && <StyleMenu id="look-menu" items={menu.items} active={menu.active} onPick={pickLook} onHover={menu.setActive} />}
         <textarea ref={ref} rows={2} className="block max-h-48 w-full resize-none rounded-t-[14px] bg-transparent px-4 py-3.5 text-base text-strong placeholder:text-muted focus:outline-none [field-sizing:content]"
           value={prompt} onChange={typed} maxLength={1000} disabled={busy || loading || stopped} aria-label="What should it make?"
@@ -127,26 +130,17 @@ export function ModulePrompt({ moduleKey, given, outcome, submitLabel, onSubmit,
           aria-controls={menu.open ? "look-menu" : undefined} aria-expanded={styles ? menu.open : undefined}
           aria-activedescendant={menu.open && menu.items[menu.active] ? `look-menu-${menu.items[menu.active].id}` : undefined}
           onBlur={() => menu.close()}
+          onPaste={(e) => { if (!attach) return; const got = pastedFiles(e); if (got.length) { e.preventDefault(); files.add(got); } }}
           onKeyDown={(e) => { if (menuKeys(e)) return; if (e.key === "Enter" && !e.shiftKey) submit(e); }} />
         {look && <div className="flex px-3 pb-2"><StyleChip style={look} onClear={() => setLook(null)} /></div>}
-        {refs.length > 0 && (
-          <ul className="flex flex-wrap gap-2 px-3 pb-2" aria-label="Attached files">
-            {refs.map((r) => (
-              <li key={r.id} className="flex items-center gap-2 rounded-lg bg-surface-2 py-1 pl-1 pr-2 text-sm text-ink">
-                {r.kind === "image" ? <img src={r.url} alt="" className="size-8 rounded object-cover" /> : <span className="grid size-8 place-items-center rounded bg-surface"><FileText className="size-4 text-muted" /></span>}
-                <span className="max-w-[12rem] truncate">{r.filename}</span>
-                <button type="button" onClick={() => setRefs((all) => all.filter((x) => x.id !== r.id))} aria-label={`Remove ${r.filename}`} className="text-muted hover:text-strong"><X className="size-3.5" /></button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <AttachmentChips items={files.items} onRemove={files.remove} className="px-3 pb-2" />
         <div className="flex items-center justify-end gap-3 px-3 pb-3">
           {attach && (
             <>
               <input ref={fileRef} type="file" multiple hidden accept={attach === "images" ? ACCEPT_IMAGES : ACCEPT_ALL}
-                onChange={(e) => { upload([...e.target.files]); e.target.value = ""; }} />
-              <Button type="button" variant="ghost" size="sm" busy={uploading} disabled={busy || loading} onClick={() => fileRef.current?.click()}
-                title={attach === "images" ? "Add a reference picture" : "Add a reference: a picture, PDF, Word or text file"} aria-label="Attach a reference file">
+                onChange={(e) => { files.add([...e.target.files]); e.target.value = ""; }} />
+              <Button type="button" variant="ghost" size="sm" disabled={busy || loading || files.full} onClick={() => fileRef.current?.click()}
+                title={files.full ? "That's the most files for one message" : attach === "images" ? "Add pictures (or drop or paste them here)" : "Add files: pictures, PDF, Word or text (or drop or paste them here)"} aria-label="Attach files">
                 <Paperclip className="size-4" />
               </Button>
             </>
@@ -158,7 +152,7 @@ export function ModulePrompt({ moduleKey, given, outcome, submitLabel, onSubmit,
               <Sparkles className="size-4" />
             </Button>
           )}
-          <span className="mr-auto hidden text-xs text-muted sm:block">{attach ? "Attach a picture or document · " : ""}Enter to send</span>
+          <span className="mr-auto hidden text-xs text-muted sm:block">{uploading ? "Adding your files… · " : attach ? "Drop or paste files · " : ""}Enter to send</span>
           <UsageNote meter={meter} />
           <Button type="submit" variant="accent" busy={busy} disabled={!prompt.trim() || loading || disabled || uploading}>{submitLabel} <ArrowRight className="size-4" /></Button>
         </div>

@@ -152,8 +152,8 @@ export default function VideoGen() {
     setBusy(true);
     try {
       const e = engine || {};
-      const pic = refs.find((r) => r.kind === "image");
-      const out = await post("/api/content/video", { prompt, aspect_auto: true, add_sound: true, use_brand: !!brandKit?.is_set_up, style: look, ...(pic ? { start_ref: pic.ref } : {}),
+      const pics = refs.filter((r) => r.kind === "image").map((r) => r.ref);  // the first opens the clip, the rest show the look
+      const out = await post("/api/content/video", { prompt, aspect_auto: true, add_sound: true, use_brand: !!brandKit?.is_set_up, style: look, ...(pics.length ? { start_ref: pics[0], refs: pics.slice(1) } : {}),
         ...(e.provider ? { provider: e.provider, model: e.model || "" } : {}) });
       setAssets((a) => [out, ...a]);
       setSelId(out.id); setView("work");

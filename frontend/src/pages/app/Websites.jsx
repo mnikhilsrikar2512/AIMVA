@@ -747,10 +747,11 @@ function PageFromPrompt({ given, onReady, onDetails }) {
     setBuilt(false);
     setBusy(true);
     try {
-      const doc = refs.find((r) => r.kind === "document"), pic = refs.find((r) => r.kind === "image");
+      // Every document briefs the page; the first picture leads it and the rest fill its gallery.
+      const docs = refs.filter((r) => r.kind === "document").map((r) => r.id), pics = refs.filter((r) => r.kind === "image").map((r) => r.ref);
       const isUrl = /^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/\S*)?$/i.test(prompt);
       setJob(await post("/api/agents/launch", { url: isUrl ? prompt : "", description: isUrl ? "" : prompt, platforms: [], publish: false,
-        ...(doc ? { reference_id: doc.id } : {}), ...(pic ? { image: pic.ref } : {}), ...(motion ? { motion } : {}) }));
+        ...(docs.length ? { reference_ids: docs } : {}), ...(pics.length ? { image: pics[0], gallery: pics.slice(1, 9) } : {}), ...(motion ? { motion } : {}) }));
     } catch (err) { toast.error(err.message); } finally { setBusy(false); }
   };
   const building = running || (job?.status === "done" && job.result?.site_id && !built);
