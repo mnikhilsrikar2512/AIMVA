@@ -10,6 +10,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.staticfiles import StaticFiles
 
 from . import discreet
+from . import google_sheets  # noqa: F401  (keeps each project's leads sheet and calendar up to date after saves)
 from .config import BASE_DIR, settings
 from .db import check_database, migrate, require_current_schema
 from .security import current_user

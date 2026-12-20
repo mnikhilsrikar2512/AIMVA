@@ -1,5 +1,7 @@
 # Continue with Google (sign-in and sign-up)
 
+> One list for all Google setup (sign-in, Sheets, Calendar) is in [GOOGLE_SETUP.md](GOOGLE_SETUP.md).
+
 The button on `/login` and `/signup` appears only once the backend has a Google OAuth client. The client ID and
 secret live in `backend/.env` only; the browser never receives them.
 
