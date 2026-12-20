@@ -103,6 +103,37 @@ def can_call(db: Session, lead: Lead) -> bool:
     return bool(rows and rows[0].granted)
 
 
+MISSED_CALL_TITLE = "Called you and nobody answered"  # routers/voice.py MISSED_TITLE
+NO_CALL_CONSENT = ("They haven't agreed to an automated call, so the assistant won't ring them. Send them a WhatsApp, "
+                   "or call them yourself.")
+
+
+def may_ring(db: Session, lead: Lead) -> bool:
+    """May the call assistant ring this lead? (owner rule 2026-11-29: an ad lead is called only with consent.)
+
+    Yes when they said yes to a call (ticked "Call me now", "Yes" on the ad form's call question), when they booked
+    a visit or call back on this number (the booking notice covers calls about it), when they rang the business
+    themselves, or when the business added them by hand (it vouches for their agreement). A later withdrawal (STOP, "don't call me") always wins. Everyone else gets a WhatsApp or a person."""
+    from .models import Booking, Call
+    newest = db.scalar(select(LeadConsent).where(LeadConsent.lead_id == lead.id, LeadConsent.purpose.in_(("call", "all")))
+                       .order_by(LeadConsent.id.desc()).limit(1))
+    if newest is not None:
+        if newest.granted:
+            return True
+        if newest.purpose == "all":
+            return False
+    if lead.source == "manual":
+        return True  # the business added them by hand and vouches for their agreement (MANUAL_NOTICE)
+    if db.scalar(select(Booking.id).where(Booking.lead_id == lead.id).limit(1)) is not None:
+        return True
+    for c in db.scalars(select(Call).where(Call.lead_id == lead.id, Call.channel == "phone").limit(50)):
+        if c.kind == "inbound" or (c.transcript and (c.transcript[0] or {}).get("incoming")):
+            return True  # they rang the business and the assistant answered
+    from .models import LeadEvent
+    missed = db.scalar(select(LeadEvent.id).where(LeadEvent.lead_id == lead.id, LeadEvent.title == MISSED_CALL_TITLE).limit(1))
+    return missed is not None  # they rang and nobody answered
+
+
 def out(r: LeadConsent) -> dict:
     return {"id": r.id, "purpose": r.purpose, "purpose_label": PURPOSES.get(r.purpose, r.purpose), "granted": r.granted,
             "source": r.source, "source_label": SOURCES.get(r.source, r.source), "notice": r.notice, "ref": r.ref,

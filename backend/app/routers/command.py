@@ -757,6 +757,11 @@ def execute(db: Session, user: User, r: dict) -> str:
                                      .order_by(Lead.score.desc())) if l.phone and now - l.created_at > timedelta(minutes=30)][:5]
         if not hot:
             raise HTTPException(400, "None of the hot leads has a phone number. Open them in Leads to reach them another way.")
+        from .. import consent
+        hot = [l for l in hot if consent.may_ring(db, l)]  # owner rule: the assistant rings only leads who said yes to a call
+        if not hot:
+            raise HTTPException(400, "None of the hot leads agreed to an automated call. Call them yourself from Leads, "
+                                     "or send them a WhatsApp.")
         placed = later = 0
         for l in hot:
             c = place_phone_call(db, user, agent, l.phone, lead_id=l.id)  # raises a clear error if Twilio isn't connected
