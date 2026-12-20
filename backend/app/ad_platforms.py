@@ -22,9 +22,10 @@ from .config import settings
 from .models import Campaign
 from .services import get_integration
 
-GOOGLE_ADS_VERSION = os.getenv("GOOGLE_ADS_API_VERSION", "v21").strip()
+# Google retires each version about a year after release (v21 was switched off in Aug 2026); v23 runs to Feb 2027.
+GOOGLE_ADS_VERSION = os.getenv("GOOGLE_ADS_API_VERSION", "v23").strip()
 GOOGLE_ADS = f"https://googleads.googleapis.com/{GOOGLE_ADS_VERSION}"
-LINKEDIN_VERSION = os.getenv("LINKEDIN_API_VERSION", "202510").strip()  # YYYYMM; LinkedIn retires versions after a year
+LINKEDIN_VERSION = os.getenv("LINKEDIN_API_VERSION", "202611").strip()  # YYYYMM; LinkedIn retires versions after a year
 LINKEDIN = "https://api.linkedin.com/rest"
 
 
@@ -57,13 +58,55 @@ def _google(db: Session, user_id: int, token: Optional[str]) -> tuple:
     return customer, headers
 
 
+GOOGLE_COUNTRIES = {"IN": 2356, "US": 2840, "GB": 2826, "AE": 2784, "AU": 2036, "CA": 2124, "SG": 2702}
+HEADLINE_MAX, DESCRIPTION_MAX = 30, 90  # Google's responsive search ad limits, in characters
+
+
+def _fit(text: str, limit: int) -> str:
+    """Shorten at a word boundary (Google refuses a headline over 30 characters or a description over 90)."""
+    t = " ".join(str(text or "").split())
+    if len(t) <= limit:
+        return t
+    cut = t[:limit + 1].rsplit(" ", 1)[0].rstrip(",;:-–")
+    return cut if len(cut) >= limit // 2 else t[:limit].rstrip()
+
+
+def search_ad(c: Campaign) -> dict:
+    """The responsive search ad Google needs before a campaign can show: 3-15 headlines (30 chars), 2-4
+    descriptions (90 chars) and the page link. Built from the ad's own words; refuses only when there is no link."""
+    cr = c.creative or {}
+    link = str(cr.get("link") or "")
+    if not link.startswith("https://"):
+        raise HTTPException(400, "Google search ads send people to your page, and the page isn't online yet. Publish it first.")
+    business = c.name.split(" · ")[0]
+    seen, heads = set(), []
+    for h in [cr.get("headline"), *(cr.get("headlines") or []), business, cr.get("cta"), "Call us today", "Book a visit today",
+              "Get a free quote"]:
+        h = _fit(h, HEADLINE_MAX)
+        if h and h.lower() not in seen:
+            seen.add(h.lower())
+            heads.append(h)
+    texts = [cr.get("text"), *(cr.get("texts") or []), f"{business}. Message us and we reply in minutes."]
+    descs = []
+    for t in texts:
+        t = _fit(str(t or "").split("#")[0], DESCRIPTION_MAX)
+        if t and t not in descs:
+            descs.append(t)
+    descs = (descs + ["Message us today and we reply in minutes."])[:4]
+    return {"headlines": [{"text": h} for h in heads[:15]], "descriptions": [{"text": d} for d in descs],
+            "finalUrls": [link]}
+
+
 def google_publish(db: Session, c: Campaign, token: Optional[str]) -> None:
     customer, headers = _google(db, c.user_id, token)
     if c.daily_budget <= 0:
         raise HTTPException(400, "Set a daily budget before publishing to Google Ads.")
+    ad = search_ad(c)  # checked before anything is made on Google
+    country = str((c.targeting or {}).get("country") or "IN").upper()[:2]
     base = f"{GOOGLE_ADS}/customers/{customer}"
+    # Budgets go in micros and must be a whole number of paise, or Google refuses them.
     r = httpx.post(f"{base}/campaignBudgets:mutate", headers=headers, timeout=30, json={"operations": [{"create": {
-        "name": f"{c.name} budget #{c.id}", "amountMicros": str(int(round(c.daily_budget * 1_000_000))),
+        "name": f"{c.name} budget #{c.id}", "amountMicros": str(int(round(c.daily_budget * 100)) * 10_000),
         "deliveryMethod": "STANDARD", "explicitlyShared": False}}]})
     if r.status_code >= 400:
         raise _error("Google Ads", r)
@@ -72,10 +115,17 @@ def google_publish(db: Session, c: Campaign, token: Optional[str]) -> None:
         "name": c.name, "status": "PAUSED", "advertisingChannelType": "SEARCH", "campaignBudget": budget,
         "maximizeConversions": {},
         "networkSettings": {"targetGoogleSearch": True, "targetSearchNetwork": True, "targetContentNetwork": False},
+        # Only people actually in the area, not people elsewhere "interested in" it: a local business pays for locals.
+        "geoTargetTypeSetting": {"positiveGeoTargetType": "PRESENCE"},
         "containsEuPoliticalAdvertising": "DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING"}}]})
     if r.status_code >= 400:
         raise _error("Google Ads", r)
     c.external_id, c.status = r.json()["results"][0]["resourceName"], "paused"
+    if country in GOOGLE_COUNTRIES:  # without a location the ad would show worldwide
+        r = httpx.post(f"{base}/campaignCriteria:mutate", headers=headers, timeout=30, json={"operations": [{"create": {
+            "campaign": c.external_id, "location": {"geoTargetConstant": f"geoTargetConstants/{GOOGLE_COUNTRIES[country]}"}}}]})
+        if r.status_code >= 400:
+            raise _error("Google Ads", r)
     words = hashtags.keywords(c.name.split(" · ")[0]) if not (c.creative or {}).get("keywords") else (c.creative or {})["keywords"]
     words = [str(w).strip()[:80] for w in words if hashtags.allowed(str(w).strip())][:20]  # owner edits pass the same rules
     if not words:
@@ -87,6 +137,11 @@ def google_publish(db: Session, c: Campaign, token: Optional[str]) -> None:
     group = r.json()["results"][0]["resourceName"]
     r = httpx.post(f"{base}/adGroupCriteria:mutate", headers=headers, timeout=30, json={"operations": [
         {"create": {"adGroup": group, "status": "ENABLED", "keyword": {"text": w, "matchType": "PHRASE"}}} for w in words]})
+    if r.status_code >= 400:
+        raise _error("Google Ads", r)
+    r = httpx.post(f"{base}/adGroupAds:mutate", headers=headers, timeout=30, json={"operations": [{"create": {
+        "adGroup": group, "status": "ENABLED", "ad": {"responsiveSearchAd": {k: v for k, v in ad.items() if k != "finalUrls"},
+                                                     "finalUrls": ad["finalUrls"]}}}]})
     if r.status_code >= 400:
         raise _error("Google Ads", r)
 

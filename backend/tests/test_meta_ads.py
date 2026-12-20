@@ -64,6 +64,8 @@ def mock_chain(m, place=None):
     place = place if place is not None else {"key": "1035921", "name": "Hyderabad", "type": "city"}
     return {
         "account": m.get(ACT, params={"fields": "currency"}).respond(json={"id": "act_1", "currency": "INR"}),
+        "account_check": m.get(ACT, params={"fields": "account_status,min_daily_budget"}).respond(
+            json={"account_status": 1, "min_daily_budget": 10000}),
         "page": m.get(f"{GRAPH}/PG1").respond(json={"id": "PG1", "name": "Sri Dental", "access_token": "PAGE-TOK"}),
         "subscribe": m.post(f"{GRAPH}/PG1/subscribed_apps").respond(json={"success": True}),
         "image": m.post(f"{ACT}/adimages").respond(json={"images": {"bytes": {"hash": "HASH1"}}}),
@@ -590,6 +592,7 @@ def test_sandbox_script_lists_pages_when_the_page_id_is_wrong(mock_http, monkeyp
     pic = tmp_path / "ad.png"
     pic.write_bytes(b"\x89PNG")
     mock_http.get(ACT, params={"fields": "currency"}).respond(json={"currency": "INR"})
+    mock_http.get(ACT, params={"fields": "account_status,min_daily_budget"}).respond(json={"account_status": 1})
     mock_http.get(f"{GRAPH}/61596889985890").respond(400, json={"error": {"message": "Unsupported get request.", "code": 100}})
     mock_http.get(f"{GRAPH}/me/accounts").respond(json={"data": [{"id": "1421928364345978", "name": "AIMVA Demo"}]})
     monkeypatch.setattr(sys, "argv", ["meta_sandbox.py", "--image", str(pic)])

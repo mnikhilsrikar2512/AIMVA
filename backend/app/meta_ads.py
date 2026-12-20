@@ -461,6 +461,7 @@ def publish(c: Campaign, acct: Account, load: Optional[Callable] = None, video_w
         raise MetaError("This ad sends people to your page, but the page isn't online yet. Publish it first.", 400)
     ids = dict((c.lead_form or {}).get("meta") or {})
     check_currency(acct)
+    check_account(acct, c.daily_budget)
 
     def save():
         lf = {**(c.lead_form or {}), "meta": dict(ids)}
@@ -565,13 +566,41 @@ def _retire(acct: Account, object_id: str, what: str) -> None:
 
 
 def check_currency(acct: Account) -> None:
-    """AIMVA budgets are rupees. An ad account billed in another currency would read ₹500 as 500 dollars (or euros)."""
+    """AIMVA budgets are rupees. An ad account billed in another currency would read ₹500 as 500 dollars (or euros).
+    Also stops early, before anything is made on Meta, for the account problems Meta would refuse later: a disabled
+    or unpaid account, or a daily budget under the account's minimum."""
     info = _call("GET", _act(acct.ad_account), acct.token, "ad account", params={"fields": "currency"})
     acct.currency = str(info.get("currency") or acct.currency or "INR").upper()
     if acct.currency != "INR":
         raise MetaError(f"This Meta ad account is billed in {acct.currency}, but AIMVA budgets are in rupees, so "
                         f"the ad would spend in {acct.currency}. Choose an ad account billed in Indian rupees (INR) "
                         "from ⋯ → Choose the ad account.", 400)
+
+
+BLOCKED_ACCOUNT = {2: "is disabled by Meta", 3: "has an unpaid balance", 100: "is being closed", 101: "is closed",
+                   7: "is under review by Meta"}
+
+
+def check_account(acct: Account, daily_budget: float) -> None:
+    """The account checks Meta would otherwise fail on half-way through a launch. A field Meta doesn't answer is
+    skipped (never blocks a launch on our side)."""
+    try:
+        info = _call("GET", _act(acct.ad_account), acct.token, "ad account",
+                     params={"fields": "account_status,min_daily_budget"})
+    except MetaError:
+        return
+    billing = f"https://business.facebook.com/billing_hub/payment_settings?asset_id={_act(acct.ad_account)[4:]}"
+    status = info.get("account_status")
+    if isinstance(status, int) and status in BLOCKED_ACCOUNT:
+        raise MetaError(f"This Meta ad account {BLOCKED_ACCOUNT[status]}, so Meta won't run ads from it. Sort it out "
+                        f"in Meta's billing and account settings ({billing}), or choose another ad account.", 400)
+    try:
+        least = int(info.get("min_daily_budget") or 0) / 100  # Meta answers in paise
+    except (TypeError, ValueError):
+        least = 0
+    if least and daily_budget < least:
+        raise MetaError(f"Meta's smallest daily budget for this ad account is ₹{least:,.0f}. Raise the daily budget "
+                        f"to at least that and launch again.", 400)
 
 
 def keep_ids(old: Optional[dict], new: Optional[dict]) -> dict:

@@ -8,7 +8,14 @@ from app import ad_platforms
 from app.config import settings
 
 from .helpers import connect
-from .test_engage import new_campaign
+from .test_engage import new_campaign as _new_campaign
+
+
+def new_campaign(c, platform="meta", **over):
+    if platform == "google":  # a search ad needs the page it sends people to
+        over.setdefault("creative", {"link": "https://acme.example/s/diwali", "headline": "Diwali offer on every visit today",
+                                     "text": "Same-day visits. #diwali", "cta": "Book now"})
+    return _new_campaign(c, platform=platform, **over)
 
 G = ad_platforms.GOOGLE_ADS
 LI = ad_platforms.LINKEDIN
@@ -21,7 +28,9 @@ def google(db, monkeypatch, mock_http):
             {"ads_customer_id": "123-456-7890", "ads_login_customer_id": "999-000-1111"})
     return {"group": mock_http.post(f"{G}/customers/1234567890/adGroups:mutate").respond(
                 json={"results": [{"resourceName": "customers/1234567890/adGroups/5"}]}),
-            "words": mock_http.post(f"{G}/customers/1234567890/adGroupCriteria:mutate").respond(json={"results": []})}
+            "words": mock_http.post(f"{G}/customers/1234567890/adGroupCriteria:mutate").respond(json={"results": []}),
+            "where": mock_http.post(f"{G}/customers/1234567890/campaignCriteria:mutate").respond(json={"results": []}),
+            "ad": mock_http.post(f"{G}/customers/1234567890/adGroupAds:mutate").respond(json={"results": []})}
 
 
 @pytest.fixture
@@ -48,6 +57,26 @@ def test_google_publish_creates_a_paused_search_campaign(auth_client, google, mo
     assert json.loads(google["group"].calls[0].request.content)["operations"][0]["create"]["campaign"].endswith("/88")
     ops = json.loads(google["words"].calls[0].request.content)["operations"]
     assert ops and ops[0]["create"]["keyword"]["matchType"] == "PHRASE" and ops[0]["create"]["adGroup"].endswith("/5")
+    assert create["geoTargetTypeSetting"] == {"positiveGeoTargetType": "PRESENCE"}
+    where = json.loads(google["where"].calls[0].request.content)["operations"][0]["create"]
+    assert where["location"]["geoTargetConstant"] == "geoTargetConstants/2356"  # India, never worldwide
+    ad = json.loads(google["ad"].calls[0].request.content)["operations"][0]["create"]["ad"]
+    heads = [h["text"] for h in ad["responsiveSearchAd"]["headlines"]]
+    assert 3 <= len(heads) <= 15 and all(len(h) <= 30 for h in heads) and heads[0] == "Diwali offer on every visit"
+    descs = [d["text"] for d in ad["responsiveSearchAd"]["descriptions"]]
+    assert 2 <= len(descs) <= 4 and all(len(d) <= 90 for d in descs) and "#" not in descs[0]
+    assert ad["finalUrls"] == ["https://acme.example/s/diwali"]
+
+
+def test_google_budget_is_whole_paise_and_needs_a_live_page(auth_client, google, mock_http):
+    budget = mock_http.post(f"{G}/customers/1234567890/campaignBudgets:mutate").respond(json={"results": [{"resourceName": "b/1"}]})
+    no_page = new_campaign(auth_client, platform="google", creative={"headline": "Hi"})
+    r = auth_client.post(f"/api/campaigns/{no_page['id']}/publish")
+    assert r.status_code == 400 and "page" in r.json()["detail"] and not budget.calls  # refused before anything is made
+    mock_http.post(f"{G}/customers/1234567890/campaigns:mutate").respond(json={"results": [{"resourceName": "c/9"}]})
+    odd = new_campaign(auth_client, platform="google", daily_budget=333.333)
+    auth_client.post(f"/api/campaigns/{odd['id']}/publish")
+    assert json.loads(budget.calls[0].request.content)["operations"][0]["create"]["amountMicros"] == "333330000"
 
 
 def test_google_turn_on_and_sync(auth_client, google, mock_http):
