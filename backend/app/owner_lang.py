@@ -86,19 +86,54 @@ def translate_one(db: Session, user: User, text: str, lang: str) -> Optional[str
     return out if out and out.strip() != text.strip() else None
 
 
+def translate_many(db: Session, user: User, texts: list, lang: str) -> dict:
+    """Several short texts in one AI call (a call transcript, a page of leads): {original: translation}. Falls back
+    to one at a time when the answer can't be read."""
+    import json
+    from .ai_engine import agent_writer
+    if len(texts) == 1:
+        out = translate_one(db, user, texts[0], lang)
+        return {texts[0]: out} if out else {}
+    name = READING.get(lang, "English")
+    write = agent_writer(db, user.id, "lead_replier")
+    if not write:
+        return {}
+    try:
+        raw = write(f"Translate each of these customer messages into plain, simple {name}"
+                           f"{' in ' + name + ' script' if lang != 'en' else ''}. Keep names, numbers and links as they "
+                           f"are. Reply with a JSON list of strings, one per message, in the same order.\n\n"
+                           + json.dumps(texts, ensure_ascii=False),
+                    "You translate short messages that customers send to a small business, for the owner to read. "
+                    "Reply with JSON only.", 3000)
+    except Exception:
+        raw = None
+    try:
+        m = re.search(r"\[.*\]", raw or "", re.S)
+        got = json.loads(m.group(0)) if m else None
+    except ValueError:
+        got = None
+    if isinstance(got, list) and len(got) == len(texts):
+        return {t: str(o).strip() for t, o in zip(texts, got) if str(o or "").strip() and str(o).strip() != t.strip()}
+    out = {}
+    for t in texts:
+        one = translate_one(db, user, t, lang)
+        if not one:
+            break  # AI unavailable: try again on a later look
+        out[t] = one
+    return out
+
+
 def fill(user_id: int, texts: list, lang: str) -> int:
-    """Background: translate and keep what's missing. Quietly stops when no AI is available."""
+    """Background: translate and keep what's missing, in one AI call. Quietly stops when no AI is available."""
     from .db import SessionLocal
     db = SessionLocal()
     done = 0
     try:
         user = db.get(User, user_id)
-        if not user:
+        todo = missing(db, user_id, texts, lang) if user else []
+        if not todo:
             return 0
-        for t in missing(db, user_id, texts, lang):
-            out = translate_one(db, user, t, lang)
-            if not out:
-                break  # AI unavailable or refusing: try again on a later look, not 20 times now
+        for t, out in translate_many(db, user, todo, lang).items():
             db.add(Translation(user_id=user_id, key=_key(t), lang=lang, text=out[:4000]))
             try:
                 db.commit()

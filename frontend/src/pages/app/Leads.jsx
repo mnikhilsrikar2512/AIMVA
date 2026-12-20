@@ -277,7 +277,7 @@ export default function Leads() {
                     </td>
                     <td className="order-3 w-full truncate text-xs text-muted md:order-none md:w-auto md:text-sm md:text-ink">
                       <span className="md:hidden">{l.needs_reply ? <span className="font-medium text-warm">{waited(l.waiting_since)}</span> : STAGE_LABEL[l.stage] || l.stage} · {l.source} · </span>
-                      {l.message || <span className="text-muted">No message</span>}
+                      {l.message_translation ? <>{l.message_translation} <span className="text-muted">· {l.message}</span></> : l.message || <span className="text-muted">No message</span>}
                       <span className="ml-2 text-xs text-muted">{timeAgo(l.created_at)}</span>
                       <span className="ml-1 text-xs text-muted"><WelcomeNote w={l.welcome} /></span>
                     </td>
@@ -327,7 +327,10 @@ export default function Leads() {
                             <span className="text-muted">· {l.source}{l.language_name ? ` · ${l.language_name}` : ""}</span>
                             {l.opted_out ? <span className="font-medium text-danger">Opted out</span> : <QualityTag q={l.quality} />}
                           </div>
-                          <p className="line-clamp-2 flex-1 text-sm text-ink">{l.message || <span className="text-muted">No message</span>}</p>
+                          <div className="flex-1">
+                            <p className="line-clamp-2 text-sm text-ink">{l.message_translation || l.message || <span className="text-muted">No message</span>}</p>
+                            {l.message_translation && <p className="truncate text-xs text-muted">{l.message}</p>}
+                          </div>
                           {!isClient && (
                             <div className="-mb-1 -mr-1 flex items-center justify-between gap-1 border-t border-line pt-2" onClick={(e) => e.stopPropagation()}>
                               <span className="min-w-0 truncate text-xs text-muted"><WelcomeNote w={l.welcome} /></span>
