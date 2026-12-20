@@ -243,7 +243,8 @@ def test_one_whatsapp_number_cannot_serve_two_projects(two_projects):
     assert r.status_code == 409 and "another project" in r.json()["detail"]
     other = {"values": {"access_token": "EAAG-test", "phone_number_id": "444555666"}}
     assert c.post("/api/integrations/whatsapp/key", json=other).status_code == 200
-    assert c.patch("/api/integrations/whatsapp/meta", json={"meta": {"phone_number_id": "111222333"}}).status_code == 409
+    # The number can't be swapped through settings at all: it changes only by connecting again.
+    assert c.patch("/api/integrations/whatsapp/meta", json={"meta": {"phone_number_id": "111222333"}}).status_code == 400
     # Saving the same project's own number again is fine.
     c.post(f"/api/workspaces/{own_id}/switch")
     assert c.post("/api/integrations/whatsapp/key", json=vals).status_code == 200
