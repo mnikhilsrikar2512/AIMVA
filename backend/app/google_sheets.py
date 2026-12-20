@@ -30,6 +30,9 @@ log = logging.getLogger("aimva.sheets")
 API = "https://sheets.googleapis.com/v4/spreadsheets"
 SCOPE = "https://www.googleapis.com/auth/drive.file"
 TABS = ["All leads", "Ads", "Website", "WhatsApp", "Missed calls", "Bookings"]
+# In a sheet the owner already had (picked with Google's file picker), AIMVA only adds tabs of its own, named so they
+# can't be mistaken for (or overwrite) the owner's tabs, e.g. the one their website form or Apps Script fills.
+ADOPTED_PREFIX = "AIMVA · "
 HEADER = ["Name", "Phone", "Source", "Ad", "Language", "First message", "Status", "Booked time", "Date", "Last contact"]
 LAST_COL = "J"  # HEADER has 10 columns; nothing right of J is ever touched
 STATUS = {"new": "New", "contacted": "Contacted", "qualified": "Qualified", "won": "Won", "lost": "Lost"}  # as on Leads
@@ -57,10 +60,17 @@ def is_on(integ: Optional[Integration]) -> bool:
     return has_scope(integ) and bool((integ.meta or {}).get("sheets_on"))
 
 
+def picker_available() -> bool:
+    from .config import settings
+    return bool(settings.google_picker_api_key and settings.google_project_number)
+
+
 def status(integ: Optional[Integration]) -> dict:
     """What Settings and the Leads page show. Never the token, never an error from Google word for word."""
     m = (integ.meta or {}) if integ else {}
     return {"on": is_on(integ), "url": m.get("spreadsheet_url", "") if is_on(integ) else "",
+            "title": m.get("spreadsheet_title", "") if is_on(integ) else "", "adopted": bool(m.get("sheets_adopted")),
+            "can_pick": picker_available(),
             "last_synced_at": m.get("sheets_synced_at", ""), "needs_reconnect": bool(m.get("needs_reconnect")),
             "problem": bool(m.get("sheets_problem"))}
 
@@ -230,8 +240,28 @@ def create(token: str, ws: User) -> dict:
     return {"spreadsheet_id": d["spreadsheetId"], "spreadsheet_url": d.get("spreadsheetUrl", "")}
 
 
-def write(token: str, sheet_id: str, tabs: dict) -> int:
+def tab_title(name: str, adopted: bool) -> str:
+    return f"{ADOPTED_PREFIX}{name}" if adopted else name
+
+
+def ensure_tabs(token: str, sheet_id: str, adopted: bool) -> int:
+    """Add any of AIMVA's tabs that are missing (a picked sheet has none yet; the owner may have deleted one).
+    Never touches the owner's own tabs. Returns Google's status code (200 when the tabs are there)."""
+    r = _call("GET", f"{API}/{sheet_id}", token, params={"fields": "properties.title,spreadsheetUrl,sheets.properties.title"})
+    if r.status_code >= 400:
+        return r.status_code
+    have = {s["properties"]["title"] for s in r.json().get("sheets", [])}
+    missing = [tab_title(t, adopted) for t in TABS if tab_title(t, adopted) not in have]
+    if not missing:
+        return 200
+    reqs = [{"addSheet": {"properties": {"title": t, "gridProperties": {"frozenRowCount": 1}}}} for t in missing]
+    r = _call("POST", f"{API}/{sheet_id}:batchUpdate", token, json={"requests": reqs})
+    return r.status_code if r.status_code >= 400 else 200
+
+
+def write(token: str, sheet_id: str, tabs: dict, adopted: bool = False) -> int:
     """Rewrite A-J of every tab and clear the rows below. Returns Google's status code (200 when done)."""
+    tabs = {tab_title(t, adopted): rows for t, rows in tabs.items()}
     data = [{"range": f"'{t}'!A1:{LAST_COL}{len(rows)}", "values": rows} for t, rows in tabs.items()]
     r = _call("POST", f"{API}/{sheet_id}/values:batchUpdate", token,
               json={"valueInputOption": "RAW", "data": data})  # RAW: a lead's "=..." stays text, never a formula
@@ -257,11 +287,14 @@ def sync(db: Session, user_id: int) -> bool:
     tabs = build(db, ws)
     for attempt in (1, 2):
         sheet_id = m.get("spreadsheet_id")
+        adopted = bool(m.get("sheets_adopted"))
         if not sheet_id:
             made = create(token, ws)
-            _set_meta(db, integ, **made)
-            m, sheet_id = integ.meta, made["spreadsheet_id"]
-        code = write(token, sheet_id, tabs)
+            _set_meta(db, integ, **made, sheets_adopted=False, spreadsheet_title=_title(ws))
+            m, sheet_id, adopted = integ.meta, made["spreadsheet_id"], False
+        code = write(token, sheet_id, tabs, adopted)
+        if code == 400 and ensure_tabs(token, sheet_id, adopted) == 200:
+            code = write(token, sheet_id, tabs, adopted)  # a tab was missing: added, written again
         if code == 200:
             _set_meta(db, integ, sheets_synced_at=utcnow().isoformat(), sheets_problem=False)
             return True
@@ -270,12 +303,47 @@ def sync(db: Session, user_id: int) -> bool:
             return False
         if code in (403, 404) and attempt == 1:
             # The owner deleted the sheet, or it went to the bin: make a fresh one rather than stop for good.
-            _set_meta(db, integ, spreadsheet_id="", spreadsheet_url="")
+            _set_meta(db, integ, spreadsheet_id="", spreadsheet_url="", sheets_adopted=False)
             m = integ.meta
             continue
         _set_meta(db, integ, sheets_problem=True)
         raise SheetsError(f"write {code}")  # retried by the job with backoff
     return False
+
+
+def use_existing(db: Session, user_id: int, sheet_id: str) -> dict:
+    """The owner picked a sheet they already have. Google granted AIMVA that one file when they picked it; check it
+    opens, add AIMVA's tabs to it, and sync. Returns the status. Raises SheetsError when Google won't open it."""
+    from .routers.integrations import oauth_access_token
+    integ = integration(db, user_id)
+    token = oauth_access_token(db, user_id, "google") if has_scope(integ) else None
+    if not token:
+        raise SheetsError("not connected")
+    r = _call("GET", f"{API}/{sheet_id}", token, params={"fields": "properties.title,spreadsheetUrl"})
+    if r.status_code >= 400:
+        raise SheetsError(f"open {r.status_code}")
+    d = r.json()
+    if ensure_tabs(token, sheet_id, True) != 200:
+        raise SheetsError("tabs")
+    integ = integration(db, user_id)
+    _set_meta(db, integ, spreadsheet_id=sheet_id, spreadsheet_url=d.get("spreadsheetUrl", ""), sheets_adopted=True,
+              spreadsheet_title=(d.get("properties") or {}).get("title", "")[:200], sheets_on=True, sheets_problem=False)
+    queue(db, user_id)
+    return status(integ)
+
+
+def picker_config(db: Session, user_id: int) -> Optional[dict]:
+    """What Google's file picker needs in the owner's browser. The access token is the owner's own, short-lived and
+    limited to drive.file (files AIMVA made or the owner picks); it never leaves their browser for anyone else."""
+    from .config import settings
+    from .routers.integrations import oauth_access_token
+    integ = integration(db, user_id)
+    if not picker_available() or not has_scope(integ):
+        return None
+    token = oauth_access_token(db, user_id, "google")
+    if not token:
+        return None
+    return {"api_key": settings.google_picker_api_key, "app_id": settings.google_project_number, "token": token}
 
 
 def run(user_id: int) -> None:

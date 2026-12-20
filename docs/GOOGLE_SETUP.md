@@ -36,7 +36,18 @@ leads and bookings land in **their** Drive and Calendar, never in an AIMVA accou
 
    On the server, also check that `TOKEN_ENCRYPTION_KEYS` is set (`python scripts/db.py tokens new-key`). Then restart the backend.
    "Continue with Google" appears on the login page, and *Settings → Accounts → Your Google* shows **Connect Google Sheets**.
-8. **Calendar (later).** Enable the Google Calendar API. Under *Data access*, add `.../auth/calendar.app.created`, then
+8. **"Use a sheet I already have" (optional).** This lets an owner send leads into a sheet they already keep, such as the one
+   an Apps Script fills from their own website form. Enable the **Google Picker API**. Then go to *APIs & Services → Credentials →
+   Create credentials → API key*. Restrict the key to **Websites** `https://YOUR-DOMAIN/*` (and `http://localhost:5174/*`) and to the
+   **Google Picker API**. Copy the **Project number** from the Cloud console home page. Add both to `backend/.env`:
+
+   ```
+   GOOGLE_PICKER_API_KEY=AIza...
+   GOOGLE_PROJECT_NUMBER=123456789012
+   ```
+
+   AIMVA adds its own tabs (named "AIMVA · All leads" and so on) to the picked sheet and never touches the owner's other tabs.
+9. **Calendar (later).** Enable the Google Calendar API. Under *Data access*, add `.../auth/calendar.app.created`, then
    submit for verification. Google asks for a short screen video of the flow and one line on why the access is needed: "AIMVA
    creates a Bookings calendar in the business owner's account and adds the visits it books, so the owner sees
    them next to their own events." Once Google approves, set `FEATURE_GOOGLE_CALENDAR=true` and restart.

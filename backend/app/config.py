@@ -161,6 +161,10 @@ class Settings:
     google_ads_sandbox_client_secret = _env("GOOGLE_ADS_SANDBOX_CLIENT_SECRET")
     google_client_id = _env("GOOGLE_CLIENT_ID")
     google_client_secret = _env("GOOGLE_CLIENT_SECRET")
+    # "Use a sheet I already have": Google's file picker runs in the owner's browser, so it needs a browser key
+    # (restricted to this site and the Picker API) and the Cloud project number. Both are public by design.
+    google_picker_api_key = _env("GOOGLE_PICKER_API_KEY")
+    google_project_number = _env("GOOGLE_PROJECT_NUMBER")
     google_ads_developer_token = _env("GOOGLE_ADS_DEVELOPER_TOKEN")
     # "Continue with Google" on sign-in and sign-up. Its own OAuth client if set, else the one above (one Google
     # Cloud client can serve both: add both redirect URIs to it). Empty = the button stays hidden.

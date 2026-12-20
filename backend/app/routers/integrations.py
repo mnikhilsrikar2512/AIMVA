@@ -79,7 +79,7 @@ GOOGLE_WANTS = {  # feature -> the one extra access it needs
 }
 # Set by AIMVA, never by the browser.
 LOCKED_GOOGLE_META = {"scopes", "email", "spreadsheet_id", "spreadsheet_url", "calendar_id", "needs_reconnect",
-                      "sheets_synced_at", "sheets_problem"}
+                      "sheets_synced_at", "sheets_problem", "sheets_adopted", "spreadsheet_title"}
 
 
 def _google_want_ok(want: str) -> bool:
@@ -259,6 +259,39 @@ def google_sheets_sync(user: User = Depends(current_user), db: Session = Depends
         google_sheets.queue(db, user.id)  # tried again in the background
         raise HTTPException(502, "Google didn't take the update just now. AIMVA will keep trying.")
     return google_sheets.status(google_sheets.integration(db, user.id))
+
+
+@router.get("/google/sheets/picker")
+def google_sheets_picker(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """For "Use a sheet I already have": Google's own file picker, opened in the owner's browser."""
+    from .. import google_sheets
+    cfg = google_sheets.picker_config(db, user.id)
+    if not cfg:
+        raise HTTPException(400, "Connect Google Sheets first.")
+    return cfg
+
+
+class SheetPick(BaseModel):
+    spreadsheet_id: str = Field("", pattern=r"^[A-Za-z0-9_-]{0,200}$")
+
+
+@router.post("/google/sheets/use")
+def google_sheets_use(body: SheetPick, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The sheet the owner picked, or "" for a fresh AIMVA sheet. The old sheet is left as it is in their Drive."""
+    from .. import google_sheets
+    integ = google_sheets.integration(db, user.id)
+    if not google_sheets.has_scope(integ):
+        raise HTTPException(400, "Connect Google Sheets first.")
+    if not body.spreadsheet_id:
+        integ.meta = {**(integ.meta or {}), "spreadsheet_id": "", "spreadsheet_url": "", "spreadsheet_title": "",
+                      "sheets_adopted": False, "sheets_on": True}
+        db.commit()
+        google_sheets.queue(db, user.id)
+        return google_sheets.status(integ)
+    try:
+        return google_sheets.use_existing(db, user.id, body.spreadsheet_id)
+    except google_sheets.SheetsError:
+        raise HTTPException(400, "AIMVA couldn't open that sheet. Pick it again from the list, or let AIMVA make a new one.")
 
 
 @router.get("/{provider}/connect")
