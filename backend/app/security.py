@@ -161,7 +161,10 @@ def current_person(request: Request, db: Session = Depends(get_db)) -> User:
         payload = jwt.decode(token, settings.secret_key, algorithms=["HS256"])
     except jwt.PyJWTError:
         raise HTTPException(401, "Session expired. Please sign in again.")
-    user = db.get(User, int(payload["sub"]))
+    sub = payload.get("sub")
+    if "p" in payload or not str(sub or "").isdigit():  # a signed link or webhook token is never a sign-in
+        raise HTTPException(401, "Session expired. Please sign in again.")
+    user = db.get(User, int(sub))
     if not user or user.token_version != payload.get("v") or not user.is_verified or user.kind != "person":
         raise HTTPException(401, "Session expired. Please sign in again.")
     return user

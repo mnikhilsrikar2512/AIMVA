@@ -10,6 +10,7 @@ can send it from their own WhatsApp in one tap.
 """
 import logging
 import re
+from datetime import timedelta
 
 from fastapi import HTTPException
 
@@ -58,9 +59,13 @@ def queue(bg, db, user_id: int, lead: Lead) -> None:
     job sweep sends it; no request thread waits for it."""
     if not lead.phone or not link_for(db, user_id):
         return
-    from . import jobs
+    from . import call_hours, jobs
+    from .models import utcnow
+    now = utcnow()
+    # Never a review request at 11 pm: a win marked late in the evening is asked about at 9 am, their time.
+    due = call_hours.next_open(lead.phone, now + timedelta(seconds=DELAY_S))
     jobs.start(None, db, "review_ask", {"user_id": user_id, "lead_id": lead.id}, user_id=user_id,
-               key=f"review_ask:{lead.id}", delay_s=DELAY_S, max_attempts=3)
+               key=f"review_ask:{lead.id}", delay_s=(due - now).total_seconds(), max_attempts=3)
 
 
 def message(db, user: User, lead: Lead, link: str) -> str:
@@ -72,7 +77,8 @@ def message(db, user: User, lead: Lead, link: str) -> str:
     fill = lambda t: t.format(name=first, business=_business(user), link=link).replace(" ,", ",").replace("  ", " ")
     if language in TEXT:
         return fill(TEXT[language])
-    return lead_reply.translate(db, user, fill(TEXT["en"]), language) or fill(TEXT["en"])
+    out = lead_reply.translate(db, user, fill(TEXT["en"]), language)
+    return out if out and link in out else fill(TEXT["en"])  # a translation that lost or changed the link is no use
 
 
 def ask(user_id: int, lead_id: int) -> None:
@@ -105,8 +111,9 @@ def ask(user_id: int, lead_id: int) -> None:
                           f"{text}\n\n{why} Press WhatsApp on this lead to send it from your own phone.", agent="reviews", draft=True)
                 db.commit()
                 return
-        except HTTPException as e:
-            add_event(db, lead, "note", "Review request not sent", f"{e.detail}\n\n{text}", agent="reviews", draft=True)
+        except Exception as e:  # refused, or WhatsApp unreachable: don't retry blindly (it may have gone out), draft it
+            why = e.detail if isinstance(e, HTTPException) else "Couldn't reach WhatsApp just now."
+            add_event(db, lead, "note", "Review request not sent", f"{why}\n\n{text}", agent="reviews", draft=True)
             db.commit()
             return
         add_event(db, lead, "note", "Asked for a Google review", text[:500], agent="reviews")

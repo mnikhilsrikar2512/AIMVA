@@ -351,7 +351,7 @@ function DoesForMe() {
       <AgentSwitch kind="lead_alerts" title="Tell me about every new lead" text="Email me the moment a new lead arrives, with a one-tap WhatsApp reply." />
       <AgentSwitch kind="weekly_report" title="Send me a weekly summary" text="Every Monday: enquiries, money spent and what to do next." />
       <AgentSwitch kind="page_fixer" title="Tidy every new page" text="Fixes small things like missing titles and unreadable buttons. Never changes your words or prices." />
-      <AgentSwitch kind="review_ask" title="Ask happy customers for a Google review" text="Two hours after you mark a lead as bought, they get one WhatsApp with your review link." />
+      <AgentSwitch kind="review_ask" title="Ask happy customers for a Google review" text="A couple of hours after you mark a lead as bought (never at night), they get one WhatsApp with your review link." />
       <ReviewLink />
       <AgentSwitch kind="missed_call_text" title="Text back calls I miss" text="Callers you couldn't answer get a WhatsApp from you right away, and show up in Leads." />
       <MissedCallSetup />

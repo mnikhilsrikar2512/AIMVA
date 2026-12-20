@@ -60,6 +60,12 @@ class SendIn(BaseModel):
     name: str = ""
 
 
+def _param(p) -> str:
+    """A template variable as WhatsApp takes it: no new lines, tabs or long runs of spaces (Meta refuses those), and
+    short enough to fit a template body (1024 characters in all). An offer's sentence must not be cut at 200."""
+    return " ".join(str(p).split())[:700] or "-"
+
+
 def send_whatsapp(db: Session, user_id: int, to: str, text: str, name: str = "", template: str = "",
                   template_lang: str = "en", params: Optional[list] = None, sent_by: str = "") -> WaMessage:
     """Send (or, without a connected number, simulate) a WhatsApp text, or an approved template when `template` is set.
@@ -74,7 +80,7 @@ def send_whatsapp(db: Session, user_id: int, to: str, text: str, name: str = "",
         token = decrypt_json(integ.secret).get("access_token")
         tpl = {"name": template, "language": {"code": template_lang}}
         if params:
-            tpl["components"] = [{"type": "body", "parameters": [{"type": "text", "text": str(p)[:200]} for p in params]}]
+            tpl["components"] = [{"type": "body", "parameters": [{"type": "text", "text": _param(p)} for p in params]}]
         payload = {"type": "template", "template": tpl} if template else {"type": "text", "text": {"body": text}}
         r = httpx.post(f"{GRAPH}/{integ.meta.get('phone_number_id')}/messages",
                        headers={"Authorization": f"Bearer {token}"}, timeout=30,
@@ -201,6 +207,11 @@ def send_due(db: Session, now: Optional[datetime] = None) -> int:
             continue
         db.refresh(s)
         connected = get_integration(db, s.user_id, "whatsapp") is not None
+        if not connected and (s.batch or settings.is_production):
+            # Without a number nothing can go out; never mark a pretend send as "sent" for a real customer.
+            s.status, s.error = "failed", "Not sent: your WhatsApp number isn't connected. Connect it and send again."
+            db.commit()
+            continue
         last = _last_inbound(db, s.user_id, s.contact)
         if connected and not s.template and (not last or last + WINDOW < now):
             s.status, s.error = "failed", ("Not sent: the customer hasn't messaged you in the last 24 hours, so WhatsApp "

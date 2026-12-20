@@ -23,9 +23,11 @@ export function PostDialog({ open, onClose, url, words }) {
   const [f, setF] = useState({ caption: "", targets: ["instagram", "facebook"], when: "" });
   const [result, setResult] = useState(null);
   const [busy, run] = useAction();
+  const webm = /\.webm$/i.test(url || "");
   useEffect(() => {
     if (!open) return;
     setResult(null);
+    if (webm) setF((x) => ({ ...x, targets: x.targets.filter((t) => t !== "instagram") })); // Instagram takes MP4/MOV only
     get("/api/social/caption").then(({ hashtags }) => setF((x) => ({ ...x, caption: x.caption || `${words ? words + "\n\n" : ""}${hashtags.join(" ")}`.trim() })))
       .catch(() => {});
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -51,7 +53,7 @@ export function PostDialog({ open, onClose, url, words }) {
         </Field>
         <div className="flex flex-wrap items-center gap-4 text-sm">
           {TARGETS.map(([t, label]) => (
-            <label key={t} className="flex items-center gap-2"><input type="checkbox" checked={f.targets.includes(t)} onChange={() => toggle(t)} /> {label}</label>
+            <label key={t} className="flex items-center gap-2"><input type="checkbox" checked={f.targets.includes(t)} disabled={webm && t === "instagram"} onChange={() => toggle(t)} /> {label}</label>
           ))}
           <input className="input h-9 w-auto text-sm" type="datetime-local" aria-label="Post later (leave empty to post now)" value={f.when} onChange={(e) => setF({ ...f, when: e.target.value })} />
         </div>
@@ -62,7 +64,9 @@ export function PostDialog({ open, onClose, url, words }) {
             {result.error?.includes("Settings") && <> <Link className="font-medium text-brand hover:underline" to="/app/settings?tab=integrations">Open Settings</Link></>}
           </p>
         )}
-        <Button type="submit" busy={busy} disabled={!f.targets.length}>{f.when ? "Plan post" : "Post now"}</Button>
+        {result && result.status !== "failed"
+          ? <Button type="button" onClick={onClose}>Done</Button> /* posted or on its way: a second press would post it twice */
+          : <Button type="submit" busy={busy} disabled={!f.targets.length}>{f.when ? "Plan post" : result ? "Try again" : "Post now"}</Button>}
       </form>
     </Modal>
   );

@@ -239,3 +239,127 @@ def test_missed_call_texts_back_inside_the_window(auth_client, db, mock_http):
 def test_hidden_numbers_are_not_texted(auth_client, db):
     text_back(owner(db).id, "anonymous")
     assert not db.scalar(select(Lead))
+
+
+# ---- hardening (2026-12-19) ---------------------------------------------------------------------------------
+def test_offer_is_not_marked_sent_after_whatsapp_disconnects(auth_client, db):
+    from app.models import Integration
+    offer_ready(db)
+    add_lead(db, stage="won")
+    assert auth_client.post("/api/offers", json={"text": "Weekend offer", "agreed": True}).status_code == 200
+    db.query(Integration).filter(Integration.provider == "whatsapp").delete()
+    db.commit()
+    assert send_due(db) == 0
+    db.expire_all()
+    row = db.scalar(select(WaScheduled))
+    assert row.status == "failed" and "isn't connected" in row.error
+
+
+def test_instagram_gets_png_pictures_as_jpeg(auth_client, db):
+    import io
+    from PIL import Image
+    rel = f"{owner(db).id}/generated/post.png"
+    (UPLOADS / rel).parent.mkdir(parents=True, exist_ok=True)
+    buf = io.BytesIO()
+    Image.new("RGBA", (40, 40), (200, 30, 30, 128)).save(buf, "PNG")
+    (UPLOADS / rel).write_bytes(buf.getvalue())
+    got = auth_client.get(f"/api/public/media/{social.media_token(owner(db).id, rel)}")
+    assert got.status_code == 200 and got.headers["content-type"] == "image/jpeg" and got.content.startswith(b"\xff\xd8")
+
+
+def test_webm_video_is_not_sent_to_instagram(auth_client, db):
+    r = auth_client.post("/api/social/posts", json={"media_url": picture(db, "clip.webm"), "targets": ["instagram"]})
+    assert r.status_code == 400 and "MP4" in r.json()["detail"]
+
+
+def test_post_retries_when_meta_cant_be_reached_then_says_so(auth_client, db, mock_http):
+    meta_ready(db, mock_http)
+    mock_http.post(f"{GRAPH}/PG1/photos").mock(side_effect=httpx.ConnectTimeout("slow"))
+    r = auth_client.post("/api/social/posts", json={"media_url": picture(db), "targets": ["facebook"]})
+    db.expire_all()
+    p = db.get(SocialPost, r.json()["id"])
+    job = db.scalar(select(Job).where(Job.kind == "social_post"))
+    assert p.status == "scheduled" and job.status == "pending"  # tried again later, not failed for good
+    job.attempts = job.max_attempts - 1
+    job.run_at = utcnow()
+    db.commit()
+    from app import jobs
+    jobs.run(job.id)
+    db.expire_all()
+    p = db.get(SocialPost, r.json()["id"])
+    assert p.status == "failed" and "reach Meta" in p.error  # never left looking planned
+
+
+def test_missed_call_from_0_prefixed_number(auth_client, db):
+    text_back(owner(db).id, "09855555555")
+    assert db.scalar(select(Lead).where(Lead.phone == "+919855555555"))
+
+
+def test_repeat_missed_calls_get_one_message(auth_client, db, mock_http):
+    connect(db, "owner@example.com", "whatsapp", {"access_token": "t"}, {"phone_number_id": "PN1"})
+    sent = mock_http.post(f"{GRAPH}/PN1/messages").respond(json={"messages": [{"id": "wamid.1"}]})
+    inbound(db, "919866666666")
+    for _ in range(3):
+        text_back(owner(db).id, "+919866666666")
+    assert sent.call_count == 1
+    l = db.scalar(select(Lead).where(Lead.phone.like("%9866666666")))
+    titles = [e.title for e in events(db, l)]
+    assert titles.count("Called you and nobody answered") == 3 and titles.count("Texted them back on WhatsApp") == 1
+
+
+def test_review_ask_survives_whatsapp_timeout(auth_client, db, mock_http):
+    auth_client.put("/api/agents/review_ask", json={"config": {"link": LINK}})
+    connect(db, "owner@example.com", "whatsapp", {"access_token": "t"}, {"phone_number_id": "PN1"})
+    l = add_lead(db, stage="won")
+    inbound(db)
+    mock_http.post(f"{GRAPH}/PN1/messages").mock(side_effect=httpx.ReadTimeout("slow"))
+    reviews.ask(owner(db).id, l.id)  # no exception: the job won't resend something that may have gone out
+    assert "Review request not sent" in [e.title for e in events(db, l)]
+
+
+def test_long_offer_is_sent_whole(auth_client, db, mock_http):
+    offer_ready(db)
+    add_lead(db, stage="won")
+    text = "Diwali offer: " + "20% off every facial and hair spa this week only, " * 5 + "book now"
+    assert len(text) > 200
+    auth_client.post("/api/offers", json={"text": text, "agreed": True})
+    sent = mock_http.post(f"{GRAPH}/PN1/messages").respond(json={"messages": [{"id": "wamid.1"}]})
+    assert send_due(db) == 1
+    got = json.loads(sent.calls[0].request.content)["template"]["components"][0]["parameters"][1]["text"]
+    assert got == " ".join(text.split())
+
+
+def test_signed_links_are_not_sign_ins(auth_client, client, db):
+    from app.routers.voice import INCOMING_PURPOSE
+    import jwt
+    from app.config import settings
+    for token in (social.media_token(owner(db).id, "x.jpg"),
+                  jwt.encode({"u": owner(db).id, "p": INCOMING_PURPOSE}, settings.secret_key, "HS256")):
+        r = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
+        assert r.status_code == 401
+
+
+def test_review_ask_waits_for_daytime(auth_client, db, monkeypatch):
+    from datetime import datetime
+    import app.models as M
+    auth_client.put("/api/agents/review_ask", json={"config": {"link": LINK}})
+    l = add_lead(db)
+    late = datetime(2026, 12, 19, 15, 0)  # 8:30 pm IST: two hours later would be 10:30 pm
+    import app.jobs as J
+    from app import call_hours
+    monkeypatch.setattr(call_hours, "START_HOUR", 9)  # the suite opens the window all day; this test needs the real one
+    monkeypatch.setattr(call_hours, "END_HOUR", 21)
+    monkeypatch.setattr(M, "utcnow", lambda: late)
+    monkeypatch.setattr(J, "utcnow", lambda: late)
+    reviews.queue(None, db, owner(db).id, l)
+    job = db.scalar(select(Job).where(Job.kind == "review_ask"))
+    assert job.run_at == datetime(2026, 12, 20, 3, 30)  # 9 am IST next day
+
+
+def test_translated_review_ask_keeps_the_link(auth_client, db, monkeypatch):
+    from app import lead_reply
+    l = add_lead(db)
+    l.language = "kn-IN"
+    db.commit()
+    monkeypatch.setattr(lead_reply, "translate", lambda *a, **k: "ನಮಸ್ಕಾರ ರಿವ್ಯೂ https://g.page/r/other")
+    assert LINK in reviews.message(db, owner(db), l, LINK)
