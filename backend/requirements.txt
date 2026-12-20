@@ -51,7 +51,7 @@ websockets==17.4
 # Pictures: face detection keeps headlines off faces (OpenCV YuNet, model in app/vision); rembg cuts out the subject
 # for a clean branded backdrop on our own server (app/backdrop.py). Both need Python 3.13 wheels (onnxruntime).
 attrs==26.1.0
-flatbuffers==25.12.19
+flatbuffers==26.12.11
 ImageIO==2.38.2
 imageio-ffmpeg==0.8.2  # ffmpeg binary for typesetting words on videos (app/video_text.py), owner approved 2026-12-18
 jsonschema-specifications==2025.9.1
