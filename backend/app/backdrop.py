@@ -24,6 +24,16 @@ def available() -> bool:
         return False
 
 
+def model_ready() -> bool:
+    """True when the cut-out model is already on disk (the Docker image ships it), so using it never starts a
+    170 MB download in the middle of a request."""
+    try:
+        from rembg.sessions.dis_general_use import DisSession
+        return DisSession.resolve_existing(f"{MODEL}.onnx") is not None
+    except Exception:  # noqa: BLE001 - rembg missing or changed: treat as not ready
+        return False
+
+
 @lru_cache(maxsize=1)
 def _session():
     from rembg import new_session

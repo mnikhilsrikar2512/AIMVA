@@ -365,60 +365,189 @@ def _overlap(box: tuple, found: List[tuple]) -> float:
     return min(1.0, sum(max(0, min(x1, a1) - max(x0, a0)) * max(0, min(y1, b1) - max(y0, b0)) for a0, b0, a1, b1 in found) / area)
 
 
-def calm_side(img: Image.Image) -> tuple:
-    """("top" | "bottom", "left" | "right"): the corner where words cover the least. A face there rules a corner out
-    (OpenCV's face detector); detail (edges) and skin tone count too, so a headline lands beside a face or a hand,
-    not on it. Ties go to the top left, the classic ad layout (and where the picture was asked to leave room)."""
+GRID = 96  # the picture is judged on a 96x96 grid: fine enough for a headline's footprint, quick on any server
+
+
+def _face_boxes(found: Optional[List[tuple]]) -> List[tuple]:
+    """Each face grown to the whole head (hair above, ears beside), plus the shoulders and chest below it, where
+    hands, cups and phones usually are. Fractions of the picture, (x0, y0, x1, y1, weight)."""
+    out = []
+    for x0, y0, x1, y1 in found or []:
+        fw, fh = x1 - x0, y1 - y0
+        out.append((max(0, x0 - fw * 0.15), max(0, y0 - fh * 0.35), min(1, x1 + fw * 0.15), min(1, y1 + fh * 0.1), 1.0))
+        out.append((max(0, x0 - fw * 0.8), min(1, y1), min(1, x1 + fw * 0.8), min(1, y1 + fh * 2.2), 0.65))
+    return out
+
+
+_MAPS: dict = {}  # the last few pictures' maps: design(), free_corner() and calm_side() look at the same picture
+
+
+def _cut_out(img: Image.Image):
+    """The main subject(s) as a GRID x GRID 0-1 map from the server's cut-out model (ISNet, app/backdrop.py): the
+    product, the people with their hands and what they hold. None when the model isn't on this server."""
+    from . import backdrop
+    if not backdrop.model_ready():
+        return None
+    try:
+        import numpy as np
+        small = img.convert("RGB")
+        small.thumbnail((640, 640))
+        mask = backdrop.subject_mask(small).resize((GRID, GRID), Image.Resampling.BOX)
+        return np.asarray(mask.filter(ImageFilter.MaxFilter(3))).astype("float32") / 255
+    except Exception:  # noqa: BLE001 - a cut-out failure never blocks a picture
+        log.warning("subject cut-out failed; placing words by the picture's detail alone", exc_info=True)
+        return None
+
+
+def subject_map(img: Image.Image):
+    """A GRID x GRID map (0-1) of what matters in the picture: the product, the people, their props. The cut-out
+    model finds the main subjects; faces (grown to whole heads, with the hands and chest below) always count; and
+    what stands out by colour, what the eye jumps to (spectral residual) and crisp detail catch the props the
+    cut-out leaves out. Words go where this map is low. None if numpy/OpenCV are missing."""
+    try:
+        import cv2
+        import numpy as np
+    except ImportError:
+        return None
+    thumb = img.convert("RGB").resize((24, 24))
+    key = (img.size, thumb.tobytes())
+    if key in _MAPS:
+        return _MAPS[key]
+    rgb = np.asarray(img.convert("RGB").resize((GRID * 2, GRID * 2), Image.Resampling.BILINEAR))
+    lab = cv2.cvtColor(rgb, cv2.COLOR_RGB2LAB).astype(np.float32)
+    small = cv2.resize(lab, (GRID, GRID), interpolation=cv2.INTER_AREA)
+
+    def norm(a):
+        hi = float(np.percentile(a, 99))
+        return np.clip(a / hi, 0, 1) if hi > 1e-6 else np.zeros_like(a)
+
+    # Colour that stands out: far from the picture's average and from its border (the usual backdrop).
+    soft = cv2.GaussianBlur(small, (0, 0), 1.2)
+    ring = np.concatenate([small[:4].reshape(-1, 3), small[-4:].reshape(-1, 3), small[:, :4].reshape(-1, 3), small[:, -4:].reshape(-1, 3)])
+    colour = np.minimum(np.linalg.norm(soft - small.reshape(-1, 3).mean(0), axis=2),
+                        np.linalg.norm(soft - np.median(ring, 0), axis=2) * 1.3)
+    # Where the eye goes first (Hou & Zhang's spectral residual on the lightness).
+    grey = cv2.resize(lab[:, :, 0], (64, 64), interpolation=cv2.INTER_AREA)
+    f = np.fft.fft2(grey)
+    amp = np.log(np.abs(f) + 1e-6)
+    pop = np.abs(np.fft.ifft2(np.exp(amp - cv2.blur(amp, (3, 3)) + 1j * np.angle(f)))) ** 2
+    pop = cv2.resize(cv2.GaussianBlur(pop.astype(np.float32), (0, 0), 2.5), (GRID, GRID))
+    # Fine detail: crisp, in-focus things (the subject), not the soft backdrop.
+    edges = cv2.Canny(cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY), 60, 160).astype(np.float32)
+    detail = cv2.resize(cv2.GaussianBlur(edges, (0, 0), 3), (GRID, GRID), interpolation=cv2.INTER_AREA)
+    m = 0.4 * norm(colour) + 0.3 * norm(pop) + 0.3 * norm(detail)
+    m = norm(cv2.GaussianBlur(m.astype(np.float32), (0, 0), 2.0))
+    # Pictures are made with the subject towards the middle: a gentle lean, never a rule.
+    yy, xx = np.mgrid[0:GRID, 0:GRID] / (GRID - 1) - 0.5
+    m = m * (0.7 + 0.3 * np.exp(-(xx ** 2 + yy ** 2) / 0.18))
+    cut = _cut_out(img)
+    if cut is not None:  # the subjects decide; the rest only nudges between equally clear spots
+        m = np.maximum(cut, 0.45 * m)
+    found = faces(img)
+    if found is None and cut is None:  # no detector: skin tone stands in, more softly (wood and walls can look like skin)
+        skin = np.asarray(_skin(img).resize((GRID, GRID))).astype(np.float32) / 255
+        m = np.maximum(m, 0.7 * cv2.GaussianBlur(skin, (0, 0), 1.5))
+    for x0, y0, x1, y1, w in _face_boxes(found):
+        a, b, c, d = int(x0 * GRID), int(y0 * GRID), int(np.ceil(x1 * GRID)), int(np.ceil(y1 * GRID))
+        m[b:d, a:c] = np.maximum(m[b:d, a:c], w)
+    m = np.clip(m, 0, 1)
+    if len(_MAPS) >= 4:
+        _MAPS.pop(next(iter(_MAPS)))
+    _MAPS[key] = m
+    return m
+
+
+def hidden_share(img_or_map, boxes: List[tuple]) -> float:
+    """Share of what matters in the picture (subject_map) that these boxes (fractions x0, y0, x1, y1) cover. The
+    self-check for a layout: 0 = nothing important under the words."""
+    import numpy as np
+    m = subject_map(img_or_map) if isinstance(img_or_map, Image.Image) else img_or_map
+    if m is None:
+        return 0.0
+    mask = np.zeros_like(m, dtype=bool)
+    for x0, y0, x1, y1 in boxes:
+        mask[max(0, int(y0 * GRID)):int(np.ceil(y1 * GRID)), max(0, int(x0 * GRID)):int(np.ceil(x1 * GRID))] = True
+    key = m ** 2  # what clearly matters counts far more than a busy backdrop
+    return float(key[mask].sum() / max(1e-6, key.sum()))
+
+
+def _clash(m, boxes: List[tuple]) -> float:
+    """Share of the boxes' own area that sits on a clear subject (a head, a hand, the product). Unlike hidden_share
+    it doesn't shrink when the subject is big, so words never just graze a head because the people fill the frame."""
+    import numpy as np
+    area = hit = 0
+    for x0, y0, x1, y1 in boxes:
+        cell = m[max(0, int(y0 * GRID)):int(np.ceil(y1 * GRID)), max(0, int(x0 * GRID)):int(np.ceil(x1 * GRID))]
+        area += cell.size
+        hit += int((cell > 0.6).sum())
+    return hit / max(1, area)
+
+
+def _corner_cost(img: Image.Image) -> List[tuple]:
+    """The old corner check (detail + skin + faces), used when numpy/OpenCV aren't installed."""
     edges = img.convert("L").resize((128, 128)).filter(ImageFilter.FIND_EDGES)
     skin = _skin(img)
     found = faces(img)
     band, col = int(128 * 0.4), int(128 * 0.62)
-    best, cost = ("top", "left"), None
+    out = []
     for i, (v, h) in enumerate([("top", "left"), ("top", "right"), ("bottom", "left"), ("bottom", "right")]):
         box = (0 if h == "left" else 128 - col, 0 if v == "top" else 128 - band,
                col if h == "left" else 128, band if v == "top" else 128)
-        # With a detector, skin only nudges (wood and walls can look like skin); faces decide.
         c = (ImageStat.Stat(edges.crop(box)).mean[0] + (0.5 if found is not None else 1.5) * ImageStat.Stat(skin.crop(box)).mean[0]) / 255
         if found:
             c += 4 * _overlap(tuple(v / 128 for v in box), found)
-        c *= 1 + 0.06 * i  # a small lean towards the usual reading order: top left, top right, then the bottom
+        out.append(((v, h), c * (1 + 0.06 * i)))
+    return out
+
+
+def calm_side(img: Image.Image) -> tuple:
+    """("top" | "bottom", "left" | "right"): the corner that hides the least of the picture's subject (subject_map).
+    Ties go to the top left, the classic ad layout (and where the picture was asked to leave room)."""
+    m = subject_map(img)
+    if m is None:
+        return min(_corner_cost(img), key=lambda t: t[1])[0]
+    best, cost = ("top", "left"), None
+    for i, (v, h) in enumerate([("top", "left"), ("top", "right"), ("bottom", "left"), ("bottom", "right")]):
+        box = (0 if h == "left" else 0.38, 0 if v == "top" else 0.6, 0.62 if h == "left" else 1, 0.4 if v == "top" else 1)
+        c = hidden_share(m, [box]) * (1 + 0.06 * i)
         if cost is None or c < cost:
             best, cost = (v, h), c
     return best
 
 
-def design(img: Image.Image, words: str, cta: Optional[str] = None, brand_colors: Optional[List[str]] = None,
-           context: str = "") -> List[dict]:
-    """Layers that set a headline (with an optional small kicker above it) and a call-to-action button into the
-    calm side of the picture, over a soft scrim in the picture's own tones. Plain layers, so the editor reopens
-    and changes them like any others."""
-    parts = split_words(words)
-    button = (cta or parts["cta"] or "").strip()
-    if not parts["headline"] and not button:
-        return []
+def layer_box(W: int, H: int, layer: dict) -> tuple:
+    """Where a layer's words (and a button's pill) land, as fractions (x0, y0, x1, y1), the way render() draws them."""
+    bw, bh, _ = measure(W, layer.get("text") or "", float(layer.get("size", 0.06)), _weight(layer))
+    size = W * float(layer.get("size", 0.06))
+    if layer.get("bg") == "pill":
+        bw, bh = bw + size * 1.9, bh + size * 1.4
+    cx, cy = float(layer.get("x", 0.5)) * W, float(layer.get("y", 0.5)) * H
+    return (max(0, cx - bw / 2) / W, max(0, cy - bh / 2) / H, min(W, cx + bw / 2) / W, min(H, cy + bh / 2) / H)
+
+
+def free_corner(img: Image.Image, layers: List[dict], mark: tuple = (0.24, 0.14)) -> str:
+    """"top-left" | ... : the corner for the logo that keeps clear of the words and hides the least of the subject."""
     W, H = img.size
-    if parts["headline"] and not button and not needs_complex_layout(parts["headline"]):
-        button = default_cta(context + " " + words)  # an Indian-script headline keeps its own words, no English button
-    accent = _accent(img, brand_colors)
-    side, edge = calm_side(img)
-    if not parts["headline"]:
-        side = "bottom"  # a button on its own sits where the eye ends, at the foot of the picture
+    m = subject_map(img)
+    taken = [layer_box(W, H, l) for l in layers]
+    best, cost = "bottom-right", None
+    for i, (v, h) in enumerate([("bottom", "right"), ("bottom", "left"), ("top", "right"), ("top", "left")]):
+        box = (0 if h == "left" else 1 - mark[0], 0 if v == "top" else 1 - mark[1], mark[0] if h == "left" else 1, mark[1] if v == "top" else 1)
+        clash = sum(max(0, min(box[2], b[2]) - max(box[0], b[0])) * max(0, min(box[3], b[3]) - max(box[1], b[1])) for b in taken)
+        c = clash * 50 + (hidden_share(m, [box]) if m is not None else 0) + 0.01 * i
+        if cost is None or c < cost:
+            best, cost = f"{v}-{h}", c
+    return best
+
+
+def _stack(W: int, H: int, parts: dict, button: str, accent: str, side: str, edge: str, size: float, max_w: float,
+           tall: bool, inset: float = 0.0) -> tuple:
+    """(layers, boxes): the kicker, headline and button stacked on one side of the picture, at this headline size."""
     margin_x, margin_y = 0.07, 0.07 * max(1.0, W / H)
-    ratio = H / W
-    # The headline as large as fits in three short lines on one side, so it frames the subject instead of crossing it.
-    tall, wide = H > W * 1.3, W > H * 1.2
-    max_w, size, most = (0.86, 0.12, 4) if tall else (0.5, 0.068, 3) if wide else (0.62, 0.11, 3)
-    while size > 0.035:
-        bw, bh, rows = measure(W, parts["headline"], size, "black", max_w)
-        if len(rows) <= most and bw <= W * (1 - 2 * margin_x) and bh <= H * (0.4 if wide else 0.32):
-            break
-        size -= 0.003
-    else:  # too long for a narrow column even at the smallest size: let it run wider
-        max_w = 0.86
-    bw, bh, rows = measure(W, parts["headline"], size, "black", max_w)
+    bw, bh, rows = measure(W, parts["headline"], size, "black", max_w) if parts["headline"] else (0, 0, [])
     k_size = max(0.026, size * 0.34)
     b_size = max(0.045 if tall else 0.03, min(0.065 if tall else 0.048, size * 0.42))
-    blocks = []  # (layer, height px, gap after px)
+    blocks = []  # (layer, height px, width px, gap after px)
     if parts["kicker"]:
         kw, kh, _ = measure(W, parts["kicker"].upper(), k_size, "bold")
         blocks.append(({"text": parts["kicker"].upper(), "size": round(k_size, 4), "color": _readable(accent), "weight": "bold", "bg": "none"},
@@ -434,14 +563,72 @@ def design(img: Image.Image, words: str, cta: Optional[str] = None, brand_colors
         blocks.append(({"text": button, "size": round(b_size, 4), "color": accent, "weight": "bold", "bg": "pill"},
                        th + W * b_size * 0.7, tw + 2 * pad_x, 0))
     total = sum(h + gap for _, h, _, gap in blocks)
-    y = H * margin_y if side == "top" else H * (1 - margin_y) - total
-    layers = []
+    y = H * (margin_y + inset) if side == "top" else H * (1 - margin_y - inset) - total
+    layers, boxes = [], []
     for layer, h, w, gap in blocks:
         extra = W * layer["size"] * 0.15 if layer["bg"] == "pill" else 0  # the pill's padding sits mostly above its text
-        x = W * margin_x + w / 2 if edge == "left" else W * (1 - margin_x) - w / 2
+        x = {"left": W * margin_x + w / 2, "right": W * (1 - margin_x) - w / 2}.get(edge, W / 2)
         layers.append({**layer, "align": edge, "x": round(x / W, 4), "y": round((y + h / 2 + extra) / H, 4)})
+        air = 0.02 if layer["bg"] == "pill" else 0.012  # a little room around the words, more for the pill's shadow
+        boxes.append(((x - w / 2) / W - air, y / H - air, (x + w / 2) / W + air, (y + h) / H + air * 1.5))
         y += h + gap
-    reach = (total + H * margin_y) / H + 0.22
+    return layers, boxes
+
+
+def design(img: Image.Image, words: str, cta: Optional[str] = None, brand_colors: Optional[List[str]] = None,
+           context: str = "") -> List[dict]:
+    """Layers that set a headline (with an optional small kicker above it) and a call-to-action button where they
+    hide the least of the picture's subject, over a soft scrim in the picture's own tones. Each possible layout (top
+    or bottom; left, centre or right; a step in from the edge; the headline a little smaller) is checked against
+    the picture before one is kept, so the words frame the product, the people and their props instead of covering
+    them. Plain layers, so the editor reopens and changes them like any others."""
+    parts = split_words(words)
+    button = (cta or parts["cta"] or "").strip()
+    if not parts["headline"] and not button:
+        return []
+    W, H = img.size
+    if parts["headline"] and not button and not needs_complex_layout(parts["headline"]):
+        button = default_cta(context + " " + words)  # an Indian-script headline keeps its own words, no English button
+    accent = _accent(img, brand_colors)
+    margin_x = 0.07
+    # The headline as large as fits in three short lines on one side, so it frames the subject instead of crossing it.
+    tall, wide = H > W * 1.3, W > H * 1.2
+    max_w, size, most = (0.86, 0.12, 4) if tall else (0.5, 0.068, 3) if wide else (0.62, 0.11, 3)
+    if parts["headline"]:
+        while size > 0.035:
+            bw, bh, rows = measure(W, parts["headline"], size, "black", max_w)
+            if len(rows) <= most and bw <= W * (1 - 2 * margin_x) and bh <= H * (0.4 if wide else 0.32):
+                break
+            size -= 0.003
+        else:  # too long for a narrow column even at the smallest size: let it run wider
+            max_w = 0.86
+    m = subject_map(img)
+    if m is None:  # no numpy/OpenCV: the corner check alone
+        side, edge = calm_side(img)
+        if not parts["headline"]:
+            side = "bottom"
+        layers, _ = _stack(W, H, parts, button, accent, side, edge, size, max_w, tall)
+    else:
+        sides = [("top", "left"), ("top", "right"), ("bottom", "left"), ("bottom", "right"), ("top", "center"), ("bottom", "center")]
+        if not parts["headline"]:
+            sides = [s for s in sides if s[0] == "bottom"]  # a button on its own sits where the eye ends, at the foot
+        best = None
+        for i, (side, edge) in enumerate(sides):
+            for shrink in (1.0, 0.88, 0.76, 0.66, 0.56):
+                s = max(0.035, size * shrink)
+                for inset in (0.0, 0.05, 0.1):
+                    layers, boxes = _stack(W, H, parts, button, accent, side, edge, s, max_w if edge != "center" else (0.5 if wide else 0.8), tall, inset)
+                    if any(b[1] < -0.02 or b[3] > 1.02 for b in boxes):
+                        continue
+                    # What the words hide decides; then a light lean to bigger words, the edge, and the usual
+                    # reading order (top left first), so equally clear layouts keep the classic ad look.
+                    cost = hidden_share(m, boxes) + 1.5 * _clash(m, boxes) + 0.12 * (1 - shrink) + 0.06 * inset + 0.004 * i
+                    if best is None or cost < best[0]:
+                        best = (cost, layers)
+        layers = best[1]
+    head_bottom = max(l["y"] for l in layers)
+    top = layers[0]["y"] < 0.5
+    reach = ((1 - min(l["y"] for l in layers)) if not top else head_bottom) + 0.1
     headline = next((l for l in layers if l["weight"] == "black"), layers[0])
     if headline["bg"] != "pill":
         headline["scrim"] = round(min(0.75, reach), 3)

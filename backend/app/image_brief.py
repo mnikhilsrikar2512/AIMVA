@@ -36,7 +36,8 @@ def _ask(idea: str, hint: str, brand: str, for_ad: bool, product: bool, look: st
                     "scene around it: what it stands on, the background, props and light. Refer to it as 'the "
                     "product'; don't describe or change the product itself.")
     if for_ad:
-        bits.append("Keep one calm area of the picture where a short headline can sit later.")
+        bits.append("Keep the subject and its props off one edge: leave the top third, the bottom third or one side of "
+                    "the frame as plain, soft background with nothing important in it, where a short headline will sit later.")
     if hint:
         bits.append(f"What tends to work for this kind of business (use only if it fits): {hint}")
     if brand:
