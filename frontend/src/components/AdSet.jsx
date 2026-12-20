@@ -5,14 +5,16 @@ import { post } from "../lib/api";
 import { useAction, useApi } from "../lib/hooks";
 
 const SIZES = [["1:1", "Feed square", "1080×1080"], ["4:5", "Feed portrait", "1080×1350"], ["9:16", "Stories & Reels", "1080×1920"],
-  ["1.91:1", "Link ads & Google", "1200×628"], ["16:9", "YouTube & display", "1920×1080"]];
-const RATIO = { "1:1": "1 / 1", "4:5": "4 / 5", "9:16": "9 / 16", "1.91:1": "1.91 / 1", "16:9": "16 / 9" };
+  ["1.91:1", "Link ads & Google", "1200×628"], ["16:9", "YouTube & display", "1920×1080"],
+  ["fb-profile", "Facebook profile picture", "720×720"], ["fb-cover", "Facebook cover", "1640×624"]];
+const PAGE = ["fb-profile", "fb-cover"];  // for the Facebook Page itself: picked only when asked, and made without text
+const RATIO = { "1:1": "1 / 1", "4:5": "4 / 5", "9:16": "9 / 16", "1.91:1": "1.91 / 1", "16:9": "16 / 9", "fb-profile": "1 / 1", "fb-cover": "1640 / 624" };
 
 /** One image → every placement size, with the headline and button typeset by AIMVA (always spelled right). */
 export default function AdSetDialog({ asset, open, onClose, onMade }) {
   const { data: brand } = useApi(open ? "/api/brand" : null);
   const { data: sites } = useApi(open ? "/api/sites" : null, []);
-  const [f, setF] = useState({ headline: "", subline: "", cta: "", position: "bottom", add_logo: false, sizes: SIZES.map(([k]) => k) });  // every size by default: ad sets cost nothing to make (2026-12-17)
+  const [f, setF] = useState({ headline: "", subline: "", cta: "", position: "bottom", add_logo: false, sizes: SIZES.map(([k]) => k).filter((k) => !PAGE.includes(k)) });  // every size by default: ad sets cost nothing to make (2026-12-17)
   const [made, setMade] = useState([]);
   const [busy, run] = useAction();
 

@@ -323,6 +323,8 @@ def _meta_page(db: Session, integ, token: str) -> str:
     if len(found) > 1:
         raise HTTPException(400, "Choose which Facebook page the ad runs from first, from ⋯ → Choose the Facebook page.")
     integ.meta = {**(integ.meta or {}), "page_id": found[0]["id"], "page_name": found[0]["name"]}
+    from ..page_setup import queue
+    queue(db, integ.user_id, found[0]["id"])  # commits; the job fills the Page's empty About and pictures
     return found[0]["id"]
 
 

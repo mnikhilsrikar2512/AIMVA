@@ -14,7 +14,7 @@ from urllib.parse import urlencode
 
 import httpx
 import jwt
-from fastapi import APIRouter, Request, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Request, Depends, HTTPException
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -266,6 +266,11 @@ def oauth_callback(request: Request, provider: str, code: str = "", state: str =
     integ.connected_at = utcnow()
     db.add(integ)
     db.commit()
+    if provider == "meta" and not (integ.meta or {}).get("page_id"):
+        # With one Facebook Page, it is picked in the background (no question later) and its About and pictures
+        # are finished; with several, the owner picks one and that fills it instead.
+        from ..page_setup import queue
+        queue(db, integ.user_id, "auto")
     return _oauth_done(f"{back}&connected={provider}")
 
 
@@ -319,7 +324,8 @@ class MetaIn(BaseModel):
 
 
 @router.patch("/{provider}/meta")
-def update_meta(provider: str, body: MetaIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def update_meta(provider: str, body: MetaIn, bg: BackgroundTasks, user: User = Depends(current_user),
+                db: Session = Depends(get_db)):
     """Non-secret per-integration settings, e.g. google {sheet_id, auto_sync}, meta {ad_account_id}."""
     integ = get_integration(db, user.id, provider)
     if not integ:
@@ -330,6 +336,9 @@ def update_meta(provider: str, body: MetaIn, user: User = Depends(current_user),
     _one_project_per_number(db, user, provider, body.meta)
     integ.meta = {**(integ.meta or {}), **body.meta}
     db.commit()
+    if provider == "meta" and body.meta.get("page_id"):  # finish the chosen Page's About and pictures, quietly
+        from ..page_setup import queue
+        queue(db, user.id, str(body.meta["page_id"]), bg)
     return {"ok": True, "meta": integ.meta}
 
 

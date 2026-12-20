@@ -1211,11 +1211,15 @@ def enhance_prompt(body: EnhanceIn, user: User = Depends(current_user), db: Sess
 
 AD_SIZES = {"1:1": ((1080, 1080), "Feed square"), "4:5": ((1080, 1350), "Feed portrait"),
             "9:16": ((1080, 1920), "Stories & Reels"), "16:9": ((1920, 1080), "YouTube & display"),
-            "1.91:1": ((1200, 628), "Link ads & Google")}
+            "1.91:1": ((1200, 628), "Link ads & Google"),
+            # The Facebook Page itself (setup before any ad): no headline on these, Facebook draws its own name and
+            # buttons over them. The profile picture shows as a circle; the cover is cropped to ~16:9 on phones.
+            "fb-profile": ((720, 720), "Facebook profile picture"), "fb-cover": ((1640, 624), "Facebook cover")}
+PAGE_SIZES = {"fb-profile", "fb-cover"}
 
 
 class AdSetIn(BaseModel):
-    sizes: List[Literal["1:1", "4:5", "9:16", "16:9", "1.91:1"]] = Field(min_length=1, max_length=5)
+    sizes: List[Literal["1:1", "4:5", "9:16", "16:9", "1.91:1", "fb-profile", "fb-cover"]] = Field(min_length=1, max_length=7)
     headline: str = Field("", max_length=90)
     subline: str = Field("", max_length=120)
     cta: str = Field("", max_length=30)
@@ -1262,7 +1266,10 @@ def make_adset(asset_id: int, body: AdSetIn, user: User = Depends(current_user),
     try:
         for key in sizes:
             (w, h), label = AD_SIZES[key]
-            out = render_ad(data, (w, h), body.headline.strip(), body.subline.strip(), body.cta.strip(), body.position, accent, logo)
+            if key in PAGE_SIZES:  # Facebook covers the edges of these with its own name and buttons: picture only
+                out = render_ad(data, (w, h), safe_circle=key == "fb-profile")
+            else:
+                out = render_ad(data, (w, h), body.headline.strip(), body.subline.strip(), body.cta.strip(), body.position, accent, logo)
             a = Asset(user_id=user.id, kind="image", prompt=src.prompt, model=src.model,
                       url="/api/files/" + save_generated(user.id, out),
                       params={"size": key, "width": w, "height": h, "parent": src.id, "adset": batch, "placement": label,
@@ -1780,7 +1787,7 @@ def place_piece(asset_id: int, body: PlaceIn, user: User = Depends(current_user)
 
 
 class ExtendIn(BaseModel):
-    size: Literal["1:1", "4:5", "9:16", "16:9", "1.91:1"]
+    size: Literal["1:1", "4:5", "9:16", "16:9", "1.91:1", "fb-profile", "fb-cover"]
     engine: str = Field("auto", max_length=40)
 
     _inbound = field_validator("engine", mode="before")(lambda v: discreet.in_ref(v) if isinstance(v, str) else v)

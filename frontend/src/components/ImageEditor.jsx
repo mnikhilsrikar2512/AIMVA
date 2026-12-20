@@ -12,7 +12,7 @@ const SIZES = [["S", 0.06], ["M", 0.12], ["L", 0.2], ["XL", 0.32]];
 const REMOVE_RE = /\b(remove|delete|erase|get rid of|take (out|away)|eliminate|hide|lose|clear (away|out))\b/i;
 const ADD_RE = /\b(add|put|place|replace|swap|instead|insert|with a|with an|turn (it )?into)\b/i;
 const guess = (t) => (REMOVE_RE.test(t) && !ADD_RE.test(t) ? "remove" : "change");
-const PLACEMENTS = [["1:1", "Feed square"], ["4:5", "Feed portrait"], ["9:16", "Stories & Reels"], ["16:9", "YouTube & display"], ["1.91:1", "Link ads & Google"]];
+const PLACEMENTS = [["1:1", "Feed square"], ["4:5", "Feed portrait"], ["9:16", "Stories & Reels"], ["16:9", "YouTube & display"], ["1.91:1", "Link ads & Google"], ["fb-cover", "Facebook cover", 1640 / 624]];
 const SLASH = /(^|\s)\/([\w-]*)$/; // "/ske" at the end of what's typed opens the style menu
 const hasText = (p) => p.text.trim().length >= 2;
 // Text layers are typeset by the server (app/text_layers.py), never drawn by the image model.
@@ -443,13 +443,13 @@ function MorePanel({ busy, chosen, info, source, onExtend, onBackground, onUpsca
         <p className="flex items-center gap-1.5 text-sm font-semibold text-strong"><Expand className="size-4" /> Extend to another size</p>
         <p className="mb-2 mt-0.5 text-xs text-muted">Paints in the missing edges instead of cropping. Your image stays untouched in the middle.</p>
         <div className="grid grid-cols-2 gap-2">
-          {PLACEMENTS.map(([k, label]) => {
+          {PLACEMENTS.map(([k, label, r]) => {
             const [a, b] = k.split(":").map(Number);
-            const same = Math.abs(ratio - a / b) < 0.02;
+            const same = Math.abs(ratio - (r || a / b)) < 0.02;
             return (
               <button key={k} type="button" disabled={busy || same} onClick={() => onExtend(k)}
                 className="rounded-xl border border-ink/10 px-3 py-2 text-left text-xs hover:border-brand disabled:opacity-40">
-                <b className="text-strong">{k}</b><br /><span className="text-muted">{same ? "Current size" : label}</span>
+                <b className="text-strong">{r ? "Cover" : k}</b><br /><span className="text-muted">{same ? "Current size" : label}</span>
               </button>
             );
           })}
