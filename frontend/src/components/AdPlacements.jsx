@@ -372,7 +372,7 @@ export default function AdPlacements({ creative = {}, brand, domain, logo, conne
       <div className="mb-3 flex w-full items-center justify-between gap-2">
         <p className="text-sm font-semibold text-strong">{current.label}</p>
         {available.length > 1 && (
-          <button className="btn-subtle btn-sm" onClick={() => setPaused((p) => !p)} aria-label={paused ? "Play previews" : "Pause previews"}>
+          <button className="btn-subtle btn-sm" onClick={() => setPaused((p) => !p)} aria-label={paused ? "Play previews" : "Pause previews"} title={paused ? "Play previews" : "Pause previews"}>
             {paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
           </button>
         )}

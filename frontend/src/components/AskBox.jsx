@@ -117,7 +117,7 @@ export function AskBox({ hasPage, waiting = 0, modules = [], chips: showChips = 
   return (
     <section aria-label="Ask AIMVA" className={compact ? "" : "max-w-3xl"}>
       <form onSubmit={(e) => { e.preventDefault(); ask(); }} {...dropHandlers}
-        className={cx("flex items-end gap-2 bg-surface ring-1 focus-within:ring-2 focus-within:ring-brand/50", compact ? "rounded-xl p-1 pl-3 ring-line" : "rounded-[14px] p-2 pl-4 ring-field",
+        className={cx("flex items-end gap-2 bg-surface ring-1 focus-within:ring-2 focus-within:ring-brand", compact ? "rounded-xl p-1 pl-3 ring-line" : "rounded-[14px] p-2 pl-4 ring-field",
           dropOver && "bg-accent-soft/40 ring-2 ring-brand")}>
         <textarea ref={ref} rows={1} value={text} maxLength={1000} disabled={busy} aria-label={w.placeholder} placeholder={w.placeholder}
           onChange={(e) => { setText(e.target.value); setUnsure(null); setReply(null); e.target.style.height = "auto"; e.target.style.height = `${Math.min(e.target.scrollHeight, 132)}px`; }}
@@ -137,7 +137,7 @@ export function AskBox({ hasPage, waiting = 0, modules = [], chips: showChips = 
             <Mic className="size-5" />
           </button>
         )}
-        <button type="submit" disabled={!text.trim() || busy || uploading} aria-label="Ask"
+        <button type="submit" disabled={!text.trim() || busy || uploading} aria-label="Ask" title="Ask (Enter)"
           className={cx(compact ? "size-8" : "size-10", "grid shrink-0 place-items-center rounded-[10px] bg-accent text-accent-ink transition-opacity disabled:opacity-40", busy && "animate-pulse")}>
           <ArrowUp className="size-5" strokeWidth={2.2} />
         </button>
