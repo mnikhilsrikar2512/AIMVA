@@ -463,6 +463,19 @@ def place_in(text: str) -> dict:
     return out
 
 
+_IG = re.compile(r"\b(?:instagram|insta|ig|reels?)\b", re.I)
+_FB = re.compile(r"\b(?:facebook|fb)\b", re.I)
+
+
+def placements_in(text: str) -> list:
+    """Where the owner wants the ad: "an Instagram ad" -> ["instagram"], "only on Facebook" -> ["facebook"], both named
+    (or "both") -> both. [] when the sentence doesn't say (the ad keeps what it has; new ads show on both)."""
+    ig, fb = bool(_IG.search(text or "")), bool(_FB.search(text or ""))
+    if (ig and fb) or re.search(r"\bboth\b|facebook and instagram|instagram and facebook", text or "", re.I):
+        return ["facebook", "instagram"]
+    return ["instagram"] if ig else ["facebook"] if fb else []
+
+
 def _page_link(db: Session, user: User) -> str:
     q = select(Site).where(Site.user_id == user.id)
     s = db.scalar(q.where(Site.published.is_(True)).order_by(Site.id.desc())) or db.scalar(q.order_by(Site.id.desc()))
@@ -540,7 +553,8 @@ def draft_campaign(db: Session, user: User, prompt: str, platform: str, asset_id
     targeting = {"locations": area, "radius_km": where.get("radius_km", 10 if area else 0),
                  "age_min": where.get("age_min", learned.get("age_min", 18)), "age_max": where.get("age_max", learned.get("age_max", 65)),
                  "interests": where.get("interests") or learned.get("interests", ""),
-                 "genders": where["genders"] if "genders" in where else learned.get("genders", [])}
+                 "genders": where["genders"] if "genders" in where else learned.get("genders", []),
+                 "placements": placements_in(prompt) or ["facebook", "instagram"]}
     budget = budget_in(prompt)
     media = {"image_url": image_url or _latest_image(db, user)}
     if asset_id is not None:
@@ -600,6 +614,12 @@ def change_campaign(db: Session, user: User, c: Campaign, request: str) -> list:
     if where:
         targeting.update(where)
         done = True
+    shown_on = [] if re.search(r"headline|title|\btext\b|copy|caption|mention", req, re.I) else placements_in(req)
+    if shown_on:  # "only Instagram", "show it on Facebook too" (not "mention our Instagram in the text")
+        if re.search(r"\b(?:too|also|as well|add|plus)\b", req, re.I):  # added to where it already shows
+            had = targeting.get("placements") or ["facebook", "instagram"]
+            shown_on = [p for p in ("facebook", "instagram") if p in had or p in shown_on]
+        targeting["placements"], done = shown_on, True
     if re.search(r"whats\s?app", req, re.I):
         creative.update(cta="Send message", destination="whatsapp")
         done = True
@@ -657,7 +677,8 @@ def change_campaign(db: Session, user: User, c: Campaign, request: str) -> list:
 
 
 _UNDERSTOOD = [r"[₹\d]", r"\bkm\b", r"\b(?:around|near|within|in)\s+[A-Z]", r"whats\s?app", r"\b(?:page|website|site)\b",
-               r"headline|title", r"\btext\b|copy|body|description", r"\bshort(?:er)?\b", r"picture|image|photo|poster"]
+               r"headline|title", r"\btext\b|copy|body|description", r"\bshort(?:er)?\b", r"picture|image|photo|poster",
+               r"\b(?:instagram|insta|ig|reels?|facebook|fb|both)\b"]
 
 
 def _unread_parts(req: str, handled: list) -> list:

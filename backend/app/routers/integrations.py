@@ -352,6 +352,12 @@ def oauth_callback(request: Request, provider: str, code: str = "", state: str =
     integ.connected_at = utcnow()
     db.add(integ)
     db.commit()
+    if provider == "meta" and not (integ.meta or {}).get("ad_account_id"):
+        from ..meta_ads import only_ad_account  # one usable ad account: picked now, so Launch asks nothing
+        only = only_ad_account(tokens.get("access_token") or "")
+        if only:
+            integ.meta = {**(integ.meta or {}), "ad_account_id": str(only["id"]), "currency": str(only.get("currency") or "INR").upper()}
+            db.commit()
     if provider == "meta" and not (integ.meta or {}).get("page_id"):
         # With one Facebook Page, it is picked in the background (no question later) and its About and pictures
         # are finished; with several, the owner picks one and that fills it instead.

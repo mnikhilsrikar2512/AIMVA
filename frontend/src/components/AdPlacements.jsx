@@ -317,11 +317,13 @@ const RENDER = { facebook: Facebook, instagram: Instagram, story: Story, google:
  * @param platform  the campaign's own platform; its placements are shown even before connecting
  * @param logo      the brand's logo (Brand Kit), used as the profile picture
  */
-export default function AdPlacements({ creative = {}, brand, domain, logo, connected, platform, still }) {
+export default function AdPlacements({ creative = {}, brand, domain, logo, connected, platform, places, still }) {
   // `still`: inside the app nothing moves on its own (design.md v3 9); the marketing pages keep the motion.
   const prefersStill = useMemo(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches, []);
   const reduceMotion = prefersStill || !!still;
-  const available = PLACEMENTS.filter((p) => connected.has(p.provider) || p.provider === platform);
+  // `places`: the Meta ad's own pick (Facebook, Instagram or both), so the preview shows only where it will run.
+  const onMeta = (key) => !places?.length || places.includes(key === "facebook" ? "facebook" : "instagram");
+  const available = PLACEMENTS.filter((p) => (connected.has(p.provider) || p.provider === platform) && (p.provider !== "meta" || onMeta(p.key)));
   const { user } = useAuth() || {};
   // Platforms switched off for this install ("Coming soon") don't ask to be connected. Signed out (the marketing
   // pages) there is no user, and nothing is asked anyway.
@@ -372,7 +374,7 @@ export default function AdPlacements({ creative = {}, brand, domain, logo, conne
       <div className="mb-3 flex w-full items-center justify-between gap-2">
         <p className="text-sm font-semibold text-strong">{current.label}</p>
         {available.length > 1 && (
-          <button className="btn-subtle btn-sm" onClick={() => setPaused((p) => !p)} aria-label={paused ? "Play previews" : "Pause previews"}>
+          <button className="btn-subtle btn-sm" onClick={() => setPaused((p) => !p)} aria-label={paused ? "Play previews" : "Pause previews"} title={paused ? "Play previews" : "Pause previews"}>
             {paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
           </button>
         )}

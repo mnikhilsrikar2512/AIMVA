@@ -368,6 +368,9 @@ class StartIn(BaseModel):
     link: str = Field("", max_length=500)
     reference_id: Optional[int] = None
     project_id: Optional[int] = None
+    # The sign-up checklist asks for the brand (logo, colours, photos) before the page is made, so the first page
+    # wears it: hold the page until /api/start/name is sent with launch=true.
+    hold: bool = False
 
 
 @router.post("/api/start")
@@ -415,10 +418,11 @@ def start(body: StartIn, bg: BackgroundTasks, request: Request, user: User = Dep
     running = set(db.scalars(select(AgentJob.id).where(AgentJob.user_id == ws.id, AgentJob.kind == "launch",
                                                        AgentJob.status.in_(("queued", "running")))))
     launch = {"url": link, "description": (idea or link)[:1000], "reference_id": body.reference_id}
-    if modules[0] == "page" and not profile["name"]:
+    if modules[0] == "page" and (body.hold or not profile["name"]):
         # No business name in the idea: ask it first (one short question), then make the page with it. Otherwise the
         # page, its title and the ads carry a made-up name ("Hair salon in Madhapur") or the owner's own name.
-        gaps = ["business_name", *gaps]
+        if not profile["name"]:
+            gaps = ["business_name", *gaps]
         ws.onboarding_answers = {**ws.onboarding_answers, "pending_launch": launch}
     elif modules[0] == "page":
         job_id = _queue_launch(db, ws, profile["name"], launch)
@@ -449,6 +453,7 @@ def _queue_launch(db: Session, ws: User, name: str, launch: dict) -> int:
 class NameIn(BaseModel):
     name: str = Field("", max_length=120)
     project_id: Optional[int] = None
+    launch: bool = True  # false: only save the name; the checklist makes the page after its brand step
 
 
 @router.post("/api/start/name")
@@ -470,7 +475,7 @@ def start_name(body: NameIn, bg: BackgroundTasks, request: Request, user: User =
         ws.company = name
         if ws.kind == "workspace":
             ws.name = name
-    launch = answers.pop("pending_launch", None)
+    launch = answers.pop("pending_launch", None) if body.launch else None
     ws.onboarding_answers = {**answers, "profile": profile}
     running = set(db.scalars(select(AgentJob.id).where(AgentJob.user_id == ws.id, AgentJob.kind == "launch",
                                                        AgentJob.status.in_(("queued", "running")))))

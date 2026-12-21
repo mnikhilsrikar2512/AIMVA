@@ -262,7 +262,7 @@ export function LanguageStrip() {
   const reduce = useReducedMotion();
   const row = [...HELLOS, ...HELLOS];
   return (
-    <div className="relative overflow-hidden py-5 [mask-image:linear-gradient(90deg,transparent,#000_8%,#000_92%,transparent)]" aria-label="Leads get their hello back in their own language">
+    <div className="relative overflow-hidden py-5 [mask-image:linear-gradient(90deg,transparent,#000_8%,#000_92%,transparent)]" role="img" aria-label="Leads get their hello back in their own language">
       <motion.ul aria-hidden className="flex w-max gap-2.5" animate={reduce ? undefined : { x: ["0%", "-50%"] }} transition={{ duration: 38, repeat: Infinity, ease: "linear" }}>
         {row.map((l, i) => (
           <li key={i} lang={l[1]} dir={l[1] === "ur" ? "rtl" : undefined} className="whitespace-nowrap rounded-full border border-line-strong px-3.5 py-1 text-sm font-medium text-muted">

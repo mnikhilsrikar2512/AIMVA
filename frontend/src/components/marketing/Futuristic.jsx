@@ -133,11 +133,11 @@ export function AuroraHero({ user }) {
         <div className="mt-1 text-xs text-cyan-300">Same language · 6 s</div>
       </GlowCard>
       <GlowCard className="right-[4%] top-[44%] w-60 lg:right-[7%]" drift={["240px", "-220px", "3deg"]}>
-        <div className="flex items-center justify-between"><span className="text-body-sm">Calling Lakshmi back</span><span className="font-mono text-xs text-white/40">0:14</span></div>
+        <div className="flex items-center justify-between"><span className="text-body-sm">Calling Lakshmi back</span><span className="font-mono text-xs text-white/60">0:14</span></div>
         <div className="mt-2"><Wave /></div>
       </GlowCard>
       <GlowCard className="right-[12%] top-[70%] w-48 lg:right-[15%]" drift={["180px", "-160px", "-2deg"]}>
-        <div className="font-mono text-[10px] uppercase tracking-widest text-white/40">New sale</div>
+        <div className="font-mono text-[10px] uppercase tracking-widest text-white/60">New sale</div>
         <div className="text-[26px] font-semibold tracking-tight text-[#F4A21C]">₹4,500</div>
       </GlowCard>
     </section>
@@ -346,7 +346,7 @@ export function AuroraFinale({ user }) {
           </Link>
           <Link to="/tour" className="inline-flex h-12 items-center justify-center rounded-full border border-white/15 bg-white/[.07] px-6 text-body-lg text-white/85 transition-colors hover:bg-white/10">Take the product tour</Link>
         </div>
-        <p className="mt-5 text-sm text-white/45">Free during early access. No card needed.</p>
+        <p className="mt-5 text-sm text-white/60">Free during early access. No card needed.</p>
       </div>
     </section>
   );

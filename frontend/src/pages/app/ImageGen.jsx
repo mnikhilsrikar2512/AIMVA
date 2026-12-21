@@ -89,11 +89,18 @@ export default function ImageGen() {
   const [urlParams, setUrlParams] = useUrlState();
   const editing = urlParams.get("edit") === "1";
   const openedEditor = useRef(false);
+  const inEditor = useRef(null);  // the version on screen in the editor: the page shows that one once it closes
   const setEditing = (on) => {
     if (on) { if (!editing) { openedEditor.current = true; setUrlParams({ edit: 1 }); } return; }
     if (!editing) return;
     if (openedEditor.current) { openedEditor.current = false; navigate(-1); } else setUrlParams({ edit: null }, { replace: true });
   };
+  useEffect(() => {  // however the editor closed (Back arrow, Done, Esc, browser Back), keep the version it showed
+    if (editing || !inEditor.current) return;
+    const keep = inEditor.current;
+    inEditor.current = null;
+    setSelId(keep);
+  }, [editing]);  // eslint-disable-line react-hooks/exhaustive-deps
   const [adSet, setAdSet] = useState(false);
   const [advOpen, setAdvOpen] = useState(false);
   const [adv, setAdv] = useState({ provider: null, model: "", count: 4, style: "", negative_prompt: "", seed: null });
@@ -330,7 +337,7 @@ export default function ImageGen() {
       <CompareSplit open={!!comparing} onClose={() => setComparing(null)} title={comparing ? `v${chain.findIndex((a) => a.id === comparing.id) + 1} and now` : ""}
         before={comparing && <img src={comparing.url} alt="Before" className="max-h-full max-w-full object-contain" />}
         after={sel && <img src={sel.url} alt="Now" className="max-h-full max-w-full object-contain" />} />
-      <ImageEditor asset={editing ? sel : null} open={editing && !!sel} onClose={() => setEditing(false)}
+      <ImageEditor asset={editing ? sel : null} open={editing && !!sel} onClose={() => setEditing(false)} onShow={(v) => { inEditor.current = v.id; }}
         onEdited={(out) => { setAssets((a) => [out, ...a]); setSelId(out.id); }} />
       <AdSetDialog asset={adSet ? sel : null} open={adSet && !!sel} onClose={() => setAdSet(false)} onMade={(out) => setAssets((a) => [...out, ...a])} />
       <AdvancedModal open={advOpen} onClose={() => setAdvOpen(false)} value={adv} onChange={setAdv} />

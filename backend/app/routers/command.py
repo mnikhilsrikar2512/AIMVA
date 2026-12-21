@@ -192,7 +192,11 @@ def _change(now, before):
 def compute(db: Session, user: User, days: int) -> dict:
     now = utcnow()
     since, prev_since = now - timedelta(days=days), now - timedelta(days=days * 2)
-    d_since, d_prev = since.date().isoformat(), prev_since.date().isoformat()
+    # Ad numbers are kept per local day (IST) and _window counts up to the local today, so the window starts on a
+    # local day too. A UTC start made "last 7 days" span 8 local days every night from 00:00 to 05:30 IST.
+    local = now + timedelta(minutes=settings.tz_offset_minutes)
+    d_since = (local - timedelta(days=days)).date().isoformat()
+    d_prev = (local - timedelta(days=days * 2)).date().isoformat()
     products = list(db.scalars(select(Product).where(Product.user_id == user.id, Product.status != "archived").order_by(Product.created_at)))
     campaigns = list(db.scalars(select(Campaign).where(Campaign.user_id == user.id).order_by(Campaign.created_at)))
     sites = list(db.scalars(select(Site).where(Site.user_id == user.id)))
@@ -208,7 +212,8 @@ def compute(db: Session, user: User, days: int) -> dict:
     # Junk leads (a number that can't be real, or one WhatsApp can't reach) don't count towards cost per lead:
     # otherwise the ad bringing the most fake form fills looks like the cheapest (app/lead_quality.py).
     from ..lead_quality import grades
-    junk_ids = {i for i, g in grades(db, user.id, in_period, now).items() if g["grade"] == "junk"} if in_period else set()
+    graded = in_period + in_prev
+    junk_ids = {i for i, g in grades(db, user.id, graded, now).items() if g["grade"] == "junk"} if graded else set()
 
     def lead_stats(rows, product_id=None):
         junk = sum(l.id in junk_ids for l in rows)
@@ -217,6 +222,14 @@ def compute(db: Session, user: User, days: int) -> dict:
         revenue = sum(l.value or price.get(l.product_id or product_id, 0) for l in won)
         return {"leads": len(rows), "junk": junk, "qualified": sum(l.stage in ("qualified", "won") for l in rows), "won": len(won),
                 "revenue": round(revenue, 2), "hot": sum(l.score >= HOT and l.stage == "new" for l in rows)}
+
+    def ad_stats(rows, spend, product_id=None) -> dict:
+        """Cost per lead and per customer from the leads the ads brought: real ones only (no junk), and only those
+        tagged with a campaign. Walk-ins, the page found on Google and WhatsApp chats cost no ad money, so counting
+        them made every rupee look cheaper than it was."""
+        a = lead_stats([l for l in rows if l.campaign_id], product_id)
+        return {"ad_leads": a["leads"], "ad_won": a["won"], "ad_revenue": a["revenue"], "cpl": _rate(spend, a["leads"]),
+                "cpw": _rate(spend, a["won"]), "roas": _rate(a["revenue"], spend)}
 
     rows_by_campaign = defaultdict(list)
     for l in in_period:
@@ -233,7 +246,8 @@ def compute(db: Session, user: User, days: int) -> dict:
         pspend, _, _ = _window(stats[c.id], c, d_prev, d_since)
         ls = lead_stats(rows_by_campaign[c.id], c.product_id)
         camp[c.id] = {**campaign_out(c), **ls, "period_spend": round(spend, 2), "period_impressions": imp, "period_clicks": clicks,
-                      "ctr": _rate(clicks, imp, True), "cpl": _rate(spend, ls["leads"]), "conv": _rate(ls["leads"], clicks, True),
+                      "ctr": _rate(clicks, imp, True), "cpl": _rate(spend, ls["leads"]), "cpw": _rate(spend, ls["won"]),
+                      "conv": _rate(ls["leads"], clicks, True),
                       "roas": _rate(ls["revenue"], spend), "prev_spend": round(pspend, 2), "prev_leads": prev_by_campaign[c.id],
                       "leads_change": _change(ls["leads"], prev_by_campaign[c.id]),
                       "trend": _trend(stats[c.id], c, rows_by_campaign[c.id], days, now),
@@ -262,8 +276,8 @@ def compute(db: Session, user: User, days: int) -> dict:
         ls = lead_stats(rows, p.id)
         spend = round(sum(c["period_spend"] for c in cs), 2)
         month_spend = _month_spend(stats, [c for c in campaigns if c.product_id == p.id], now)
-        out_products.append({**product_out(p), **ls, "spend": spend, "cpl": _rate(spend, ls["leads"]),
-                             "roas": _rate(ls["revenue"], spend), "leads_change": _change(len(rows), len(prev_rows)),
+        out_products.append({**product_out(p), **ls, "spend": spend, **ad_stats(rows, spend, p.id),
+                             "leads_change": _change(len(rows), len(prev_rows)),
                              "month_spend": month_spend, "month_projection": _project(month_spend, now),
                              "campaigns": cs, "pages": [_page(s) for s in sites if s.product_id == p.id]})
     unassigned = {"campaigns": [camp[c.id] for c in campaigns if not c.product_id],
@@ -271,13 +285,15 @@ def compute(db: Session, user: User, days: int) -> dict:
     total_spend = round(sum(x["period_spend"] for x in camp.values()), 2)
     prev_spend = round(sum(x["prev_spend"] for x in camp.values()), 2)
     totals = lead_stats(in_period)
+    prev_ad = ad_stats(in_prev, prev_spend)
     kpis = {**totals, "spend": total_spend, "spend_change": _change(total_spend, prev_spend),
-            "leads_change": _change(len(in_period), len(in_prev)), "cpl": _rate(total_spend, totals["leads"]),
-            "roas": _rate(totals["revenue"], total_spend), "active_campaigns": sum(c.status == "active" for c in campaigns)}
+            "leads_change": _change(len(in_period), len(in_prev)), **ad_stats(in_period, total_spend),
+            "prev_cpl": prev_ad["cpl"], "prev_cpw": prev_ad["cpw"],
+            "active_campaigns": sum(c.status == "active" for c in campaigns)}
     kpis["hot"] = sum(l.score >= HOT and l.stage == "new" for l in leads)  # every hot lead still waiting, however old
     return {"days": days, "kpis": kpis, "products": out_products, "unassigned": unassigned, "campaigns": camp,
             "account_cpl": account_cpl, "leads": leads, "sites": sites, "now": now, "raw_products": products,
-            "raw_campaigns": campaigns}
+            "raw_campaigns": campaigns, "junk_ids": junk_ids}
 
 
 def _page(s: Site) -> dict:
@@ -486,9 +502,9 @@ def recommendations(db: Session, user: User, ctx: dict) -> list:
                            f"Projected {money(p['month_projection'])} this month against a {money(p['monthly_budget'])} budget.",
                            {"type": "trim_budgets", "label": f"Trim its daily budgets {round((1 - ratio) * 100)}%", "product_id": p["id"], "ratio": round(ratio, 3)},
                            impact=f"Stay within {money(p['monthly_budget'])}", product_id=p["id"]))
-        if p["spend"] > 0 and p["won"] and p["roas"] is not None and p["roas"] < 1:
+        if p["spend"] > 0 and p["ad_won"] and p["roas"] is not None and p["roas"] < 1:
             out.append(rec(f"roas:{p['id']}", "high", f"“{p['name']}” is losing money on ads",
-                           f"{money(p['revenue'])} won from {money(p['spend'])} spent (return {p['roas']}×).",
+                           f"Customers from its ads paid {money(p['ad_revenue'])}, against {money(p['spend'])} spent.",
                            {"type": "scroll", "label": "Review its campaigns", "to": f"#product-{p['id']}"}, product_id=p["id"]))
         if not p["target_cpl"] and any(c["status"] == "active" and c["period_spend"] > 0 for c in p["campaigns"]):
             # Without its own target a campaign is only compared with the account's other campaigns. On the bench
@@ -533,8 +549,9 @@ def plan(ctx: dict) -> dict:
     leads_week = round(k["leads"] / d * 7, 1)
     spend_week = round(k["spend"] / d * 7, 2)
     budget_week = round(sum(c["daily_budget"] for c in ctx["campaigns"].values() if c["status"] == "active") * 7, 2)
+    ad_week = k["ad_leads"] / d * 7  # cost per lead counts only the leads the ads bring (compute.ad_stats)
     return {"leads_next_7": leads_week, "spend_next_7": spend_week, "planned_budget_7": budget_week,
-            "cpl_next_7": round(spend_week / leads_week, 2) if leads_week else None}
+            "cpl_next_7": round(spend_week / ad_week, 2) if ad_week else None}
 
 
 def _journey(db: Session, user: User, rows: list) -> dict:
@@ -579,15 +596,21 @@ def funnel(db: Session, user: User, ctx: dict) -> dict:
     k = ctx["kpis"]
     spend = k["spend"]
     prev_spend = round(sum(c["prev_spend"] for c in camps), 2)
+    # Cost per lead and per customer count only real leads that came from the ads (compute.ad_stats).
+    paid = lambda ls: [l for l in ls if l.campaign_id and l.id not in ctx["junk_ids"]]  # noqa: E731
+    booked_paid = _journey(db, user, paid(rows))["booked"] if spend else 0
+    prev_booked_paid = _journey(db, user, paid(prev))["booked"] if prev_spend else 0
     return {
         "days": d, "since": since.date().isoformat(), "until": now.date().isoformat(),
         "has_ads": bool(camps), "spend_tracked": bool(tracked), "any_leads": bool(ctx["leads"]),
         "seen": seen, "clicked": clicked, "leads": len(rows), **now_j,
         "revenue": k["revenue"], "spend": spend,
         # No spend means "not known", not ₹0 a lead.
-        "per_lead": _rate(spend, len(rows)) if spend else None, "per_booking": _rate(spend, now_j["booked"]) if spend else None,
+        "ad_leads": k["ad_leads"], "junk": k["junk"],
+        "per_lead": k["cpl"] if spend else None, "per_booking": _rate(spend, booked_paid) if spend else None,
         "prev": {"leads": len(prev), "booked": prev_j["booked"], "won": prev_j["won"], "spend": prev_spend,
-                 "per_booking": _rate(prev_spend, prev_j["booked"]) if prev_spend else None},
+                 "per_lead": k["prev_cpl"] if prev_spend else None,
+                 "per_booking": _rate(prev_spend, prev_booked_paid) if prev_spend else None},
         "reading": reading(ctx, seen, clicked, len(rows), now_j),
     }
 
@@ -627,7 +650,7 @@ def summary(ctx: dict, recs: list) -> str:
     if k["leads_change"] is not None:
         parts[-1] += f" ({'+' if k['leads_change'] >= 0 else ''}{k['leads_change']}% vs the period before)"
     if k["spend"]:
-        parts.append(f"spent {money(k['spend'])}" + (f" at {money(k['cpl'])} a lead" if k["cpl"] else ""))
+        parts.append(f"spent {money(k['spend'])}" + (f" at {money(k['cpl'])} for each real lead from your ads" if k["cpl"] else ""))
     # "Cheapest" only means something next to another campaign, and never for one the top advice says to fix.
     flagged = {r["campaign_id"] for r in recs if r["key"].split(":")[0] in ("pause", "fix")}
     priced = [c for c in ctx["campaigns"].values() if c["cpl"]]
@@ -651,7 +674,18 @@ def overview(days: int = Query(30, ge=7, le=90), user: User = Depends(current_us
     log = [{"id": d.id, "title": d.title, "decision": d.decision, "result": d.result, "note": d.note, "at": d.created_at.isoformat()}
            for d in db.scalars(select(Decision).where(Decision.user_id == user.id).order_by(Decision.created_at.desc()).limit(20))]
     return {**_public(ctx), "recommendations": recs, "plan": plan(ctx), "summary": summary(ctx, recs), "decisions": log,
-            "funnel": funnel(db, user, ctx)}
+            "funnel": funnel(db, user, ctx), "ads_manager": ads_manager_url(db, user, ctx)}
+
+
+def ads_manager_url(db: Session, user: User, ctx: dict) -> Optional[str]:
+    """A quiet way out to Meta's own deep view, for an owner with Meta campaigns. Results stays the simple view."""
+    if not any(c.platform == "meta" and c.external_id for c in ctx["raw_campaigns"]):
+        return None
+    from ..models import Integration
+    integ = db.scalar(select(Integration).where(Integration.user_id == user.id, Integration.provider == "meta"))
+    act = str((integ.meta or {}).get("ad_account_id") or "").removeprefix("act_") if integ else ""
+    base = "https://adsmanager.facebook.com/adsmanager/manage/campaigns"
+    return f"{base}?act={act}" if act.isdigit() else base
 
 
 @router.get("/api/command/brief")

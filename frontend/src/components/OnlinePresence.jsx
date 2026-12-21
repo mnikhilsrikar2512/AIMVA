@@ -33,7 +33,7 @@ export function OnlinePresence({ onLearned }) {
         <h2 className="flex items-center gap-2 text-base font-bold text-strong"><Globe className="size-4" /> Already online?</h2>
         <p className="mt-0.5 text-sm text-muted">Paste your website so your pictures, pages, ads and replies match the business you already are.</p>
         <form className="mt-4 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (url.trim()) learn(url.trim()); }}>
-          <input className="input flex-1" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="yourbusiness.com" />
+          <input className="input flex-1" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="yourbusiness.com" aria-label="Your website" />
           <Button type="submit" size="sm" busy={busy} disabled={!url.trim()}>Read it</Button>
         </form>
       </Card>

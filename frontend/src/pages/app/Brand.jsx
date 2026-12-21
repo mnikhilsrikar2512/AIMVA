@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { Check, ImagePlus, Palette, Plus, Sparkles, Star, Trash2, UploadCloud, X } from "lucide-react";
+import { Check, ImagePlus, Palette, Plus, Sparkles, Star, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button, Card, Field, PageHeader, Spinner, cx } from "../../components/ui";
 import { LoadError } from "../../components/LoadError";
 import { BrandBook } from "../../components/BrandBook";
+import { Dropzone } from "../../components/Dropzone";
 import { OnlinePresence } from "../../components/OnlinePresence";
 import { api, del, post, put } from "../../lib/api";
 import { useApi } from "../../lib/hooks";
@@ -18,31 +19,6 @@ const VOICES = [
 ];
 const STYLE_IDEAS = ["minimal", "bright natural light", "bold colours", "cinematic", "flat illustration", "premium", "warm tones", "lifestyle photography"];
 const FIELDS = ["name", "tagline", "colors", "voice", "voice_notes", "style", "audience", "avoid"];
-
-function Dropzone({ onFiles, busy, label, compact }) {
-  const input = useRef(null);
-  const [over, setOver] = useState(false);
-  return (
-    <button
-      type="button"
-      onClick={() => input.current?.click()}
-      onDragOver={(e) => { e.preventDefault(); setOver(true); }}
-      onDragLeave={() => setOver(false)}
-      onDrop={(e) => { e.preventDefault(); setOver(false); onFiles([...e.dataTransfer.files]); }}
-      className={cx(
-        "flex w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed text-center transition",
-        compact ? "h-28" : "h-36",
-        over ? "border-brand bg-accent-soft" : "border-line-strong bg-surface-2/50 hover:border-brand/50 hover:bg-accent-soft/50"
-      )}
-    >
-      {busy ? <Spinner className="size-5 text-brand" /> : <UploadCloud className="size-5 text-brand" />}
-      <span className="text-sm font-semibold text-strong">{label}</span>
-      <span className="text-xs text-muted">PNG, JPG or WebP · up to 5 MB</span>
-      <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden
-        onChange={(e) => { onFiles([...e.target.files]); e.target.value = ""; }} />
-    </button>
-  );
-}
 
 function Section({ title, hint, children }) {
   return (
@@ -204,7 +180,7 @@ export default function Brand() {
               ))}
               {kit.colors.length < 8 && (
                 <button type="button" onClick={() => set("colors", [...kit.colors, "#6d5dfc"])}
-                  className="mb-5 grid size-12 place-items-center rounded-2xl border-2 border-dashed border-line-strong text-muted hover:border-brand hover:text-brand" aria-label="Add colour">
+                  className="mb-5 grid size-12 place-items-center rounded-2xl border-2 border-dashed border-line-strong text-muted hover:border-brand hover:text-brand" aria-label="Add colour" title="Add colour">
                   <Plus className="size-5" />
                 </button>
               )}
@@ -214,14 +190,14 @@ export default function Brand() {
           <Section title="Brand voice" hint="How your ad copy and messages should sound.">
             <div className="flex flex-wrap gap-2">
               {VOICES.map((v) => (
-                <button key={v.value} type="button" onClick={() => set("voice", v.value)} title={v.hint}
+                <button key={v.value} type="button" onClick={() => set("voice", v.value)} title={v.hint} aria-pressed={kit.voice === v.value}
                   className={cx("rounded-full px-4 py-2 text-sm font-medium transition", kit.voice === v.value ? "bg-strong text-white" : "bg-surface-2 text-ink hover:bg-accent-soft")}>
                   {v.label}
                 </button>
               ))}
             </div>
             <p className="mt-2 text-xs text-muted">{VOICES.find((v) => v.value === kit.voice)?.hint}</p>
-            <textarea className="input mt-3" rows={2} value={kit.voice_notes} onChange={(e) => set("voice_notes", e.target.value)}
+            <textarea className="input mt-3" rows={2} value={kit.voice_notes} onChange={(e) => set("voice_notes", e.target.value)} aria-label="Anything else about how you sound"
               placeholder="Anything else? e.g. Use simple English, mention free site visits, never use slang." />
           </Section>
 

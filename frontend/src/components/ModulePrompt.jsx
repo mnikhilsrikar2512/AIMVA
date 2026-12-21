@@ -121,12 +121,13 @@ export function ModulePrompt({ moduleKey, given, outcome, submitLabel, onSubmit,
         {secondary && <div className="text-sm">{secondary}</div>}
       </div>
       )}
-      <div {...dropHandlers} className={cx("sticky bottom-2 z-10 rounded-[14px] bg-surface shadow-lg ring-1 ring-field focus-within:ring-2 focus-within:ring-brand/50 md:bottom-4",
+      <div {...dropHandlers} className={cx("sticky bottom-2 z-10 rounded-[14px] bg-surface shadow-lg ring-1 ring-field focus-within:ring-2 focus-within:ring-brand md:bottom-4",
         dropOver && "ring-2 ring-brand bg-accent-soft/40")}>
         {menu.open && <StyleMenu id="look-menu" items={menu.items} active={menu.active} onPick={pickLook} onHover={menu.setActive} />}
         <textarea ref={ref} rows={2} className="block max-h-48 w-full resize-none rounded-t-[14px] bg-transparent px-4 py-3.5 text-base text-strong placeholder:text-muted focus:outline-none [field-sizing:content]"
           value={prompt} onChange={typed} maxLength={1000} disabled={busy || loading || stopped} aria-label="What should it make?"
           placeholder={loading ? "" : styles ? "Say what you want, the way you'd tell a friend. Type / for a style." : "Say what you want, the way you'd tell a friend."}
+          role={styles ? "combobox" : undefined} aria-autocomplete={styles ? "list" : undefined}
           aria-controls={menu.open ? "look-menu" : undefined} aria-expanded={styles ? menu.open : undefined}
           aria-activedescendant={menu.open && menu.items[menu.active] ? `look-menu-${menu.items[menu.active].id}` : undefined}
           onBlur={() => menu.close()}
