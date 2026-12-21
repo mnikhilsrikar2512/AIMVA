@@ -84,7 +84,7 @@ function TopBar({ from, dark = false }) {
         <div className="ml-auto md:hidden">
           {user ? <Link to="/app" className="btn-primary btn-sm">Open app</Link> : !open && <Link to={signupHref(from)} className="btn-primary btn-sm">Start free</Link>}
         </div>
-        <button type="button" className="btn-subtle btn-sm px-2 md:hidden" aria-expanded={open} aria-controls="site-menu" aria-label={open ? "Close menu" : "Open menu"} onClick={() => setOpen((v) => !v)}>
+        <button type="button" className="btn-subtle size-10 p-0 md:hidden" aria-expanded={open} aria-controls="site-menu" aria-label={open ? "Close menu" : "Open menu"} onClick={() => setOpen((v) => !v)}>
           {open ? <X className="size-5" /> : <Menu className="size-5" />}
         </button>
       </div>

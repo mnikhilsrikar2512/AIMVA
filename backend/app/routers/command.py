@@ -192,7 +192,11 @@ def _change(now, before):
 def compute(db: Session, user: User, days: int) -> dict:
     now = utcnow()
     since, prev_since = now - timedelta(days=days), now - timedelta(days=days * 2)
-    d_since, d_prev = since.date().isoformat(), prev_since.date().isoformat()
+    # Ad numbers are kept per local day (IST) and _window counts up to the local today, so the window starts on a
+    # local day too. A UTC start made "last 7 days" span 8 local days every night from 00:00 to 05:30 IST.
+    local = now + timedelta(minutes=settings.tz_offset_minutes)
+    d_since = (local - timedelta(days=days)).date().isoformat()
+    d_prev = (local - timedelta(days=days * 2)).date().isoformat()
     products = list(db.scalars(select(Product).where(Product.user_id == user.id, Product.status != "archived").order_by(Product.created_at)))
     campaigns = list(db.scalars(select(Campaign).where(Campaign.user_id == user.id).order_by(Campaign.created_at)))
     sites = list(db.scalars(select(Site).where(Site.user_id == user.id)))
