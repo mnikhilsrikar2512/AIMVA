@@ -33,7 +33,7 @@ const isBold = (l) => l.weight === "bold" || l.weight === "black";
 
 /** Image editor, chat style: click the image and type what to change there, or type in the box below for the whole
  *  image (with /styles). Enter applies. Every result is a new version you can undo; the original is never changed. */
-export default function ImageEditor({ asset, open, onClose, onEdited }) {
+export default function ImageEditor({ asset, open, onClose, onEdited, onShow }) {
   const { data: info } = useApi(open ? "/api/content/image/edit-engines" : null, { engines: [] });
   const { data: styles } = useApi(open ? "/api/content/image/styles" : null, []);
   const [versions, setVersions] = useState([]);
@@ -59,11 +59,15 @@ export default function ImageEditor({ asset, open, onClose, onEdited }) {
   }, [open, asset]);
   useEffect(() => { setLift(null); }, [side, at]);
   const source = versions[at];
+  // The page follows the version on screen (Undo, Redo, picking one), so whichever way the editor is left, the page
+  // shows, saves and uses that version, not the newest edit.
+  useEffect(() => { if (open && source) onShow?.(source); }, [open, source?.id]);  // eslint-disable-line react-hooks/exhaustive-deps
   const textBase = source?.params?.text_base_url;
   useEffect(() => {  // reopening a version with text brings its layers back, ready to change
     if (side === "text") setLayers((source?.params?.text_layers || []).map((l, i) => ({ ...l, id: `${source.id}-${i}` })));
   }, [side, source?.id]);
   if (!open || !asset || !source) return null;
+  const close = () => onClose?.();
 
   const engines = info?.engines || [];
   const chosen = engine === "auto" ? engines[0] : engines.find((e) => e.ref === engine);
@@ -122,7 +126,7 @@ export default function ImageEditor({ asset, open, onClose, onEdited }) {
   const tool = (path, body, msg) => run(async () => saved(await post(`/api/content/image/${source.id}/${path}`, body)), msg);
 
   return (
-    <Dialog open={open} onOpenChange={(v) => { if (!v) onClose?.(); }}>
+    <Dialog open={open} onOpenChange={(v) => { if (!v) close(); }}>
       <DialogContent hideClose aria-describedby={undefined}
         // Edit opens ready to type a change (on a laptop; on a phone the keyboard would cover the picture).
         onOpenAutoFocus={(e) => { if (window.matchMedia?.("(min-width: 1024px)").matches && composer.current) { e.preventDefault(); composer.current.focus(); } }}
@@ -130,7 +134,7 @@ export default function ImageEditor({ asset, open, onClose, onEdited }) {
       <div className="flex min-h-full flex-col lg:h-full lg:flex-row">
         <div className="flex min-w-0 flex-1 flex-col lg:min-h-0">
           <div className="flex h-12 shrink-0 items-center gap-2 border-b border-ink/5 px-3">
-            <button type="button" onClick={onClose} aria-label="Back to pictures" title="Back (Esc)"
+            <button type="button" onClick={close} aria-label="Back to pictures" title="Back (Esc)"
               className="grid size-8 place-items-center rounded-lg text-muted hover:bg-ink/[0.06] hover:text-strong"><ArrowLeft className="size-4" /></button>
             <DialogTitle className="truncate text-sm font-semibold text-strong">Edit image</DialogTitle>
             {versions.length > 1 && <span className="rounded-md bg-ink/[0.05] px-1.5 py-0.5 text-xs text-muted">Version {at + 1} of {versions.length}</span>}
@@ -196,7 +200,7 @@ export default function ImageEditor({ asset, open, onClose, onEdited }) {
                 flip: lift.flip, keep, label: lift.label || "" }, keep ? "Moved and saved as a new version" : "Taken out and saved as a new version")} />
           )}
           {side === "versions" && (
-            <Versions versions={versions} at={at} busy={busy} onPick={(i) => { setAt(i); reset(); }} onClose={onClose} />
+            <Versions versions={versions} at={at} busy={busy} onPick={(i) => { setAt(i); reset(); }} onClose={close} />
           )}
           {side === "more" && (
             <MorePanel busy={busy} chosen={chosen} info={info} source={source}
