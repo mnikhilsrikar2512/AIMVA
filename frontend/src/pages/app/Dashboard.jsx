@@ -296,6 +296,13 @@ function Dashboard() {
   const sites = useApi("/api/sites", []);
   useLeadEvents(() => { reload(); });
   const [launch, setLaunch] = useState(false);
+  // Closed the tab or reloaded before the checklist ended: the first page is still held, so make it now (nothing else will).
+  const pendingLaunch = !!ob?.answers?.pending_launch;
+  useEffect(() => {
+    if (!pendingLaunch || !active?.id) return;
+    post("/api/start/name", { name: "", launch: true, project_id: active.id })
+      .then(() => { onboarding?.reload?.(); sites.reload?.(); }).catch(() => {});
+  }, [pendingLaunch, active?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (params.get("launch")) { setLaunch(true); params.delete("launch"); setParams(params, { replace: true }); } }, [params, setParams]);
 
   const hour = new Date().getHours();

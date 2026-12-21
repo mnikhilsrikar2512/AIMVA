@@ -324,8 +324,10 @@ def run(db: Session, job_row: AgentJob) -> None:
         image = b.hero_image if b.hero_image.startswith("https://") else ""
         platforms = [p for p in body.platforms if p in settings.ad_platforms()]  # untested platforms stay off
         body.platforms = platforms
+        prof = (user.onboarding_answers or {}).get("profile") or {}
+        area = (facts.get("location_line") or prof.get("area") or prof.get("city") or "").strip()  # same place a typed ad uses
         for platform in body.platforms:
-            c = Campaign(user_id=user.id, platform=platform, name=f"{name} · {platform.title() if platform != 'linkedin' else 'LinkedIn'}"[:200],
+            c = Campaign(user_id=user.id, platform=platform, targeting=({"locations": area, "radius_km": 10, "age_min": 18, "age_max": 65} if area else {}), name=f"{name} · {platform.title() if platform != 'linkedin' else 'LinkedIn'}"[:200],
                          daily_budget=round(body.monthly_budget / 30 / len(body.platforms), 2) if body.monthly_budget else 500.0,  # same start as a typed ad; still a draft
                          creative={**copy, "image_url": image}, lead_form={"fields": ["full_name", "phone_number"]}, product_id=product.id)
             db.add(c)
