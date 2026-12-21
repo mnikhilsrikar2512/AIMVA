@@ -89,6 +89,8 @@ class Settings:
     # Bookings copied into the owner's Google Calendar. Off until Google has verified AIMVA's calendar access
     # (the consent screen warns "unverified app" before that), whatever PILOT_HIDE_UNTESTED says.
     feature_google_calendar = _env("FEATURE_GOOGLE_CALENDAR", "false").lower() == "true"
+    # Learn from the owner's own past Meta ads once Facebook is connected (app/ad_history.py). Read-only on Meta.
+    feature_meta_history = _env("FEATURE_META_HISTORY", "true").lower() == "true"
 
     def ad_platforms(self) -> tuple:
         """Ad platforms a customer can use right now ("other" = results entered by hand)."""

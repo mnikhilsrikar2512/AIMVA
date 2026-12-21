@@ -357,6 +357,9 @@ def oauth_callback(request: Request, provider: str, code: str = "", state: str =
         # are finished; with several, the owner picks one and that fills it instead.
         from ..page_setup import queue
         queue(db, integ.user_id, "auto")
+    if provider == "meta":  # learn from the ads they ran before AIMVA, quietly (app/ad_history.py)
+        from ..ad_history import queue as learn_history
+        learn_history(db, integ.user_id, (integ.meta or {}).get("ad_account_id") or "auto")
     return _oauth_done(f"{back}&connected={provider}")
 
 
@@ -478,6 +481,9 @@ def update_meta(provider: str, body: MetaIn, bg: BackgroundTasks, user: User = D
     if provider == "meta" and body.meta.get("page_id"):  # finish the chosen Page's About and pictures, quietly
         from ..page_setup import queue
         queue(db, user.id, str(body.meta["page_id"]), bg)
+    if provider == "meta" and body.meta.get("ad_account_id"):  # the chosen account's past ads teach the next ones
+        from ..ad_history import queue as learn_history
+        learn_history(db, user.id, str(body.meta["ad_account_id"]), bg)
     return {"ok": True, "meta": integ.meta}
 
 

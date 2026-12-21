@@ -58,6 +58,8 @@ def _push(db: Session, user_id: int, text: str) -> int:
 
 
 def run(db: Session, user: User, now=None, force: bool = False) -> dict:
+    from ..ad_history import refresh_if_stale
+    refresh_if_stale(db, user)  # a monthly re-read of their Meta ads, so AIMVA's own campaigns teach too
     s = setting(db, user.id, "nightly_summary")
     if not (s.enabled or force):
         return {"skipped": "The nightly summary is off."}
