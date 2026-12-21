@@ -183,6 +183,10 @@ class AnswersIn(BaseModel):
     customer_area: Optional[str] = Short
     reply_owner: Optional[Literal["me", "someone", "aimva"]] = None
     ads_today: Optional[Literal["none", "self", "someone"]] = None
+    # The sign-up checklist (owner, 2026-12-21): which sections are done or skipped, merged section by section, and
+    # the number customers call or WhatsApp, which the first page shows.
+    checklist: Optional[Dict[Literal["you", "business", "brand"], Literal["done", "skipped"]]] = None
+    business_phone: Optional[str] = Field(None, max_length=20, pattern=r"^\+?[0-9][0-9 \-]{6,18}$")
 
 
 class AnswersBody(BaseModel):
@@ -199,7 +203,13 @@ def save_answers(body: AnswersBody, user: User = Depends(current_user), db: Sess
             new[k] = new[k].strip()
     if "presence" in new:
         new["presence"] = sorted(set(new["presence"]))
-    merged = {**(user.onboarding_answers or {}), **new}  # a new dict, so the JSON column is saved
+    old = user.onboarding_answers or {}
+    if "checklist" in new:
+        new["checklist"] = {**(old.get("checklist") or {}), **new["checklist"]}
+    phone = new.pop("business_phone", None)
+    merged = {**old, **new}
+    if phone:
+        merged["profile"] = {**(merged.get("profile") or {}), "phone": " ".join(phone.split())}  # a new dict, so the JSON column is saved
     if merged.get("profile") and ("customer_languages" in new or "customer_area" in new):
         # Gap answers given after /api/start must reach the profile, which the module prompts and reveal lines read.
         profile = dict(merged["profile"])

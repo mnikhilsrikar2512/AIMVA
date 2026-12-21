@@ -249,6 +249,30 @@ function StartScreen({ first, onBrowse }) {
   );
 }
 
+/** Parts of the sign-up checklist the owner skipped, one quiet line each, until they finish them (owner, 2026-12-21).
+ *  Accounts from before the checklist have no record of it, so they never see this. */
+const LEFT = {
+  brand: ["Add your logo and colours", "so your pictures, ads and pages look like you."],
+  you: ["Add your name and language", "so AIMVA greets you and shows customers' messages in your language."],
+};
+function FinishSetup({ checklist, className }) {
+  const left = Object.keys(LEFT).filter((k) => checklist?.[k] === "skipped");
+  if (!left.length) return null;
+  return (
+    <ul className={cx("mb-6 divide-y divide-line rounded-[10px] ring-1 ring-line", className)}>
+      {left.map((k) => (
+        <li key={k}>
+          <Link to={`/start?section=${k}`} className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-surface-2/50">
+            <span aria-hidden className="size-2 shrink-0 rounded-full ring-1 ring-brand" />
+            <span className="min-w-0 flex-1"><span className="font-medium text-strong">{LEFT[k][0]}</span> <span className="text-muted">{LEFT[k][1]}</span></span>
+            <ChevronRight className="size-4 shrink-0 text-muted" />
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** Setup left half-way (tab closed after the first answer): Home sends the owner back to the same question. */
 export default function DashboardGate() {
   const { user } = useAuth();
@@ -300,6 +324,8 @@ function Dashboard() {
           <AskBox hasPage={(sites.data || []).length > 0} waiting={data?.waiting?.count || 0} modules={active?.modules || []} />
         </div>
       )}
+
+      {ob && !projectsLoading && !isClient && <FinishSetup checklist={ob.answers?.checklist} className={starting ? "max-w-3xl" : "mx-auto max-w-5xl"} />}
 
       {!ob && onboarding?.error ? (
         <LoadErrorBar what="your home page" onRetry={onboarding.reload} className="max-w-3xl" />

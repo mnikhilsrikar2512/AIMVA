@@ -1,14 +1,17 @@
-// /start (design.md 3.1–3.3): the idea, at most two questions for what's missing, then the reveal.
-// One question per screen. Nothing on screen says what was understood or how; the reveal shows the result.
+// /start (design.md 3.1–3.3), now the sign-up checklist (owner, 2026-12-21): You, Business, Brand.
+// Business is the idea, at most two questions for what's missing and the customers' number; Brand is a yes/no on a logo
+// (yes: upload it and its colours start the kit; no: pick colours), then photos. The page is made after Brand, so it wears
+// them. Every part can be skipped and finished later from Home (?section=you|brand). One question per screen. Nothing on screen says what was understood or how; the reveal shows the result.
 // No entrance animation: the only motion is the progress line while real work runs.
 import { useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Check, Link2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Link2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Logo } from "../components/Logo";
+import { Dropzone } from "../components/Dropzone";
 import { Button, Field, cx } from "../components/ui";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "../components/shadcn/sheet";
-import { get, patch, post, put } from "../lib/api";
+import { api, del, get, patch, post, put } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useAgentEvents, LiveProvider } from "../lib/live";
 import { MODULE_LABEL, MODULE_ROUTES } from "../lib/projects";
@@ -19,6 +22,14 @@ const LANGS = [["te-IN", "Telugu"], ["hi-IN", "Hindi"], ["en", "English"], ["hi-
   ["ml-IN", "Malayalam"], ["mr-IN", "Marathi"], ["bn-IN", "Bengali"], ["gu-IN", "Gujarati"], ["pa-IN", "Punjabi"], ["od-IN", "Odia"], ["ur-IN", "Urdu"]];
 const MAX_LANGS = 5;
 const GAP_ORDER = ["business_name", "customer_languages", "customer_area", "reply_owner", "ads_today"];
+// Ready colour pairs for an owner with no logo: main colour first, then the accent. Each main colour holds white text.
+// These are brand colours an owner can pick for their own business, not AIMVA's UI colours, so they can't be tokens.
+const PALETTES = [["#0f766e", "#f59e0b"], ["#1e3a8a", "#f97362"], ["#166534", "#ca8a04"], ["#6b21a8", "#ec4899"], ["#1f2937", "#d4a017"], ["#b91c1c", "#57534e"]];  // design-check: allow
+const BLANK = "#ffffff";  // design-check: allow (an empty colour picker)
+const SECTIONS = ["you", "business", "brand"];
+const SECTION_OF = { lang: "you", idea: "business", phone: "business", logo: "brand", colors: "brand", photos: "brand" };
+const sectionOf = (step) => SECTION_OF[step] || (GAP_ORDER.includes(step) ? "business" : "end");
+const PHONE = /^\+?[0-9][0-9 -]{6,18}$/;
 function Pill({ on, children, onClick, disabled }) {
   return (
     <button type="button" aria-pressed={on} onClick={onClick} disabled={disabled}
@@ -189,37 +200,135 @@ function Reveal({ start, setStart }) {
   );
 }
 
+
+/** The checklist in the header: each part with a tick once it's done or skipped, the current one marked. */
+function Parts({ parts, current, marks, t }) {
+  return (
+    <ol className="flex items-center gap-3 text-sm" aria-label="Setup">
+      {parts.map((p) => {
+        const done = !!marks[p];
+        const on = p === current;
+        return (
+          <li key={p} aria-current={on ? "step" : undefined} className={cx("flex items-center gap-1.5", on ? "font-medium text-strong" : "text-muted")}>
+            <span aria-hidden className={cx("grid size-4 place-items-center rounded-full", done ? "bg-brand text-white" : on ? "ring-2 ring-brand" : "ring-1 ring-field")}>
+              {done && <Check className="size-3" strokeWidth={3} />}
+            </span>
+            {t.sections[p]}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function YesNo({ value, onChange, t }) {
+  return (
+    <div className="flex flex-wrap gap-2" role="radiogroup">
+      <Pill on={value === true} onClick={() => onChange(true)}>{t.yes}</Pill>
+      <Pill on={value === false} onClick={() => onChange(false)}>{t.no}</Pill>
+    </div>
+  );
+}
+
+function Swatches({ colors }) {
+  return <span className="flex -space-x-1">{colors.map((c) => <span key={c} className="size-5 rounded-full ring-2 ring-surface" style={{ background: c }} />)}</span>;
+}
+
 function StartFlow() {
   const { user, setUser } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const isNew = params.get("new") === "1";
+  const only = ["you", "brand"].includes(params.get("section")) ? params.get("section") : null;  // finishing one part later
   const [lang, setLang] = useState(readUiLang);
   const t = setupCopy(lang);
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
-  const [saved] = useState(() => (isNew ? null : readSetup(user?.id)));
+  const [saved] = useState(() => (isNew || only ? null : readSetup(user?.id)));
   const [idea, setIdea] = useState(saved?.idea || "");
   const [link, setLink] = useState(saved?.link || "");
   const [showLink, setShowLink] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [start, setStart] = useState(saved?.start || null);      // the /api/start reply
-  const [gapIndex, setGapIndex] = useState(saved?.start ? saved.gapIndex ?? 0 : -1);  // -1: idea screen; 0..n-1: a gap; n: the reveal
   const [answers, setAnswers] = useState(saved?.answers || {});
+  const [marks, setMarks] = useState(saved?.marks || {});          // part -> "done" | "skipped"
   const [saving, setSaving] = useState(false);
+  const [name, setName] = useState(user?.name || "");
+  const [kit, setKit] = useState(null);                           // GET /api/brand, loaded when Brand begins
+  const [hasLogo, setHasLogo] = useState(saved?.hasLogo ?? null);
+  const [hasPhotos, setHasPhotos] = useState(null);
+  const [logoColors, setLogoColors] = useState(saved?.logoColors || []);
+  const [colors, setColors] = useState(saved?.colors || null);
+  const [uploading, setUploading] = useState("");
   const field = useRef(null);
   useEffect(() => { document.title = "Start · AIMVA"; return () => { document.title = "AIMVA"; }; }, []);
 
   const gaps = start ? GAP_ORDER.filter((g) => start.gaps.includes(g)).slice(0, 2) : [];
-  const total = 1 + (start ? gaps.length : 2);
-  const step = gapIndex < 0 ? 1 : Math.min(gapIndex + 2, total);
-  const revealing = start && gapIndex >= gaps.length;
+  const steps = [
+    ...(!isNew && only !== "brand" ? ["lang"] : []),
+    ...(!only ? ["idea", ...gaps, ...(start && !start.profile?.phone ? ["phone"] : [])] : []),
+    ...(only !== "you" ? ["logo", "colors", "photos"] : []),
+    "end",
+  ];
+  const [at, setAt] = useState(saved?.at || steps[0]);
+  const parts = SECTIONS.filter((p) => steps.some((s) => sectionOf(s) === p));
+  const part = sectionOf(at);
+  const revealing = at === "end" && !!start && !only;
+
   // Keep the place (and the words typed so far) so a closed tab comes back to it; leaving the summary ends setup.
   useEffect(() => {
-    if (isNew) return;
-    if (idea || link || start) saveSetup(user?.id, { idea, link, start, gapIndex, answers });
-  }, [isNew, user?.id, idea, link, start, gapIndex, answers]);
-  useEffect(() => () => { if (!isNew) clearSetup(user?.id); }, [isNew, user?.id]);
+    if (isNew || only) return;
+    if (idea || link || start || at !== steps[0]) saveSetup(user?.id, { at, idea, link, start, answers, marks, hasLogo, logoColors, colors });
+  });
+  useEffect(() => () => { if (!isNew && !only) clearSetup(user?.id); }, [isNew, only, user?.id]);
+  // Brand starts from what the project already knows: its colours (setup, its trade) and any logo or photos.
+  useEffect(() => {
+    if (part !== "brand" || kit) return;
+    get("/api/brand").then((k) => {
+      setKit(k);
+      if (k.logos?.length && hasLogo === null) setHasLogo(true);
+    }).catch(() => setKit({ colors: [], logos: [], images: [] }));
+  }, [part, kit, hasLogo]);
+
+  // Awaited before the page is made: both save the project's setup answers, and the later save must see this one.
+  const mark = (p, how) => {
+    setMarks((m) => ({ ...m, [p]: how }));
+    return post("/api/onboarding/answers", { answers: { checklist: { [p]: how } } }).catch(() => {});
+  };
+  /** Leaving the checklist: the page waits for Brand, so make it now; then the reveal (or Home when finishing a part). */
+  const finish = async () => {
+    if (only) { navigate("/app", { replace: true }); return; }
+    if (start && !start.job_id) {
+      try {
+        const d = await post("/api/start/name", { name: "", launch: true, project_id: start.project_id });
+        setStart((s) => ({ ...s, profile: { ...s.profile, ...d.profile }, job_id: d.job_id || s.job_id }));
+      } catch (err) { toast.error(err.message); }
+    }
+    if (!start) navigate(isNew ? "/app/projects" : "/app", { replace: true });
+  };
+  const go = async (to) => {
+    const from = sectionOf(at), next = sectionOf(to);
+    if (from !== next && from !== "end" && !marks[from]) await mark(from, "done");
+    if (to === "end") { setSaving(true); await finish(); setSaving(false); }
+    setAt(to);
+  };
+  const forward = () => go(steps[Math.min(steps.indexOf(at) + 1, steps.length - 1)]);
+  const back = () => setAt(steps[Math.max(steps.indexOf(at) - 1, 0)]);
+  const skipPart = async () => {
+    const to = steps.find((s, i) => i > steps.indexOf(at) && sectionOf(s) !== part) || "end";
+    setSaving(true);
+    await mark(part, "skipped");
+    if (to === "end") await finish();
+    setSaving(false);
+    setAt(to);
+  };
+
+  const pickLang = (code) => {
+    setLang(code); saveUiLang(code);
+    // The language picked here is also the one customers' messages are shown in (changeable in Settings).
+    const language = { en: "en", hi: "hi-IN", te: "te-IN", ta: "ta-IN" }[code] || "en";
+    put("/api/auth/reading-language", { language }).then((d) => setUser({ ...user, ...d.user })).catch(() => {});
+  };
 
   const submit = async (e) => {
     e?.preventDefault();
@@ -227,28 +336,90 @@ function StartFlow() {
     setBusy(true);
     setError("");
     try {
-      const d = await post("/api/start", { idea: idea.trim(), link: link.trim() });
+      const d = await post("/api/start", { idea: idea.trim(), link: link.trim(), hold: true });
       setStart(d);
       const g = GAP_ORDER.filter((x) => d.gaps.includes(x)).slice(0, 2);
       setAnswers(g.includes("customer_languages") ? { customer_languages: d.profile.customer_languages || [] } : {});
-      setGapIndex(0);
       setUser({ ...user, industry: d.profile.industry || user.industry || "other" });  // set up: sign-ins now go to the app
+      setAt(g[0] || (d.profile?.phone ? "logo" : "phone"));
     } catch (err) { setError(err.message); } finally { setBusy(false); }
   };
+
+  const uploadFiles = async (files, kind) => {
+    setUploading(kind);
+    for (const file of files) {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("kind", kind);
+      try {
+        const r = await api("/api/brand/assets", { method: "POST", form });
+        setKit((k) => ({ ...k, [kind === "logo" ? "logos" : "images"]: [...((k || {})[kind === "logo" ? "logos" : "images"] || []), r.asset] }));
+        if (r.suggested_colors?.length) { setLogoColors(r.suggested_colors.slice(0, 3)); setColors(r.suggested_colors.slice(0, 3)); }
+      } catch (err) { toast.error(`${file.name}: ${err.message}`); }
+    }
+    setUploading("");
+  };
+  const removeAsset = async (a, kind) => {
+    try {
+      const k = await del(`/api/brand/assets/${a.id}`);
+      setKit((x) => ({ ...x, logos: k.logos, images: k.images }));
+      if (kind === "logo" && !k.logos.length) setLogoColors([]);
+    } catch (err) { toast.error(err.message); }
+  };
+
+  /** The answer on screen, saved; then the next step. Skip moves on without saving. */
   const next = async (skip = false) => {
-    const gap = gaps[gapIndex];
+    if (at === "lang") {
+      if (!skip && name.trim() && name.trim() !== user?.name) {
+        setSaving(true);
+        try { const d = await patch("/api/auth/profile", { name: name.trim() }); setUser({ ...user, ...d.user }); }
+        catch (err) { toast.error(err.message); setSaving(false); return; }
+        setSaving(false);
+      }
+      return forward();
+    }
+    if (at === "phone") {
+      const v = (answers.phone || "").trim();
+      if (!skip && answers.has_phone && v) {
+        if (!PHONE.test(v)) { toast.error(t.phoneBad); return; }
+        setSaving(true);
+        try {
+          await post("/api/onboarding/answers", { answers: { business_phone: v } });
+          setStart((s) => ({ ...s, profile: { ...s.profile, phone: v } }));
+        } catch (err) { toast.error(err.message); setSaving(false); return; }
+        setSaving(false);
+      }
+      return forward();
+    }
+    if (at === "logo") return forward();
+    if (at === "colors") {
+      const chosen = colors || kit?.colors?.slice(0, 2);
+      if (!skip && chosen?.length && kit) {
+        setSaving(true);
+        try {
+          // Brand Kit saves every field: send back what it already holds, with the colours picked here.
+          const k = await put("/api/brand", { name: kit.name || start?.profile?.name || "", tagline: kit.tagline || "", colors: chosen,
+            voice: kit.voice || "friendly", voice_notes: kit.voice_notes || "", style: kit.style || [], audience: kit.audience || "", avoid: kit.avoid || "" });
+          setKit((x) => ({ ...x, ...k }));
+        } catch (err) { toast.error(err.message); setSaving(false); return; }
+        setSaving(false);
+      }
+      return forward();
+    }
+    if (at === "photos") return forward();
+    const gap = at;
     const v = answers[gap];
     const has = Array.isArray(v) ? v.length > 0 : !!(v && String(v).trim());
     if (gap === "business_name") {
-      // Always sent, skipped too: the page is made once this is answered.
-      setSaving(true);
-      try {
-        const d = await post("/api/start/name", { name: skip ? "" : (v || "").trim(), project_id: start.project_id });
-        setStart((s) => ({ ...s, profile: { ...s.profile, ...d.profile }, job_id: d.job_id || s.job_id }));
-      } catch (err) { toast.error(err.message); setSaving(false); return; }
-      setSaving(false);
-      setGapIndex((i) => i + 1);
-      return;
+      if (!skip && has) {
+        setSaving(true);
+        try {
+          const d = await post("/api/start/name", { name: v.trim(), project_id: start.project_id, launch: false });
+          setStart((s) => ({ ...s, profile: { ...s.profile, ...d.profile } }));
+        } catch (err) { toast.error(err.message); setSaving(false); return; }
+        setSaving(false);
+      }
+      return forward();
     }
     if (!skip && has) {
       setSaving(true);
@@ -259,39 +430,40 @@ function StartFlow() {
       } catch (err) { toast.error(err.message); setSaving(false); return; }
       setSaving(false);
     }
-    setGapIndex((i) => i + 1);
+    return forward();
   };
   useEffect(() => {
-    if (!start || revealing || gapIndex < 0) return undefined;
+    if (at === "idea" || at === "end") return undefined;
     const onKey = (e) => { if (e.key === "Enter" && !e.shiftKey && !(e.target instanceof HTMLTextAreaElement)) { e.preventDefault(); next(); } };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  const title = { lang: t.youTitle, phone: t.phone, logo: t.logo, colors: t.colours, photos: t.photos }[at] || t[at];
+  const suggested = (kit?.colors || []).slice(0, 2);
+  const chosen = colors || suggested;
+  const sameColors = (a, b) => a.length > 0 && a.join() === b.join();
+  const firstOfPart = steps.findIndex((s) => sectionOf(s) === part) === steps.indexOf(at);
+
   return (
     <div className="min-h-dvh bg-bg">
-      <header className="flex h-14 items-center justify-between px-4 sm:px-8">
+      <header className="flex min-h-14 flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-2 sm:px-8">
         <Logo to="/app" />
-        {!revealing && (
-          <span className="flex items-center gap-3 text-sm text-muted">
-            <select className="h-8 rounded-md bg-transparent px-1 text-sm text-ink hover:bg-surface-2 focus:bg-surface-2 focus:outline-none" aria-label={t.language}
-              value={lang} onChange={(e) => {
-                setLang(e.target.value); saveUiLang(e.target.value);
-                // The language picked here is also the one customers' messages are shown in (changeable in Settings).
-                const language = { en: "en", hi: "hi-IN", te: "te-IN", ta: "ta-IN" }[e.target.value] || "en";
-                put("/api/auth/reading-language", { language }).then((d) => setUser({ ...user, ...d.user })).catch(() => {});
-              }}>
-              {UI_LANGS.map(([c, n]) => <option key={c} value={c}>{n}</option>)}
-            </select>
-            <span>
-              {step} {t.of} {total}
-              {gapIndex < 0 && <> · <button type="button" className="font-medium text-brand hover:underline" onClick={() => navigate(isNew ? "/app/projects" : "/app", { replace: true })}>{isNew ? t.cancel : t.skip}</button></>}
-            </span>
+        {!revealing && at !== "end" && (
+          <span className="flex flex-wrap items-center gap-4 text-sm text-muted">
+            {parts.length > 1 && <Parts parts={parts} current={part} marks={marks} t={t} />}
+            {at !== "lang" && (
+              <select className="h-8 rounded-md bg-transparent px-1 text-sm text-ink hover:bg-surface-2 focus:bg-surface-2 focus:outline-none" aria-label={t.language}
+                value={lang} onChange={(e) => pickLang(e.target.value)}>
+                {UI_LANGS.map(([c, n]) => <option key={c} value={c}>{n}</option>)}
+              </select>
+            )}
+            {at === "idea" && isNew && <button type="button" className="font-medium text-brand hover:underline" onClick={() => navigate("/app/projects", { replace: true })}>{t.cancel}</button>}
           </span>
         )}
       </header>
-      <main className="mx-auto max-w-3xl px-4 pb-16 pt-[12vh] sm:px-8">
-        {gapIndex < 0 && (
+      <main className="mx-auto max-w-3xl px-4 pb-16 pt-[10vh] sm:px-8">
+        {at === "idea" && (
           <form onSubmit={submit}>
             <h1 className="serif-moment text-h1 leading-tight text-strong sm:text-display">{t.idea}</h1>
             <div className="mt-8 rounded-[10px] bg-surface ring-1 ring-field focus-within:ring-2 focus-within:ring-brand">
@@ -321,22 +493,118 @@ function StartFlow() {
             ) : (
               <p className="mt-3 text-sm text-muted">{t.ideaHint}</p>
             )}
+            <div className="mt-10 flex items-center gap-3">
+              {steps.indexOf(at) > 0 && <button type="button" className="btn-subtle" onClick={back}><ArrowLeft className="size-4" /> {t.back}</button>}
+              {!isNew && <button type="button" className="btn-subtle ml-auto" onClick={skipPart} disabled={busy}>{t.skipPart}</button>}
+            </div>
           </form>
         )}
 
-        {start && !revealing && gapIndex >= 0 && (
+        {at !== "idea" && at !== "end" && (
           <div>
-            <h1 className="serif-moment text-h1 leading-tight text-strong sm:text-display">{t[gaps[gapIndex]]}</h1>
-            <div className="mt-8"><GapStep key={gaps[gapIndex]} gap={gaps[gapIndex]} value={answers[gaps[gapIndex]]} onChange={(v) => setAnswers((a) => ({ ...a, [gaps[gapIndex]]: v }))} t={t} /></div>
-            <div className="mt-10 flex items-center gap-3">
-              {gapIndex > 0 && <button type="button" className="btn-subtle" onClick={() => setGapIndex((i) => i - 1)}><ArrowLeft className="size-4" /> {t.back}</button>}
-              <button type="button" className="btn-subtle ml-auto" onClick={() => next(true)}>{t.skip}</button>
-              <Button busy={saving} onClick={() => next()}>{t.continue} <ArrowRight className="size-4" /></Button>
+            <h1 className="serif-moment text-h1 leading-tight text-strong sm:text-display">{title}</h1>
+            <div className="mt-8">
+              {at === "lang" && (
+                <div className="space-y-6">
+                  <input className="input max-w-md" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} autoFocus autoComplete="name" aria-label={t.youTitle} />
+                  <div>
+                    <span className="label">{t.readIn}</span>
+                    <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t.readIn}>
+                      {UI_LANGS.map(([c, n]) => <Pill key={c} on={lang === c} onClick={() => pickLang(c)}>{n}</Pill>)}
+                    </div>
+                  </div>
+                </div>
+              )}
+              {GAP_ORDER.includes(at) && <GapStep key={at} gap={at} value={answers[at]} onChange={(v) => setAnswers((a) => ({ ...a, [at]: v }))} t={t} />}
+              {at === "phone" && (
+                <div className="space-y-4">
+                  <YesNo value={answers.has_phone} onChange={(v) => setAnswers((a) => ({ ...a, has_phone: v }))} t={t} />
+                  {answers.has_phone && (
+                    <input className="input max-w-xs" type="tel" inputMode="tel" autoComplete="tel" autoFocus value={answers.phone || ""} maxLength={20}
+                      onChange={(e) => setAnswers((a) => ({ ...a, phone: e.target.value }))} placeholder={t.phonePlaceholder} aria-label={t.phone} />
+                  )}
+                </div>
+              )}
+              {at === "logo" && (
+                <div className="space-y-4">
+                  <YesNo value={hasLogo} onChange={setHasLogo} t={t} />
+                  {hasLogo && (kit?.logos?.length ? (
+                    <div className="flex flex-wrap items-center gap-4">
+                      {kit.logos.slice(0, 3).map((l) => (
+                        <div key={l.id} className="group relative grid size-24 place-items-center rounded-2xl bg-surface p-2.5 ring-1 ring-line">
+                          <img src={l.url} alt={l.filename} className="max-h-full max-w-full object-contain" />
+                          <button type="button" aria-label="Remove" title="Remove" onClick={() => removeAsset(l, "logo")}
+                            className="absolute -right-2 -top-2 grid size-6 place-items-center rounded-full bg-surface text-muted shadow ring-1 ring-line hover:text-danger"><X className="size-3.5" /></button>
+                        </div>
+                      ))}
+                      {logoColors.length > 0 && <span className="flex items-center gap-2 text-sm text-muted">{t.logoColours} <Swatches colors={logoColors} /></span>}
+                    </div>
+                  ) : (
+                    <div className="max-w-md"><Dropzone busy={uploading === "logo"} label={t.logoDrop} hint={t.fileHint} multiple={false} onFiles={(f) => uploadFiles(f.slice(0, 1), "logo")} /></div>
+                  ))}
+                </div>
+              )}
+              {at === "colors" && (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t.colours}>
+                    {logoColors.length > 0 && <Pill on={sameColors(chosen, logoColors)} onClick={() => setColors(logoColors)}><Swatches colors={logoColors} /> {t.fromLogo}</Pill>}
+                    {suggested.length > 0 && !sameColors(suggested, logoColors) && <Pill on={sameColors(chosen, suggested)} onClick={() => setColors(suggested)}><Swatches colors={suggested} /> {t.suggested}</Pill>}
+                    {PALETTES.filter((p) => !sameColors(p, suggested)).map((p) => (
+                      <Pill key={p.join()} on={sameColors(chosen, p)} onClick={() => setColors(p)}><Swatches colors={p} /><span className="sr-only">{p.join(" and ")}</span></Pill>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-3 text-sm text-muted">
+                    <span>{t.own}</span>
+                    {[0, 1].map((i) => (
+                      <label key={i} className="cursor-pointer">
+                        <span className="block size-9 rounded-xl ring-1 ring-line" style={{ background: chosen[i] || BLANK }} />
+                        <input type="color" className="sr-only" aria-label={`${t.own} ${i + 1}`} value={chosen[i] || BLANK}
+                          onChange={(e) => { const c = [...chosen]; c[i] = e.target.value; setColors(c.filter(Boolean)); }} />
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {at === "photos" && (
+                <div className="space-y-4">
+                  <YesNo value={hasPhotos ?? (kit?.images?.length ? true : null)} onChange={setHasPhotos} t={t} />
+                  {(hasPhotos ?? (kit?.images?.length > 0)) && (
+                    <div className="grid max-w-xl grid-cols-3 gap-3 sm:grid-cols-4">
+                      {(kit?.images || []).map((im) => (
+                        <div key={im.id} className="relative aspect-square overflow-hidden rounded-2xl bg-surface-2">
+                          <img src={im.url} alt={im.filename} className="h-full w-full object-cover" />
+                          <button type="button" aria-label="Remove" title="Remove" onClick={() => removeAsset(im, "image")}
+                            className="absolute right-1.5 top-1.5 grid size-6 place-items-center rounded-full bg-surface text-muted shadow hover:text-danger"><X className="size-3.5" /></button>
+                        </div>
+                      ))}
+                      {(kit?.images || []).length < 8 && (
+                        <div className={(kit?.images || []).length ? "aspect-square" : "col-span-3 sm:col-span-4"}>
+                          <Dropzone compact busy={uploading === "image"} label={t.photosDrop} hint={t.fileHint} onFiles={(f) => uploadFiles(f.slice(0, 8), "image")} />
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {hasPhotos === false && <p className="text-sm text-muted">{t.photosNo}</p>}
+                </div>
+              )}
             </div>
+            <div className="mt-10 flex flex-wrap items-center gap-3">
+              {steps.indexOf(at) > 0 && (
+                <button type="button" className="btn-subtle" onClick={back}><ArrowLeft className="size-4" /> {t.back}</button>
+              )}
+              <span className="ml-auto flex items-center gap-3">
+                {at === "lang" || at === "logo" || at === "colors" || at === "photos"
+                  ? <button type="button" className="btn-subtle" onClick={skipPart} disabled={saving || !!uploading}>{t.skipPart}</button>
+                  : <button type="button" className="btn-subtle" onClick={() => next(true)} disabled={saving}>{t.skip}</button>}
+                <Button busy={saving} disabled={!!uploading} onClick={() => next()}>{t.continue} <ArrowRight className="size-4" /></Button>
+              </span>
+            </div>
+            {firstOfPart && <p className="mt-4 text-right text-xs text-muted">{t.later}</p>}
           </div>
         )}
 
         {revealing && <Reveal start={start} setStart={setStart} />}
+        {at === "end" && !revealing && <div className="grid h-40 place-items-center" role="status" aria-label="Loading"><span className="size-6 animate-spin rounded-full border-2 border-line-strong border-t-strong" /></div>}
       </main>
     </div>
   );
@@ -345,9 +613,11 @@ function StartFlow() {
 export default function Start() {
   const { user } = useAuth();
   const [params] = useSearchParams();
-  // Accounts that are already set up skip /start (design.md 3, owner decision 2026-11-15), unless starting a new project.
+  // Accounts that are already set up skip /start (design.md 3, owner decision 2026-11-15), unless starting a new project
+  // or finishing a part of the checklist they skipped (?section=you|brand, from Home).
   // Decided once on arrival: finishing the idea screen sets the account up, and that must not bounce the reveal away.
-  const [skip] = useState(() => !!user?.industry && params.get("new") !== "1" && !readSetup(user?.id)?.start);
+  const [skip] = useState(() => !!user?.industry && params.get("new") !== "1" && !["you", "brand"].includes(params.get("section"))
+    && !readSetup(user?.id)?.start);
   if (skip) return <Navigate to="/app" replace />;
   return <LiveProvider><StartFlow /></LiveProvider>;
 }

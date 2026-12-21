@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { Check, ImagePlus, Palette, Plus, Sparkles, Star, Trash2, UploadCloud, X } from "lucide-react";
+import { Check, ImagePlus, Palette, Plus, Sparkles, Star, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button, Card, Field, PageHeader, Spinner, cx } from "../../components/ui";
 import { LoadError } from "../../components/LoadError";
 import { BrandBook } from "../../components/BrandBook";
+import { Dropzone } from "../../components/Dropzone";
 import { OnlinePresence } from "../../components/OnlinePresence";
 import { api, del, post, put } from "../../lib/api";
 import { useApi } from "../../lib/hooks";
@@ -18,31 +19,6 @@ const VOICES = [
 ];
 const STYLE_IDEAS = ["minimal", "bright natural light", "bold colours", "cinematic", "flat illustration", "premium", "warm tones", "lifestyle photography"];
 const FIELDS = ["name", "tagline", "colors", "voice", "voice_notes", "style", "audience", "avoid"];
-
-function Dropzone({ onFiles, busy, label, compact }) {
-  const input = useRef(null);
-  const [over, setOver] = useState(false);
-  return (
-    <button
-      type="button"
-      onClick={() => input.current?.click()}
-      onDragOver={(e) => { e.preventDefault(); setOver(true); }}
-      onDragLeave={() => setOver(false)}
-      onDrop={(e) => { e.preventDefault(); setOver(false); onFiles([...e.dataTransfer.files]); }}
-      className={cx(
-        "flex w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed text-center transition",
-        compact ? "h-28" : "h-36",
-        over ? "border-brand bg-accent-soft" : "border-line-strong bg-surface-2/50 hover:border-brand/50 hover:bg-accent-soft/50"
-      )}
-    >
-      {busy ? <Spinner className="size-5 text-brand" /> : <UploadCloud className="size-5 text-brand" />}
-      <span className="text-sm font-semibold text-strong">{label}</span>
-      <span className="text-xs text-muted">PNG, JPG or WebP · up to 5 MB</span>
-      <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden
-        onChange={(e) => { onFiles([...e.target.files]); e.target.value = ""; }} />
-    </button>
-  );
-}
 
 function Section({ title, hint, children }) {
   return (
