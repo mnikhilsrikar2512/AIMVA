@@ -503,7 +503,7 @@ export default function AppLayout() {
           {origin ? <BackTo origin={origin} className="-ml-1.5" /> : <img src="/logo.svg" alt="" className="size-7 shrink-0" />}
           {location.pathname !== "/app/projects" && <ProjectSwitcher compact />}
           <span className="min-w-0 truncate text-base font-semibold text-strong">{pageTitle || sectionTitle(location.pathname)}</span>
-          <button type="button" className="btn-subtle btn-sm ml-auto px-2" aria-label="Search" title="Search"
+          <button type="button" className="btn-subtle ml-auto size-10 shrink-0 p-0" aria-label="Search" title="Search"
             onClick={() => window.dispatchEvent(new CustomEvent("aimva:palette"))}>
             <Search className="size-[18px]" />
           </button>

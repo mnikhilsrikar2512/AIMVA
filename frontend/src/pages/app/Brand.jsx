@@ -180,7 +180,7 @@ export default function Brand() {
               ))}
               {kit.colors.length < 8 && (
                 <button type="button" onClick={() => set("colors", [...kit.colors, "#6d5dfc"])}
-                  className="mb-5 grid size-12 place-items-center rounded-2xl border-2 border-dashed border-line-strong text-muted hover:border-brand hover:text-brand" aria-label="Add colour">
+                  className="mb-5 grid size-12 place-items-center rounded-2xl border-2 border-dashed border-line-strong text-muted hover:border-brand hover:text-brand" aria-label="Add colour" title="Add colour">
                   <Plus className="size-5" />
                 </button>
               )}
@@ -190,14 +190,14 @@ export default function Brand() {
           <Section title="Brand voice" hint="How your ad copy and messages should sound.">
             <div className="flex flex-wrap gap-2">
               {VOICES.map((v) => (
-                <button key={v.value} type="button" onClick={() => set("voice", v.value)} title={v.hint}
+                <button key={v.value} type="button" onClick={() => set("voice", v.value)} title={v.hint} aria-pressed={kit.voice === v.value}
                   className={cx("rounded-full px-4 py-2 text-sm font-medium transition", kit.voice === v.value ? "bg-strong text-white" : "bg-surface-2 text-ink hover:bg-accent-soft")}>
                   {v.label}
                 </button>
               ))}
             </div>
             <p className="mt-2 text-xs text-muted">{VOICES.find((v) => v.value === kit.voice)?.hint}</p>
-            <textarea className="input mt-3" rows={2} value={kit.voice_notes} onChange={(e) => set("voice_notes", e.target.value)}
+            <textarea className="input mt-3" rows={2} value={kit.voice_notes} onChange={(e) => set("voice_notes", e.target.value)} aria-label="Anything else about how you sound"
               placeholder="Anything else? e.g. Use simple English, mention free site visits, never use slang." />
           </Section>
 

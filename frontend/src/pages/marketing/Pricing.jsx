@@ -223,7 +223,7 @@ export default function Pricing() {
               </details>
             ))}
           </div>
-          <p className="mt-6 text-sm text-muted">More in the <Link to="/terms" className="text-strong underline-offset-4 hover:underline">terms</Link> and the <Link to="/refund" className="text-strong underline-offset-4 hover:underline">refund policy</Link>, or <Link to="/contact" className="text-strong underline-offset-4 hover:underline">ask us</Link>.</p>
+          <p className="mt-6 text-sm text-muted">More in the <Link to="/terms" className="text-strong underline underline-offset-4">terms</Link> and the <Link to="/refund" className="text-strong underline underline-offset-4">refund policy</Link>, or <Link to="/contact" className="text-strong underline underline-offset-4">ask us</Link>.</p>
         </div>
       </section>
 
