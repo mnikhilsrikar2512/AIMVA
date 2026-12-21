@@ -66,7 +66,9 @@ def mock_chain(m, place=None):
         "account": m.get(ACT, params={"fields": "currency"}).respond(json={"id": "act_1", "currency": "INR"}),
         "account_check": m.get(ACT, params={"fields": "account_status,min_daily_budget"}).respond(
             json={"account_status": 1, "min_daily_budget": 10000}),
-        "page": m.get(f"{GRAPH}/PG1").respond(json={"id": "PG1", "name": "Sri Dental", "access_token": "PAGE-TOK"}),
+        "page": m.get(f"{GRAPH}/PG1").respond(json={"id": "PG1", "name": "Sri Dental", "access_token": "PAGE-TOK",
+                                                    "instagram_business_account": {"id": "IG1"}}),
+        "page_backed": m.get(f"{GRAPH}/PG1/page_backed_instagram_accounts").respond(json={"data": [{"id": "PBIA1"}]}),
         "subscribe": m.post(f"{GRAPH}/PG1/subscribed_apps").respond(json={"success": True}),
         "image": m.post(f"{ACT}/adimages").respond(json={"images": {"bytes": {"hash": "HASH1"}}}),
         "form": m.post(f"{GRAPH}/PG1/leadgen_forms").respond(json={"id": "FORM9"}),
@@ -112,9 +114,11 @@ def test_publish_builds_the_whole_lead_ad(auth_client, db, mock_http):
     assert (t["age_min"], t["age_max"]) == (25, 55)
     assert t["flexible_spec"] == [{"interests": [{"id": "6003", "name": "Dentistry"}]}]
     assert t["targeting_automation"] == {"advantage_audience": 0}
+    assert t["publisher_platforms"] == ["facebook", "instagram"]  # nothing picked: both, and nowhere else
 
     spec = form(r["creative"].calls[0])["object_story_spec"]
     assert spec["page_id"] == "PG1"
+    assert spec["instagram_user_id"] == "IG1"  # the page's linked Instagram account
     ld = spec["link_data"]
     assert ld["image_hash"] == "HASH1" and ld["name"] == "Painless root canal" and ld["message"].startswith("Same-day appointments.\n\n#SriDental")
     assert ld["call_to_action"] == {"type": "SIGN_UP", "value": {"lead_gen_form_id": "FORM9"}}
@@ -674,7 +678,7 @@ def test_several_pictures_and_headlines_make_one_dynamic_ad(auth_client, db, moc
     assert r["image"].call_count == 2  # the main picture and one more
     assert form(r["adset"].calls[0])["is_dynamic_creative"] is True
     body = form(r["creative"].calls[0])
-    assert body["object_story_spec"] == {"page_id": "PG1"}
+    assert body["object_story_spec"] == {"page_id": "PG1", "instagram_user_id": "IG1"}
     feed = body["asset_feed_spec"]
     assert len(feed["images"]) == 2 and [t["text"] for t in feed["titles"]] == ["Painless root canal", "Root canal in one visit"]
     assert feed["call_to_actions"] == [{"type": "SIGN_UP", "value": {"lead_gen_form_id": "FORM9"}}]
@@ -722,3 +726,101 @@ def test_genders_reach_meta_but_never_for_special_categories():
     special = meta_ads.Account(token="t", ad_account="act_1", page_id="p", special="HOUSING")
     assert "genders" not in meta_ads.targeting(c, special) and any("men or women" in n for n in special.notes)
     assert "genders" not in meta_ads.targeting(SimpleNamespace(targeting={}), meta_ads.Account(token="t", ad_account="act_1", page_id="p"))
+
+
+# ---- where the ad shows (owner, 2026-12-21: "they should see it in their Ads Manager and on the social they wanted") ----
+def test_instagram_only_reaches_meta_placements(auth_client, db, mock_http):
+    setup_owner(db)
+    c = new_campaign(auth_client, targeting={"locations": "Kukatpally, Hyderabad", "placements": ["instagram"]})
+    r = mock_chain(mock_http)
+    assert auth_client.post(f"/api/campaigns/{c['id']}/publish").status_code == 200
+    assert form(r["adset"].calls[0])["targeting"]["publisher_platforms"] == ["instagram"]
+    assert form(r["creative"].calls[0])["object_story_spec"]["instagram_user_id"] == "IG1"
+    assert form(r["campaign"].calls[0])["access_token"] == "EAA"  # made with the owner's own login...
+    assert r["campaign"].calls[0].request.url.path.endswith("/act_1/campaigns")  # ...in their own ad account
+
+
+def test_facebook_only_has_no_instagram_account(auth_client, db, mock_http):
+    setup_owner(db)
+    c = new_campaign(auth_client, targeting={"locations": "Kukatpally, Hyderabad", "placements": ["facebook", "tiktok"]})
+    r = mock_chain(mock_http)
+    assert auth_client.post(f"/api/campaigns/{c['id']}/publish").status_code == 200
+    assert form(r["adset"].calls[0])["targeting"]["publisher_platforms"] == ["facebook"]
+    assert "instagram_user_id" not in form(r["creative"].calls[0])["object_story_spec"]
+
+
+def test_page_without_instagram_uses_its_page_backed_account(auth_client, db, mock_http):
+    setup_owner(db)
+    c = new_campaign(auth_client)
+    r = mock_chain(mock_http)
+    r["page"].respond(json={"id": "PG1", "name": "Sri Dental", "access_token": "PAGE-TOK"})
+    r["page_backed"].respond(json={"data": []})
+    made = mock_http.post(f"{GRAPH}/PG1/page_backed_instagram_accounts").respond(json={"id": "PBIA7"})
+    out = auth_client.post(f"/api/campaigns/{c['id']}/publish")
+    assert out.status_code == 200, out.text
+    assert made.called and form(r["creative"].calls[0])["object_story_spec"]["instagram_user_id"] == "PBIA7"
+    assert any("no Instagram account linked" in n for n in out.json()["notes"])
+
+
+def test_instagram_account_refused_falls_back_to_the_page(auth_client, db, mock_http):
+    setup_owner(db)
+    c = new_campaign(auth_client)
+    r = mock_chain(mock_http)
+    r["creative"].side_effect = [
+        httpx.Response(400, json={"error": {"message": "Invalid parameter", "error_user_msg": "The Instagram account isn't authorised for this ad account."}}),
+        httpx.Response(200, json={"id": "CR3"})]
+    out = auth_client.post(f"/api/campaigns/{c['id']}/publish")
+    assert out.status_code == 200, out.text
+    assert "instagram_user_id" in form(r["creative"].calls[0])["object_story_spec"]
+    assert "instagram_user_id" not in form(r["creative"].calls[1])["object_story_spec"]
+
+
+def test_one_ad_account_is_used_without_asking(auth_client, db, mock_http):
+    connect(db, "owner@example.com", "meta", {"access_token": "EAA"}, {"page_id": "PG1"})
+    u = _owner(db)
+    db.add(Site(user_id=u.id, name="Sri Dental", slug="sri-dental", brief={"business": "Sri Dental"}, html="<h1>x</h1>", published=True))
+    db.commit()
+    c = new_campaign(auth_client)
+    accounts = mock_http.get(f"{GRAPH}/me/adaccounts").respond(json={"data": [
+        {"id": "act_1", "name": "Sri Dental", "currency": "INR", "account_status": 1},
+        {"id": "act_2", "name": "Old", "currency": "INR", "account_status": 101}]})
+    mock_chain(mock_http)
+    out = auth_client.post(f"/api/campaigns/{c['id']}/publish")
+    assert out.status_code == 200, out.text
+    assert accounts.called
+    integ = db.scalar(select(Integration).where(Integration.user_id == u.id, Integration.provider == "meta"))
+    db.refresh(integ)
+    assert integ.meta["ad_account_id"] == "act_1"
+
+
+def test_several_ad_accounts_ask_the_owner(auth_client, db, mock_http):
+    connect(db, "owner@example.com", "meta", {"access_token": "EAA"}, {"page_id": "PG1"})
+    c = new_campaign(auth_client)
+    mock_http.get(f"{GRAPH}/me/adaccounts").respond(json={"data": [
+        {"id": "act_1", "currency": "INR", "account_status": 1}, {"id": "act_2", "currency": "INR", "account_status": 1}]})
+    out = auth_client.post(f"/api/campaigns/{c['id']}/publish")
+    assert out.status_code == 400 and "Choose the ad account" in out.json()["detail"]
+
+
+@pytest.mark.parametrize("text,want", [
+    ("Run an Instagram ad for our Diwali offer", ["instagram"]),
+    ("₹300 a day, only on Facebook", ["facebook"]),
+    ("Facebook and Instagram ad in Kukatpally", ["facebook", "instagram"]),
+    ("run ads for my gym", []),
+])
+def test_placements_in_owner_words(text, want):
+    from app.made import placements_in
+    assert placements_in(text) == want
+
+
+def test_change_where_the_ad_shows(auth_client, db):
+    from app.made import change_campaign
+    u = setup_owner(db)
+    c = Campaign(user_id=u.id, platform="meta", name="Sri Dental", daily_budget=300, creative={"headline": "Hi", "text": "x"},
+                 targeting={"placements": ["facebook", "instagram"]})
+    db.add(c)
+    db.flush()
+    change_campaign(db, u, c, "only Instagram")
+    assert c.targeting["placements"] == ["instagram"]
+    change_campaign(db, u, c, "show it on Facebook too")
+    assert c.targeting["placements"] == ["facebook", "instagram"]

@@ -284,8 +284,15 @@ def publish(cid: int, user: User = Depends(current_user), db: Session = Depends(
     token = oauth_access_token(db, user.id, "meta")
     integ = get_integration(db, user.id, "meta")
     account = (integ.meta or {}).get("ad_account_id") if integ else None
-    if not token or not account:
-        raise HTTPException(400, "Connect Meta and choose an ad account first.")
+    if not token or not integ:
+        raise HTTPException(400, "Connect your Meta account first, in Settings → Integrations.")
+    if not account:  # one usable ad account: use it, with no question; several: the owner picks
+        only = meta_ads.only_ad_account(token)
+        if not only:
+            raise HTTPException(400, "Choose which Meta ad account the ad runs from first, from ⋯ → Choose the ad account.")
+        account = str(only["id"])
+        integ.meta = {**(integ.meta or {}), "ad_account_id": account, "currency": str(only.get("currency") or "INR").upper()}
+        db.commit()
     acct = meta_ads.Account(token=token, ad_account=account, page_id=_meta_page(db, integ, token),
                             currency=(integ.meta or {}).get("currency") or "INR", privacy_url=_privacy(db, user))
     from ..made import _profile
