@@ -337,3 +337,43 @@ def test_setup_sent_twice_makes_one_page(auth_client, monkeypatch):
     a = auth_client.post("/api/start", json=idea).json()["job_id"]
     b = auth_client.post("/api/start", json=idea).json()["job_id"]
     assert a == b and ran == [a]
+
+
+# ---- the sign-up checklist (owner, 2026-12-21) ----------------------------------------------------------
+def test_checklist_holds_the_page_until_the_brand_step(auth_client, db, monkeypatch):
+    """The checklist asks logo, colours and photos before the page is made, so the first page wears them."""
+    ran = []
+    monkeypatch.setattr("app.routers.agents._run_launch", lambda job_id: ran.append(job_id))
+    out = auth_client.post("/api/start", json={"idea": "Dr. Rao's Dental, implants and braces in Kukatpally", "hold": True}).json()
+    assert out["job_id"] is None and not ran and "business_name" not in out["gaps"]
+    me = _me(db)
+    db.refresh(me)
+    assert me.onboarding_answers["pending_launch"]
+    # saving a name answer mid-checklist does not make the page yet
+    assert auth_client.post("/api/start/name", json={"name": "Rao Dental", "launch": False}).json()["job_id"] is None
+    db.refresh(me)
+    assert me.onboarding_answers["pending_launch"] and me.company == "Rao Dental"
+    r = auth_client.post("/api/start/name", json={"name": "", "launch": True}).json()
+    job = db.get(AgentJob, r["job_id"])
+    assert job.input["business"] == "Rao Dental" and ran == [job.id]
+
+
+def test_checklist_progress_merges_and_phone_reaches_the_page(auth_client, db, monkeypatch):
+    monkeypatch.setattr("app.routers.agents._run_launch", lambda job_id: None)
+    auth_client.post("/api/start", json={"idea": "Glow Studio, a salon in Madhapur", "hold": True})
+    auth_client.post("/api/onboarding/answers", json={"answers": {"checklist": {"you": "done"}}})
+    r = auth_client.post("/api/onboarding/answers", json={"answers": {"checklist": {"brand": "skipped"}, "business_phone": "+91 98480 22338"}})
+    assert r.status_code == 200, r.text
+    a = r.json()["answers"]
+    assert a["checklist"] == {"you": "done", "brand": "skipped"}
+    assert a["profile"]["phone"] == "+91 98480 22338" and "business_phone" not in a
+    assert auth_client.post("/api/onboarding/answers", json={"answers": {"business_phone": "call me"}}).status_code == 422
+    from app.agents.launch import LaunchIn, _facts
+
+    class _J:
+        def step(self, *a, **k):
+            pass
+    me = _me(db)
+    db.refresh(me)
+    facts = _facts(db, me, LaunchIn(description="Glow Studio, a salon in Madhapur"), _J())
+    assert facts["phone"] == "+91 98480 22338"

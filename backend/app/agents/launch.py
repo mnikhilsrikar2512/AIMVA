@@ -112,6 +112,9 @@ def _facts(db: Session, user: User, body: LaunchIn, job: Job) -> dict:
     facts.setdefault("business", user.company or (short_name(body.description) if body.description else ""))
     if not facts.get("industry") and user.industry:
         facts["industry"] = PLAYBOOKS[match_playbook("", user.industry)]["label"]
+    phone = ((user.onboarding_answers or {}).get("profile") or {}).get("phone")
+    if phone:  # the number the owner gave at setup: customers can call or WhatsApp it from the page
+        facts.setdefault("phone", phone)
     return {k: v for k, v in facts.items() if k in FACT_KEYS and v}
 
 
