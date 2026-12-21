@@ -73,8 +73,10 @@ export function BrandBook({ refreshKey }) {
           {FOUND.filter(([k]) => asText(book[k])).map(([k, label]) => (
             <div key={k} className="flex gap-4 py-2"><dt className="w-40 shrink-0 text-muted">{label}</dt><dd className="min-w-0 text-ink">{asText(book[k])}</dd></div>
           ))}
-          <div className="pt-2"><button type="button" className="inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-strong" onClick={() => setFixing(true)}><PencilLine className="size-3.5" /> Fix something</button></div>
         </dl>
+      )}
+      {!fixing && (
+        <div className="pt-2"><button type="button" className="inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-strong" onClick={() => setFixing(true)}><PencilLine className="size-3.5" /> Fix something</button></div>
       )}
 
       <Field label={ASK[1]} hint="We keep these out of every ad, page and reply. Separate with commas." className="mt-5">

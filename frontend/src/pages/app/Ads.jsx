@@ -273,20 +273,20 @@ export default function Ads() {
         {sel && (
           <div className="grid gap-8 xl:grid-cols-[300px_minmax(0,1fr)]">
             <div className="order-2 xl:order-1"><AdPlacements creative={shownCr} platform={platform} still {...preview} /></div>
-            <dl className="order-1 max-w-2xl border-t border-line xl:order-2">
+            <div className="order-1 max-w-2xl border-t border-line xl:order-2"><dl>
               <Setting label="Budget" type="number" value={sel.daily_budget} shown={`${rupees(sel.daily_budget)} a day · about ${rupees(sel.daily_budget * 30)} a month`}
                 onSave={(v) => { const n = Number(v); if (n >= 0) save({ daily_budget: n }); }} />
               <Setting locked={locked} label="Where" value={t.locations ? `${t.radius_km ? `${t.radius_km} km around ` : ""}${placeNames(t.locations)}` : ""} placeholder="A city or area, like “8 km around Kukatpally”"
                 onSave={(v) => { const m = v.match(/^\s*(\d{1,3})\s*km\s*(?:around|of|from)?\s*(.*)$/i); setTarget(m ? { radius_km: Number(m[1]), locations: m[2].trim() } : { radius_km: 0, locations: v }); }} />
               <div className="grid grid-cols-[9rem_1fr] items-center gap-3 border-b border-line py-2.5 text-sm">
                 <dt className="text-muted">Shown to</dt>
-                <dd className="flex gap-1.5" role="radiogroup" aria-label="Shown to">
+                <dd><div className="flex gap-1.5" role="radiogroup" aria-label="Shown to">
                   {[["Everyone", []], ["Women", [2]], ["Men", [1]]].map(([l, g]) => {
                     const on = JSON.stringify(t.genders || []) === JSON.stringify(g);
                     return <button key={l} type="button" role="radio" aria-checked={on} disabled={locked && !on} onClick={() => !on && !locked && setTarget({ genders: g })}
                       className={cx("h-7 rounded-full px-3 text-sm", on ? "bg-accent-soft font-medium text-brand ring-1 ring-brand" : "text-ink ring-1 ring-line hover:ring-line-strong")}>{l}</button>;
                   })}
-                </dd>
+                </div></dd>
               </div>
               <Setting locked={locked} label="Who" value={t.interests} placeholder="Anyone" onSave={(v) => setTarget({ interests: v })} />
               <Setting locked={locked} label="Ages" value={`${t.age_min || 18}-${t.age_max || 65}`} shown={`${t.age_min || 18} to ${t.age_max || 65}`}
@@ -368,6 +368,7 @@ export default function Ads() {
                   <dd className="px-2"><video src={cr.video_url} controls className="max-h-40 rounded-md bg-strong" /></dd>
                 </div>
               )}
+              </dl>
               {sel.meta_notes?.length > 0 && (  // what Meta changed from the settings above when it was launched
                 <p className="border-b border-line py-3 text-sm text-muted">{sel.meta_notes.join(" ")}</p>
               )}
@@ -380,7 +381,7 @@ export default function Ads() {
               {sel.external_id && (
                 <p className="py-3 text-sm text-muted"><span className="tabular-nums text-strong">{rupees(sel.spend)}</span> spent · <span className="tabular-nums text-strong">{sel.clicks}</span> clicks · <span className="tabular-nums text-strong">{sel.impressions}</span> views</p>
               )}
-            </dl>
+            </div>
           </div>
         )}
       </ModuleFrame>

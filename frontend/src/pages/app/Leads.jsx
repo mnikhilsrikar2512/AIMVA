@@ -24,7 +24,7 @@ const STAGES = ["new", "contacted", "qualified", "won", "lost"];
 const STAGE_LABEL = { new: "New", contacted: "Contacted", qualified: "Qualified", won: "Won", lost: "Lost" };
 const SORT_KEY = "aimva:leads-sort";
 const VIEW_KEY = "aimva:leads-view";  // "cards" (default, owner 2026-12-07) or "list"
-const FILTER = "h-8 rounded-md bg-transparent px-2 text-sm text-ink hover:bg-surface-2 focus:bg-surface-2 focus:outline-none";
+const FILTER = "h-8 rounded-md bg-transparent px-2 text-sm text-ink hover:bg-surface-2 focus:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand";
 const readSort = () => { try { return localStorage.getItem(SORT_KEY) || "needs"; } catch { return "needs"; } };
 
 /** Whether the automatic WhatsApp welcome really reached them. Silent when there was none to send. */
@@ -68,7 +68,7 @@ function DaySummary() {
   const canHear = s.audio_url || (typeof window !== "undefined" && window.speechSynthesis);
   return (
     <div className="mb-4 flex items-center gap-2 text-sm text-ink">
-      {canHear && <IconButton label={playing ? "Stop" : "Hear it"} onClick={play}>{playing ? <Square className="size-4" /> : <Volume2 className="size-4" />}</IconButton>}
+      {canHear && <IconButton label={playing ? "Stop" : "Hear it"} onClick={play} className="shrink-0">{playing ? <Square className="size-4" /> : <Volume2 className="size-4" />}</IconButton>}
       <p className="min-w-0"><span className="text-muted">Your day · </span>{s.text}</p>
     </div>
   );
@@ -200,7 +200,7 @@ export default function Leads() {
         <div className="flex flex-wrap items-center gap-2 border-y border-line px-4 py-2 sm:px-6 lg:px-8">
           <div className="relative min-w-[12rem] flex-1">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
-            <input className="h-8 w-full rounded-md bg-transparent pl-8 pr-2 text-sm text-strong placeholder:text-muted focus:bg-surface-2 focus:outline-none" aria-label="Search leads" placeholder="Search name, email, phone" value={q} onChange={(e) => setQ(e.target.value)} />
+            <input className="h-8 w-full rounded-md bg-transparent pl-8 pr-2 text-sm text-strong placeholder:text-muted focus:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand" aria-label="Search leads" placeholder="Search name, email, phone" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
           <select className={FILTER} aria-label="Filter by source" value={source} onChange={(e) => setSource(e.target.value)}>
             <option value="">All sources</option>

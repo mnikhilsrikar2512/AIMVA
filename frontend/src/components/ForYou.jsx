@@ -154,7 +154,7 @@ export function ForYou({ className }) {
     <Sheet open={open} onOpenChange={onOpenChange}>
       <button ref={btn} type="button" onClick={() => setOpen(true)} title="Next steps and updates (N)"
         aria-label={`Next steps and updates${count ? `, ${count} new` : ""}`}
-        className={cx("relative grid size-9 place-items-center rounded-lg text-muted transition hover:bg-surface-2 hover:text-strong", className)}>
+        className={cx("relative grid size-10 md:size-9 place-items-center rounded-lg text-muted transition hover:bg-surface-2 hover:text-strong", className)}>
         <Bell className="size-[18px]" />
         {count > 0 && <span aria-hidden className="absolute -right-0.5 -top-0.5 min-w-[18px] rounded-full bg-strong px-1 text-center text-xs font-semibold leading-[18px] text-white ring-2 ring-bg">{count > 9 ? "9+" : count}</span>}
       </button>

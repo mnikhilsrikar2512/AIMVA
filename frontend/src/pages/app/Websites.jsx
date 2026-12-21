@@ -694,7 +694,7 @@ function Thumb({ s }) {
       {/* Owner-only preview: works for drafts and doesn't inflate the visit count. */}
       <iframe title={s.name} src={`/api/sites/${s.id}/preview?v=${encodeURIComponent(s.updated_at || "")}`} loading="lazy"
         sandbox="allow-scripts" style={{ transform: `scale(${scale})` }}
-        className="pointer-events-none h-[800px] w-[1280px] origin-top-left" tabIndex={-1} />
+        className="pointer-events-none h-[800px] w-[1280px] origin-top-left" tabIndex={-1} inert="" aria-hidden="true" />
     </div>
   );
 }
