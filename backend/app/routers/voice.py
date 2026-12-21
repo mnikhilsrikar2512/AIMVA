@@ -529,6 +529,11 @@ def _next_reply(agent: VoiceAgent, call: Call, user_text: str, write=None, facts
             when = f" Read back the time they agreed, exactly: {B.label(datetime.fromisoformat(agreed['at']))}."
         task = ("All questions are answered. Thank them, briefly read back what was agreed (their name and the next step)"
                 f" in one sentence, and say goodbye.{when} Do not ask any question: the call ends after this.")
+    # Only a time the calendar found free is agreed. Otherwise the assistant must not tell the caller a visit is booked or confirmed
+    # (found 2026-12-21: with the booking calendar off it said "your booking is confirmed" and nothing was booked).
+    if not ((call.transcript[0].get("agreed") or {}).get("at") if call.transcript else None):
+        task += (" Never say a visit or time is booked or confirmed: say you've noted what they want and the team will confirm "
+                 "the time with them.")
     said = [t["text"] for t in call.transcript if t["role"] == "agent"][-1:]
     name = next((a.split()[0] for q, a in (call.answers or {}).items() if re.search(r"\bname\b", q, re.I) and a.strip()), "")
     if name and said and re.search(rf"\b{re.escape(name)}\b", said[0], re.I):
