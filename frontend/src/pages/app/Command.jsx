@@ -515,15 +515,15 @@ function Board({ f, data, days, actions, business, campaigns, onDetail, details 
   const [readRef, readFit] = useFit(54);
   const plan = data.plan;
   const p = f.prev;
-  const prevPerLead = p.spend && p.leads ? p.spend / p.leads : null;
+  const prevPerLead = p.per_lead || null;
   const pc = (a, b) => (a != null && b ? ((a - b) / b) * 100 : null);
   const tgt = targetTone(f.per_lead, productTarget(data.products));
   const tiles = [
     { label: "Spent on ads", value: f.has_ads ? (f.spend_tracked ? inr(f.spend) : "Not tracked") : "—", tip: "Ad money spent in these days.",
       delta: f.spend_tracked ? <RDelta now={f.spend} before={p.spend} invert days={f.days} /> : <span className="text-xs text-muted">{f.has_ads ? "connect ads" : "no ads yet"}</span>, spark: sumBy(campaigns, "spend"), stroke: TONE[deltaTone(pc(f.spend, p.spend), "down")].stroke, tone: f.spend_tracked ? TONE[deltaTone(pc(f.spend, p.spend), "down")].text : null },
-    { label: "Cost per lead", value: f.per_lead ? inr(f.per_lead) : "—", tip: "Ad spend divided by leads. Green at or under your target, yellow up to 10% over, red beyond.", tone: tgt ? TONE[tgt].text : f.per_lead ? TONE[deltaTone(pc(f.per_lead, prevPerLead), "down")].text : null,
+    { label: "Cost per lead", value: f.per_lead ? inr(f.per_lead) : "—", tip: "Ad spend divided by the real leads your ads brought. Junk numbers and leads that came on their own don't count. Green at or under your target, yellow up to 10% over, red beyond.", tone: tgt ? TONE[tgt].text : f.per_lead ? TONE[deltaTone(pc(f.per_lead, prevPerLead), "down")].text : null,
       delta: f.per_lead && prevPerLead ? <RDelta now={f.per_lead} before={prevPerLead} invert days={f.days} /> : <span className="text-xs text-muted">{f.leads ? "none before" : "no leads yet"}</span> },
-    { label: "Cost per customer", value: f.per_booking ? inr(f.per_booking) : "—", tip: "Ad spend divided by leads who booked or bought.", tone: f.per_booking ? TONE[deltaTone(pc(f.per_booking, p.per_booking), "down")].text : null,
+    { label: "Cost per customer", value: f.per_booking ? inr(f.per_booking) : "—", tip: "Ad spend divided by the people from your ads who booked or bought.", tone: f.per_booking ? TONE[deltaTone(pc(f.per_booking, p.per_booking), "down")].text : null,
       delta: f.per_booking && p.per_booking ? <RDelta now={f.per_booking} before={p.per_booking} invert days={f.days} /> : <span className="text-xs text-muted">{f.booked ? "none before" : "no bookings yet"}</span> },
     { label: "Leads", value: f.leads.toLocaleString("en-IN"), tip: "Everyone who sent their details in these days.",
       delta: <RDelta now={f.leads} before={p.leads} days={f.days} />, spark: sumBy(campaigns, "leads"), stroke: TONE[deltaTone(pc(f.leads, p.leads), "up")].stroke, tone: TONE[deltaTone(pc(f.leads, p.leads), "up")].text },
@@ -720,6 +720,10 @@ export default function Command() {
   ];
   const actions = (
     <div className="flex flex-wrap items-center gap-2">
+      {data?.ads_manager && (
+        <a href={data.ads_manager} target="_blank" rel="noopener noreferrer" aria-label="Every number in Meta Ads Manager" title="Every number in Meta Ads Manager"
+          className="grid size-9 place-items-center rounded-full text-muted hover:bg-ink/[0.05] hover:text-strong"><ExternalLink className="size-4" /></a>
+      )}
       <DownloadMenu name="Results" disabled={!data || empty}
         excel={() => [{ name: "Campaigns", columns: CAMP_COLS, rows: campaigns }, { name: "Products", columns: PROD_COLS, rows: products }]}
         pdf={async (filename) => (await import("../../lib/reports/results")).resultsReport({ data, days, business, filename })} />

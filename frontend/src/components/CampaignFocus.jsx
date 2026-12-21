@@ -56,6 +56,7 @@ export function CampaignFocus({ c, days, onAll }) {
     ["Leads", (c.leads ?? 0).toLocaleString("en-IN")],
     ["Cost per lead", c.cpl ? inr(c.cpl) : "–"],
     ["Sales", c.won ? `${c.won} · ${inr(c.revenue)}` : "–"],
+    ["Cost per customer", c.cpw ? inr(c.cpw) : "–"],
   ];
   return (
     <section aria-labelledby="focus-h" className="max-w-4xl">
@@ -74,7 +75,7 @@ export function CampaignFocus({ c, days, onAll }) {
         </p>
       ) : (
         <>
-          <dl className="mt-5 grid grid-cols-2 gap-y-4 border-y border-line py-5 sm:grid-cols-4">
+          <dl className="mt-5 grid grid-cols-2 gap-y-4 border-y border-line py-5 sm:grid-cols-5">
             {numbers.map(([k, v]) => (
               <div key={k}>
                 <dt className="text-xs text-muted">{k} <span className="sr-only">in the last {days} days</span></dt>

@@ -23,6 +23,7 @@ from ..models import AutopilotAction, Campaign, utcnow
 
 log = logging.getLogger("aimva.agents")
 PULL_EVERY = timedelta(hours=3)
+AFTER_PAUSE = timedelta(hours=24)  # a paused ad is pulled for a day more: Meta reports the last hours' spend late
 STALE_AFTER = timedelta(hours=6)
 CEILING_X = 1.5
 _last_pull: Optional[datetime] = None
@@ -46,8 +47,21 @@ def fresh(c: Campaign, now: Optional[datetime] = None) -> bool:
 
 def _mark_pulled(c: Campaign, now: datetime) -> None:
     lf = dict(c.lead_form or {})
-    lf["meta"] = {**(lf.get("meta") or {}), "pulled_at": now.isoformat()}
+    meta = {**(lf.get("meta") or {}), "pulled_at": now.isoformat()}
+    if c.status == "active":
+        meta["live_at"] = now.isoformat()
+    lf["meta"] = meta
     c.lead_form = lf  # a new dict, so the JSON column is saved
+
+
+def _recently_live(c: Campaign, now: datetime) -> bool:
+    """Paused, but seen running within AFTER_PAUSE. Without this the spend between the last pull and the pause was
+    never counted, so Results showed less money spent (and cheaper leads) than Meta charged."""
+    v = ((c.lead_form or {}).get("meta") or {}).get("live_at")
+    try:
+        return bool(v) and now - datetime.fromisoformat(v) <= AFTER_PAUSE
+    except ValueError:
+        return False
 
 
 def ceiling(db: Session, user_id: int) -> float:
@@ -81,7 +95,8 @@ def guard(db: Session, user_id: int, now: Optional[datetime] = None) -> Optional
 
 
 def pull_all(now: Optional[datetime] = None, force: bool = False) -> int:
-    """Scheduler: pull every live Meta campaign every PULL_EVERY, then run the spend guard on each project touched."""
+    """Scheduler: pull every live Meta campaign (and ones paused in the last day) every PULL_EVERY, then run the spend
+    guard on each project touched."""
     global _last_pull
     from ..db import SessionLocal
     from ..routers.campaigns import pull_insights
@@ -93,8 +108,10 @@ def pull_all(now: Optional[datetime] = None, force: bool = False) -> int:
     db = SessionLocal()
     done, projects = 0, set()
     try:
-        for c in list(db.scalars(select(Campaign).where(Campaign.platform == "meta", Campaign.status == "active",
+        for c in list(db.scalars(select(Campaign).where(Campaign.platform == "meta", Campaign.status.in_(("active", "paused")),
                                                         Campaign.external_id != ""))):
+            if c.status == "paused" and not _recently_live(c, now):
+                continue
             try:
                 if pull_insights(db, c, oauth_access_token(db, c.user_id, "meta")):
                     _mark_pulled(c, now)
