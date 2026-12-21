@@ -110,3 +110,41 @@ def test_spend_guard_counts_spend_logged_just_after_local_midnight(auth_client, 
     # and the owner can still type numbers for their own today (the 14th in India, the 13th in UTC)
     r = auth_client.post(f"/api/campaigns/{camp['id']}/results", json={"spend": 6100, "day": "2026-12-14"})
     assert r.status_code == 200, r.text
+
+
+def test_cost_per_lead_counts_only_real_leads_from_ads(auth_client, db):
+    """Walk-ins and junk numbers cost no ad money: counting them made every rupee look cheaper than it was."""
+    camp = auth_client.post("/api/campaigns", json={"platform": "linkedin", "name": "Paid", "daily_budget": 500}).json()
+    auth_client.patch(f"/api/campaigns/{camp['id']}", json={"status": "active"})
+    auth_client.post(f"/api/campaigns/{camp['id']}/results", json={"spend": 1200, "impressions": 5000, "clicks": 50})
+    uid = db.get(Campaign, camp["id"]).user_id
+    for i, phone in enumerate(("+919812345601", "+919812345602", "+919812345603", "9999999999")):
+        db.add(Lead(user_id=uid, name="Ad", phone=phone, source="linkedin", campaign_id=camp["id"], stage="won" if i == 0 else "new", value=5000 if i == 0 else 0))
+    for phone in ("+919812345611", "+919812345612", "+919812345613"):  # came on their own: the page, WhatsApp
+        db.add(Lead(user_id=uid, name="Own", phone=phone, source="website"))
+    db.commit()
+    o = auth_client.get("/api/command/overview?days=7").json()
+    k, f = o["kpis"], o["funnel"]
+    assert k["leads"] == 6 and k["ad_leads"] == 3 and k["junk"] == 1
+    assert k["cpl"] == 400 and k["cpw"] == 1200 and k["roas"] == round(5000 / 1200, 2)
+    assert f["per_lead"] == 400 and f["per_booking"] == 1200
+    c = next(c for c in o["unassigned"]["campaigns"] if c["id"] == camp["id"])
+    assert c["cpw"] == 1200 and o["ads_manager"] is None  # no Meta campaign: no link out
+    assert "₹400 for each real lead from your ads" in o["summary"]
+
+
+def test_paused_ads_are_pulled_for_a_day_then_left_alone(monkeypatch, db, auth_client):
+    camp = leaky(auth_client)
+    c = db.get(Campaign, camp["id"])
+    c.platform, c.external_id = "meta", "999"
+    watch._mark_pulled(c, utcnow())  # seen running
+    c.status = "paused"
+    db.commit()
+    pulled = []
+    monkeypatch.setattr("app.routers.campaigns.pull_insights", lambda db, c, token: pulled.append(c.id) or True)
+    monkeypatch.setattr("app.routers.integrations.oauth_access_token", lambda db, uid, p: "t")
+    watch.pull_all(utcnow(), force=True)
+    assert pulled == [c.id]
+    pulled.clear()
+    watch.pull_all(utcnow() + timedelta(hours=25), force=True)
+    assert pulled == []  # paused over a day: nothing more to come
