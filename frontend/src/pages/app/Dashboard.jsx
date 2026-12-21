@@ -112,7 +112,7 @@ function Today({ t, error, onRetry, isClient, greeting, hasPage, modules }) {
   // This week in money, one line: what the owner pays for (spent, enquiries, cost of each).
   // Junk (a number that can't be real) isn't counted as an enquiry; say so, or "1 new lead" above and "0 enquiries" here
   // read as a contradiction.
-  const week = [plural(k.leads || 0, "enquiry", "enquiries"), k.junk > 0 && `${k.junk} junk not counted`, k.spend > 0 && `${inr(k.spend)} spent`, k.cpl && `${inr(k.cpl)} each`, k.won > 0 && plural(k.won, "sale")].filter(Boolean);
+  const week = [plural(k.leads || 0, "enquiry", "enquiries"), k.junk > 0 && `${k.junk} junk not counted`, k.spend > 0 && `${inr(k.spend)} spent`, k.cpl && `${inr(k.cpl)} per lead from ads`, k.won > 0 && plural(k.won, "sale"), k.cpw && `${inr(k.cpw)} per customer from ads`].filter(Boolean);
 
   // What is running: live ads first (worst health first), then published pages.
   const pages = ov.data ? [...(ov.data.products || []).flatMap((p) => p.pages), ...(ov.data.unassigned?.pages || [])].filter((p) => p.published) : [];
