@@ -10,7 +10,8 @@ from app.main import app
 
 FORBIDDEN_KEYS = {"password_hash", "code_hash", "secret", "api_key", "access_token", "refresh_token",
                   "client_secret", "app_secret", "token_hash", "encrypted"}
-KEY_LIKE = re.compile(r"(sk-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{35}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-"
+# A key starts its own word: the public Web Push key is random base64url and can hold "...sk-..." inside it.
+KEY_LIKE = re.compile(r"((?<![A-Za-z0-9_-])sk-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{35}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-"
                       r"[0-9a-f]{12}:[0-9a-f]{20,}|\$argon2)")
 # Meant to be public: health checks, published sites, lead forms, webhooks, sign-in plumbing.
 PUBLIC = ("/api/health", "/api/ready", "/api/public/", "/api/auth/", "/api/webhooks", "/api/whatsapp/webhook",
