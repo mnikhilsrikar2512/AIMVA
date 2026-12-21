@@ -152,3 +152,22 @@ def test_oauth_callback_must_finish_in_the_browser_that_started_it(auth_client, 
     assert r.headers["location"].endswith("connected=google_sheets")
     r = auth_client.get("/api/integrations/google/callback", params={"code": "abc", "state": state}, follow_redirects=False)
     assert "error=invalid_state" in r.headers["location"]
+
+
+def test_meta_connect_picks_the_one_usable_ad_account(auth_client, db, mock_http, monkeypatch):
+    monkeypatch.setattr(settings, "meta_app_id", "mid")
+    monkeypatch.setattr(settings, "meta_app_secret", "msecret")
+    from app import page_setup
+    monkeypatch.setattr(page_setup, "queue", lambda *a, **k: None)
+    state = parse_qs(urlparse(auth_client.get("/api/integrations/meta/connect").json()["url"]).query)["state"][0]
+    g = settings.meta_graph
+    mock_http.post(f"{g}/oauth/access_token").respond(json={"access_token": "short"})
+    mock_http.get(f"{g}/oauth/access_token").respond(json={"access_token": "long"})
+    mock_http.get(f"{g}/me/adaccounts").respond(json={"data": [
+        {"id": "act_9", "name": "Shop", "currency": "INR", "account_status": 1},
+        {"id": "act_8", "name": "Old dollars", "currency": "USD", "account_status": 1}]})
+    r = auth_client.get("/api/integrations/meta/callback", params={"code": "x", "state": state}, follow_redirects=False)
+    assert r.headers["location"].endswith("connected=meta")
+    integ = db.scalar(select(Integration).where(Integration.provider == "meta"))
+    db.refresh(integ)
+    assert integ.meta["ad_account_id"] == "act_9" and integ.meta["currency"] == "INR"
