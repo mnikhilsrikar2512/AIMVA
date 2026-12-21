@@ -23,7 +23,9 @@ const LANGS = [["te-IN", "Telugu"], ["hi-IN", "Hindi"], ["en", "English"], ["hi-
 const MAX_LANGS = 5;
 const GAP_ORDER = ["business_name", "customer_languages", "customer_area", "reply_owner", "ads_today"];
 // Ready colour pairs for an owner with no logo: main colour first, then the accent. Each main colour holds white text.
-const PALETTES = [["#0f766e", "#f59e0b"], ["#1e3a8a", "#f97362"], ["#166534", "#ca8a04"], ["#6b21a8", "#ec4899"], ["#1f2937", "#d4a017"], ["#b91c1c", "#57534e"]];
+// These are brand colours an owner can pick for their own business, not AIMVA's UI colours, so they can't be tokens.
+const PALETTES = [["#0f766e", "#f59e0b"], ["#1e3a8a", "#f97362"], ["#166534", "#ca8a04"], ["#6b21a8", "#ec4899"], ["#1f2937", "#d4a017"], ["#b91c1c", "#57534e"]];  // design-check: allow
+const BLANK = "#ffffff";  // design-check: allow (an empty colour picker)
 const SECTIONS = ["you", "business", "brand"];
 const SECTION_OF = { lang: "you", idea: "business", phone: "business", logo: "brand", colors: "brand", photos: "brand" };
 const sectionOf = (step) => SECTION_OF[step] || (GAP_ORDER.includes(step) ? "business" : "end");
@@ -555,8 +557,8 @@ function StartFlow() {
                     <span>{t.own}</span>
                     {[0, 1].map((i) => (
                       <label key={i} className="cursor-pointer">
-                        <span className="block size-9 rounded-xl ring-1 ring-line" style={{ background: chosen[i] || "#ffffff" }} />
-                        <input type="color" className="sr-only" aria-label={`${t.own} ${i + 1}`} value={chosen[i] || "#ffffff"}
+                        <span className="block size-9 rounded-xl ring-1 ring-line" style={{ background: chosen[i] || BLANK }} />
+                        <input type="color" className="sr-only" aria-label={`${t.own} ${i + 1}`} value={chosen[i] || BLANK}
                           onChange={(e) => { const c = [...chosen]; c[i] = e.target.value; setColors(c.filter(Boolean)); }} />
                       </label>
                     ))}
