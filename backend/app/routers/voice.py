@@ -499,6 +499,10 @@ def _record(agent: VoiceAgent, call: Call, user_text: str) -> Optional[str]:
     """Save their words as the answer to the current question; the question, or None (a question back isn't one)."""
     asked = [t for t in call.transcript if t["role"] == "agent"]
     left = _unanswered(agent, call)
+    # Their first words answer "is now a good time?", not the first question: counting them as that answer shifted every
+    # later answer onto the wrong question (found 2026-12-21; the notes were right, the saved answers were not).
+    if asked and asked[0].get("permission") and sum(1 for t in call.transcript if t["role"] == "user") == 1:
+        return None
     if left and asked and not _asks(user_text):
         q = left[0]
         call.answers = {**call.answers, q: user_text}
