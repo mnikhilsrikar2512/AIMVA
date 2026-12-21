@@ -223,7 +223,10 @@ def targeting(c: Campaign, acct: Account) -> dict:
     if widen:
         age_max = 65  # Meta needs the top age open when it may widen the audience
     out = {"age_min": age_min, "age_max": age_max,
-           "targeting_automation": {"advantage_audience": 1 if widen else 0}}
+           "targeting_automation": {"advantage_audience": 1 if widen else 0},
+           # Only where the owner picked (Facebook, Instagram or both); Meta picks the spots inside each (feed,
+           # Stories, Reels...). Messenger and other apps are left out: the owner never chose them.
+           "publisher_platforms": places(c)}
     genders = [g for g in (t.get("genders") or []) if g in (1, 2)]
     if genders and acct.special:
         acct.notes.append("Meta shows ads in this category to everyone, so the ad isn't limited to men or women.")
@@ -276,6 +279,51 @@ def targeting(c: Campaign, acct: Account) -> dict:
         acct.notes.append("Meta has no interest called " + ", ".join(f"“{m}”" for m in missing) +
                           (", so the ad reaches everyone else you picked." if interests else ", so the ad reaches everyone in the area and age range."))
     return out
+
+
+PLACES = ("facebook", "instagram")
+
+
+def places(c: Campaign) -> list:
+    """Where the ad shows: the owner's pick in targeting.placements, both when nothing (or nothing valid) is picked."""
+    got = (c.targeting or {}).get("placements")
+    got = [p for p in PLACES if isinstance(got, list) and p in got]
+    return got or list(PLACES)
+
+
+IG_NOTE = ("Your Facebook page has no Instagram account linked, so on Instagram the ad shows with your page's name and "
+           "picture. Link your Instagram in the page's settings to show it from your Instagram account.")
+
+
+def linked_instagram(acct: Account) -> str:
+    """The Instagram business account linked to the page, or "" (asked on its own, so a page Meta won't describe
+    this way never stops a launch)."""
+    try:
+        got = _call("GET", acct.page_id, acct.page_token or acct.token, "Instagram account",
+                    params={"fields": "instagram_business_account"})
+    except MetaError:
+        return ""
+    return str((got.get("instagram_business_account") or {}).get("id") or "")
+
+
+def instagram_id(acct: Account, linked: str) -> str:
+    """The Instagram account the ad runs from: the one linked to the page, else the page's own Instagram stand-in
+    (Meta's page-backed account, made once if the page has none). "" if Meta won't give either; the ad then still
+    runs on Instagram under the page's name."""
+    if linked:
+        return linked
+    tok = acct.page_token or acct.token
+    try:
+        rows = _call("GET", f"{acct.page_id}/page_backed_instagram_accounts", tok, "Instagram account").get("data") or []
+        if rows and rows[0].get("id"):
+            got = str(rows[0]["id"])
+        else:
+            got = str(_call("POST", f"{acct.page_id}/page_backed_instagram_accounts", tok, "Instagram account").get("id") or "")
+    except MetaError as e:
+        log.info("No Instagram account for page %s: %s", acct.page_id, e)
+        got = ""
+    acct.notes.append(IG_NOTE)
+    return got
 
 
 # ---- media ------------------------------------------------------------------------------------------------------
@@ -415,6 +463,13 @@ def _variants(c: Campaign, dest: str) -> Optional[dict]:
 
 
 def _creative_spec(c: Campaign, acct: Account, dest: str, ids: dict, link: str) -> dict:
+    spec = _story(c, acct, dest, ids, link)
+    if ids.get("instagram_id") and "instagram" in places(c):
+        spec["instagram_user_id"] = ids["instagram_id"]  # was instagram_actor_id before Marketing API v22
+    return spec
+
+
+def _story(c: Campaign, acct: Account, dest: str, ids: dict, link: str) -> dict:
     cr = c.creative or {}
     cta_value = ({"lead_gen_form_id": ids["form_id"]} if dest == "form"
                  else {"app_destination": "WHATSAPP"} if dest == "whatsapp" else {"link": link})
@@ -484,6 +539,9 @@ def publish(c: Campaign, acct: Account, load: Optional[Callable] = None, video_w
 
     page = _call("GET", acct.page_id, acct.token, "Facebook page", params={"fields": "access_token,name"})
     acct.page_token = page.get("access_token") or ""
+    if "instagram" in places(c) and "instagram_id" not in ids:
+        ids["instagram_id"] = instagram_id(acct, linked_instagram(acct))
+        save()
     if dest == "whatsapp" and not ids.get("whatsapp_checked"):
         whatsapp_linked(acct)
         ids["whatsapp_checked"] = True
@@ -539,8 +597,20 @@ def publish(c: Campaign, acct: Account, load: Optional[Callable] = None, video_w
     body = {"name": f"{c.name} · ad", "object_story_spec": spec}
     if var:
         body["asset_feed_spec"] = _asset_feed(c, dest, ids, link, var)
-    step("creative_id", _sig(body), lambda: {"creative_id": str(_call(
-        "POST", f"{_act(acct.ad_account)}/adcreatives", acct.token, "ad", data=body)["id"])})
+
+    def make_creative() -> dict:
+        try:
+            return {"creative_id": str(_call("POST", f"{_act(acct.ad_account)}/adcreatives", acct.token, "ad", data=body)["id"])}
+        except MetaError as e:
+            if not (spec.get("instagram_user_id") and "instagram" in str(e).lower()):
+                raise
+            # Meta won't let this ad account use that Instagram account: run it on Instagram under the page instead.
+            log.warning("Creative refused with Instagram account %s, retrying without: %s", spec["instagram_user_id"], e)
+            spec.pop("instagram_user_id")
+            ids["instagram_id"] = ""
+            acct.notes.append(IG_NOTE)
+            return {"creative_id": str(_call("POST", f"{_act(acct.ad_account)}/adcreatives", acct.token, "ad", data=body)["id"])}
+    step("creative_id", _sig(body), make_creative)
 
     step("ad_id", _sig(ids["adset_id"], ids["creative_id"]), lambda: {"ad_id": str(_call(
         "POST", f"{_act(acct.ad_account)}/ads", acct.token, "ad", data={
@@ -618,6 +688,22 @@ def set_budget(c: Campaign, token: str) -> None:
     adset = ((c.lead_form or {}).get("meta") or {}).get("adset_id")
     if adset:
         _call("POST", adset, token, "new budget", data={"daily_budget": int(round(c.daily_budget * 100))})
+
+
+def ad_accounts(token: str) -> list:
+    """The ad accounts this Meta login can run ads from: [{id, name, currency, account_status}]."""
+    return _call("GET", "me/adaccounts", token, "list of ad accounts",
+                 params={"fields": "id,name,currency,account_status", "limit": 100}).get("data", [])
+
+
+def only_ad_account(token: str) -> Optional[dict]:
+    """The owner's one usable ad account (active, billed in rupees), so they aren't asked to pick from a list of one.
+    None when there are none or several (then they choose), or Meta doesn't answer."""
+    try:
+        rows = [a for a in ad_accounts(token) if a.get("account_status") in (1, None) and str(a.get("currency") or "INR").upper() == "INR"]
+    except MetaError:
+        return None
+    return rows[0] if len(rows) == 1 else None
 
 
 def pages(token: str) -> list:

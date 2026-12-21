@@ -144,7 +144,7 @@ export default function Ads() {
     setComparing({ v, before: null });
     try { setComparing({ v, before: (await get(`/api/versions/${v.id}`)).data }); } catch (e) { toast.error(e.message); setComparing(null); }
   };
-  const plain = (c) => c && ({ Budget: `${rupees(c.daily_budget)} a day`, Where: [c.targeting?.locations, c.targeting?.radius_km ? `${c.targeting.radius_km} km around` : ""].filter(Boolean).join(", "),
+  const plain = (c) => c && ({ "Shows on": (c.targeting?.placements?.length ? c.targeting.placements : ["facebook", "instagram"]).join(", "), Budget: `${rupees(c.daily_budget)} a day`, Where: [c.targeting?.locations, c.targeting?.radius_km ? `${c.targeting.radius_km} km around` : ""].filter(Boolean).join(", "),
     Who: [c.targeting?.interests, `ages ${c.targeting?.age_min || 18}–${c.targeting?.age_max || 65}`].filter(Boolean).join(", "),
     Headline: c.creative?.headline, Text: c.creative?.text, Button: c.creative?.cta });
 
@@ -272,7 +272,7 @@ export default function Ads() {
       }>
         {sel && (
           <div className="grid gap-8 xl:grid-cols-[300px_minmax(0,1fr)]">
-            <div className="order-2 xl:order-1"><AdPlacements creative={shownCr} platform={platform} still {...preview} /></div>
+            <div className="order-2 xl:order-1"><AdPlacements creative={shownCr} platform={platform} places={platform === "meta" ? t.placements : undefined} still {...preview} /></div>
             <div className="order-1 max-w-2xl border-t border-line xl:order-2"><dl>
               <Setting label="Budget" type="number" value={sel.daily_budget} shown={`${rupees(sel.daily_budget)} a day · about ${rupees(sel.daily_budget * 30)} a month`}
                 onSave={(v) => { const n = Number(v); if (n >= 0) save({ daily_budget: n }); }} />
@@ -288,6 +288,22 @@ export default function Ads() {
                   })}
                 </div></dd>
               </div>
+              {platform === "meta" && (() => {  // Facebook, Instagram or both; at least one stays on
+                const places = t.placements?.length ? t.placements : ["facebook", "instagram"];
+                return (
+                  <div className="grid grid-cols-[9rem_1fr] items-center gap-3 border-b border-line py-2.5 text-sm">
+                    <dt className="text-muted">Shows on</dt>
+                    <dd className="flex gap-1.5" role="group" aria-label="Shows on">
+                      {[["facebook", "Facebook"], ["instagram", "Instagram"]].map(([k, l]) => {
+                        const on = places.includes(k), only = on && places.length === 1;
+                        return <button key={k} type="button" aria-pressed={on} disabled={locked || only} title={only ? "The ad needs at least one place to show" : undefined}
+                          onClick={() => setTarget({ placements: on ? places.filter((p) => p !== k) : ["facebook", "instagram"].filter((p) => p === k || places.includes(p)) })}
+                          className={cx("h-7 rounded-full px-3 text-sm", on ? "bg-accent-soft font-medium text-brand ring-1 ring-brand" : "text-ink ring-1 ring-line hover:ring-line-strong")}>{l}</button>;
+                      })}
+                    </dd>
+                  </div>
+                );
+              })()}
               <Setting locked={locked} label="Who" value={t.interests} placeholder="Anyone" onSave={(v) => setTarget({ interests: v })} />
               <Setting locked={locked} label="Ages" value={`${t.age_min || 18}-${t.age_max || 65}`} shown={`${t.age_min || 18} to ${t.age_max || 65}`}
                 onSave={(v) => { const m = v.match(/(\d{2})\D+(\d{2})/); if (m) setTarget({ age_min: Number(m[1]), age_max: Number(m[2]) }); }} />
@@ -393,7 +409,9 @@ export default function Ads() {
         {sel && (
           <>
             <p className="text-sm text-ink">This starts spending up to <b className="tabular-nums text-strong">{rupees(sel.daily_budget)} a day</b> (about <span className="tabular-nums">{rupees(sel.daily_budget * 30)}</span> a month) from your {PLATFORMS[platform]} account. You can pause it any time.</p>
-            {platform === "meta" && !integ?.meta?.ad_account_id && <p className="mt-3 text-sm text-warm">Choose which Meta ad account to use first, from ⋯ → Choose the ad account.</p>}
+            {platform === "meta" && (
+              <p className="mt-3 text-sm text-muted">It shows on {(t.placements?.length ? t.placements : ["facebook", "instagram"]).map((p) => p === "facebook" ? "Facebook" : "Instagram").join(" and ")}, and you'll find it in your own Meta Ads Manager.</p>
+            )}
             {(() => {
               const warn = claimWarnings(sel.creative?.headline, sel.creative?.text, sel.creative?.description);
               return warn.length > 0 && (
@@ -406,7 +424,7 @@ export default function Ads() {
             })()}
             <div className="mt-5 flex justify-end gap-2">
               <Button variant="subtle" onClick={() => setLaunching(false)}>Not now</Button>
-              <Button variant="accent" busy={acting} disabled={platform === "meta" && !integ?.meta?.ad_account_id} onClick={launch}>Spend {rupees(sel.daily_budget)} a day</Button>
+              <Button variant="accent" busy={acting} onClick={launch}>Spend {rupees(sel.daily_budget)} a day</Button>
             </div>
           </>
         )}
