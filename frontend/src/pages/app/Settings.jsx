@@ -1,4 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { APP_LANGS, useT } from "../../lib/i18n";
+import { saveUiLang } from "../../lib/setupCopy";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { BellRing, CheckCircle2, Download, ExternalLink, KeyRound, Link2, Settings as SettingsIcon, Trash2, Unplug } from "lucide-react";
 import { toast } from "sonner";
@@ -61,6 +63,18 @@ function ReadingLanguage() {
   );
 }
 
+/** Which language the app's own screens are in (lib/i18n.js). Kept on this device, the same choice as /start's. */
+function AppLanguage() {
+  const { t, lang } = useT();
+  return (
+    <Field label={t("App screens in")} hint={t("Menus, Home, Leads and Launch follow this. Other screens are still English.")}>
+      <select className="input" value={lang === "hi" ? "hi" : "en"} onChange={(e) => saveUiLang(e.target.value)}>
+        {APP_LANGS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+      </select>
+    </Field>
+  );
+}
+
 function Profile() {
   const { user, setUser } = useAuth();
   const onboarding = useOnboarding();
@@ -80,6 +94,7 @@ function Profile() {
           <Field label="Email" hint="Verified"><input className="input opacity-60" value={user.email} disabled /></Field>
           <Button type="submit" busy={busy}>Save</Button>
         </form>
+        <div className="mt-4"><AppLanguage /></div>
         <div className="mt-4"><ReadingLanguage /></div>
       </Card>
       <Card>

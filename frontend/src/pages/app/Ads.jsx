@@ -20,6 +20,7 @@ import { useAction, useApi } from "../../lib/hooks";
 import { useAuth } from "../../lib/auth";
 import { adPlatformOn } from "../../lib/modules";
 import { claimWarnings } from "../../lib/claims";
+import { tr, useT } from "../../lib/i18n";
 
 const PLATFORMS = { meta: "Meta", google: "Google", linkedin: "LinkedIn" };
 const STATUS = { draft: "Draft", paused: "Paused", active: "Running" };
@@ -81,6 +82,7 @@ export default function Ads() {
   const [langCopy, setLangCopy] = useState(false);
   const [fbPages, setFbPages] = useState(null);
   const [acting, act] = useAction();
+  useT();  // Launch, Resume and the Launch step follow the app language
   // What Launch still needs on Meta (login, ad account, page, payment), finished inside the Launch step (design.md 12.1).
   const { data: ready, reload: reloadReady, loading: readyLoading } = useApi(launching && platform === "meta" ? "/api/campaigns/meta/ready" : null, null);
   useEffect(() => {  // back from "Connect Meta" inside Launch: open Launch again on the same ad
@@ -181,10 +183,12 @@ export default function Ads() {
     toast("Draft deleted.", { duration: 5000, action: { label: "Undo", onClick: () => { undone = true; clearTimeout(t); setData(keep); setSelId(gone.id); setView("work"); } } });
   };
 
-  // Platforms not yet tested live (hidden on this install) show, disabled, with "Coming soon".
-  const tabs = (
+  // V1 is Meta only (owner, 2026-12-22): platforms not switched on aren't shown at all, not even as "Coming soon",
+  // and with only Meta on there are no tabs.
+  const onPlatforms = Object.keys(PLATFORMS).filter((k) => adPlatformOn(user, k));
+  const tabs = onPlatforms.length > 1 && (
     <nav aria-label="Platform" className="flex shrink-0 gap-1">
-      {Object.entries(PLATFORMS).map(([k, l]) => adPlatformOn(user, k) ? (
+      {Object.entries(PLATFORMS).filter(([k]) => onPlatforms.includes(k)).map(([k, l]) => adPlatformOn(user, k) ? (
         <NavLink key={k} to={`/app/campaigns/${k}`} state={{ rail: true }} className={({ isActive }) => cx("rounded-md px-2.5 py-1 text-sm font-medium", isActive ? "bg-accent-soft text-strong" : "text-muted hover:bg-surface-2 hover:text-strong")}>{l}</NavLink>
       ) : (
         <span key={k} aria-disabled="true" className="flex cursor-not-allowed items-center gap-1.5 rounded-md px-2.5 py-1 text-sm font-medium text-muted">{l}<Chip>Coming soon</Chip></span>
@@ -268,8 +272,8 @@ export default function Ads() {
       <Button variant="ghost" size="sm" onClick={() => setView("prompt")}><Plus className="size-3.5" /> New</Button>
       {sel && sel.status !== "draft" && <Link to={`/app/results?campaign=${sel.id}`} className="btn-ghost btn-sm"><BarChart3 className="size-3.5" /> See results</Link>}
       {sel && sel.status !== "active" && (connected || platform === "meta"
-        ? <Button variant="accent" size="sm" onClick={() => setLaunching(true)}>{sel.status === "paused" ? <><Play className="size-3.5" /> Resume</> : "Launch"}</Button>
-        : <Link to={`/app/settings?tab=integrations&connect=${platform}`} className="btn-ghost btn-sm">Connect {PLATFORMS[platform]} to launch</Link>)}
+        ? <Button variant="accent" size="sm" onClick={() => setLaunching(true)}>{sel.status === "paused" ? <><Play className="size-3.5" /> {tr("Resume")}</> : tr("Launch")}</Button>
+        : <Link to={`/app/settings?tab=integrations&connect=${platform}`} className="btn-ghost btn-sm">{tr("Connect {name} to launch", { name: PLATFORMS[platform] })}</Link>)}
     </>
   );
 
@@ -415,7 +419,7 @@ export default function Ads() {
         before={plain(comparing?.before)} after={plain(sel)} />
       {sel && <LanguageVersion open={langCopy} onClose={() => setLangCopy(false)} endpoint={`/api/campaigns/${sel.id}/translate`} what="ad"
         onDone={(c) => replace(c)} />}
-      <Modal open={launching} onClose={() => setLaunching(false)} title={`${sel?.status === "paused" ? "Resume" : "Launch"} on ${PLATFORMS[platform]}?`}>
+      <Modal open={launching} onClose={() => setLaunching(false)} title={platform === "meta" ? tr(sel?.status === "paused" ? "Resume on Meta?" : "Launch on Meta?") : `${sel?.status === "paused" ? "Resume" : "Launch"} on ${PLATFORMS[platform]}?`}>
         {sel && (
           <>
             {platform !== "meta" && <p className="text-sm text-ink">This starts spending up to <b className="tabular-nums text-strong">{rupees(sel.daily_budget)} a day</b> (about <span className="tabular-nums">{rupees(sel.daily_budget * 30)}</span> a month) from your {PLATFORMS[platform]} account. You can pause it any time.</p>}
@@ -425,7 +429,7 @@ export default function Ads() {
             {/* Pilot rule (owner, 2026-12-22, design.md 12.1): what Meta really charges, line by line, before approving. */}
             {platform === "meta" && <Charges daily={sel.daily_budget} />}
             {platform === "meta" && (
-              <p className="mt-3 text-sm text-muted">It shows on {(t.placements?.length ? t.placements : ["facebook", "instagram"]).map((p) => p === "facebook" ? "Facebook" : "Instagram").join(" and ")}, and you'll find it in your own Meta Ads Manager.</p>
+              <p className="mt-3 text-sm text-muted">{tr("It shows on {where}, and you'll find it in your own Meta Ads Manager.", { where: (t.placements?.length ? t.placements : ["facebook", "instagram"]).map((p) => p === "facebook" ? "Facebook" : "Instagram").join(` ${tr("and")} `) })}</p>
             )}
             {(() => {
               const warn = claimWarnings(sel.creative?.headline, sel.creative?.text, sel.creative?.description);
@@ -438,8 +442,8 @@ export default function Ads() {
               );
             })()}
             <div className="mt-5 flex justify-end gap-2">
-              <Button variant="subtle" onClick={() => setLaunching(false)}>Not now</Button>
-              <Button variant="accent" busy={acting} disabled={platform === "meta" && !metaReady(ready)} onClick={launch}>Spend {rupees(platform === "meta" ? Math.round(sel.daily_budget * 1.18) : sel.daily_budget)} a day</Button>
+              <Button variant="subtle" onClick={() => setLaunching(false)}>{tr("Not now")}</Button>
+              <Button variant="accent" busy={acting} disabled={platform === "meta" && !metaReady(ready)} onClick={launch}>{tr("Spend {amount} a day", { amount: rupees(platform === "meta" ? Math.round(sel.daily_budget * 1.18) : sel.daily_budget) })}</Button>
             </div>
           </>
         )}
@@ -495,28 +499,28 @@ function Charges({ daily }) {
   return (
     <>
       <dl className="mt-1 text-sm text-ink">
-        {row("Ad spend", `${rupees(daily)}/day`)}
-        {row("GST (18%)", `${rupees(gst)}/day`)}
-        {row("AIMVA fee", "Included in your plan")}
-        {row("Charged by Meta", `${rupees(total)}/day`, true)}
+        {row(tr("Ad spend"), tr("{amount}/day", { amount: rupees(daily) }))}
+        {row("GST (18%)", tr("{amount}/day", { amount: rupees(gst) }))}
+        {row(tr("AIMVA fee"), tr("Included in your plan"))}
+        {row(tr("Charged by Meta"), tr("{amount}/day", { amount: rupees(total) }), true)}
       </dl>
-      <p className="mt-2 text-sm text-muted">Meta bills your own card or UPI, about <span className="tabular-nums">{rupees(total * 30)}</span> a month. Pause anytime.</p>
+      <p className="mt-2 text-sm text-muted">{tr("Meta bills your own card or UPI, about {month} a month. Pause anytime.", { month: rupees(total * 30) })}</p>
     </>
   );
 }
 
 /** Only what's still missing before Launch, each with the one button that fixes it. Nothing shows once all is set. */
 function MetaSteps({ ready, loading, busy, onConnect, onRecheck, onAccount, onPage }) {
-  if (loading && !ready) return <p className="mb-3 text-sm text-muted">Checking your Meta account…</p>;
+  if (loading && !ready) return <p className="mb-3 text-sm text-muted">{tr("Checking your Meta account…")}</p>;
   if (!ready) return null;
   const steps = !ready.connected
-    ? [["Connect your Meta account so the ad runs from it.", <Button key="c" size="sm" variant="accent" busy={busy} onClick={onConnect}>Connect Meta</Button>]]
+    ? [[tr("Connect your Meta account so the ad runs from it."), <Button key="c" size="sm" variant="accent" busy={busy} onClick={onConnect}>{tr("Connect Meta")}</Button>]]
     : [
-        !ready.ad_account && ["Choose the ad account it runs from.", <Button key="a" size="sm" variant="subtle" onClick={onAccount}>Choose</Button>],
-        !ready.page && ["Choose the Facebook page it shows as.", <Button key="p" size="sm" variant="subtle" onClick={onPage}>Choose</Button>],
-        ready.payment === false && ["Meta shows no card or UPI on this account yet. Add one there, or go ahead if you use prepaid balance.", <span key="b" className="flex gap-2">
-          <a href={ready.billing_url} target="_blank" rel="noreferrer" className="btn-accent btn-sm">Add in Meta</a>
-          <Button size="sm" variant="subtle" onClick={onRecheck}>Done</Button></span>],
+        !ready.ad_account && [tr("Choose the ad account it runs from."), <Button key="a" size="sm" variant="subtle" onClick={onAccount}>{tr("Choose")}</Button>],
+        !ready.page && [tr("Choose the Facebook page it shows as."), <Button key="p" size="sm" variant="subtle" onClick={onPage}>{tr("Choose")}</Button>],
+        ready.payment === false && [tr("Meta shows no card or UPI on this account yet. Add one there, or go ahead if you use prepaid balance."), <span key="b" className="flex gap-2">
+          <a href={ready.billing_url} target="_blank" rel="noreferrer" className="btn-accent btn-sm">{tr("Add in Meta")}</a>
+          <Button size="sm" variant="subtle" onClick={onRecheck}>{tr("Done")}</Button></span>],
       ].filter(Boolean);
   if (!steps.length) return null;
   return (

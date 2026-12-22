@@ -16,6 +16,7 @@ import { UsageDot } from "./Usage";
 import { openProject, useProjectGuards, useProjects } from "../lib/projects";
 import { post } from "../lib/api";
 import { PageTitleContext, cx } from "./ui";
+import { tr, useT } from "../lib/i18n";
 import { useApi, useVideoOn } from "../lib/hooks";
 import { recordOrigin, useGoToOrigin } from "../lib/nav";
 import { LiveProvider, useLeadEvents, useLive } from "../lib/live";
@@ -63,7 +64,7 @@ function SectionTabs() {
         return (
           <Link key={it.to} to={it.to} state={{ rail: true }} aria-current={on ? "page" : undefined}
             className={cx("-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium", on ? "border-brand text-strong" : "border-transparent text-muted hover:text-strong")}>
-            <it.icon className="size-4" />{it.label}
+            <it.icon className="size-4" />{tr(it.label)}
           </Link>
         );
       })}
@@ -100,7 +101,7 @@ function RailLink({ it, expanded, onNavigate, badge }) {
         {badge > 0 && !expanded && <span className="absolute -right-1 -top-1 size-2 rounded-full bg-brand-on-dark ring-2 ring-strong" aria-hidden />}
       </span>
       {/* The word is always shown (2026-12-18): first-time owners can't guess what an icon means. */}
-      {expanded ? <span className="flex-1 truncate">{it.label}</span> : <span className="max-w-full truncate text-xs leading-none">{it.short || it.label}</span>}
+      {expanded ? <span className="flex-1 truncate">{tr(it.label)}</span> : <span className="max-w-full truncate text-xs leading-none">{tr(it.short || it.label)}</span>}
       {badge > 0 && expanded && <span className="min-w-5 rounded-full bg-brand-on-dark px-1.5 text-center text-xs font-bold leading-5 text-strong" aria-label={`${badge} new`}>{badge > 99 ? "99+" : badge}</span>}
       {badge > 0 && !expanded && <span className="sr-only">, {badge} new</span>}
     </Link>
@@ -108,7 +109,8 @@ function RailLink({ it, expanded, onNavigate, badge }) {
   return link;
 }
 
-function RailButton({ icon: Icon, label, expanded, onClick, pressed }) {
+function RailButton({ icon: Icon, label: en, expanded, onClick, pressed }) {
+  const label = tr(en);
   const btn = (
     <button type="button" onClick={onClick} aria-label={expanded ? undefined : label} aria-pressed={pressed}
       className={cx("flex w-full items-center whitespace-nowrap rounded-md text-sm font-medium text-bg/70 hover:bg-white/[0.06] hover:text-bg", expanded ? "h-9 gap-3 px-3.5" : "h-12 flex-col justify-center gap-0.5 [@media(max-height:780px)]:h-11")}>
@@ -137,7 +139,7 @@ function Sidebar({ onNavigate, expanded = true, pinned, onPin }) {
         </Link>
         {onPin && expanded && (
           <Tooltip content={pinned ? "Let the menu close" : "Keep the menu open"} side="right">
-            <button type="button" onClick={onPin} aria-pressed={pinned} aria-label={pinned ? "Let the menu close" : "Keep the menu open"}
+            <button type="button" onClick={onPin} aria-pressed={pinned} aria-label={tr(pinned ? "Let the menu close" : "Keep the menu open")}
               className="ml-auto grid size-8 place-items-center rounded-md text-bg/60 hover:bg-white/[0.06] hover:text-bg">
               {pinned ? <PanelLeftClose className="size-[18px]" /> : <PanelLeftOpen className="size-[18px]" />}
             </button>
@@ -265,7 +267,7 @@ function MobileTabBar({ onMore }) {
           <Icon className={cx("relative size-[19px]", isActive && "text-brand")} strokeWidth={isActive ? 2.2 : 1.8} />
           {badge > 0 && <span className="absolute right-1.5 top-0 min-w-[18px] rounded-full bg-accent px-1 text-center text-xs font-bold leading-[18px] text-accent-ink" aria-label={`${badge} new`}>{badge > 9 ? "9+" : badge}</span>}
         </span>
-        <span className="truncate">{label}</span>
+        <span className="truncate">{tr(label)}</span>
       </>)}
     </NavLink>
   );
@@ -278,13 +280,13 @@ function MobileTabBar({ onMore }) {
         {create.length > 0 && (
           <button type="button" onClick={() => setCreating(true)} className={cx(tab, createActive ? "text-strong" : "text-muted")} aria-haspopup="dialog">
             <span className="grid h-7 w-12 place-items-center"><span className="grid size-7 place-items-center rounded-full bg-strong text-white"><Plus className="size-4" strokeWidth={2.4} /></span></span>
-            <span>Create</span>
+            <span>{tr("Create")}</span>
           </button>
         )}
         {has("/app/results") && <Item to="/app/results" icon={Compass} label="Results" />}
         <button type="button" onClick={onMore} className={cx(tab, "text-muted")} aria-label="More: all sections, projects and account">
           <span className="grid h-7 w-12 place-items-center"><Menu className="size-[19px]" strokeWidth={1.8} /></span>
-          <span>More</span>
+          <span>{tr("More")}</span>
         </button>
       </nav>
       <Dialog open={creating} onOpenChange={setCreating}>
@@ -297,7 +299,7 @@ function MobileTabBar({ onMore }) {
                 <Link to={it.to} state={{ rail: true }} onClick={() => setCreating(false)} className="flex items-center gap-3.5 rounded-md px-3 py-2.5 active:bg-ink/[0.05]">
                   <it.icon className="size-5 shrink-0 text-muted" strokeWidth={1.8} />
                   <span className="min-w-0 flex-1">
-                    <span className="block text-body-lg font-medium text-strong">{it.label}</span>
+                    <span className="block text-body-lg font-medium text-strong">{tr(it.label)}</span>
                     {it.desc && <span className="block truncate text-xs text-muted">{it.desc}</span>}
                   </span>
                 </Link>
@@ -435,7 +437,7 @@ export function ProjectSwitcher({ compact = false }) {
 function HeaderTitle({ title }) {
   const { list, active } = useProjectsContext();
   const { pathname } = useLocation();
-  const page = title || sectionTitle(pathname);
+  const page = tr(title || sectionTitle(pathname));
   const showProject = active && list.length >= 2 && pathname !== "/app/projects";
   return (
     <div className="flex min-w-0 items-center gap-2">
@@ -446,6 +448,7 @@ function HeaderTitle({ title }) {
 }
 
 export default function AppLayout() {
+  useT();  // menus and titles redraw when the app language changes
   const [open, setOpen] = useState(false);
   const { user } = useAuth();
   const [focus, toggleFocus] = useFocusMode();

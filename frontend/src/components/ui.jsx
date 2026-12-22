@@ -1,4 +1,5 @@
 import { createContext, forwardRef, useContext, useEffect, useRef, useState } from "react";
+import { tr } from "../lib/i18n";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "./shadcn/dialog";
 import { Tabs as RTabs, TabsList, TabsTrigger } from "./shadcn/tabs";
 import { Tooltip } from "./shadcn/tooltip";
@@ -171,7 +172,8 @@ export function Card({ className, children, ...props }) {
  */
 export const PageTitleContext = createContext(null);
 
-export function PageHeader({ icon: Icon, title, subtitle, actions, tone = "brand" }) {
+export function PageHeader({ icon: Icon, title: en, subtitle, actions, tone = "brand" }) {
+  const title = typeof en === "string" ? tr(en) : en;  // app language (lib/i18n.js)
   const setTitle = useContext(PageTitleContext);
   const { pathname } = useLocation();
   useEffect(() => {

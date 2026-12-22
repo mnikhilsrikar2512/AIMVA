@@ -266,7 +266,7 @@ From the 2026-12-22 adoption review (`Design-Final.md`). That file was written o
 | Every core flow designed and tested at 360px | Built (layout suite at phone width) | |
 | Phone bottom bar with words | Built: Home, Leads, Results, Create, More | A centre "Post ad" tab is After. |
 | New lead alert on WhatsApp and push within 60 seconds, with Call / WhatsApp buttons | Built for the WhatsApp welcome and owner alert; push After | |
-| App screens in Hindi and other Indian languages | After | App screens are English only today (section 14). The landing page still never names languages (owner rule); this applies to the app, not the landing page. |
+| App screens in Hindi and other Indian languages | Built for Hindi in part (2026-12-22) | `lib/i18n.js`: the menu, page titles, Home, Leads and the Meta Launch step follow the language picked in /start or Settings → Profile ("App screens in"). Text is keyed by its English words, so anything untranslated stays English. Other screens, Telugu and Tamil app screens are After. Hindi is a Claude translation and needs a native speaker check. The landing page still never names languages (owner rule). |
 | Works on 3G, offline lead list, queued actions | After | Duplicate writes are already blocked. |
 
 ### 13.4 Trust, cost and fear
@@ -318,7 +318,7 @@ Still open (after the pilot):
 
 | Owner rule | What the code does | Where |
 |---|---|---|
-| App screens follow the owner's language | App screens are English-only; only setup, the ask box and customer messages are translated. | `lib/setupCopy.js`, `lib/translations.js` |
+| App screens follow the owner's language | Partly fixed 2026-12-22: Hindi for the menu, titles, Home, Leads and Launch (`lib/i18n.js`). Other screens are still English. | `lib/i18n.js`, `lib/setupCopy.js` |
 
 ## 15. Old section numbers in code comments
 

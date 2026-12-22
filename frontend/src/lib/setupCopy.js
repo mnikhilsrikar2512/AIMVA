@@ -1,6 +1,6 @@
 // The words of /start in the owner's chosen language (design.md 3.1: a small picker beside the step count).
 // Hindi, Telugu and Tamil are Claude translations: they need a native speaker's check before launch.
-// Only setup follows the choice today; the rest of the app is still English.
+// App screens follow the same choice through lib/i18n.js (Hindi so far; other screens stay English).
 const KEY = "aimva_ui_lang";
 
 export const UI_LANGS = [["en", "English"], ["hi", "हिन्दी"], ["te", "తెలుగు"], ["ta", "தமிழ்"]];
@@ -115,6 +115,7 @@ export function readUiLang() {
 export function saveUiLang(code) {
   try { localStorage.setItem(KEY, code); } catch { /* private window: the choice lasts for this visit */ }
   document.documentElement.lang = code;
+  window.dispatchEvent(new Event("aimva:lang"));  // app screens follow at once (lib/i18n.js)
 }
 
 export const setupCopy = (code) => COPY[code] || COPY.en;
