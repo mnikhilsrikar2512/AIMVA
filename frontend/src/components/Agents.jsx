@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { tr } from "../lib/i18n";
 import { Link } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, Bot, Check, CircleDashed, Clock, Globe, Minus, Rocket, X } from "lucide-react";
@@ -191,7 +192,7 @@ export function AgentSwitch({ kind, title, text, modes }) {
     } catch (e) { toast.error(e.message); } finally { setSaving(false); }
   };
   const state = !a.enabled ? "off" : modes ? a.mode : "on";
-  const options = modes ? [["off", "Off"], ["suggest", modes.suggest], ["auto", modes.auto]] : [["off", "Off"], ["on", "On"]];
+  const options = modes ? [["off", "Off"], ["suggest", modes.suggest], ["auto", modes.auto]] : [["off", tr("Off")], ["on", tr("On")]];
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-surface px-4 py-3 shadow-[var(--shadow-soft)] max-sm:-mx-4 max-sm:rounded-none max-sm:shadow-[0_-1px_0_var(--color-line),0_1px_0_var(--color-line)]">
       <div className="flex min-w-0 items-center gap-3">

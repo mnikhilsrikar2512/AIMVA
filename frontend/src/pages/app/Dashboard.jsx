@@ -14,10 +14,11 @@ import { answersFrom } from "../../lib/onboardingAnswers";
 import { LoadErrorBar } from "../../components/LoadError";
 import { AskBox } from "../../components/AskBox";
 import { markAutoRun } from "../../components/ModulePrompt";
+import { useT } from "../../lib/i18n";
 import { TONE, campaignTone } from "../../lib/tone";
 import { readSetup } from "../../lib/setupResume";
 
-export const SOURCE_TONE = { website: "pink", meta: "blue", google: "green", linkedin: "cyan", whatsapp: "green", voice: "violet", manual: "slate" };
+export const SOURCE_TONE = { website: "brand", meta: "brand", google: "success", linkedin: "brand", whatsapp: "success", voice: "brand", manual: "neutral" };
 
 export function ChartTooltip({ active, payload, label }) {
   if (!active || !payload?.length) return null;
@@ -47,8 +48,13 @@ function useLastVisit(user) {
   return since;
 }
 
-function sinceWords(iso, firstVisit) {
+function sinceWords(iso, firstVisit, lang) {
   const d = new Date(iso);
+  if (lang === "hi") {
+    if (Date.now() - d.getTime() <= 24.5 * 3600e3 && firstVisit) return "पिछले 24 घंटों में";
+    const day = d.toDateString() === new Date().toDateString() ? "आज" : d.toLocaleDateString("hi-IN", { weekday: "long" });
+    return `आपकी पिछली विज़िट (${day}, ${d.toLocaleTimeString("hi-IN", { hour: "numeric", minute: "2-digit" })}) से अब तक`;
+  }
   if (Date.now() - d.getTime() <= 24.5 * 3600e3 && firstVisit) return "In the last 24 hours";
   const day = d.toDateString() === new Date().toDateString() ? "today" : d.toLocaleDateString(undefined, { weekday: "long" });
   return `Since you were last here (${day}, ${d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })})`;
@@ -79,6 +85,8 @@ function H({ id, children, right }) {
  *  a specific status line, concrete decisions, this week with trends, the pipeline, and what is running. */
 function Today({ t, error, onRetry, isClient, greeting, hasPage, modules }) {
   const ov = useApi(isClient ? null : "/api/command/overview?days=7");
+  const metaAds = useApi(isClient ? null : "/api/campaigns?platform=meta", []);
+  const { t: tr, locale, lang } = useT();
   const navigate = useNavigate();
   const [paused, setPaused] = useState({});
   if (error && !t) return <LoadErrorBar what="today" onRetry={onRetry} className="max-w-3xl" />;
@@ -94,10 +102,14 @@ function Today({ t, error, onRetry, isClient, greeting, hasPage, modules }) {
   const fest = !isClient && t.festival ? t.festival : null;
   const festWhen = fest ? (fest.days === 0 ? "today" : `in ${plural(fest.days, "day")}`) : "";
   const decisions = [];
+  // Until a first Meta ad has gone out, posting the ready draft is Home's main action (design.md 13.2, owner 2026-12-22).
+  const metaList = metaAds.data || [];
+  const draft = !metaList.some((c) => c.external_id) && metaList.filter((c) => c.status === "draft").sort((a, b) => b.id - a.id)[0];
+  if (draft) decisions.push({ key: "post", tone: "attention", short: "Post your first ad" });
   if (w.count) decisions.push({ key: "reply", tone: "danger", short: `${plural(w.count, "person", "people")} waiting${oldest ? `, oldest ${plural(oldest, "day")}` : ""}` });
   if (!isClient) attention.slice(0, 2).forEach((c) => decisions.push({ key: `c${c.id}`, tone: "attention", c, short: `${c.name} needs a look` }));
   if (t.welcome_not_sent.count > 0 && !isClient) decisions.push({ key: "welcome", tone: "attention", short: `${plural(t.welcome_not_sent.count, "welcome")} not sent` });
-  if (fest) decisions.push({ key: "festival", tone: "attention", short: `${fest.name} ${festWhen}` });
+  if (fest && !draft) decisions.push({ key: "festival", tone: "attention", short: `${fest.name} ${festWhen}` });
   const shown = decisions.slice(0, 3);
   const urgent = shown.some((d) => d.tone === "danger");
   const tone = !shown.length ? "success" : urgent ? "danger" : "warm";
@@ -112,7 +124,14 @@ function Today({ t, error, onRetry, isClient, greeting, hasPage, modules }) {
   // This week in money, one line: what the owner pays for (spent, enquiries, cost of each).
   // Junk (a number that can't be real) isn't counted as an enquiry; say so, or "1 new lead" above and "0 enquiries" here
   // read as a contradiction.
-  const week = [plural(k.leads || 0, "enquiry", "enquiries"), k.junk > 0 && `${k.junk} junk not counted`, k.spend > 0 && `${inr(k.spend)} spent`, k.cpl && `${inr(k.cpl)} per lead from ads`, k.won > 0 && plural(k.won, "sale"), k.cpw && `${inr(k.cpw)} per customer from ads`].filter(Boolean);
+  // Hindi: the same facts, built here (word order differs too much for one template). Claude translation: native check.
+  const SRC_HI = { website: "आपके पेज", meta: "Meta विज्ञापनों", google: "Google विज्ञापनों", linkedin: "LinkedIn विज्ञापनों", whatsapp: "WhatsApp", voice: "कॉल", manual: "हाथ से जोड़ी" };
+  if (lang === "hi") {
+    day.splice(0, day.length, ...[n ? `${n} नई लीड (${Object.entries(t.new.by_source).map(([s, c]) => `${SRC_HI[s] || s} से ${c}`).join(", ")})` : "कोई नई लीड नहीं",
+      t.won.count > 0 && `${t.won.count} बिक्री${t.won.value ? `, कुल ${inr(t.won.value)}` : ""}`, t.calls > 0 && `आपके लिए ${t.calls} कॉल का जवाब दिया गया`].filter(Boolean));
+  }
+  const week = lang === "hi" ? [`${k.leads || 0} पूछताछ`, k.junk > 0 && `${k.junk} नकली नहीं गिनी गईं`, k.spend > 0 && `${inr(k.spend)} खर्च`,
+    k.cpl && `विज्ञापनों से हर लीड ${inr(k.cpl)}`, k.won > 0 && `${k.won} बिक्री`, k.cpw && `विज्ञापनों से हर ग्राहक ${inr(k.cpw)}`].filter(Boolean) : [plural(k.leads || 0, "enquiry", "enquiries"), k.junk > 0 && `${k.junk} junk not counted`, k.spend > 0 && `${inr(k.spend)} spent`, k.cpl && `${inr(k.cpl)} per lead from ads`, k.won > 0 && plural(k.won, "sale"), k.cpw && `${inr(k.cpw)} per customer from ads`].filter(Boolean);
 
   // What is running: live ads first (worst health first), then published pages.
   const pages = ov.data ? [...(ov.data.products || []).flatMap((p) => p.pages), ...(ov.data.unassigned?.pages || [])].filter((p) => p.published) : [];
@@ -143,47 +162,54 @@ function Today({ t, error, onRetry, isClient, greeting, hasPage, modules }) {
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6">
       <section aria-labelledby="status-h">
-        <p className="text-body-sm text-muted">{new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })} · {greeting}</p>
+        <p className="text-body-sm text-muted">{new Date().toLocaleDateString(locale, { weekday: "long", month: "long", day: "numeric" })} · {greeting}</p>
         <h1 id="status-h" className="mt-1 flex items-center gap-2.5 text-h2 font-semibold leading-tight text-strong">
           <span className={cx("size-2.5 shrink-0 rounded-full", { success: "bg-success", danger: "bg-danger", warm: "bg-warm" }[tone])} aria-hidden />
-          {shown.length ? `${shown.length === 1 ? "1 thing needs" : `${shown.length} things need`} you today` : "You're all caught up"}
+          {shown.length ? (shown.length === 1 ? tr("1 thing needs you today") : tr("{n} things need you today", { n: shown.length })) : tr("You're all caught up")}
         </h1>
         <p className="mt-1.5 text-body-sm text-muted">
-          {sinceWords(t.since + "Z", firstVisit)}: <span className="text-ink">{day.join(", ")}.</span>
-          {!isClient && ov.data && <> This week: <span className="text-ink">{week.join(", ")}.</span>{" "}
-            <Link to="/app/results" className="font-medium text-brand hover:underline">See the numbers</Link></>}
+          {sinceWords(t.since + "Z", firstVisit, lang)}: <span className="text-ink">{day.join(", ")}{lang === "hi" ? "।" : "."}</span>
+          {!isClient && ov.data && <> {lang === "hi" ? "इस हफ़्ते" : "This week"}: <span className="text-ink">{week.join(", ")}{lang === "hi" ? "।" : "."}</span>{" "}
+            <Link to="/app/results" className="font-medium text-brand hover:underline">{tr("See the numbers")}</Link></>}
         </p>
       </section>
 
       <section aria-labelledby="decide-h">
-        <h2 id="decide-h" className="mb-2 text-sm font-semibold text-strong">To do</h2>
+        <h2 id="decide-h" className="mb-2 text-sm font-semibold text-strong">{tr("To do")}</h2>
         {!shown.length ? (
-          <p className={cx(card, "text-sm text-muted")}>Nothing needs you right now. New leads and ads that need a look show up here first.</p>
+          <p className={cx(card, "text-sm text-muted")}>{tr("Nothing needs you right now. New leads and ads that need a look show up here first.")}</p>
         ) : (
           <div className={cx("grid gap-3 sm:grid-cols-2", shown.length > 2 && "lg:grid-cols-3")}>
-            {shown.map((d) => d.key === "reply" ? (
-              <Task key="reply" dot="bg-danger" title={`${plural(w.count, "person is", "people are")} waiting`}
-                actions={<>{!isClient && firstWaiting && <Act x={{ label: "Reply now", to: `/app/leads?lead=${firstWaiting.id}&reply=1`, primary: true, icon: MessageCircle }} />}
-                  <Act x={{ label: "See all", to: "/app/leads" }} /></>}>
+            {shown.map((d) => d.key === "post" ? (
+              <Task key="post" dot="bg-brand" title={tr("Your ad is ready to post")}
+                actions={<Act x={{ label: tr("Post my ad"), to: `/app/campaigns/meta?id=${draft.id}&launch=1`, primary: true, icon: Megaphone }} />}>
+                <span className="font-medium text-ink">{draft.name}</span>. {tr("{budget} a day plus GST, on {where}.", { budget: inr(draft.daily_budget),
+                  where: (draft.targeting?.placements?.length ? draft.targeting.placements : ["facebook", "instagram"]).map((x) => x === "facebook" ? "Facebook" : "Instagram").join(` ${tr("and")} `) })}{" "}
+                {tr("Nothing is spent until you press Spend.")}
+              </Task>
+            ) : d.key === "reply" ? (
+              <Task key="reply" dot="bg-danger" title={tr(w.count === 1 ? "{n} person is waiting" : "{n} people are waiting", { n: w.count })}
+                actions={<>{!isClient && firstWaiting && <Act x={{ label: tr("Reply now"), to: `/app/leads?lead=${firstWaiting.id}&reply=1`, primary: true, icon: MessageCircle }} />}
+                  <Act x={{ label: tr("See all"), to: "/app/leads" }} /></>}>
                 {names}{w.count > 2 ? ` and ${w.count - 2} more` : ""}.{oldest ? ` Oldest waiting ${plural(oldest, "day")}.` : ""}
                 {k.hot ? <span className="ml-1 chip border-transparent bg-danger/10 text-danger">{k.hot} hot</span> : null}
               </Task>
             ) : d.c ? (
-              <Task key={d.key} dot="bg-danger" title={d.c.verdict === "pause" ? "An ad is spending without leads" : d.c.verdict === "fix" ? "An ad's leads cost too much" : "An ad needs a look"}
-                actions={<><Act x={{ label: "Fix it", to: `/app/results?campaign=${d.c.id}`, primary: true }} />
-                  <Act x={{ label: "Pause it", onClick: async () => { await patch(`/api/campaigns/${d.c.id}`, { status: "paused" }); setPaused((p) => ({ ...p, [d.c.id]: true })); } }} /></>}>
+              <Task key={d.key} dot="bg-danger" title={tr(d.c.verdict === "pause" ? "An ad is spending without leads" : d.c.verdict === "fix" ? "An ad's leads cost too much" : "An ad needs a look")}
+                actions={<><Act x={{ label: tr("Fix it"), to: `/app/results?campaign=${d.c.id}`, primary: true }} />
+                  <Act x={{ label: tr("Pause it"), onClick: async () => { await patch(`/api/campaigns/${d.c.id}`, { status: "paused" }); setPaused((p) => ({ ...p, [d.c.id]: true })); } }} /></>}>
                 <span className="font-medium text-ink">{d.c.name}</span>. <span className="line-clamp-2">{d.c.health_why}</span>
               </Task>
             ) : d.key === "festival" ? (
               <Task key="festival" dot="bg-warm" title={`${fest.name} is ${festWhen}`}
-                actions={<Act x={{ label: "Make the ad", onClick: makeFestivalAd, primary: true, icon: Sparkles }} />}>
-                A festival offer brings more enquiries. AIMVA writes the ad and you check it before it goes live.
+                actions={<Act x={{ label: tr("Make the ad"), onClick: makeFestivalAd, primary: true, icon: Sparkles }} />}>
+                {tr("A festival offer brings more enquiries. AIMVA writes the ad and you check it before it goes live.")}
               </Task>
             ) : (
               <Task key="welcome" dot="bg-warm" title={t.welcome_not_sent.count === 1 ? "A welcome didn't go out" : `${t.welcome_not_sent.count} welcomes didn't go out`}
                 actions={/connected/i.test(t.welcome_not_sent.why)
-                  ? <Act x={{ label: "Connect WhatsApp", to: "/app/settings?tab=integrations&connect=whatsapp&back=/app", primary: true }} />
-                  : <Act x={{ label: "Send it yourself", to: `/app/leads?lead=${t.welcome_not_sent.lead_id}`, primary: true }} />}>
+                  ? <Act x={{ label: tr("Connect WhatsApp"), to: "/app/settings?tab=integrations&connect=whatsapp&back=/app", primary: true }} />
+                  : <Act x={{ label: tr("Send it yourself"), to: `/app/leads?lead=${t.welcome_not_sent.lead_id}`, primary: true }} />}>
                 {t.welcome_not_sent.why || "The first message to a new lead failed."}
               </Task>
             ))}
@@ -195,7 +221,7 @@ function Today({ t, error, onRetry, isClient, greeting, hasPage, modules }) {
 
       {!isClient && (
         <section aria-labelledby="run-h" className={card}>
-          <H id="run-h" right={<Link to="/app/results" className="text-xs font-medium text-brand hover:underline">See all</Link>}>What's running</H>
+          <H id="run-h" right={<Link to="/app/results" className="text-xs font-medium text-brand hover:underline">{tr("See all")}</Link>}>{tr("What's running")}</H>
           {!ov.data ? <div className="h-16 animate-pulse rounded-lg bg-surface-2" aria-label="Loading" /> : running.length ? (
             <ul className="grid gap-x-6 sm:grid-cols-2">
               {running.slice(0, 6).map((r) => { const [hl, dot] = r.health ? HEALTH[r.health] || HEALTH.no_data : ["Live", "bg-success"]; return (
@@ -211,9 +237,9 @@ function Today({ t, error, onRetry, isClient, greeting, hasPage, modules }) {
                 </li>
               ); })}
             </ul>
-          ) : <p className="py-2 text-sm text-muted">Nothing is live yet. Pages and ads show here the moment they go live.</p>}
+          ) : <p className="py-2 text-sm text-muted">{tr("Nothing is live yet. Pages and ads show here the moment they go live.")}</p>}
           <p className="mt-2 border-t border-line pt-2 text-xs text-muted">
-            {later.length ? <>Later today, AIMVA will {later.map(([, text]) => text.charAt(0).toLowerCase() + text.slice(1)).join(" and ")}.</> : "Nothing scheduled for later today."}
+            {later.length ? <>Later today, AIMVA will {later.map(([, text]) => text.charAt(0).toLowerCase() + text.slice(1)).join(" and ")}.</> : tr("Nothing scheduled for later today.")}
           </p>
         </section>
       )}
@@ -305,8 +331,9 @@ function Dashboard() {
   }, [pendingLaunch, active?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (params.get("launch")) { setLaunch(true); params.delete("launch"); setParams(params, { replace: true }); } }, [params, setParams]);
 
+  const { t: tr } = useT();
   const hour = new Date().getHours();
-  const greet = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  const greet = tr(hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening");
   const first = (user.name || "").split(" ")[0];
 
   if (ob && ob.started === false && !isClient) {
@@ -322,7 +349,7 @@ function Dashboard() {
       {(starting || !ob || projectsLoading) && <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-sm text-muted">{new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</p>
-          <h1 className="mt-1 text-h1 font-semibold leading-tight text-strong">{starting ? `Welcome, ${first}` : `${greet}, ${first}`}</h1>
+          <h1 className="mt-1 text-h1 font-semibold leading-tight text-strong">{starting ? tr("Welcome, {name}", { name: first }) : `${greet}, ${first}`}</h1>
         </div>
       </div>}
 

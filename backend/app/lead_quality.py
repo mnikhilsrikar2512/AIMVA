@@ -19,7 +19,7 @@ from datetime import datetime, timedelta
 from typing import Optional
 
 import httpx
-from sqlalchemy import func, select
+from sqlalchemy import func, select, false
 from sqlalchemy.orm import Session
 
 from .config import settings
@@ -249,7 +249,7 @@ def send_quality(db: Session, user: User, leads: Optional[list] = None, now: Opt
     signals Meta accepted. Quietly does nothing without a Meta connection or a dataset: the grades still work."""
     now = now or utcnow()
     if leads is None:
-        leads = list(db.scalars(select(Lead).where(Lead.user_id == user.id, Lead.source == "meta", Lead.source_ref != "",
+        leads = list(db.scalars(select(Lead).where(Lead.user_id == user.id, Lead.is_test.is_(false()), Lead.source == "meta", Lead.source_ref != "",
                                                    Lead.created_at >= now - SIGNAL_WINDOW)))
     todo = [l for l in leads if l.source == "meta" and l.source_ref.isdigit()]
     if not todo:
@@ -273,7 +273,10 @@ def send_quality(db: Session, user: User, leads: Optional[list] = None, now: Opt
 
 
 def wants_signals(db: Session, lead: Lead) -> bool:
-    """True when this lead's outcome can go back to Meta: it came from a Meta lead form and the owner set a dataset."""
+    """True when this lead's outcome can go back to Meta: it came from a Meta lead form and the owner set a dataset.
+    Never for a test lead: Meta would learn from a person who isn't a customer."""
+    if lead.is_test:
+        return False
     return ((lead.source == "meta" and lead.source_ref.isdigit()) or _is_web(lead)) and bool(dataset_id(db, lead.user_id))
 
 
@@ -333,16 +336,16 @@ def spend_today(db: Session, user_id: int, now: datetime) -> float:
 def day_numbers(db: Session, user: User, now: Optional[datetime] = None) -> dict:
     now = now or utcnow()
     start = local_day_start(now)
-    today = list(db.scalars(select(Lead).where(Lead.user_id == user.id, Lead.created_at >= start)))
+    today = list(db.scalars(select(Lead).where(Lead.user_id == user.id, Lead.is_test.is_(false()), Lead.created_at >= start)))
     # Grade the last week too: a lead from Monday who answered today is today's good news.
-    week = list(db.scalars(select(Lead).where(Lead.user_id == user.id, Lead.created_at >= start - timedelta(days=6))))
+    week = list(db.scalars(select(Lead).where(Lead.user_id == user.id, Lead.is_test.is_(false()), Lead.created_at >= start - timedelta(days=6))))
     g = grades(db, user.id, week, now)
     counts = {"real": 0, "cold": 0, "junk": 0}
     for l in today:
         k = g[l.id]["grade"]
         if k:
             counts[k] += 1
-    won = db.scalar(select(func.count(Lead.id)).where(Lead.user_id == user.id, Lead.stage == "won",
+    won = db.scalar(select(func.count(Lead.id)).where(Lead.user_id == user.id, Lead.is_test.is_(false()), Lead.stage == "won",
                                                       Lead.created_at >= start - timedelta(days=6))) or 0
     return {"leads": len(today), **counts, "won_this_week": won, "spend": round(spend_today(db, user.id, now), 2)}
 

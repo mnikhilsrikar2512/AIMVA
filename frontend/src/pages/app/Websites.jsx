@@ -595,7 +595,7 @@ function Editor({ site, onClose, onChange, feedback }) {
           </div>
         )}
       </div>
-      <span className="hidden sm:inline-flex">{site.published ? <Chip tone="green">Live</Chip> : <Chip>Draft</Chip>}</span>
+      <span className="hidden sm:inline-flex">{site.published ? <Chip tone="success">Live</Chip> : <Chip>Draft</Chip>}</span>
       <span className="hidden lg:inline-flex"><Rate kind="site" id={site.id} initial={feedback?.[site.id]} /></span>
     </>
   );

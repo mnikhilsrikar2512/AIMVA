@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useRef } from "react";
+import { tr } from "../lib/i18n";
 import { Link, useLocation } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import { useApi } from "../lib/hooks";
@@ -77,7 +78,7 @@ const LINES = {
     };
   },
   leads: ({ leads: l }) => {
-    if (!l.leads) return { text: <>Everyone who asks, from your pages, ads, WhatsApp or calls, lands here. Reply fast: the first business to answer usually wins.</> };
+    if (!l.leads) return { text: <>{tr("Everyone who asks, from your pages, ads, WhatsApp or calls, lands here. Reply fast: the first business to answer usually wins.")}</> };
     const top = Object.entries(l.sources).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => `${n} from ${SOURCE[k] || k}`).join(", ");
     return {
       text: <><B>{plural(l.leads, "person", "people")}</B> asked ({top}). <B>{l.won}</B> became {l.won === 1 ? "a customer" : "customers"}{l.won ? <> worth <B>{inr(l.value)}</B></> : null}.</>,
@@ -106,8 +107,8 @@ export function StoryLine({ module, className }) {
           <li key={s.key} className="flex items-center gap-1.5">
             {i > 0 && <span aria-hidden className="h-px w-4 bg-line-strong" />}
             {s.key === here
-              ? <span aria-current="step" className="rounded-full bg-strong px-2 py-0.5 text-white">{s.label}</span>
-              : <Link to={s.to} className="text-muted hover:text-strong">{s.label}</Link>}
+              ? <span aria-current="step" className="rounded-full bg-strong px-2 py-0.5 text-white">{tr(s.label)}</span>
+              : <Link to={s.to} className="text-muted hover:text-strong">{tr(s.label)}</Link>}
           </li>
         ))}
       </ol>

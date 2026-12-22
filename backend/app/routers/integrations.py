@@ -363,6 +363,9 @@ def oauth_callback(request: Request, provider: str, code: str = "", state: str =
         # are finished; with several, the owner picks one and that fills it instead.
         from ..page_setup import queue
         queue(db, integ.user_id, "auto")
+    dest = st.get("b")  # "Connect Meta" inside Launch comes back to the same ad, not to Settings
+    if dest:
+        return _oauth_done(f"{settings.frontend_url}{dest}{'&' if '?' in dest else '?'}connected={provider}")
     return _oauth_done(f"{back}&connected={provider}")
 
 

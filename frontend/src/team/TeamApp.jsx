@@ -55,7 +55,7 @@ function SignIn() {
         <h1 className="text-2xl font-bold">Sign in to the team app</h1>
         <p className="mt-1.5 text-sm text-muted">For the people who run AIMVA. Customers sign in to the AIMVA app instead.</p>
         <form onSubmit={submit} className="mt-6 space-y-4">
-          {error && <Notice tone="rose">{error}</Notice>}
+          {error && <Notice tone="danger">{error}</Notice>}
           <Field label="Work email"><input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required autoFocus /></Field>
           <Field label="Password"><input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required /></Field>
           <Button type="submit" busy={busy} className="h-11 w-full">Sign in</Button>

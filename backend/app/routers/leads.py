@@ -28,7 +28,7 @@ def lead_out(l: Lead) -> dict:
             "source": l.source, "source_ref": l.source_ref, "score": l.score, "stage": l.stage,
             "value": l.value, "synced": l.synced or {}, "language": l.language or "",
             "language_name": lead_reply.LANGUAGES.get(l.language or "", ""), "created_at": l.created_at.isoformat(),
-            "opted_out": l.opted_out_at is not None,
+            "opted_out": l.opted_out_at is not None, "is_test": bool(l.is_test),
             "opted_out_at": l.opted_out_at.isoformat() if l.opted_out_at else None}
 
 
@@ -56,7 +56,7 @@ def add_event(db: Session, lead: Lead, kind: str, title: str, body: str = "", **
 
 
 def create_lead(db: Session, user_id: int, bg: Optional[BackgroundTasks] = None, event: Optional[dict] = None,
-                consent: Optional[dict] = None, **fields) -> Lead:
+                consent: Optional[dict] = None, is_test: bool = False, **fields) -> Lead:
     """Create (or merge into an existing duplicate by email/phone) and score a lead.
 
     `event` optionally overrides the timeline entry, e.g. {"title": "Lead form · Diwali campaign"}.
@@ -73,8 +73,10 @@ def create_lead(db: Session, user_id: int, bg: Optional[BackgroundTasks] = None,
         if fields.get("message"):
             lead.message = (lead.message + "\n" + fields["message"]).strip()
     else:
+        from ..test_leads import looks_like_test
         lead = Lead(user_id=user_id, **{k: v for k, v in fields.items() if v is not None})
         lead.email = email
+        lead.is_test = bool(is_test or looks_like_test(**fields))
         db.add(lead)
     lead_reply.remember_language(lead, " ".join(filter(None, [fields.get("message"), fields.get("name")])))
     opt_out.mark_new_lead(db, lead)
@@ -189,6 +191,7 @@ class LeadPatch(BaseModel):
     value: Optional[float] = None
     name: Optional[str] = None
     language: Optional[str] = Field(None, max_length=12)
+    is_test: Optional[bool] = None  # "This was a test": kept and shown, never counted (app/test_leads.py)
 
 
 def welcomes(db: Session, user_id: int, leads: list) -> dict:
@@ -287,6 +290,8 @@ def patch_lead(lead_id: int, body: LeadPatch, bg: BackgroundTasks, user: User = 
     won_now = changes.get("stage") == "won" and lead.stage != "won"
     if "stage" in changes and changes["stage"] != lead.stage:
         add_event(db, lead, "stage", f"Stage: {lead.stage} → {changes['stage']}", previous=lead.stage, stage=changes["stage"])
+    if "is_test" in changes and changes["is_test"] != bool(lead.is_test):
+        add_event(db, lead, "note", "Marked as a test lead" if changes["is_test"] else "Marked as a real lead")
     if "value" in changes and changes["value"] != lead.value:
         add_event(db, lead, "value", f"Deal value set to {changes['value']:,.0f}", value=changes["value"])
     for k, v in changes.items():
@@ -295,7 +300,7 @@ def patch_lead(lead_id: int, body: LeadPatch, bg: BackgroundTasks, user: User = 
     if changes.get("stage") == "won" and won_now:
         from .. import reviews  # a couple of hours later, the happy customer is asked for a Google review
         reviews.queue(bg, db, user.id, lead)
-    if changes.get("stage") == "won" and lead_quality.wants_signals(db, lead):
+    if changes.get("stage") == "won" and not lead.is_test and lead_quality.wants_signals(db, lead):
         from .. import jobs  # Meta hears about the win now, so its targeting learns from it the same day
         jobs.start(bg, db, "meta_won", {"user_id": user.id, "lead_id": lead.id}, user_id=user.id,
                    key=f"meta_won:{lead.id}", max_attempts=5)

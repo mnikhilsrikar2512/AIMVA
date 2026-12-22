@@ -44,7 +44,7 @@ function TemplateReview() {
             const [line, meta] = summary(t.module, t.payload);
             return (
               <Card key={t.id} className="p-4">
-                <div className="flex items-start justify-between gap-2"><p className="font-semibold text-strong">{t.name}</p><Chip tone="violet">{MODULE[t.module]}</Chip></div>
+                <div className="flex items-start justify-between gap-2"><p className="font-semibold text-strong">{t.name}</p><Chip tone="brand">{MODULE[t.module]}</Chip></div>
                 <p className="mt-2 rounded-xl bg-warm-soft px-2.5 py-1.5 text-xs text-warm"><Sparkles className="mr-1 inline size-3" />{t.reason}</p>
                 <p className="mt-2 text-xs italic text-ink">{line}</p>{meta && <p className="text-xs text-muted">{meta}</p>}
                 <div className="mt-3 flex gap-2">
@@ -122,18 +122,18 @@ export default function Owner() {
       {loading || !m ? <ListSkeleton /> : (
         <div className="space-y-6">
           <StatStrip>
-            <Stat label="First-time-right" value={fmt(w.first_time_right, "%")} sub={`of ${w.published} published pages went live with no edits`} tone="green" />
-            <Stat label="Regenerates per page" value={fmt(w.regenerate_rate)} sub={`${w.manual_edits} manual HTML edits`} tone="amber" />
-            <Stat label="Time to publish" value={w.median_minutes_to_publish === null ? "—" : `${w.median_minutes_to_publish}m`} sub="median, create → live" tone="blue" />
-            <Stat label="Active users" value={m.users.active} sub={`${m.users.total} total · ${m.users.new} new`} tone="violet" />
+            <Stat label="First-time-right" value={fmt(w.first_time_right, "%")} sub={`of ${w.published} published pages went live with no edits`} tone="success" />
+            <Stat label="Regenerates per page" value={fmt(w.regenerate_rate)} sub={`${w.manual_edits} manual HTML edits`} tone="attention" />
+            <Stat label="Time to publish" value={w.median_minutes_to_publish === null ? "—" : `${w.median_minutes_to_publish}m`} sub="median, create → live" tone="brand" />
+            <Stat label="Active users" value={m.users.active} sub={`${m.users.total} total · ${m.users.new} new`} tone="brand" />
           </StatStrip>
 
           <StatStrip>
-            <Stat label="Pages created" value={w.created} sub={`${w.ai_written} written by AI`} tone="pink" />
-            <Stat label="Images" value={m.images.generated} sub={`${m.images.ad_sets} ad sets made`} tone="violet" />
-            <Stat label="Videos" value={m.videos.generated} sub={m.videos.generated ? `${fmt(m.videos.fail_rate, "%")} failed` : "none yet"} tone="cyan" />
+            <Stat label="Pages created" value={w.created} sub={`${w.ai_written} written by AI`} tone="brand" />
+            <Stat label="Images" value={m.images.generated} sub={`${m.images.ad_sets} ad sets made`} tone="brand" />
+            <Stat label="Videos" value={m.videos.generated} sub={m.videos.generated ? `${fmt(m.videos.fail_rate, "%")} failed` : "none yet"} tone="brand" />
             <Stat label="Feedback" value={Object.values(fb.by_kind).reduce((n, k) => n + k.up + k.down, 0)}
-              sub={Object.entries(fb.by_kind).filter(([, k]) => k.up + k.down).map(([kind, k]) => `${kind}s ${k.up}👍 ${k.down}👎`).join(" · ") || "no ratings yet"} tone="slate" />
+              sub={Object.entries(fb.by_kind).filter(([, k]) => k.up + k.down).map(([kind, k]) => `${kind}s ${k.up}👍 ${k.down}👎`).join(" · ") || "no ratings yet"} tone="neutral" />
           </StatStrip>
 
           <div className="grid gap-6 lg:grid-cols-2">

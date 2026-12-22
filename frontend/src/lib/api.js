@@ -1,4 +1,5 @@
 import { cueMascot } from "./cue";
+import { tr } from "./i18n";
 import { limitMessage } from "./limits";
 // Thin fetch wrapper: same-origin /api (Vite proxies to FastAPI in dev), cookie session.
 export class ApiError extends Error {
@@ -48,7 +49,7 @@ const usageChanged = (limit = null) => window.dispatchEvent(new CustomEvent("aim
 function watched(promise, change) {
   if (change) cueMascot("busy", "Working on it…");
   return promise.then(
-    (data) => { if (change) cueMascot("cheer", "Done!", 2500); return data; },
+    (data) => { if (change) cueMascot("cheer", tr("Done!"), 2500); return data; },
     (e) => {  // a limit isn't a mistake: he rests until it opens up instead of looking sorry
       cueMascot(e?.data?.limit ? "sit" : "sorry", String(e?.message || "That didn't work.").slice(0, 90), 5000);
       throw e;

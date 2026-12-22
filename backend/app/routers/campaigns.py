@@ -187,9 +187,10 @@ def _meta_status(token: str, c: Campaign, status: str) -> bool:
 
 @router.patch("/{cid}")
 def update_campaign(cid: int, body: CampaignPatch, user: User = Depends(current_user), db: Session = Depends(get_db),
-                    req: Request = None):
+                    req: Request = None, bg: BackgroundTasks = None):  # positional callers (command, actions) pass 4
     from .. import made
     c = _own(db, user, cid)
+    was_live = c.status == "active"
     before = made.snapshot("campaign", c)
     before_budget, before_fixed = c.daily_budget, fixed_part(c)
     changes = body.model_dump(exclude_none=True)
@@ -228,6 +229,12 @@ def update_campaign(cid: int, body: CampaignPatch, user: User = Depends(current_
     if made.snapshot("campaign", c) != before:  # a hand edit is a version in the changes panel too
         made.record(db, "campaign", c, getattr(getattr(getattr(req, "state", None), "person", None), "id", None), note="Edited by hand")
     db.commit()
+    if body.status == "active" and not was_live and live_on_meta(c):
+        # Launch confirmation with what Meta really charges (owner pilot rule 2026-12-22, design.md 12.1a).
+        from .. import jobs
+        from ..models import utcnow
+        jobs.start(bg, db, "meta_launched", {"campaign_id": c.id}, user_id=user.id,
+                   key=f"meta_launched:{c.id}:{utcnow():%Y%m%d%H%M}", max_attempts=2)
     return campaign_out(c)
 
 
@@ -255,6 +262,22 @@ def meta_ad_accounts(user: User = Depends(current_user), db: Session = Depends(g
     if r.status_code >= 400:
         raise refused("Meta", r)
     return r.json().get("data", [])
+
+
+@router.get("/meta/ready")
+def meta_ready(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """What Launch still needs on Meta, so the owner finishes it inside the Launch step: the login, an ad account,
+    a Facebook page and a payment method (design.md 12.1). payment is None when Meta doesn't say."""
+    from .. import meta_ads
+    integ = get_integration(db, user.id, "meta")
+    token = oauth_access_token(db, user.id, "meta") if integ and integ.secret else None
+    meta = (integ.meta or {}) if integ else {}
+    out = {"connected": bool(token), "ad_account": meta.get("ad_account_id"), "page": meta.get("page_name") or meta.get("page_id"),
+           "payment": None, "billing_url": None}
+    if token and out["ad_account"]:
+        out["payment"] = meta_ads.has_payment(token, out["ad_account"])
+        out["billing_url"] = meta_ads.billing_url(out["ad_account"])
+    return out
 
 
 @router.post("/{cid}/publish")

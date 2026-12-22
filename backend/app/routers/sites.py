@@ -258,7 +258,7 @@ def _form_script(slug: str, thank_you: str = "Thanks! We'll be in touch shortly.
     return f"""<script>
 document.querySelectorAll('form[data-aimva-lead]').forEach(function(f){{
   f.addEventListener('submit',function(e){{e.preventDefault();
-    var d=new URLSearchParams(new FormData(f));new URLSearchParams(location.search).forEach(function(v,k){{if(k==='aimva_c'||k.indexOf('utm_')===0)d.set(k,v.slice(0,100))}});
+    var d=new URLSearchParams(new FormData(f));new URLSearchParams(location.search).forEach(function(v,k){{if(k==='aimva_c'||k==='aimva_test'||k.indexOf('utm_')===0)d.set(k,v.slice(0,100))}});
     if(window.fbq){{var eid='l'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);try{{fbq('track','Lead',{{}},{{eventID:eid}})}}catch(x){{}}
       d.set('aimva_eid',eid);['_fbp','_fbc'].forEach(function(c){{var m=document.cookie.match('(?:^|; )'+c+'=([^;]*)');if(m)d.set(c.slice(1),decodeURIComponent(m[1]))}})}}
     fetch('{_lead_url(slug)}',{{method:'POST',mode:'no-cors',body:d}})
@@ -899,7 +899,7 @@ def site_out(s: Site, with_html: bool = False) -> dict:
     d = {"id": s.id, "name": s.name, "slug": s.slug, "brief": s.brief, "published": s.published,
          "custom_domain": s.custom_domain, "domain_verified": bool(s.custom_domain and s.domain_verified_at),
          "deploy_target": s.deploy_target, "deploy_url": s.deploy_url,
-         "visits": s.visits, "url": f"{settings.public_url}/s/{s.slug}",
+         "visits": s.visits, "url": f"{settings.public_url}/s/{s.slug}", "test_token": page_token(s.slug),
          "published_at": s.published_at.isoformat() if s.published_at else None,
          "created_at": s.created_at.isoformat(), "updated_at": s.updated_at.isoformat(),
          "pages": [{"slug": p["slug"], "title": p["title"], **({"html": p["html"]} if with_html else {})} for p in (s.pages or [])]}
@@ -2334,7 +2334,8 @@ async def public_lead(slug: str, request: Request, bg: BackgroundTasks, db: Sess
     lead = create_lead(db, s.user_id, bg, name=name, email=email, phone=phone, message=message[:2400], consent=agreed,
                        source="website", source_ref=s.slug, event={"title": f"{action or 'Submitted the form'} on {s.name}"},
                        product_id=s.product_id or (campaign.product_id if campaign else None),
-                       campaign_id=campaign.id if campaign else None)
+                       campaign_id=campaign.id if campaign else None,
+                       is_test=page_token_ok(s.slug, get("aimva_test", 40)))
     if get("aimva_eid", 64) or get("fbp", 200) or get("fbc", 300):  # the page's Meta pixel: send the server copy too
         from .. import jobs, lead_quality
         lead_quality.remember_web(lead, get("aimva_eid", 64), get("fbp", 200), get("fbc", 300), ip,
@@ -2346,6 +2347,9 @@ async def public_lead(slug: str, request: Request, bg: BackgroundTasks, db: Sess
     if wants_call and phone and (s.brief or {}).get("contact_mode", "own_phone") != "own_phone":
         request_callback(db, s, lead, phone, bg)
     return {"ok": True}
+
+
+from ..test_leads import page_token, page_token_ok  # noqa: E402
 
 
 def _e164(phone: str, country_code: str = "+91") -> str:

@@ -696,6 +696,21 @@ def ad_accounts(token: str) -> list:
                  params={"fields": "id,name,currency,account_status", "limit": 100}).get("data", [])
 
 
+def has_payment(token: str, account: str) -> Optional[bool]:
+    """Whether Meta shows a card or UPI on this ad account, so Launch can point to Meta's billing page first.
+    Only a nudge, never a block: prepaid balances can look unfunded here. None when Meta doesn't say."""
+    try:
+        a = _call("GET", _act(account), token, "ad account", params={"fields": "funding_source,funding_source_details"})
+    except MetaError:
+        return None
+    return bool(a.get("funding_source") or (a.get("funding_source_details") or {}).get("type"))
+
+
+def billing_url(account: str) -> str:
+    """Meta's own page for adding a payment method to this ad account."""
+    return f"https://business.facebook.com/billing_hub/payment_settings/?asset_id={_act(account)[4:]}"
+
+
 def only_ad_account(token: str) -> Optional[dict]:
     """The owner's one usable ad account (active, billed in rupees), so they aren't asked to pick from a list of one.
     None when there are none or several (then they choose), or Meta doesn't answer."""

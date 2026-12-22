@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { tr, useT } from "../../lib/i18n";
 import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { BadgeCheck, LayoutGrid, List, Download, MessageCircle, Phone, Plus, RefreshCw, Search, Users, Cloud, Volume2, Square } from "lucide-react";
@@ -89,7 +90,7 @@ function SyncPanel({ integrations, reload, integError }) {
     <div className="rounded-2xl bg-surface-2/60 p-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5"><Icon className="size-5 text-warm" /><p className="font-semibold text-strong">{title}</p></div>
-        {integ?.connected ? <Chip tone="green">Connected</Chip> : <Link to={`/app/settings?tab=integrations&connect=${integ?.provider || ""}`} className="btn-ghost btn-sm">Connect</Link>}
+        {integ?.connected ? <Chip tone="success">Connected</Chip> : <Link to={`/app/settings?tab=integrations&connect=${integ?.provider || ""}`} className="btn-ghost btn-sm">Connect</Link>}
       </div>
       {integ?.connected && (
         <div className="mt-3 space-y-3">
@@ -126,6 +127,7 @@ const LEAD_COLS = [
 
 export default function Leads() {
   const { user } = useAuth();
+  useT();
   const isClient = useIsClient();  // view-only clients don't manage sync destinations
   const business = user?.workspace?.name || user?.company || user?.name || "";
   const [q, setQ] = useState("");
@@ -181,44 +183,44 @@ export default function Leads() {
   return (
     <div>
       <PageHeader title="Leads"
-        subtitle={waiting ? (isClient ? `${waiting} ${waiting === 1 ? "lead is" : "leads are"} waiting for a reply. They're at the top.` : `${waiting} ${waiting === 1 ? "lead is" : "leads are"} waiting on you. They're at the top.`) : "Everyone who asked, from every channel, scored and in one list."}
+        subtitle={waiting ? tr(isClient ? "{n} waiting for a reply. They're at the top." : "{n} waiting on you. They're at the top.", { n: `${waiting} ${waiting === 1 ? tr("lead is") : tr("leads are")}` }) : tr("Everyone who asked, from every channel, scored and in one list.")}
         actions={<>
           <DownloadMenu name="Leads" disabled={loading || !leads.length} reason={loading ? "Loading leads…" : q || source || stage ? "No leads match these filters" : undefined} csvHref="/api/leads/export.csv"
             excel={() => [{ name: "Leads", columns: LEAD_COLS, rows: leads }]}
             pdf={async (filename) => (await import("../../lib/reports/leads")).leadsReport({ leads, business, filters: { q, source, stage }, filename })} />
-          {!isClient && <Button onClick={() => setAdding(true)}><Plus className="size-4" /> Add lead</Button>}
+          {!isClient && <Button onClick={() => setAdding(true)}><Plus className="size-4" /> {tr("Add lead")}</Button>}
         </>} />
       <StoryLine module="leads" className="sm:-mt-6" />
       <DaySummary />
       {!isClient && <SheetsNudge user={user} google={integrations.find((i) => i.provider === "google")} leadCount={leads.length} />}
       {!isClient && <div className="mb-6">
-        <AgentSwitch kind="concierge" title="Reply to new leads for me"
-          text="Welcomes every new lead on WhatsApp within seconds, then follows up on day 2 and day 7 until they reply." />
+        <AgentSwitch kind="concierge" title={tr("Reply to new leads for me")}
+          text={tr("Welcomes every new lead on WhatsApp within seconds, then follows up on day 2 and day 7 until they reply.")} />
       </div>}
       {/* After Attio: one edge-to-edge table, no card around it; the row opens the drawer, which has its own URL. */}
       <div className="-mx-4 sm:-mx-6 lg:-mx-8">
         <div className="flex flex-wrap items-center gap-2 border-y border-line px-4 py-2 sm:px-6 lg:px-8">
           <div className="relative min-w-[12rem] flex-1">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
-            <input className="h-8 w-full rounded-md bg-transparent pl-8 pr-2 text-sm text-strong placeholder:text-muted focus:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand" aria-label="Search leads" placeholder="Search name, email, phone" value={q} onChange={(e) => setQ(e.target.value)} />
+            <input className="h-8 w-full rounded-md bg-transparent pl-8 pr-2 text-sm text-strong placeholder:text-muted focus:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand" aria-label="Search leads" placeholder={tr("Search name, email, phone")} value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
           <select className={FILTER} aria-label="Filter by source" value={source} onChange={(e) => setSource(e.target.value)}>
-            <option value="">All sources</option>
+            <option value="">{tr("All sources")}</option>
             {Object.keys(SOURCE_TONE).filter((s) => adPlatformOn(user, s)).map((s) => <option key={s} value={s}>{SOURCE_LABEL[s] || s}</option>)}
           </select>
           <select className={FILTER} aria-label="Filter by status" value={stage} onChange={(e) => setStage(e.target.value)}>
-            <option value="">Any status</option>
-            {STAGES.map((s) => <option key={s} value={s}>{STAGE_LABEL[s]}</option>)}
+            <option value="">{tr("Any status")}</option>
+            {STAGES.map((s) => <option key={s} value={s}>{tr(STAGE_LABEL[s])}</option>)}
           </select>
           <select className={FILTER} aria-label="Order" value={sort} onChange={(e) => setSort(e.target.value)}>
-            <option value="needs">Waiting first</option>
-            <option value="newest">Newest first</option>
+            <option value="needs">{tr("Waiting first")}</option>
+            <option value="newest">{tr("Newest first")}</option>
           </select>
           <div role="group" aria-label="View" className="flex rounded-md border border-line p-0.5">
             {[["cards", "Cards", LayoutGrid], ["list", "List", List]].map(([v, label, Icon]) => (
               <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}
                 className={cx("flex h-7 items-center gap-1.5 rounded px-2 text-xs font-medium", view === v ? "bg-surface-2 text-strong" : "text-muted hover:text-strong")}>
-                <Icon className="size-3.5" aria-hidden /> {label}
+                <Icon className="size-3.5" aria-hidden /> {tr(label)}
               </button>
             ))}
           </div>
@@ -229,10 +231,10 @@ export default function Leads() {
         ) : leads.length === 0 ? (
           (q || source || stage) ? (
             <Empty filtered icon={Users} title="No leads match" text="Try fewer words, or clear the filters."
-              action={<Button variant="ghost" onClick={() => { setQ(""); setSource(""); setStage(""); }}>Clear filters</Button>} />
+              action={<Button variant="ghost" onClick={() => { setQ(""); setSource(""); setStage(""); }}>{tr("Clear filters")}</Button>} />
           ) : (
             <Empty className="px-4 sm:px-6 lg:px-8" icon={Users} title="Your leads will land here" text="Everyone who fills your page form, answers an ad form, messages on WhatsApp or talks to your call assistant shows up here, ready to call."
-              action={<Link to="/app/pages" className="btn-primary">Make a page with a lead form</Link>}
+              action={<Link to="/app/pages" className="btn-primary">{tr("Make a page with a lead form")}</Link>}
               secondary={<Button variant="ghost" onClick={() => setAdding(true)}><Plus className="size-4" /> Add one yourself</Button>} />
           )
         ) : (
@@ -242,10 +244,10 @@ export default function Leads() {
               <thead className="hidden bg-surface-2 text-left text-xs font-medium text-muted md:table-header-group">
                 <tr className="h-8 border-b border-line">
                   <th scope="col" className="w-[22%] pl-4 font-medium sm:pl-6 lg:pl-8">Name</th>
-                  <th scope="col" className="w-[11%] font-medium">Source</th>
-                  <th scope="col" className="hidden w-[10%] font-medium lg:table-cell">Language</th>
-                  <th scope="col" className="w-[13%] font-medium">Status</th>
-                  <th scope="col" className="font-medium">Last message</th>
+                  <th scope="col" className="w-[11%] font-medium">{tr("Source")}</th>
+                  <th scope="col" className="hidden w-[10%] font-medium lg:table-cell">{tr("Language")}</th>
+                  <th scope="col" className="w-[13%] font-medium">{tr("Status")}</th>
+                  <th scope="col" className="font-medium">{tr("Last message")}</th>
                   {!isClient && <th scope="col" className="w-[112px] pr-4 sm:pr-6 lg:pr-8"><span className="sr-only">Actions</span></th>}
                 </tr>
               </thead>
@@ -263,7 +265,8 @@ export default function Leads() {
                     <td className="min-w-0 flex-1 truncate md:pl-4 sm:md:pl-6 lg:pl-8">
                       <button type="button" className="max-w-full truncate text-left font-medium text-strong hover:underline" onClick={(e) => { e.stopPropagation(); openLead(l.id); }}>{l.name || l.email || l.phone || "—"}</button>
                       {l.needs_reply && <span className="ml-2 hidden text-xs font-medium text-warm md:inline" title="Nobody has answered them yet">{waited(l.waiting_since)}</span>}
-                      {l.opted_out && <span className="ml-2 text-xs font-medium text-danger" title="They replied STOP: no WhatsApp or calls">Opted out</span>}
+                      {l.opted_out && <span className="ml-2 text-xs font-medium text-danger" title="They replied STOP: no WhatsApp or calls">{tr("Opted out")}</span>}
+                      {l.is_test && <span className="ml-2 text-xs font-medium text-muted" title="Sent to check leads reach you. Not counted anywhere.">{tr("Test")}</span>}
                       {!l.opted_out && <QualityTag q={l.quality} className="ml-2" />}
                     </td>
                     <td className="hidden truncate text-ink md:table-cell">{l.source}</td>
@@ -274,7 +277,7 @@ export default function Leads() {
                     </td>
                     <td className="order-3 w-full truncate text-xs text-muted md:order-none md:w-auto md:text-sm md:text-ink">
                       <span className="md:hidden">{l.needs_reply ? <span className="font-medium text-warm">{waited(l.waiting_since)}</span> : STAGE_LABEL[l.stage] || l.stage} · {l.source} · </span>
-                      {l.message_translation ? <>{l.message_translation} <span className="text-muted">· {l.message}</span></> : l.message || <span className="text-muted">No message</span>}
+                      {l.message_translation ? <>{l.message_translation} <span className="text-muted">· {l.message}</span></> : l.message || <span className="text-muted">{tr("No message")}</span>}
                       <span className="ml-2 text-xs text-muted">{timeAgo(l.created_at)}</span>
                       <span className="ml-1 text-xs text-muted"><WelcomeNote w={l.welcome} /></span>
                     </td>
@@ -322,10 +325,10 @@ export default function Leads() {
                               : <span className={cx(l.stage === "won" ? "font-medium text-brand" : "text-ink")}>{STAGE_LABEL[l.stage] || l.stage}{l.stage === "won" && l.value ? ` · ₹${Number(l.value).toLocaleString("en-IN")}` : ""}</span>}
                             {l.score >= 70 && l.stage === "new" && <span className="font-medium text-warm">hot</span>}
                             <span className="text-muted">· {l.source}{l.language_name ? ` · ${l.language_name}` : ""}</span>
-                            {l.opted_out ? <span className="font-medium text-danger">Opted out</span> : <QualityTag q={l.quality} />}
+                            {l.is_test ? <span className="font-medium text-muted">{tr("Test")}</span> : l.opted_out ? <span className="font-medium text-danger">{tr("Opted out")}</span> : <QualityTag q={l.quality} />}
                           </div>
                           <div className="flex-1">
-                            <p className="line-clamp-2 text-sm text-ink">{l.message_translation || l.message || <span className="text-muted">No message</span>}</p>
+                            <p className="line-clamp-2 text-sm text-ink">{l.message_translation || l.message || <span className="text-muted">{tr("No message")}</span>}</p>
                             {l.message_translation && <p className="truncate text-xs text-muted">{l.message}</p>}
                           </div>
                           {!isClient && (
@@ -368,7 +371,7 @@ export default function Leads() {
             <Field label="Phone"><input className="input" type="tel" inputMode="tel" autoComplete="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></Field>
           </div>
           <Field label="Notes"><textarea className="input" rows={3} value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} /></Field>
-          <Button type="submit" busy={busy}>Add lead</Button>
+          <Button type="submit" busy={busy}>{tr("Add lead")}</Button>
         </form>
       </Modal>
     </div>

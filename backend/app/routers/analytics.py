@@ -2,7 +2,7 @@ from collections import Counter
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select
+from sqlalchemy import select, false
 from sqlalchemy.orm import Session
 
 from ..db import get_db
@@ -17,7 +17,7 @@ router = APIRouter(prefix="/api/analytics", tags=["analytics"])
 def overview(days: int = Query(30, ge=1, le=365), user: User = Depends(current_user), db: Session = Depends(get_db)):
     since = utcnow() - timedelta(days=days)
     uid = user.id
-    leads = list(db.scalars(select(Lead).where(Lead.user_id == uid)))
+    leads = list(db.scalars(select(Lead).where(Lead.user_id == uid, Lead.is_test.is_(false()))))
     recent = [l for l in leads if l.created_at >= since]
     prev = [l for l in leads if since - timedelta(days=days) <= l.created_at < since]
     campaigns = list(db.scalars(select(Campaign).where(Campaign.user_id == uid)))
@@ -90,7 +90,7 @@ def insights(user: User = Depends(current_user), db: Session = Depends(get_db)):
     if ai:
         return {"source": "ai", "items": [plain_money(l.strip("-•* ").strip()) for l in ai.splitlines() if l.strip()][:3]}
     items = []
-    leads = list(db.scalars(select(Lead).where(Lead.user_id == user.id)))
+    leads = list(db.scalars(select(Lead).where(Lead.user_id == user.id, Lead.is_test.is_(false()))))
     if not leads:
         items.append("No leads yet. Publish a landing page or run a test call to start collecting them.")
     else:

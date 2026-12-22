@@ -128,8 +128,9 @@ html.app-locked, html.app-locked body { height: 100%; overflow: hidden; overscro
 /* clip, not hidden: hidden makes body a scroll container and breaks position: sticky (top bars, sticky columns) */
 html, body { overflow-x: clip; }
 
-/* Thin scrollbars */
-* { scrollbar-width: thin; scrollbar-color: rgb(15 40 47 / 0.2) transparent; }
+/* Hidden scrollbars (owner rule): everything still scrolls by wheel, trackpad, touch and keyboard. */
+* { scrollbar-width: none; }
+*::-webkit-scrollbar { display: none; }
 
 @keyframes slidein { from { transform: translateX(100%); } to { transform: translateX(0); } }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }

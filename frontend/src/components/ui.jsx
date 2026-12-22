@@ -1,4 +1,5 @@
 import { createContext, forwardRef, useContext, useEffect, useRef, useState } from "react";
+import { tr } from "../lib/i18n";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "./shadcn/dialog";
 import { Tabs as RTabs, TabsList, TabsTrigger } from "./shadcn/tabs";
 import { Tooltip } from "./shadcn/tooltip";
@@ -171,7 +172,8 @@ export function Card({ className, children, ...props }) {
  */
 export const PageTitleContext = createContext(null);
 
-export function PageHeader({ icon: Icon, title, subtitle, actions, tone = "violet" }) {
+export function PageHeader({ icon: Icon, title: en, subtitle, actions, tone = "brand" }) {
+  const title = typeof en === "string" ? tr(en) : en;  // app language (lib/i18n.js)
   const setTitle = useContext(PageTitleContext);
   const { pathname } = useLocation();
   useEffect(() => {
@@ -205,14 +207,15 @@ const TONE_ATTENTION = { tile: "bg-warm-soft text-warm", chip: "border-transpare
 const TONE_NEUTRAL = { tile: "bg-surface-2 text-muted", chip: "border-transparent bg-surface-2 text-muted", dot: "bg-surface-2", text: "text-muted" };
 const TONE_DANGER = { tile: "bg-danger/10 text-danger", chip: "border-transparent bg-danger/10 text-danger", dot: "bg-danger/100", text: "text-danger" };
 
-// Semantic tones. The old colour names stay as aliases so existing callers keep working.
+// Semantic tones: brand, success, attention, neutral, danger. Every caller uses these (2026-12-22); the old colour
+// names stay only as aliases for one release, so a missed caller still renders. Remove after the pilot.
 export const TONES = {
   brand: TONE_BRAND, success: TONE_SUCCESS, attention: TONE_ATTENTION, neutral: TONE_NEUTRAL, danger: TONE_DANGER,
   violet: TONE_BRAND, cyan: TONE_BRAND, blue: TONE_BRAND, pink: TONE_BRAND,
   green: TONE_SUCCESS, amber: TONE_ATTENTION, rose: TONE_DANGER, slate: TONE_NEUTRAL,
 };
 
-export function Chip({ tone = "slate", children, className }) {
+export function Chip({ tone = "neutral", children, className }) {
   return <span className={cx("chip", TONES[tone].chip, className)}>{children}</span>;
 }
 
@@ -274,7 +277,7 @@ export function Tabs({ tabs, value, onChange }) {
   );
 }
 
-export function Stat({ label, value, sub, icon: Icon, tone = "violet" }) {
+export function Stat({ label, value, sub, icon: Icon, tone = "brand" }) {
   return (
     <div className="min-w-0 px-1 py-2 sm:px-6">
       <p className={cx("flex items-center gap-1.5 text-xs font-semibold", TONES[tone].text)}>
@@ -295,7 +298,7 @@ export function StatStrip({ children, className }) {
   );
 }
 
-export function Notice({ tone = "amber", icon: Icon, children, action }) {
+export function Notice({ tone = "attention", icon: Icon, children, action }) {
   return (
     <div className={cx("mb-6 flex flex-col gap-3 rounded-2xl border-0 px-5 py-3.5 text-sm sm:flex-row sm:items-center sm:justify-between", TONES[tone].chip)}>
       <div className="flex items-start gap-2.5">
