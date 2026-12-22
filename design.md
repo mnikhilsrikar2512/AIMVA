@@ -45,6 +45,7 @@ Tokens live in `frontend/src/index.css` (`@theme`). Use the token classes, never
 - **Money colours** (Home, Results, `lib/tone.js`): green = making money, red = losing it, yellow = neither yet.
 - **Type**: Geist for everything, with Noto Sans fallbacks for ten Indian scripts. Fraunces (`serif-moment`) only for setup questions and milestone moments, never working UI. Scale: `xs` 12px (the floor), `body-sm` 13, `sm` 14, `body-lg` 15, `title` 18, `h2` 22, `h1` 30, `display` 40.
 - **Shape**: 6px controls (`rounded-md`), 10px media, sheets and cards (`rounded-2xl`/`3xl`), `full` for chips and avatars.
+- **Scrollbars** are hidden; everything still scrolls.
 - **Depth**: no floating shadows on working UI. `shadow-soft` is a hairline; `shadow-lift` only for menus, dialogs and the floating rail.
 - **Gradients** (`gradient-text`, `aura`) are for marketing pages only.
 - **Pictures' own words** use four bundled typefaces (AIMVA Elegant, Strong, Friendly, Hand), the same files the server draws with.
@@ -305,12 +306,16 @@ Track sign-up → preview shown → ad approved → live → first real lead →
 
 ## 14. Where the code and the owner's rules still disagree
 
+Fixed on 2026-12-22:
+- **Mascot hands.** The 3D mascot the app shows had no hands already; the flat drawing used while it loads (and where WebGL is off) still drew two glass hands. It no longer does (`components/Mascot.jsx`).
+- **Scrollbars** are hidden everywhere (`index.css`, rail menus). Wheel, trackpad, touch and keyboard still scroll.
+- **Tone names.** Every caller uses `brand`, `success`, `attention`, `neutral`, `danger`. The old colour names stay as aliases in `ui.jsx` `TONES` for one release.
+
+Still open (after the pilot):
+
 | Owner rule | What the code does | Where |
 |---|---|---|
-| Mascot has no hands, feet or mouth | The in-app mascot still draws two detached glass hands and gestures with them. | `components/Mascot.jsx` (`HANDS`, `Hand`) |
-| Hidden scrollbars | Thin scrollbars (kept by default in the 2026-12-20 audit; owner never answered). | `index.css` `scrollbar-width: thin` |
 | App screens follow the owner's language | App screens are English-only; only setup, the ask box and customer messages are translated. | `lib/setupCopy.js`, `lib/translations.js` |
-| Semantic tone names | `ui.jsx` tones are still called `violet`, `pink`, `blue` and render brand teal (see `docs/DESIGN_SYSTEM_AUDIT.md`). | `components/ui.jsx` `TONES` |
 
 ## 15. Old section numbers in code comments
 

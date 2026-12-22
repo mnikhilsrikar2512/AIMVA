@@ -89,7 +89,7 @@ function SyncPanel({ integrations, reload, integError }) {
     <div className="rounded-2xl bg-surface-2/60 p-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5"><Icon className="size-5 text-warm" /><p className="font-semibold text-strong">{title}</p></div>
-        {integ?.connected ? <Chip tone="green">Connected</Chip> : <Link to={`/app/settings?tab=integrations&connect=${integ?.provider || ""}`} className="btn-ghost btn-sm">Connect</Link>}
+        {integ?.connected ? <Chip tone="success">Connected</Chip> : <Link to={`/app/settings?tab=integrations&connect=${integ?.provider || ""}`} className="btn-ghost btn-sm">Connect</Link>}
       </div>
       {integ?.connected && (
         <div className="mt-3 space-y-3">

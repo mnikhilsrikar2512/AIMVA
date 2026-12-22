@@ -17,7 +17,7 @@ import { markAutoRun } from "../../components/ModulePrompt";
 import { TONE, campaignTone } from "../../lib/tone";
 import { readSetup } from "../../lib/setupResume";
 
-export const SOURCE_TONE = { website: "pink", meta: "blue", google: "green", linkedin: "cyan", whatsapp: "green", voice: "violet", manual: "slate" };
+export const SOURCE_TONE = { website: "brand", meta: "brand", google: "success", linkedin: "brand", whatsapp: "success", voice: "brand", manual: "neutral" };
 
 export function ChartTooltip({ active, payload, label }) {
   if (!active || !payload?.length) return null;

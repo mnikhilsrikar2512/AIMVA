@@ -1,8 +1,7 @@
 // AIMVA's mascot (owner 2026-11-21: "it should show emotions", "mischievous, taunting, but friendly", and then "the
-// expressions should come from one mascot, not by changing the mascot"). So he is ONE picture split into three layers,
-// the body and his two detached glass hands, with the eyes drawn on the visor. Every mood is the same body: the eyes
-// close for a beat and open in the new shape, and the hands move to the new gesture. Nothing is ever swapped for a
-// different drawing. Rules from the plan: calm by default, motion only to say something, still for reduced motion,
+// expressions should come from one mascot, not by changing the mascot"). So he is ONE body with the eyes drawn on the
+// visor, and no hands, feet or mouth (owner rule). Every mood is the same body: the eyes close for a beat and open in
+// the new shape, and the ring and whole body react. Nothing is ever swapped for a different drawing. Rules from the plan: calm by default, motion only to say something, still for reduced motion,
 // never cheeky about money, errors or customers waiting.
 import { AnimatePresence, MotionConfig, motion, useAnimationControls, useReducedMotion } from "framer-motion";
 import { Suspense, lazy, useEffect, useId, useRef, useState } from "react";
@@ -12,7 +11,7 @@ import { cueMascot } from "../lib/cue";
 export { cueMascot };
 
 // The drawing space (owner's art, upscaled 4x so he stays sharp up to about 600px wide). BOX is the part his body
-// fills: `size` is that box's width; hands may reach outside it without pushing the layout around.
+// fills: `size` is that box's width; the ring and props may reach outside it without pushing the layout around.
 const W = 1080, H = 900;
 const BOX = { x: 240, y: 165, w: 600, h: 720 };
 const EYES = [[459.6, 363.3], [598.5, 352.2]];
@@ -49,46 +48,6 @@ const FACES = {
 // Moods without their own eyes borrow one.
 const FACE_OF = { idle: "hello", calm: "happy", busy: "focused", data: "pointing", sit: "sleepy", peek: "surprised" };
 
-// His hands are real shapes cut from the owner's poses (open palm, wave, fist, pointing, finger up, raised), so a
-// gesture changes the hand's shape and direction, not just where it is. Sizes and centres are canvas units.
-const SHAPES = {
-  "rest-l": [127, 176], "rest-r": [120, 174], "wave-r": [207, 257], "up-l": [143, 250], "up-r": [152, 240],
-  "raise-r": [150, 188], "point-r": [262, 147], "fist-r": [143, 137], "grab-r": [182, 167], "sit-l": [107, 148], "sit-r": [107, 149],
-};
-// For each mood, each hand: [shape, centre x, centre y, rotate, mirrored]. A left hand can borrow a right-hand shape
-// mirrored. Positions for the posed shapes are where they sit in the owner's own pose of that mood.
-const L0 = ["rest-l", 282, 630, 0], R0 = ["rest-r", 781, 601, 0];
-const HANDS = {
-  hello: { r: ["wave-r", 838, 392, 0] },
-  happy: { l: ["rest-l", 270, 590, -12], r: ["rest-r", 795, 560, 12] },
-  cheer: { l: ["up-l", 196, 316, 0], r: ["up-r", 762, 378, 0] },
-  thinking: { l: ["fist-r", 410, 545, -10, true] },  // hand under his chin, below the visor (not over his eye)
-  focused: { l: ["fist-r", 410, 545, -10, true], r: ["grab-r", 837, 468, 0] },
-  sorry: { l: ["fist-r", 430, 560, 10, true], r: ["fist-r", 640, 560, -10] },  // hands held at his chest, not down by the ring where they read as legs
-  surprised: { l: ["up-l", 215, 440, -8], r: ["up-r", 850, 450, 8] },
-  wink: { r: ["raise-r", 823, 384, 0] },
-  cheeky: { r: ["fist-r", 720, 575, 0] },  // hand at his side, clear of the visor
-  pointing: { r: ["point-r", 815, 464, 0] },
-  data: { r: ["point-r", 815, 464, 0] },
-  sleepy: { l: ["sit-l", 292, 640, 0], r: ["sit-r", 748, 640, 0] },
-  sit: { l: ["sit-l", 292, 557, 0], r: ["sit-r", 748, 554, 0] },
-  shy: { l: ["up-l", 465, 390, 10], r: ["up-r", 600, 380, -10] },
-  confused: { r: ["raise-r", 745, 215, -35] },  // scratching the top of his head, not covering the visor
-  // typing behind his floating screen (owner: "the hand should be behind the screen"); the glass sits in front of them.
-  // Not down on the ring, where they read as legs.
-  busy: { l: ["fist-r", 410, 588, 0, true], r: ["fist-r", 670, 588, 0] },
-  peek: { l: ["raise-r", 300, 470, 0, true] },
-};
-// A small flourish played after the hand arrives (relative movement, about the wrist).
-const GESTURE = {
-  hello: { r: { rotate: [0, 16, -8, 16, 0], transition: { duration: 1.4, ease: "easeInOut" } } },
-  cheer: { l: { y: [0, -30, 0], transition: { duration: 0.5, repeat: 1 } }, r: { y: [0, -30, 0], transition: { duration: 0.5, repeat: 1 } } },
-  busy: { l: { y: [0, 14, 0, 0], transition: { duration: 0.32, repeat: Infinity, times: [0, 0.3, 0.6, 1] } },
-    r: { y: [0, 0, 14, 0], transition: { duration: 0.32, repeat: Infinity, times: [0, 0.4, 0.7, 1] } } },
-  cheeky: { r: { rotate: [0, 10, -6, 10, 0], transition: { duration: 0.8 } } },
-  confused: { r: { x: [0, 14, 0, 14, 0], transition: { duration: 0.9 } } },
-  pointing: { r: { x: [0, 14, 0], transition: { duration: 0.6, repeat: 1 } } },
-};
 const BLINKS = new Set(["hello", "thinking", "surprised", "pointing", "cheeky", "idle", "confused"]);
 // Faces he can glance into for a moment while idle (a wink, a smile), then back.
 const GLANCE = { hello: "wink", happy: "wink", idle: "happy", calm: "wink", pointing: "happy" };
@@ -97,7 +56,7 @@ let preloaded = false;
 function preload() {
   if (preloaded || typeof Image === "undefined") return;
   preloaded = true;
-  ["body", ...Object.keys(SHAPES).map((k) => `hands/${k}`)].forEach((n) => { new Image().src = `/mascot/${n}.webp`; });
+  new Image().src = "/mascot/body.webp";
 }
 
 /** Where the caret is on screen, near enough: the end of the typed text (or of the last line in a box). */
@@ -194,23 +153,6 @@ function Workbench() {
   );
 }
 
-/** One hand: glides to its new place, turns, and changes shape on the way (the old shape fades as the new one arrives). */
-function Hand({ spec, flourish }) {
-  const [shape, x, y, rotate, flip] = spec;
-  const [w, h] = SHAPES[shape];
-  return (
-    <motion.g initial={false} animate={{ x, y, rotate }} transition={{ type: "spring", stiffness: 160, damping: 17 }}>
-      <motion.g animate={flourish}>
-        <AnimatePresence initial={false}>
-          <motion.image key={shape + (flip ? "-m" : "")} href={`/mascot/hands/${shape}.webp`} x={-w / 2} y={-h / 2} width={w} height={h}
-            transform={flip ? "scale(-1 1)" : undefined}
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} />
-        </AnimatePresence>
-      </motion.g>
-    </motion.g>
-  );
-}
-
 /**
  * <Mascot mood="hello" size={96} />
  *  mood     hello | idle | calm | happy | cheer | thinking | sorry | surprised | wink | cheeky | pointing | sleepy |
@@ -218,7 +160,7 @@ function Hand({ spec, flourish }) {
  *  alive    floats gently and fidgets now and then (default on; still for reduced motion)
  *  size     width in px; changing it makes him grow or shrink, which is how he "turns big or small"
  *  arrive   "hop" jumps in from below and lands with a squash, "pop" scales in
- *  watch    eyes follow the pointer, and your typing anywhere on the page; eyes shut and hands up for passwords
+ *  watch    eyes follow the pointer, and your typing anywhere on the page; eyes shut for passwords
  *  gaze     [x, y] where to look when not watching (about -18..18, -14..14)
  *  say      a short line in a bubble; onTap makes him hop and lets the caller change mood or line
  */
@@ -227,8 +169,6 @@ export function MascotFlat({ mood = "hello", size = 96, arrive = null, watch = f
   const [glance, setGlance] = useState(null);
   const ref = useRef(null);
   const body = useAnimationControls();
-  const left = useAnimationControls();
-  const right = useAnimationControls();
   const [blink, setBlink] = useState(false);
   const [look, setLook] = useState([0, 0]);
   useEffect(preload, []);
@@ -290,17 +230,6 @@ export function MascotFlat({ mood = "hello", size = 96, arrive = null, watch = f
   const shown = typing === "secret" ? "shy" : typing ? "hello" : mood;
   const face = glance || FACE_OF[shown] || (FACES[shown] ? shown : "hello");
 
-  // Hands go to the new gesture, then play its little flourish once.
-  const hands = HANDS[shown] || {};
-  useEffect(() => {
-    left.stop(); right.stop(); left.set({ x: 0, y: 0, rotate: 0 }); right.set({ x: 0, y: 0, rotate: 0 });
-    if (reduce || !GESTURE[shown]) return undefined;
-    const t = setTimeout(() => {
-      if (GESTURE[shown].l) left.start(GESTURE[shown].l);
-      if (GESTURE[shown].r) right.start(GESTURE[shown].r);
-    }, 380);
-    return () => clearTimeout(t);
-  }, [shown, left, right, reduce]);
   useEffect(() => {
     body.start({ rotate: typing === "secret" ? -4 : 0, transition: { type: "spring", stiffness: 200, damping: 16 } });
   }, [typing, body]);
@@ -364,9 +293,7 @@ export function MascotFlat({ mood = "hello", size = 96, arrive = null, watch = f
                 <Ring busy={shown === "busy"} cheer={shown === "cheer"} />
                 <image href="/mascot/body.webp" width={W} height={H} />
                 <Face face={face} look={typing === "secret" ? [0, 6] : shown === "busy" && !watch ? [-4, 12] : look} blink={blink} />
-                <Hand spec={hands.l || L0} flourish={left} />
-                <Hand spec={hands.r || R0} flourish={right} />
-                {/* after the hands, so the screen is in front of them while he works */}
+                {/* No hands, feet or mouth (owner rule): moods are the eyes, the ring and the whole body. */}
                 <AnimatePresence>{shown === "busy" && <Workbench key="bench" />}</AnimatePresence>
               </svg>
             </span>

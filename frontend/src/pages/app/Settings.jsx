@@ -348,7 +348,7 @@ export default function Settings() {
   }, [params]);
   return (
     <div>
-      <PageHeader icon={SettingsIcon} tone="slate" title="Settings"
+      <PageHeader icon={SettingsIcon} tone="neutral" title="Settings"
         subtitle={projects.list.length >= 2 && projects.active
           ? `Team, connected accounts and lead alerts here are for ${projects.active.name} only. Your plan covers all your projects.`
           : "Your profile, team and connected accounts."}

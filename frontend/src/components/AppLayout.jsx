@@ -144,7 +144,7 @@ function Sidebar({ onNavigate, expanded = true, pinned, onPin }) {
           </Tooltip>
         )}
       </div>
-      <nav className="flex-1 overflow-y-auto overflow-x-hidden pb-2 [scrollbar-width:thin]" aria-label="Main navigation">
+      <nav className="flex-1 overflow-y-auto overflow-x-hidden pb-2 [scrollbar-width:none]" aria-label="Main navigation">
         {list.length >= 2 && (
           <div className="mb-1 border-b border-white/10 pb-1 [@media(max-height:780px)]:mb-0 [@media(max-height:780px)]:pb-0">
             <RailLink it={{ to: "/app/projects", label: "Projects", icon: SquareStack }} expanded={expanded} onNavigate={onNavigate} />

@@ -171,7 +171,7 @@ function ProductCard({ p, selected, onSelect, onEdit }) {
       </div>
       <div className="mt-3"><Sparkline points={trend} height={30} /></div>
       <div className="mt-auto flex items-center justify-between gap-2 pt-3">
-        {attention > 0 ? <Chip tone="rose">{attention} need{attention === 1 ? "s" : ""} attention</Chip> : <Chip tone="green">All on track</Chip>}
+        {attention > 0 ? <Chip tone="danger">{attention} need{attention === 1 ? "s" : ""} attention</Chip> : <Chip tone="success">All on track</Chip>}
         <button className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline" onClick={() => onSelect(p.id)}>
           {selected ? "Show all campaigns" : "View campaigns"} <ChevronDown className="size-3.5" />
         </button>

@@ -107,8 +107,8 @@ function ConnectionRow({ c, onChange, onRemove }) {
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-2 font-semibold text-strong">
           {c.name}
-          {c.is_default && <Chip tone="violet">Default</Chip>}
-          {c.adapter === "comfyui" && <Chip tone={c.has_workflow ? "green" : "amber"}>{c.has_workflow ? "Workflow set" : "No workflow"}</Chip>}
+          {c.is_default && <Chip tone="brand">Default</Chip>}
+          {c.adapter === "comfyui" && <Chip tone={c.has_workflow ? "success" : "attention"}>{c.has_workflow ? "Workflow set" : "No workflow"}</Chip>}
         </p>
         <p className="truncate font-mono text-xs text-muted">{c.base_url}</p>
       </div>

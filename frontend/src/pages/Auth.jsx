@@ -196,7 +196,7 @@ export function LoginPage() {
     >
       <GoogleButton label="Continue with Google" />
       <form onSubmit={submit} className="space-y-4">
-        {error && <Notice tone="rose">{error}</Notice>}
+        {error && <Notice tone="danger">{error}</Notice>}
         <Field label="Email">
           <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required autoFocus />
         </Field>
@@ -247,7 +247,7 @@ export function SignupPage() {
     >
       <GoogleButton label="Sign up with Google" />
       <form onSubmit={submit} className="space-y-4">
-        {error && <Notice tone="rose">{error}</Notice>}
+        {error && <Notice tone="danger">{error}</Notice>}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Full name">
             <input className="input" value={form.name} onChange={set("name")} autoComplete="name" required autoFocus />
@@ -388,7 +388,7 @@ export function VerifyPage() {
           <MailCheck className="size-7" />
         </div>
       </div>
-      {error && <Notice tone="rose">{error}</Notice>}
+      {error && <Notice tone="danger">{error}</Notice>}
       <CodeInput value={code} onChange={setCode} onComplete={verify} />
       <Button className="mt-6 h-11 w-full" busy={busy} onClick={() => verify()}>Verify email</Button>
       <p className="mt-5 text-center text-sm text-muted">
@@ -452,7 +452,7 @@ export function ForgotPage() {
       subtitle={step === "email" ? "We'll email you a reset code." : <>If an account exists for <b className="text-ink">{email}</b>, a code is on its way.</>}
       footer={<Link to="/login" className="font-semibold text-brand hover:underline">Back to sign in</Link>}
     >
-      {error && <Notice tone="rose">{error}</Notice>}
+      {error && <Notice tone="danger">{error}</Notice>}
       {step === "email" ? (
         <form onSubmit={request} className="space-y-4">
           <Field label="Email">

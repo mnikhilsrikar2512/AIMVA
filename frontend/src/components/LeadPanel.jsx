@@ -25,7 +25,7 @@ const STAGE_STYLE = {
   won: "border-success bg-success-soft text-success",
   lost: "border-danger/40 bg-danger/100/15 text-danger",
 };
-const SOURCE_TONE = { website: "pink", meta: "blue", google: "green", linkedin: "cyan", whatsapp: "green", voice: "violet", manual: "slate" };
+const SOURCE_TONE = { website: "brand", meta: "brand", google: "success", linkedin: "brand", whatsapp: "success", voice: "brand", manual: "neutral" };
 const KIND = {
   created: { icon: UserPlus, color: "text-muted bg-surface-2/15" },
   form: { icon: FileText, color: "text-brand bg-brand/15" },
@@ -111,7 +111,7 @@ function TimelineItem({ item }) {
         </div>
         {item.kind === "call" && (
           <div className="mt-1 flex flex-wrap gap-1.5">
-            <Chip tone={item.meta.sentiment > 0.2 ? "green" : item.meta.sentiment < -0.2 ? "rose" : "amber"}>
+            <Chip tone={item.meta.sentiment > 0.2 ? "success" : item.meta.sentiment < -0.2 ? "danger" : "attention"}>
               Sentiment {item.meta.sentiment > 0 ? "+" : ""}{item.meta.sentiment}
             </Chip>
             <Chip>{item.meta.turns} turns</Chip>
@@ -332,8 +332,8 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
                 <div className="min-w-0 flex-1">
                   <h2 className="truncate text-lg font-bold text-strong">{lead.name || lead.email || lead.phone}</h2>
                   <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
-                    <Chip tone={SOURCE_TONE[lead.source] || "slate"}>{lead.source}</Chip>
-                    {lead.opted_out && <Chip tone="rose">Opted out</Chip>}
+                    <Chip tone={SOURCE_TONE[lead.source] || "neutral"}>{lead.source}</Chip>
+                    {lead.opted_out && <Chip tone="danger">Opted out</Chip>}
                     {!lead.opted_out && lead.quality?.grade && (
                       <span className={cx("font-medium", { real: "text-brand", cold: "text-muted", junk: "text-danger" }[lead.quality.grade])}>
                         {{ real: "Real", cold: "Cold", junk: "Junk" }[lead.quality.grade]}<span className="font-normal text-muted"> · {lead.quality.why}</span>
