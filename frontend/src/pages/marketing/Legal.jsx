@@ -67,11 +67,21 @@ const PROSE = "[&_h2]:mt-12 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:text-stro
   + "[&_.legal-table]:mt-4 [&_.legal-table]:overflow-x-auto [&_table]:w-full [&_table]:text-sm [&_th]:border-b [&_th]:border-line "
   + "[&_th]:p-2 [&_th]:text-left [&_th]:align-top [&_td]:border-b [&_td]:border-line [&_td]:p-2 [&_td]:align-top";
 
+/** Wide tables scroll sideways on phones: make each scroll box reachable by keyboard and name it after the heading
+ * above it (WCAG 2.1.1, axe scrollable-region-focusable). */
+function scrollableTables(html) {
+  let heading = "Table";
+  return html.replace(/<h2[^>]*>(.*?)<\/h2>|<div class="legal-table">/g, (m, h) => {
+    if (h !== undefined) { heading = h.replace(/<[^>]+>/g, "").replace(/"/g, "&quot;"); return m; }
+    return `<div class="legal-table" tabindex="0" role="region" aria-label="${heading} (table)">`;
+  });
+}
+
 /** A legal page whose text comes from docs/legal/*.md (generated into legalDocs.js). */
 function DocPage({ slug, children }) {
   const d = LEGAL_DOCS[slug];
   const navigate = useNavigate();
-  const html = useMemo(() => fill(d.html), [d]);
+  const html = useMemo(() => scrollableTables(fill(d.html)), [d]);
   // Internal links in the generated HTML navigate in the app instead of reloading the page.
   const onClick = (e) => {
     const href = e.target.closest("a")?.getAttribute("href");

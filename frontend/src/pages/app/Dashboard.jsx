@@ -163,10 +163,10 @@ function Today({ t, error, onRetry, isClient, greeting, hasPage, modules }) {
     <div className="mx-auto flex max-w-5xl flex-col gap-6">
       <section aria-labelledby="status-h">
         <p className="text-body-sm text-muted">{new Date().toLocaleDateString(locale, { weekday: "long", month: "long", day: "numeric" })} · {greeting}</p>
-        <h1 id="status-h" className="mt-1 flex items-center gap-2.5 text-h2 font-semibold leading-tight text-strong">
+        <h2 id="status-h" className="mt-1 flex items-center gap-2.5 text-h2 font-semibold leading-tight text-strong">
           <span className={cx("size-2.5 shrink-0 rounded-full", { success: "bg-success", danger: "bg-danger", warm: "bg-warm" }[tone])} aria-hidden />
           {shown.length ? (shown.length === 1 ? tr("1 thing needs you today") : tr("{n} things need you today", { n: shown.length })) : tr("You're all caught up")}
-        </h1>
+        </h2>
         <p className="mt-1.5 text-body-sm text-muted">
           {sinceWords(t.since + "Z", firstVisit, lang)}: <span className="text-ink">{day.join(", ")}{lang === "hi" ? "।" : "."}</span>
           {!isClient && ov.data && <> {lang === "hi" ? "इस हफ़्ते" : "This week"}: <span className="text-ink">{week.join(", ")}{lang === "hi" ? "।" : "."}</span>{" "}
@@ -261,7 +261,7 @@ function StartScreen({ first, onBrowse }) {
   const starts = STARTS.filter((x) => videoOn === true || !x.to.startsWith("/app/videos"));
   return (
     <div className="mx-auto flex min-h-[calc(100dvh-9rem)] max-w-3xl flex-col justify-center py-6">
-      <h1 className="text-center text-h1 font-semibold leading-tight text-strong">Let's get you customers, {first}</h1>
+      <h2 className="text-center text-h1 font-semibold leading-tight text-strong">Let's get you customers, {first}</h2>
       <p className="mt-2 text-center text-body-lg text-muted">Paste your website or Instagram link, or say what you sell in one line. AIMVA builds your page, ad drafts, call-back assistant and follow-ups.</p>
       <div className="mt-8"><LaunchCard bare /></div>
       <div className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm">
@@ -349,7 +349,7 @@ function Dashboard() {
       {(starting || !ob || projectsLoading) && <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-sm text-muted">{new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</p>
-          <h1 className="mt-1 text-h1 font-semibold leading-tight text-strong">{starting ? tr("Welcome, {name}", { name: first }) : `${greet}, ${first}`}</h1>
+          <h2 className="mt-1 text-h1 font-semibold leading-tight text-strong">{starting ? tr("Welcome, {name}", { name: first }) : `${greet}, ${first}`}</h2>
         </div>
       </div>}
 

@@ -4,7 +4,7 @@
 // - AuroraHero: big headline that sharpens in word by word, glowing proof cards that drift apart as you scroll.
 // - SignalStory: ~34k light particles that take the shape of each step (message, thinking, call, rupee) as you scroll.
 // Scroll is always native; WebGL only reads scroll position.
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, AudioLines, BarChart3, Globe, Image, Megaphone, MessageCircle } from "lucide-react";
 import * as THREE from "three";
@@ -106,10 +106,11 @@ export function AuroraHero({ user }) {
             Free during early access<span className="hidden sm:inline"> · 10 Indian languages</span>
           </p>
           <h1 className="mt-6 max-w-5xl text-[clamp(40px,6.4vw,88px)] font-semibold leading-[0.95] tracking-[-0.045em] text-white">
+            {/* Real spaces between the words (not padding), so screen readers and copy-paste don't run them together. */}
             {WORDS.map((w, i) => (
-              <span key={i} className="fx-word inline-block pr-[0.22em]" style={{ animationDelay: `${160 + i * 100}ms` }}>
+              <Fragment key={i}>{i > 0 && " "}<span className="fx-word inline-block" style={{ animationDelay: `${160 + i * 100}ms` }}>
                 {i >= GRAD_FROM ? <span className="fx-grad">{w}</span> : w}
-              </span>
+              </span></Fragment>
             ))}
           </h1>
           <p className="fx-in mt-6 max-w-xl text-base leading-relaxed text-white/65 sm:text-title" style={{ animationDelay: "850ms" }}>

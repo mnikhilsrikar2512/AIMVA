@@ -307,14 +307,14 @@ export default function Ads() {
                 return (
                   <div className="grid grid-cols-[9rem_1fr] items-center gap-3 border-b border-line py-2.5 text-sm">
                     <dt className="text-muted">Shows on</dt>
-                    <dd className="flex gap-1.5" role="group" aria-label="Shows on">
+                    <dd><div className="flex gap-1.5" role="group" aria-label="Shows on">
                       {[["facebook", "Facebook"], ["instagram", "Instagram"]].map(([k, l]) => {
                         const on = places.includes(k), only = on && places.length === 1;
                         return <button key={k} type="button" aria-pressed={on} disabled={locked || only} title={only ? "The ad needs at least one place to show" : undefined}
                           onClick={() => setTarget({ placements: on ? places.filter((p) => p !== k) : ["facebook", "instagram"].filter((p) => p === k || places.includes(p)) })}
                           className={cx("h-7 rounded-full px-3 text-sm", on ? "bg-accent-soft font-medium text-brand ring-1 ring-brand" : "text-ink ring-1 ring-line hover:ring-line-strong")}>{l}</button>;
                       })}
-                    </dd>
+                    </div></dd>
                   </div>
                 );
               })()}
