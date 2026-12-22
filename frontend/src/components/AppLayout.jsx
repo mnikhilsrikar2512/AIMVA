@@ -284,7 +284,7 @@ function MobileTabBar({ onMore }) {
           </button>
         )}
         {has("/app/results") && <Item to="/app/results" icon={Compass} label="Results" />}
-        <button type="button" onClick={onMore} className={cx(tab, "text-muted")} aria-label="More: all sections, projects and account">
+        <button type="button" onClick={onMore} className={cx(tab, "text-muted")} aria-label={`${tr("More")}: ${tr("all sections, projects and account")}`}>
           <span className="grid h-7 w-12 place-items-center"><Menu className="size-[19px]" strokeWidth={1.8} /></span>
           <span>{tr("More")}</span>
         </button>

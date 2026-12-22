@@ -770,9 +770,9 @@ function PageFromPrompt({ given, onReady, onDetails }) {
       <ModulePrompt moduleKey="page" given={given} busy={busy} submitLabel="Make my page" onSubmit={make} styles="page"
         // Pages has its story line and tabs above the box, so the box is shorter: his line and "Fill in the details
         // yourself" stay on screen instead of hiding under the box on phones.
-        minH="min-h-[calc(100dvh-21rem)] md:min-h-[calc(100dvh-22rem)]"
+        minH="min-h-[calc(100dvh-21.5rem)] md:min-h-[calc(100dvh-22rem)]"
         outcome="You'll get a page with a lead form, ready to publish. Nothing goes live until you press Publish."
-        secondary={<button type="button" className="font-medium text-brand hover:underline" onClick={onDetails}>Fill in the details yourself</button>} />
+        secondary={<button type="button" className="inline-flex min-h-6 items-center font-medium text-brand hover:underline" onClick={onDetails}>Fill in the details yourself</button>} />
     </div>
   );
 }
