@@ -8,7 +8,7 @@ from statistics import median
 from typing import Optional
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import func, select
+from sqlalchemy import func, select, false
 from sqlalchemy.orm import Session
 
 from .. import lead_reply
@@ -49,7 +49,7 @@ def _speed(db: Session, uid: int, now: datetime) -> dict:
     """Speed to lead: minutes from a lead arriving to the first message or call out (AIMVA's welcome counts),
     this week vs last week. A lead nobody has answered counts against the 5-minute share."""
     t_this, t_prev = now - timedelta(days=7), now - timedelta(days=14)
-    leads = list(db.scalars(select(Lead).where(Lead.user_id == uid, Lead.created_at >= t_prev).limit(2000)))
+    leads = list(db.scalars(select(Lead).where(Lead.user_id == uid, Lead.is_test.is_(false()), Lead.created_at >= t_prev).limit(2000)))
     first = {}
     by_contact = {}
     for l in leads:
@@ -81,7 +81,7 @@ def _speed(db: Session, uid: int, now: datetime) -> dict:
 def today(since: Optional[str] = None, user: User = Depends(current_user), db: Session = Depends(get_db)):
     uid, now = user.id, utcnow()
     t0 = _since(since, now)
-    open_leads = list(db.scalars(select(Lead).where(Lead.user_id == uid, Lead.stage.notin_(("won", "lost")),
+    open_leads = list(db.scalars(select(Lead).where(Lead.user_id == uid, Lead.is_test.is_(false()), Lead.stage.notin_(("won", "lost")),
                                                     Lead.opted_out_at.is_(None))
                                  .order_by(Lead.created_at.desc()).limit(300)))
     act = lead_reply.activity(db, uid, open_leads)
@@ -95,12 +95,12 @@ def today(since: Optional[str] = None, user: User = Depends(current_user), db: S
             act[l.id] = {**act[l.id], "waiting_since": l.created_at.isoformat(), "needs_reply": True}
             waiting.append(l)
 
-    new = list(db.scalars(select(Lead).where(Lead.user_id == uid, Lead.created_at >= t0).order_by(Lead.created_at.desc())))
+    new = list(db.scalars(select(Lead).where(Lead.user_id == uid, Lead.is_test.is_(false()), Lead.created_at >= t0).order_by(Lead.created_at.desc())))
     wel = welcomes(db, uid, new)
     unsent = [l for l in new if (wel.get(l.id) or {}).get("status") in ("drafted", "failed")]
     won_ids = set(db.scalars(select(LeadEvent.lead_id).where(LeadEvent.user_id == uid, LeadEvent.kind == "stage",
                                                               LeadEvent.created_at >= t0, LeadEvent.title.like("%→ won"))))
-    won = [l for l in db.scalars(select(Lead).where(Lead.id.in_(won_ids))) if l.stage == "won"] if won_ids else []
+    won = [l for l in db.scalars(select(Lead).where(Lead.id.in_(won_ids), Lead.is_test.is_(false()))) if l.stage == "won"] if won_ids else []
     calls = db.scalar(select(func.count(Call.id)).where(Call.user_id == uid, Call.created_at >= t0,
                                                         Call.status.in_(("completed", "handoff")))) or 0
 

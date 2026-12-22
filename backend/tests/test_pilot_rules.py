@@ -51,3 +51,60 @@ def test_checklist_records_when_each_part_was_first_reached(auth_client, db):
     at = u.onboarding_answers["checklist_at"]
     assert at["you"] == first["you"] and "brand" in at  # the first time stays; a new part is added
     assert u.onboarding_answers["checklist"] == {"you": "done", "brand": "skipped"}
+
+
+# ---- test leads (design.md 12.1a) ---------------------------------------------------------------------------------
+from datetime import datetime, timedelta  # noqa: E402
+
+from app import lead_quality, test_leads  # noqa: E402
+from app.models import Lead, Site  # noqa: E402
+from app.routers.leads import create_lead  # noqa: E402
+
+
+def _uid(db):
+    return db.scalar(select(User.id).where(User.email == "owner@example.com"))
+
+
+def test_meta_testing_tool_and_team_numbers_are_test_leads(auth_client, db, monkeypatch):
+    monkeypatch.setattr(test_leads.settings, "test_lead_phones", "+91 90000 11111, 9888877777")
+    uid = _uid(db)
+    meta = create_lead(db, uid, name="<test lead: dummy data for full_name>", phone="<test lead: dummy data for phone_number>", source="meta")
+    team = create_lead(db, uid, name="Ops", phone="+919000011111", source="website")
+    real = create_lead(db, uid, name="Asha", phone="+919812345678", source="website")
+    assert meta.is_test and team.is_test and not real.is_test
+
+
+def test_owner_test_link_marks_the_page_lead_and_a_forged_token_does_not(auth_client, client, db):
+    uid = _uid(db)
+    db.add(Site(user_id=uid, name="Sri Dental", slug="sri-dental", brief={"business": "Sri Dental"}, html="<h1>x</h1>", published=True))
+    db.commit()
+    token = auth_client.get("/api/sites").json()[0]["test_token"]
+    client.post("/api/public/sites/sri-dental/lead", data={"name": "Me", "phone": "+919811111111", "aimva_test": token})
+    client.post("/api/public/sites/sri-dental/lead", data={"name": "Nope", "phone": "+919822222222", "aimva_test": "0" * 16})
+    rows = {l.name: l.is_test for l in db.scalars(select(Lead).where(Lead.user_id == uid))}
+    assert rows == {"Me": True, "Nope": False}
+
+
+def test_test_leads_are_listed_but_never_counted(auth_client, db):
+    uid = _uid(db)
+    db.add_all([Lead(user_id=uid, name="Asha", phone="+919800000001", source="website"),
+                Lead(user_id=uid, name="Probe", phone="+919800000009", source="meta", source_ref="123", is_test=True)])
+    db.commit()
+    listed = {l["name"]: l["is_test"] for l in auth_client.get("/api/leads").json()}
+    assert listed == {"Asha": False, "Probe": True}  # shown, marked
+    since = (datetime.utcnow() - timedelta(hours=2)).isoformat() + "Z"
+    t = auth_client.get("/api/today", params={"since": since}).json()
+    assert t["new"]["count"] == 1 and {l["name"] for l in t["waiting"]["leads"]} == {"Asha"}
+    probe = db.scalar(select(Lead).where(Lead.name == "Probe"))
+    assert lead_quality.wants_signals(db, probe) is False  # never sent back to Meta
+
+
+def test_a_test_lead_is_not_the_first_lead_and_the_owner_can_flip_it(auth_client, db):
+    uid = _uid(db)
+    l = Lead(user_id=uid, name="Probe", phone="+919800000009", source="website", is_test=True)
+    db.add(l)
+    db.commit()
+    step = lambda: {s["key"]: s["done"] for s in auth_client.get("/api/onboarding").json()["steps"]}["lead"]  # noqa: E731
+    assert step() is False
+    assert auth_client.patch(f"/api/leads/{l.id}", json={"is_test": False}).json()["is_test"] is False
+    assert step() is True

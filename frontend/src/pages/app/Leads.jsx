@@ -264,6 +264,7 @@ export default function Leads() {
                       <button type="button" className="max-w-full truncate text-left font-medium text-strong hover:underline" onClick={(e) => { e.stopPropagation(); openLead(l.id); }}>{l.name || l.email || l.phone || "—"}</button>
                       {l.needs_reply && <span className="ml-2 hidden text-xs font-medium text-warm md:inline" title="Nobody has answered them yet">{waited(l.waiting_since)}</span>}
                       {l.opted_out && <span className="ml-2 text-xs font-medium text-danger" title="They replied STOP: no WhatsApp or calls">Opted out</span>}
+                      {l.is_test && <span className="ml-2 text-xs font-medium text-muted" title="Sent to check leads reach you. Not counted anywhere.">Test</span>}
                       {!l.opted_out && <QualityTag q={l.quality} className="ml-2" />}
                     </td>
                     <td className="hidden truncate text-ink md:table-cell">{l.source}</td>
@@ -322,7 +323,7 @@ export default function Leads() {
                               : <span className={cx(l.stage === "won" ? "font-medium text-brand" : "text-ink")}>{STAGE_LABEL[l.stage] || l.stage}{l.stage === "won" && l.value ? ` · ₹${Number(l.value).toLocaleString("en-IN")}` : ""}</span>}
                             {l.score >= 70 && l.stage === "new" && <span className="font-medium text-warm">hot</span>}
                             <span className="text-muted">· {l.source}{l.language_name ? ` · ${l.language_name}` : ""}</span>
-                            {l.opted_out ? <span className="font-medium text-danger">Opted out</span> : <QualityTag q={l.quality} />}
+                            {l.is_test ? <span className="font-medium text-muted">Test</span> : l.opted_out ? <span className="font-medium text-danger">Opted out</span> : <QualityTag q={l.quality} />}
                           </div>
                           <div className="flex-1">
                             <p className="line-clamp-2 text-sm text-ink">{l.message_translation || l.message || <span className="text-muted">No message</span>}</p>

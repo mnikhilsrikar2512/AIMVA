@@ -13,7 +13,7 @@ from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import select, false
 from sqlalchemy.orm import Session
 
 from ..config import settings
@@ -200,7 +200,7 @@ def compute(db: Session, user: User, days: int) -> dict:
     products = list(db.scalars(select(Product).where(Product.user_id == user.id, Product.status != "archived").order_by(Product.created_at)))
     campaigns = list(db.scalars(select(Campaign).where(Campaign.user_id == user.id).order_by(Campaign.created_at)))
     sites = list(db.scalars(select(Site).where(Site.user_id == user.id)))
-    leads = list(db.scalars(select(Lead).where(Lead.user_id == user.id)))
+    leads = list(db.scalars(select(Lead).where(Lead.user_id == user.id, Lead.is_test.is_(false()))))
     stats = defaultdict(list)
     if campaigns:
         for s in db.scalars(select(CampaignStat).where(CampaignStat.campaign_id.in_([c.id for c in campaigns])).order_by(CampaignStat.day)):
@@ -786,7 +786,7 @@ def execute(db: Session, user: User, r: dict) -> str:
         if not agent:
             raise HTTPException(400, "Create a voice agent first (Voice Agent page), then try again.")
         now = utcnow()
-        hot = [l for l in db.scalars(select(Lead).where(Lead.user_id == user.id, Lead.stage == "new", Lead.score >= HOT,
+        hot = [l for l in db.scalars(select(Lead).where(Lead.user_id == user.id, Lead.is_test.is_(false()), Lead.stage == "new", Lead.score >= HOT,
                                                               Lead.opted_out_at.is_(None))
                                      .order_by(Lead.score.desc())) if l.phone and now - l.created_at > timedelta(minutes=30)][:5]
         if not hot:

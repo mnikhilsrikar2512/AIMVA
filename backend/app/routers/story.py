@@ -5,7 +5,7 @@ leads are website leads whose source_ref is its slug; a campaign's leads carry i
 stored: it is all read from links the app already keeps, so it cannot drift out of date.
 """
 from fastapi import APIRouter, Depends
-from sqlalchemy import select
+from sqlalchemy import select, false
 from sqlalchemy.orm import Session
 
 from ..db import get_db
@@ -27,7 +27,7 @@ def _site_html(s: Site) -> str:
 @router.get("")
 def story(user: User = Depends(current_user), db: Session = Depends(get_db)):
     uid = user.id
-    leads = list(db.scalars(select(Lead).where(Lead.user_id == uid)))
+    leads = list(db.scalars(select(Lead).where(Lead.user_id == uid, Lead.is_test.is_(false()))))
     sites = list(db.scalars(select(Site).where(Site.user_id == uid)))
     campaigns = list(db.scalars(select(Campaign).where(Campaign.user_id == uid)))
     assets = list(db.scalars(select(Asset).where(Asset.user_id == uid, Asset.status == "done")))

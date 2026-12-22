@@ -1,7 +1,7 @@
 from datetime import date, datetime, timezone
 from typing import Optional
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .db import Base
@@ -135,6 +135,7 @@ class Lead(Base):
     synced: Mapped[dict] = mapped_column(JSON, default=dict)
     language: Mapped[str] = mapped_column(String(12), default="", server_default="")  # what the lead writes in (hi-IN, hi-Latn, ta-IN...); "" = not known yet
     opted_out_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)  # replied STOP: no messages or calls (see app/opt_out.py)
+    is_test: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())  # app/test_leads.py: shown, never counted
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 

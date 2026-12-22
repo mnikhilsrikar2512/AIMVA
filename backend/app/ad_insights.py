@@ -10,7 +10,7 @@ from datetime import date, timedelta
 from typing import Optional
 from urllib.parse import quote
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, false
 from sqlalchemy.orm import Session
 
 from .models import Campaign, Lead, User, utcnow
@@ -54,7 +54,7 @@ def _ads(db: Session, industry: str) -> list:
     """(owner, spend, leads, tags) for every campaign in this industry that has spent money."""
     if not industry:
         return []
-    leads = (select(Lead.campaign_id, func.count(Lead.id).label("n")).where(Lead.campaign_id.is_not(None))
+    leads = (select(Lead.campaign_id, func.count(Lead.id).label("n")).where(Lead.campaign_id.is_not(None), Lead.is_test.is_(false()))
              .group_by(Lead.campaign_id).subquery())
     rows = db.execute(select(Campaign.user_id, Campaign.spend, Campaign.creative, func.coalesce(leads.c.n, 0))
                       .join(User, User.id == Campaign.user_id).outerjoin(leads, leads.c.campaign_id == Campaign.id)

@@ -57,8 +57,9 @@ const busyNow = () => !!document.querySelector("[role=dialog], [data-aimva-edito
   || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "") || document.activeElement?.isContentEditable;
 
 async function readFacts(onboarding, user) {
-  const [leads, sites] = await Promise.all([get("/api/leads").catch(() => null), get("/api/sites").catch(() => [])]);
-  if (!leads) return null;
+  const [all, sites] = await Promise.all([get("/api/leads").catch(() => null), get("/api/sites").catch(() => [])]);
+  if (!all) return null;
+  const leads = all.filter((l) => !l.is_test);  // a test lead is never a milestone (design.md 12.1a)
   const live = liveUrl((sites || []).find((x) => x.published));
   const s = Object.fromEntries((onboarding?.steps || []).map((x) => [x.key, x.done]));
   const first = [...leads].sort((a, b) => (a.created_at < b.created_at ? -1 : 1))[0];

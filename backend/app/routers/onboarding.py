@@ -116,7 +116,7 @@ def status(db: Session, user: User) -> dict:
         {"key": "alerts", "title": "Hear about every lead", "desc": "Alerts on your phone, or WhatsApp connected so welcomes go out.",
          "done": _alerts_ready(db, user.id), "to": "/app/settings"},
         {"key": "lead", "title": "Capture your first lead", "desc": "From your page, a test call or WhatsApp.",
-         "done": _count(db, Lead, user.id) > 0, "to": "/app/leads"},
+         "done": _count(db, Lead, user.id, Lead.is_test.is_(False)) > 0, "to": "/app/leads"},  # a test lead is not a first lead
         {"key": "connect", "title": "Connect an account", "desc": "Facebook, Google, WhatsApp or hosting.",
          "done": _count(db, Integration, user.id) > 0, "to": "/app/settings?tab=integrations"},
     ]

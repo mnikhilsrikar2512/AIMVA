@@ -87,7 +87,7 @@ def on_new_lead(db: Session, lead_id: int) -> bool:
         return False
     who = lead.name or lead.phone or lead.email or "Someone"
     said = _in_owner_language(db, owner, lead.message[:400]) if lead.message else ""
-    _push_all(db, s, who, lead, text=said)
+    _push_all(db, s, who, lead, title=f"Test lead: {who}" if lead.is_test else "", text=said)
     if not (s.config or {}).get("email", True):
         return False
     first = (lead.name or "").split(" ")[0] or "there"
@@ -112,7 +112,7 @@ def on_new_lead(db: Session, lead_id: int) -> bool:
             + f"<a href='{escape(open_url)}' style='{btn};background:#0f2b2d;color:#fff'>Open in AIMVA</a>"
             + "<p style='color:#777;font-size:12px;margin-top:16px'>Leads answered in the first 5 minutes are far more likely to buy. "
               "Turn these emails off in AIMVA under Settings, Lead alerts.</p>")
-    sent = send_email(owner.email, f"New lead: {who}" + (f" ({src})" if src else ""), "\n".join(l for l in lines if l is not None), html)
+    sent = send_email(owner.email, ("Test lead: " if lead.is_test else "New lead: ") + who + (f" ({src})" if src else ""), "\n".join(l for l in lines if l is not None), html)
     log.info("Lead alert for lead %s: %s", lead.id, "sent" if sent else "not sent (no mail server)")
     return sent
 

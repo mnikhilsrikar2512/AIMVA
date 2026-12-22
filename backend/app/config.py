@@ -151,6 +151,8 @@ class Settings:
     meta_ad_library_token = _env("META_AD_LIBRARY_TOKEN")
     meta_sandbox_ad_account = _env("META_SANDBOX_AD_ACCOUNT_ID")
     meta_sandbox_page = _env("META_SANDBOX_PAGE_ID")
+    # The AIMVA team's own phone numbers for test leads (comma separated): leads from them are marked "Test".
+    test_lead_phones = _env("TEST_LEAD_PHONES")
     # Developer-only: scripts/google_ads_sandbox.py reads these to publish on a Google Ads test account. The app itself
     # always uses each owner's own connected Google account.
     google_ads_sandbox_developer_token = _env("GOOGLE_ADS_SANDBOX_DEVELOPER_TOKEN")
