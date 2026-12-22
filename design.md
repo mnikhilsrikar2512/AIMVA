@@ -188,15 +188,28 @@ Status key: **Built** = on main today. **Pilot** = needed for the 23 Dec pilot, 
 | 2. Facebook Page, Instagram, WhatsApp link | Owner only (OTP) | Fills only empty Page About, phone, website, profile and cover pictures (720×720, 1640×624). Ads run from the linked Instagram when there is one. | Built (#202, #212), not live-tested |
 | 3. Business portfolio, verification | Owner only | Nothing. Never touch a portfolio the owner didn't pick for AIMVA. | Pilot (owner) |
 | 4. Ad account: INR, Asia/Kolkata (locked forever) | Owner only | Picks the one usable INR ad account without asking; refuses a non-INR account with a plain message (`check_currency`). Checks account status and minimum daily budget (`check_account`). | Built |
-| 5. Payment, prepaid UPI vs postpaid, GSTIN | Owner only | Friendly message when Meta refuses for no payment method. Does not pre-check payment (prepaid accounts look unfunded). | Built; budget + 18% GST shown before Launch is After |
+| 5. Payment, prepaid UPI vs postpaid, GSTIN | Owner only | Friendly message when Meta refuses for no payment method. Does not pre-check payment (prepaid accounts look unfunded). | Built; GST line before Launch, see 12.1a |
 | 6. Privacy policy, lead destination, OAuth | Owner approves OAuth | Every published page has `/s/<slug>/privacy`. Leadgen webhook subscribe plus a poller for paused forms. | Built |
 | 7A. Campaign: Leads objective, special ad category | AIMVA drafts, owner approves | Leads objective; housing, credit and similar categories set from the trade (owner can override). | Built |
 | 7B. Ad set: Page, budget, area, placements | AIMVA drafts, owner approves | Ad set budget, city audience, owner picks Facebook, Instagram or both; "Reach more people" turns on Advantage+ audience. | Built |
 | 7C. Creative: 1080×1080 / 1080×1350, copy, CTA | AIMVA does it | Pictures from AIMVA's own generator, primary text, headline; SIGN_UP not BOOK_NOW with a form. | Built |
 | 7D. Instant form: higher intent, name + phone + 1 question, thank-you screen | AIMVA drafts | `higher_intent`, thank-you text, privacy link. Click-to-WhatsApp is an alternative destination. | Built |
 | 8. Publish | **Owner only** | The owner's Launch switches the paused campaign on. Status synced every 30 minutes; rejection shown in plain words. | Built; auto-rewrite after rejection is After |
-| 9. Test lead before spend | Owner creates, AIMVA checks | Lead Ads Testing Tool fires a real webhook. AIMVA has no "test" flag on leads yet, so a test lead counts as real. | **Pilot gap**: run by hand, then delete the lead; `is_test` flag is After |
+| 9. Test lead before spend | **AIMVA team only** during the pilot | Lead Ads Testing Tool fires a real webhook. AIMVA has no "test" flag on leads yet, so a test lead counts as real. | **Pilot gap**, see 12.1a |
 | 10. First real lead, follow-up, CAPI | Owner calls; AIMVA alerts | WhatsApp welcome in the lead's language, owner alert, Won / Qualified / Junk sent back through Conversions API once a dataset id is set. | Built; dataset id is Pilot (owner) |
+
+### 12.1a Pilot rules for the two Meta gaps (owner, 2026-12-22)
+
+**Gap 1: a test lead counts as a real lead.** There is no `is_test` flag, so a Lead Ads Testing Tool lead triggers the first-lead moment and enters counts and cost per lead.
+- Pilot rule, no build: only the AIMVA team sends a test lead, never the owner. Right after confirming it reached the inbox and WhatsApp, the team deletes it in AIMVA and in Meta's testing tool (Meta allows one test lead per form), and writes the time and lead name in the pilot log.
+- If the owner saw it: "That was our test to check leads reach you. We have removed it."
+- No test after real leads have started unless the team is watching live.
+- First fix after the pilot: `leads.is_test`, excluded from counts, cost per lead, celebrations and reports; leads from the testing tool or the team's test numbers are marked automatically.
+
+**Gap 2: the real cost wasn't shown before Launch.** Meta adds 18% GST: ₹500 a day is charged as ₹590.
+- Pilot rule, copy only (the one exception to the freeze, because hiding the charged amount breaks the trust rule in 13.4): the Launch confirmation shows "₹{budget}/day + 18% GST = ₹{budget × 1.18}/day charged by Meta. Pause anytime." **Built** in `Ads.jsx` (Meta only).
+- The same line goes in the pilot's WhatsApp confirmation to the owner. AIMVA sends no launch confirmation on WhatsApp today (only an email when an ad needs the owner), so during the pilot the team sends it by hand.
+- No separate GST lines or invoices until after the pilot.
 
 Gates outside the product: a verified AIMVA business portfolio owning the Meta app, the app in Live mode (Meta refuses creatives from a development-mode app), App Review for `ads_management` and `leads_retrieval`. Until then pilots join as app testers.
 
@@ -257,7 +270,7 @@ From the 2026-12-22 adoption review (`Design-Final.md`). That file was written o
 |---|---|---|
 | Never spend or post without the owner's press | Built | Campaigns are created paused. |
 | Before connect or pay: what AIMVA can see, what it never does, how to disconnect | After | |
-| Ad spend, AIMVA fee and GST as three lines, daily cap and monthly worst case before Launch | After | Meta adds 18% GST: ₹500 a day is charged as ₹590. |
+| Ad spend, AIMVA fee and GST as three lines, daily cap and monthly worst case before Launch | Pilot: one GST line built (12.1a); three lines After | Meta adds 18% GST: ₹500 a day is charged as ₹590. |
 | "Talk to us on WhatsApp" on setup, connect, payment and rejection screens | Built in part ("Ask us" talk page); in every blocked state After | |
 | Blocked states say who owes the next step, by when, and offer human help | After | |
 | Example leads ("sample mode"), clearly marked | After | |
@@ -281,7 +294,13 @@ From the 2026-12-22 adoption review (`Design-Final.md`). That file was written o
 4. Failure paths: payment refused, ad rejected, Meta token expiring, a missed webhook (the poller catches it), a generation timing out. Each shows a plain state, who acts next and a way to get help; none looks empty.
 5. Slow phone: setup, approve and the lead list stay usable; actions retry without duplicates.
 
-### 13.8 Measure adoption (After)
+### 13.8 Decisions recorded (owner, 2026-12-22)
+- Agency persona removed. Teams stay. No client switcher or agency approvals in the pilot.
+- Sign-up: the You / Business / Brand checklist stands over "3 questions max". Every step can be skipped, so a hurried owner reaches Home in about three answers. Drop-off per checklist step is to be measured; there is no tracking for it in the app yet, so during the pilot the team counts it from the setup records (`onboarding_answers.checklist`).
+- After the pilot (freeze): WhatsApp OTP sign-up, GST breakdown screens, sample mode, push alerts, Hindi app screens.
+- Platforms: Meta only for the pilot. Google and LinkedIn hidden. X out.
+
+### 13.9 Measure adoption (After)
 Track sign-up → preview shown → ad approved → live → first real lead → first call, Day 1 and Day 7 return, drop-off per setup question, and connect or payment abandonment. Targets: preview under 3 minutes, approve under 10 minutes (excluding platform review), first-call prompt under 60 seconds after a lead. A step losing more than 30% of owners gets cut, defaulted or moved later.
 
 ## 14. Where the code and the owner's rules still disagree

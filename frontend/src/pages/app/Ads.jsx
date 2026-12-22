@@ -409,6 +409,10 @@ export default function Ads() {
         {sel && (
           <>
             <p className="text-sm text-ink">This starts spending up to <b className="tabular-nums text-strong">{rupees(sel.daily_budget)} a day</b> (about <span className="tabular-nums">{rupees(sel.daily_budget * 30)}</span> a month) from your {PLATFORMS[platform]} account. You can pause it any time.</p>
+            {/* Pilot rule (owner, 2026-12-22, design.md 12.1): the owner sees what Meta really charges before approving. */}
+            {platform === "meta" && (
+              <p className="mt-3 text-sm font-medium tabular-nums text-strong">{rupees(sel.daily_budget)}/day + 18% GST = {rupees(Math.round(sel.daily_budget * 1.18))}/day charged by Meta. Pause anytime.</p>
+            )}
             {platform === "meta" && (
               <p className="mt-3 text-sm text-muted">It shows on {(t.placements?.length ? t.placements : ["facebook", "instagram"]).map((p) => p === "facebook" ? "Facebook" : "Instagram").join(" and ")}, and you'll find it in your own Meta Ads Manager.</p>
             )}
