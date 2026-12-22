@@ -31,7 +31,7 @@ def button_html(s: Site) -> str:
     url = f"{settings.public_url}/talk/{H.escape(s.slug)}"
     # Phones: a round icon-only button, so it doesn't sit over the headline when the page opens (QA 2026-12-19).
     return ('<style>@media (max-width:640px){#am-ask{padding:0!important;width:48px;justify-content:center}#am-ask span{display:none}}</style>'
-            f'<a id="am-ask" href="{url}" target="_blank" rel="noopener" aria-label="Talk to us: ask a question by voice or text" '
+            f'<a id="am-ask" href="{url}" target="_blank" rel="noopener" aria-label="Ask us a question by voice or text" '
             'style="position:fixed;left:16px;bottom:16px;z-index:2147483000;display:inline-flex;align-items:center;gap:8px;'
             'min-height:48px;padding:0 18px;border-radius:999px;background:#0F282F;color:#fff;font:600 15px/1 system-ui,sans-serif;'
             'text-decoration:none;box-shadow:0 6px 20px rgba(0,0,0,.25)">'

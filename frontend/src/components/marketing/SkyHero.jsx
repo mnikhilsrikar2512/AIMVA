@@ -10,7 +10,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { motion, useInView, useMotionValueEvent, useReducedMotion, useScroll, useSpring, useTransform } from "framer-motion";
 import { Link } from "react-router-dom";
-import { ArrowDown, ArrowRight, BadgeIndianRupee, Check, Phone, Sparkles, UserRound } from "lucide-react";
+import { ArrowDown, ArrowRight, BadgeIndianRupee, Check, Pause, Phone, Play, Sparkles, UserRound } from "lucide-react";
 import { Mascot } from "../Mascot";
 import { signupHref } from "./Site";
 import { canWebGL } from "./device";
@@ -260,16 +260,27 @@ export default function SkyHero({ user }) {
 const HELLOS = [["నమస్తే", "te"], ["வணக்கம்", "ta"], ["नमस्ते", "hi"], ["ನಮಸ್ಕಾರ", "kn"], ["নমস্কার", "bn"], ["നമസ്കാരം", "ml"], ["नमस्कार", "mr"], ["નમસ્તે", "gu"], ["ਸਤ ਸ੍ਰੀ ਅਕਾਲ", "pa"], ["ନମସ୍କାର", "or"], ["آداب", "ur"], ["Namaste ji", "hi-Latn"]];
 export function LanguageStrip() {
   const reduce = useReducedMotion();
+  // Moving for more than five seconds, so the visitor can stop it (WCAG 2.2.2).
+  const [paused, setPaused] = useState(false);
   const row = [...HELLOS, ...HELLOS];
   return (
+    <div className="relative">
     <div className="relative overflow-hidden py-5 [mask-image:linear-gradient(90deg,transparent,#000_8%,#000_92%,transparent)]" role="img" aria-label="Leads get their hello back in their own language">
-      <motion.ul aria-hidden className="flex w-max gap-2.5" animate={reduce ? undefined : { x: ["0%", "-50%"] }} transition={{ duration: 38, repeat: Infinity, ease: "linear" }}>
+      <ul aria-hidden className="flex w-max gap-2.5" style={{ animation: reduce ? "none" : "mk-strip 38s linear infinite", animationPlayState: paused ? "paused" : "running" }}>
         {row.map((l, i) => (
           <li key={i} lang={l[1]} dir={l[1] === "ur" ? "rtl" : undefined} className="whitespace-nowrap rounded-full border border-line-strong px-3.5 py-1 text-sm font-medium text-muted">
             {l[0]}
           </li>
         ))}
-      </motion.ul>
+      </ul>
+    </div>
+    {!reduce && (
+      <button type="button" onClick={() => setPaused((v) => !v)} aria-label={paused ? "Play the moving hellos" : "Pause the moving hellos"}
+        title={paused ? "Play" : "Pause"}
+        className="absolute right-0 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-strong">
+        {paused ? <Play className="size-3.5" aria-hidden /> : <Pause className="size-3.5" aria-hidden />}
+      </button>
+    )}
     </div>
   );
 }

@@ -95,6 +95,8 @@ export default function ReplyScene() {
   const [i, setI] = useState(0);
   const [typing, setTyping] = useState(false);
   const [held, setHeld] = useState(false);
+  // Picking an example stops the slideshow for good (WCAG 2.2.2): the visitor is reading that one now.
+  const [picked, setPicked] = useState(false);
   const t = TALK[i];
 
   // The lead's message lands, the reply "types" for a moment, then arrives in the same language.
@@ -105,14 +107,15 @@ export default function ReplyScene() {
     return () => clearTimeout(a);
   }, [i, still]);
   useEffect(() => {
-    if (still || !visible || held) return;
+    if (still || !visible || held || picked) return;
     const n = setTimeout(() => setI((v) => (v + 1) % TALK.length), HOLD);
     return () => clearTimeout(n);
-  }, [i, visible, held, still]);
+  }, [i, visible, held, picked, still]);
 
   return (
     <div ref={ref} className="mt-8 grid items-center gap-8 sm:mt-12 md:grid-cols-[0.9fr_1.1fr] md:gap-12"
-      onPointerEnter={(e) => e.pointerType === "mouse" && setHeld(true)} onPointerLeave={() => setHeld(false)}>
+      onPointerEnter={(e) => e.pointerType === "mouse" && setHeld(true)} onPointerLeave={() => setHeld(false)}
+      onFocus={() => setHeld(true)} onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setHeld(false)}>
       {/* The mascot on the call */}
       <div className="mx-auto w-full max-w-[300px] md:max-w-[340px]">
         <CallCard on={visible} still={still} who={t.who} />
@@ -120,13 +123,13 @@ export default function ReplyScene() {
 
       {/* WhatsApp thread */}
       <div className="w-full min-w-0 max-w-md justify-self-center md:justify-self-start">
-        <div className="mk-wa rounded-2xl p-3 sm:p-4" style={{ background: "linear-gradient(180deg, #e9eeeb, #e2ebe6)" }} aria-live="polite">
+        <div className="mk-wa rounded-2xl p-3 sm:p-4" style={{ background: "linear-gradient(180deg, #e9eeeb, #e2ebe6)" }} aria-live={picked ? "polite" : "off"}>
           <div className="flex flex-col gap-2 pb-3 lg:flex-row lg:items-center lg:justify-between lg:gap-3">
             <p className="whitespace-nowrap text-center text-xs text-muted lg:text-left">Example conversation</p>
             {/* One letter from each script: shows the range without naming a language. Tap to pick one. */}
             <div className="flex justify-between gap-0.5 lg:justify-end" role="group" aria-label="Example conversations">
               {TALK.map((x, n) => (
-                <button key={x.code} type="button" lang={x.lang} aria-pressed={n === i} aria-label={`Example ${n + 1} of ${TALK.length}`} onClick={() => setI(n)}
+                <button key={x.code} type="button" lang={x.lang} aria-pressed={n === i} aria-label={`Example ${n + 1} of ${TALK.length}`} onClick={() => { setPicked(true); setI(n); }}
                   className={cx("relative grid h-7 min-w-7 place-items-center rounded-full px-1 text-body-sm font-medium leading-none transition-colors",
                     n === i ? "text-white [.mk-dark_&]:text-[#03060b]" : "text-muted hover:text-strong")}>
                   {n === i && <motion.span layoutId="reply-pill" className="absolute inset-0 rounded-full bg-strong" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}

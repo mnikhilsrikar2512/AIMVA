@@ -19,7 +19,7 @@ import { PageTitleContext, cx } from "./ui";
 import { tr, useT } from "../lib/i18n";
 import { useApi, useVideoOn } from "../lib/hooks";
 import { recordOrigin, useGoToOrigin } from "../lib/nav";
-import { LiveProvider, useLeadEvents, useLive } from "../lib/live";
+import { LiveProvider, useLeadEvents, useLive, usePageTitle } from "../lib/live";
 
 const OnboardingContext = createContext(null);
 export const useOnboarding = () => useContext(OnboardingContext);
@@ -473,6 +473,7 @@ export default function AppLayout() {
     || (onboarding.data?.started === false && location.pathname === "/app" && user?.workspace?.role !== "client");
   const railW = focus || fresh ? "" : pinned ? "md:pl-[264px]" : "md:pl-[92px]";
   const [pageTitle, setPageTitle] = useState(null);
+  usePageTitle(tr(pageTitle || sectionTitle(location.pathname)));
 
   return (
     <MotionConfig reducedMotion="always">
@@ -505,7 +506,7 @@ export default function AppLayout() {
         <header className="z-20 flex h-12 shrink-0 items-center gap-2 border-b border-line bg-bg px-4 md:hidden">
           {origin ? <BackTo origin={origin} className="-ml-1.5" /> : <img src="/logo.svg" alt="" className="size-7 shrink-0" />}
           {location.pathname !== "/app/projects" && <ProjectSwitcher compact />}
-          <span className="min-w-0 truncate text-base font-semibold text-strong">{pageTitle || sectionTitle(location.pathname)}</span>
+          <h1 className="min-w-0 truncate text-base font-semibold text-strong">{tr(pageTitle || sectionTitle(location.pathname))}</h1>
           <button type="button" className="btn-subtle ml-auto size-10 shrink-0 p-0" aria-label="Search" title="Search"
             onClick={() => window.dispatchEvent(new CustomEvent("aimva:palette"))}>
             <Search className="size-[18px]" />

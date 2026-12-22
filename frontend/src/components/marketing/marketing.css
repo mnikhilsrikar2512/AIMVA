@@ -47,6 +47,7 @@
 
 @keyframes mk-timer { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes mk-tick { from { stroke-dashoffset: 16; } to { stroke-dashoffset: 0; } }
+@keyframes mk-strip { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 @keyframes mk-ring { 0% { transform: scale(1); opacity: 0.55; } 100% { transform: scale(1.9); opacity: 0; } }
 @keyframes mk-type { 0%, 80%, 100% { opacity: 0.25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-2px); } }
 
