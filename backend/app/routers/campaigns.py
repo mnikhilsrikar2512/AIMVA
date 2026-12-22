@@ -187,9 +187,10 @@ def _meta_status(token: str, c: Campaign, status: str) -> bool:
 
 @router.patch("/{cid}")
 def update_campaign(cid: int, body: CampaignPatch, user: User = Depends(current_user), db: Session = Depends(get_db),
-                    req: Request = None):
+                    req: Request = None, bg: BackgroundTasks = None):  # positional callers (command, actions) pass 4
     from .. import made
     c = _own(db, user, cid)
+    was_live = c.status == "active"
     before = made.snapshot("campaign", c)
     before_budget, before_fixed = c.daily_budget, fixed_part(c)
     changes = body.model_dump(exclude_none=True)
@@ -228,6 +229,12 @@ def update_campaign(cid: int, body: CampaignPatch, user: User = Depends(current_
     if made.snapshot("campaign", c) != before:  # a hand edit is a version in the changes panel too
         made.record(db, "campaign", c, getattr(getattr(getattr(req, "state", None), "person", None), "id", None), note="Edited by hand")
     db.commit()
+    if body.status == "active" and not was_live and live_on_meta(c):
+        # Launch confirmation with what Meta really charges (owner pilot rule 2026-12-22, design.md 12.1a).
+        from .. import jobs
+        from ..models import utcnow
+        jobs.start(bg, db, "meta_launched", {"campaign_id": c.id}, user_id=user.id,
+                   key=f"meta_launched:{c.id}:{utcnow():%Y%m%d%H%M}", max_attempts=2)
     return campaign_out(c)
 
 

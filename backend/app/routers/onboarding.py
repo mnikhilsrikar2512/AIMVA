@@ -205,6 +205,12 @@ def save_answers(body: AnswersBody, user: User = Depends(current_user), db: Sess
         new["presence"] = sorted(set(new["presence"]))
     old = user.onboarding_answers or {}
     if "checklist" in new:
+        # When each part was first finished or skipped, so the team can see where owners stop (design.md 13.8).
+        from ..models import utcnow
+        at = dict(old.get("checklist_at") or {})
+        for part in new["checklist"]:
+            at.setdefault(part, utcnow().isoformat(timespec="seconds"))
+        new["checklist_at"] = at
         new["checklist"] = {**(old.get("checklist") or {}), **new["checklist"]}
     phone = new.pop("business_phone", None)
     merged = {**old, **new}

@@ -44,12 +44,16 @@ def _in_owner_language(db: Session, owner: User, text: str) -> str:
 
 def _push_all(db: Session, s, who: str, lead: Lead, title: str = "", text: str = "") -> int:
     """A phone notification on every device the owner turned alerts on for. Devices that are gone are dropped."""
+    return _push(db, s, {"title": title or f"New lead: {who}", "body": (text or lead.message or SOURCE.get(lead.source, lead.source))[:140],
+                         "url": f"/app/leads?lead={lead.id}&reply=1", "tag": f"lead-{lead.id}"})
+
+
+def _push(db: Session, s, message: dict) -> int:
     from . import push
     subs = list((s.config or {}).get("push") or [])
     if not subs:
         return 0
-    body = json.dumps({"title": title or f"New lead: {who}", "body": (text or lead.message or SOURCE.get(lead.source, lead.source))[:140],
-                       "url": f"/app/leads?lead={lead.id}&reply=1", "tag": f"lead-{lead.id}"}).encode()
+    body = json.dumps(message).encode()
     keep, sent = [], 0
     for sub in subs:
         try:
@@ -111,6 +115,53 @@ def on_new_lead(db: Session, lead_id: int) -> bool:
     sent = send_email(owner.email, f"New lead: {who}" + (f" ({src})" if src else ""), "\n".join(l for l in lines if l is not None), html)
     log.info("Lead alert for lead %s: %s", lead.id, "sent" if sent else "not sent (no mail server)")
     return sent
+
+
+GST = 0.18  # Meta India adds 18% GST on top of the ad budget
+
+
+def rupees(n: float) -> str:
+    n = int(round(n or 0))
+    s = str(n)
+    if len(s) > 3:  # Indian grouping: 1,00,000
+        head, tail = s[:-3], s[-3:]
+        head = ",".join([head[max(0, i - 2):i] for i in range(len(head), 0, -2)][::-1])
+        s = f"{head},{tail}"
+    return f"₹{s}"
+
+
+def charged_line(daily_budget: float) -> str:
+    """What Meta really charges a day (owner pilot rule 2026-12-22, design.md 12.1a): budget plus 18% GST."""
+    b = int(round(daily_budget or 0))
+    return f"{rupees(b)}/day + 18% GST = {rupees(round(b * (1 + GST)))}/day charged by Meta. Pause anytime."
+
+
+def on_launch(campaign_id: int) -> None:
+    """Job (queued when the owner launches a Meta ad): confirm it by email and phone notification, with what Meta
+    will really charge. There is no WhatsApp channel to the owner, so these two carry it."""
+    from .db import SessionLocal
+    from .models import Campaign
+    db = SessionLocal()
+    try:
+        c = db.get(Campaign, campaign_id)
+        owner = db.get(User, c.user_id) if c else None
+        if not c or not owner or c.platform != "meta":
+            return
+        line = charged_line(c.daily_budget)
+        s = setting(db, owner.id, "lead_alerts")
+        db.commit()
+        url = f"/app/results?campaign={c.id}"
+        _push(db, s, {"title": f"Your ad is with Meta: {c.name}"[:80], "body": line, "url": url, "tag": f"launch-{c.id}"})
+        review = "Meta reviews new ads before they show, usually within a day. We'll tell you if it needs anything."
+        text = "\n".join([f"{c.name} is sent to Meta.", "", line, "", review, "",
+                          f"Open in AIMVA: {settings.frontend_url}{url}"])
+        html = (f"<p style='font-size:16px'><b>{escape(c.name)}</b> is sent to Meta.</p>"
+                f"<p style='font-size:16px'><b>{escape(line)}</b></p><p style='color:#555'>{escape(review)}</p>"
+                f"<a href='{escape(settings.frontend_url + url)}' style='display:inline-block;padding:10px 16px;border-radius:8px;"
+                f"text-decoration:none;font-weight:600;background:#0f2b2d;color:#fff'>Open in AIMVA</a>")
+        send_email(owner.email, f"Your ad is with Meta: {c.name}"[:150], text, html)
+    finally:
+        db.close()
 
 
 def on_handoff(db: Session, lead: Lead, said: str) -> bool:
