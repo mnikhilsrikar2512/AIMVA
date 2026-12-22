@@ -81,6 +81,16 @@ export default function Ads() {
   const [langCopy, setLangCopy] = useState(false);
   const [fbPages, setFbPages] = useState(null);
   const [acting, act] = useAction();
+  // What Launch still needs on Meta (login, ad account, page, payment), finished inside the Launch step (design.md 12.1).
+  const { data: ready, reload: reloadReady, loading: readyLoading } = useApi(launching && platform === "meta" ? "/api/campaigns/meta/ready" : null, null);
+  useEffect(() => {  // back from "Connect Meta" inside Launch: open Launch again on the same ad
+    if (params.get("launch") && sel && !launching) { setLaunching(true); reloadInteg(); }
+  }, [sel?.id]);  // eslint-disable-line react-hooks/exhaustive-deps
+  const connectMeta = () => act(async () => {
+    const here = new URL(window.location.href);
+    here.searchParams.set("launch", "1"); here.searchParams.delete("connected");
+    window.location.href = (await get(`/api/integrations/meta/connect?back=${encodeURIComponent(here.pathname + here.search)}`)).url;
+  });
   const integ = integrations.find((i) => i.provider === platform);
   const live = sites.find((s) => s.published);
   const logo = kit?.logos?.find((l) => l.is_primary) || kit?.logos?.[0];
@@ -257,7 +267,7 @@ export default function Ads() {
       </DropdownMenu>
       <Button variant="ghost" size="sm" onClick={() => setView("prompt")}><Plus className="size-3.5" /> New</Button>
       {sel && sel.status !== "draft" && <Link to={`/app/results?campaign=${sel.id}`} className="btn-ghost btn-sm"><BarChart3 className="size-3.5" /> See results</Link>}
-      {sel && sel.status !== "active" && (connected
+      {sel && sel.status !== "active" && (connected || platform === "meta"
         ? <Button variant="accent" size="sm" onClick={() => setLaunching(true)}>{sel.status === "paused" ? <><Play className="size-3.5" /> Resume</> : "Launch"}</Button>
         : <Link to={`/app/settings?tab=integrations&connect=${platform}`} className="btn-ghost btn-sm">Connect {PLATFORMS[platform]} to launch</Link>)}
     </>
@@ -408,11 +418,12 @@ export default function Ads() {
       <Modal open={launching} onClose={() => setLaunching(false)} title={`${sel?.status === "paused" ? "Resume" : "Launch"} on ${PLATFORMS[platform]}?`}>
         {sel && (
           <>
-            <p className="text-sm text-ink">This starts spending up to <b className="tabular-nums text-strong">{rupees(sel.daily_budget)} a day</b> (about <span className="tabular-nums">{rupees(sel.daily_budget * 30)}</span> a month) from your {PLATFORMS[platform]} account.{platform !== "meta" && " You can pause it any time."}</p>
-            {/* Pilot rule (owner, 2026-12-22, design.md 12.1): the owner sees what Meta really charges before approving. */}
-            {platform === "meta" && (
-              <p className="mt-3 text-sm font-medium tabular-nums text-strong">{rupees(sel.daily_budget)}/day + 18% GST = {rupees(Math.round(sel.daily_budget * 1.18))}/day charged by Meta. Pause anytime.</p>
-            )}
+            {platform !== "meta" && <p className="text-sm text-ink">This starts spending up to <b className="tabular-nums text-strong">{rupees(sel.daily_budget)} a day</b> (about <span className="tabular-nums">{rupees(sel.daily_budget * 30)}</span> a month) from your {PLATFORMS[platform]} account. You can pause it any time.</p>}
+            {platform === "meta" && <MetaSteps ready={ready} loading={readyLoading} busy={acting} onConnect={connectMeta} onRecheck={reloadReady}
+              onAccount={() => act(async () => setAccounts(await get("/api/campaigns/meta/ad-accounts")))}
+              onPage={() => act(async () => setFbPages(await get("/api/campaigns/meta/pages")))} />}
+            {/* Pilot rule (owner, 2026-12-22, design.md 12.1): what Meta really charges, line by line, before approving. */}
+            {platform === "meta" && <Charges daily={sel.daily_budget} />}
             {platform === "meta" && (
               <p className="mt-3 text-sm text-muted">It shows on {(t.placements?.length ? t.placements : ["facebook", "instagram"]).map((p) => p === "facebook" ? "Facebook" : "Instagram").join(" and ")}, and you'll find it in your own Meta Ads Manager.</p>
             )}
@@ -428,7 +439,7 @@ export default function Ads() {
             })()}
             <div className="mt-5 flex justify-end gap-2">
               <Button variant="subtle" onClick={() => setLaunching(false)}>Not now</Button>
-              <Button variant="accent" busy={acting} onClick={launch}>Spend {rupees(platform === "meta" ? Math.round(sel.daily_budget * 1.18) : sel.daily_budget)} a day</Button>
+              <Button variant="accent" busy={acting} disabled={platform === "meta" && !metaReady(ready)} onClick={launch}>Spend {rupees(platform === "meta" ? Math.round(sel.daily_budget * 1.18) : sel.daily_budget)} a day</Button>
             </div>
           </>
         )}
@@ -446,7 +457,7 @@ export default function Ads() {
         <ul className="divide-y divide-line">
           {(accounts || []).map((a) => (
             <li key={a.id}><button type="button" className="flex w-full items-center justify-between py-2.5 text-left text-sm hover:bg-surface-2" onClick={() => act(async () => {
-              await patch("/api/integrations/meta/meta", { meta: { ad_account_id: a.id } }); setAccounts(null); reloadInteg();
+              await patch("/api/integrations/meta/meta", { meta: { ad_account_id: a.id } }); setAccounts(null); reloadInteg(); if (launching) reloadReady();
             }, "Ad account chosen.")}><span className="text-strong">{a.name}</span><span className="text-xs text-muted">{a.id} · {a.currency}</span></button></li>
           ))}
           {accounts?.length === 0 && <li className="py-2 text-sm text-muted">No ad accounts on this Meta login.</li>}
@@ -457,12 +468,60 @@ export default function Ads() {
         <ul className="divide-y divide-line">
           {(fbPages || []).map((pg) => (
             <li key={pg.id}><button type="button" className="flex w-full items-center justify-between py-2.5 text-left text-sm hover:bg-surface-2" onClick={() => act(async () => {
-              await patch("/api/integrations/meta/meta", { meta: { page_id: pg.id, page_name: pg.name } }); setFbPages(null); reloadInteg();
+              await patch("/api/integrations/meta/meta", { meta: { page_id: pg.id, page_name: pg.name } }); setFbPages(null); reloadInteg(); if (launching) reloadReady();
             }, "Page chosen.")}><span className="text-strong">{pg.name}</span>{integ?.meta?.page_id === pg.id && <span className="text-xs text-muted">In use</span>}</button></li>
           ))}
           {fbPages?.length === 0 && <li className="py-2 text-sm text-muted">This Meta login has no Facebook pages. Make one for your business on Facebook first.</li>}
         </ul>
       </Modal>
     </>
+  );
+}
+
+const GST = 0.18;
+
+/** Launch can go ahead on Meta: logged in, an ad account and a page chosen. A missing card only nudges: prepaid UPI
+ *  balances can look unfunded to Meta's API, and Meta's own refusal is explained in plain words if it really is. */
+const metaReady = (r) => Boolean(r?.connected && r.ad_account && r.page);
+
+/** Ad spend, GST, AIMVA's fee and Meta's total, each on its own line (design.md 12.1, 13.8). */
+function Charges({ daily }) {
+  const gst = Math.round(daily * GST), total = daily + gst;
+  const row = (label, value, strong) => (
+    <div className={cx("flex justify-between gap-4 py-1.5", strong && "border-t border-line pt-2 font-semibold text-strong")}>
+      <dt>{label}</dt><dd className="tabular-nums">{value}</dd>
+    </div>
+  );
+  return (
+    <>
+      <dl className="mt-1 text-sm text-ink">
+        {row("Ad spend", `${rupees(daily)}/day`)}
+        {row("GST (18%)", `${rupees(gst)}/day`)}
+        {row("AIMVA fee", "Included in your plan")}
+        {row("Charged by Meta", `${rupees(total)}/day`, true)}
+      </dl>
+      <p className="mt-2 text-sm text-muted">Meta bills your own card or UPI, about <span className="tabular-nums">{rupees(total * 30)}</span> a month. Pause anytime.</p>
+    </>
+  );
+}
+
+/** Only what's still missing before Launch, each with the one button that fixes it. Nothing shows once all is set. */
+function MetaSteps({ ready, loading, busy, onConnect, onRecheck, onAccount, onPage }) {
+  if (loading && !ready) return <p className="mb-3 text-sm text-muted">Checking your Meta account…</p>;
+  if (!ready) return null;
+  const steps = !ready.connected
+    ? [["Connect your Meta account so the ad runs from it.", <Button key="c" size="sm" variant="accent" busy={busy} onClick={onConnect}>Connect Meta</Button>]]
+    : [
+        !ready.ad_account && ["Choose the ad account it runs from.", <Button key="a" size="sm" variant="subtle" onClick={onAccount}>Choose</Button>],
+        !ready.page && ["Choose the Facebook page it shows as.", <Button key="p" size="sm" variant="subtle" onClick={onPage}>Choose</Button>],
+        ready.payment === false && ["Meta shows no card or UPI on this account yet. Add one there, or go ahead if you use prepaid balance.", <span key="b" className="flex gap-2">
+          <a href={ready.billing_url} target="_blank" rel="noreferrer" className="btn-accent btn-sm">Add in Meta</a>
+          <Button size="sm" variant="subtle" onClick={onRecheck}>Done</Button></span>],
+      ].filter(Boolean);
+  if (!steps.length) return null;
+  return (
+    <ul className="mb-4 space-y-2 rounded-lg bg-surface-2 p-3 text-sm text-ink">
+      {steps.map(([text, action]) => <li key={text} className="flex items-center justify-between gap-3"><span>{text}</span>{action}</li>)}
+    </ul>
   );
 }

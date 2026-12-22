@@ -264,6 +264,22 @@ def meta_ad_accounts(user: User = Depends(current_user), db: Session = Depends(g
     return r.json().get("data", [])
 
 
+@router.get("/meta/ready")
+def meta_ready(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """What Launch still needs on Meta, so the owner finishes it inside the Launch step: the login, an ad account,
+    a Facebook page and a payment method (design.md 12.1). payment is None when Meta doesn't say."""
+    from .. import meta_ads
+    integ = get_integration(db, user.id, "meta")
+    token = oauth_access_token(db, user.id, "meta") if integ and integ.secret else None
+    meta = (integ.meta or {}) if integ else {}
+    out = {"connected": bool(token), "ad_account": meta.get("ad_account_id"), "page": meta.get("page_name") or meta.get("page_id"),
+           "payment": None, "billing_url": None}
+    if token and out["ad_account"]:
+        out["payment"] = meta_ads.has_payment(token, out["ad_account"])
+        out["billing_url"] = meta_ads.billing_url(out["ad_account"])
+    return out
+
+
 @router.post("/{cid}/publish")
 def publish(cid: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
     from ..workspaces import require_approved

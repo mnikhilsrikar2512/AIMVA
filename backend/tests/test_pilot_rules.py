@@ -108,3 +108,40 @@ def test_a_test_lead_is_not_the_first_lead_and_the_owner_can_flip_it(auth_client
     assert step() is False
     assert auth_client.patch(f"/api/leads/{l.id}", json={"is_test": False}).json()["is_test"] is False
     assert step() is True
+
+
+# Connect and payment inside Launch (design.md 12.1)
+
+def test_launch_asks_only_for_what_meta_still_needs(auth_client, db, mock_http):
+    r = auth_client.get("/api/campaigns/meta/ready").json()
+    assert r["connected"] is False and r["payment"] is None  # not connected: only "Connect Meta" shows
+
+    setup_owner(db)
+    route = mock_http.get(f"{GRAPH}/act_1").respond(json={"id": "act_1", "account_status": 1})
+    r = auth_client.get("/api/campaigns/meta/ready").json()
+    assert r["connected"] and r["ad_account"] == "act_1" and r["page"] == "PG1"
+    assert r["payment"] is False and r["billing_url"].endswith("asset_id=1")
+
+    route.respond(json={"id": "act_1", "account_status": 1, "funding_source": "123"})
+    assert auth_client.get("/api/campaigns/meta/ready").json()["payment"] is True
+
+    route.respond(status_code=500, json={"error": {"message": "down"}})
+    assert auth_client.get("/api/campaigns/meta/ready").json()["payment"] is None  # Meta silent: Launch not blocked
+
+
+def test_connect_meta_from_launch_comes_back_to_the_same_ad(auth_client, mock_http, monkeypatch):
+    from urllib.parse import parse_qs, urlparse
+    from app import page_setup
+    from app.config import settings
+    monkeypatch.setattr(settings, "meta_app_id", "mid")
+    monkeypatch.setattr(settings, "meta_app_secret", "msecret")
+    monkeypatch.setattr(page_setup, "queue", lambda *a, **k: None)
+    back = "/app/campaigns/meta?c=4&launch=1"
+    url = auth_client.get("/api/integrations/meta/connect", params={"back": back}).json()["url"]
+    state = parse_qs(urlparse(url).query)["state"][0]
+    g = settings.meta_graph
+    mock_http.post(f"{g}/oauth/access_token").respond(json={"access_token": "short"})
+    mock_http.get(f"{g}/oauth/access_token").respond(json={"access_token": "long"})
+    mock_http.get(f"{g}/me/adaccounts").respond(json={"data": []})
+    r = auth_client.get("/api/integrations/meta/callback", params={"code": "x", "state": state}, follow_redirects=False)
+    assert r.headers["location"] == f"{settings.frontend_url}{back}&connected=meta"

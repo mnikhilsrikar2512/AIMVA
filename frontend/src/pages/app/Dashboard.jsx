@@ -79,6 +79,7 @@ function H({ id, children, right }) {
  *  a specific status line, concrete decisions, this week with trends, the pipeline, and what is running. */
 function Today({ t, error, onRetry, isClient, greeting, hasPage, modules }) {
   const ov = useApi(isClient ? null : "/api/command/overview?days=7");
+  const metaAds = useApi(isClient ? null : "/api/campaigns?platform=meta", []);
   const navigate = useNavigate();
   const [paused, setPaused] = useState({});
   if (error && !t) return <LoadErrorBar what="today" onRetry={onRetry} className="max-w-3xl" />;
@@ -94,10 +95,14 @@ function Today({ t, error, onRetry, isClient, greeting, hasPage, modules }) {
   const fest = !isClient && t.festival ? t.festival : null;
   const festWhen = fest ? (fest.days === 0 ? "today" : `in ${plural(fest.days, "day")}`) : "";
   const decisions = [];
+  // Until a first Meta ad has gone out, posting the ready draft is Home's main action (design.md 13.2, owner 2026-12-22).
+  const metaList = metaAds.data || [];
+  const draft = !metaList.some((c) => c.external_id) && metaList.filter((c) => c.status === "draft").sort((a, b) => b.id - a.id)[0];
+  if (draft) decisions.push({ key: "post", tone: "attention", short: "Post your first ad" });
   if (w.count) decisions.push({ key: "reply", tone: "danger", short: `${plural(w.count, "person", "people")} waiting${oldest ? `, oldest ${plural(oldest, "day")}` : ""}` });
   if (!isClient) attention.slice(0, 2).forEach((c) => decisions.push({ key: `c${c.id}`, tone: "attention", c, short: `${c.name} needs a look` }));
   if (t.welcome_not_sent.count > 0 && !isClient) decisions.push({ key: "welcome", tone: "attention", short: `${plural(t.welcome_not_sent.count, "welcome")} not sent` });
-  if (fest) decisions.push({ key: "festival", tone: "attention", short: `${fest.name} ${festWhen}` });
+  if (fest && !draft) decisions.push({ key: "festival", tone: "attention", short: `${fest.name} ${festWhen}` });
   const shown = decisions.slice(0, 3);
   const urgent = shown.some((d) => d.tone === "danger");
   const tone = !shown.length ? "success" : urgent ? "danger" : "warm";
@@ -161,7 +166,13 @@ function Today({ t, error, onRetry, isClient, greeting, hasPage, modules }) {
           <p className={cx(card, "text-sm text-muted")}>Nothing needs you right now. New leads and ads that need a look show up here first.</p>
         ) : (
           <div className={cx("grid gap-3 sm:grid-cols-2", shown.length > 2 && "lg:grid-cols-3")}>
-            {shown.map((d) => d.key === "reply" ? (
+            {shown.map((d) => d.key === "post" ? (
+              <Task key="post" dot="bg-brand" title="Your ad is ready to post"
+                actions={<Act x={{ label: "Post my ad", to: `/app/campaigns/meta?id=${draft.id}&launch=1`, primary: true, icon: Megaphone }} />}>
+                <span className="font-medium text-ink">{draft.name}</span>. {inr(draft.daily_budget)} a day plus GST, on {(draft.targeting?.placements?.length ? draft.targeting.placements : ["facebook", "instagram"]).map((x) => x === "facebook" ? "Facebook" : "Instagram").join(" and ")}.
+                Nothing is spent until you press Spend.
+              </Task>
+            ) : d.key === "reply" ? (
               <Task key="reply" dot="bg-danger" title={`${plural(w.count, "person is", "people are")} waiting`}
                 actions={<>{!isClient && firstWaiting && <Act x={{ label: "Reply now", to: `/app/leads?lead=${firstWaiting.id}&reply=1`, primary: true, icon: MessageCircle }} />}
                   <Act x={{ label: "See all", to: "/app/leads" }} /></>}>
