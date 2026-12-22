@@ -471,7 +471,7 @@ function Team() {
 
       <details className="group">
         <summary className="cursor-pointer text-body-sm font-semibold text-strong">What each role can do</summary>
-        <div className="mt-3 overflow-x-auto">
+        <div className="mt-3 overflow-x-auto" tabIndex={0} role="region" aria-label="What each role can do">
           <table className="w-full min-w-[560px] text-body-sm">
             <thead><tr className="text-left text-muted"><th className="py-1.5 pr-3 font-semibold">Can do</th>{data.roles.map((r) => <th key={r.id} className="px-2 py-1.5 font-semibold">{r.label}</th>)}</tr></thead>
             <tbody className="divide-y divide-line">
@@ -756,7 +756,8 @@ function Overview({ me, onTab }) {
           <h2 className="text-body-sm font-semibold text-strong">What the team is doing <span className="font-normal text-muted">· last {o.days} days{overdue ? ` · ${overdue} overdue` : ""}</span></h2>
           <Button size="sm" variant="ghost" onClick={() => onTab("tasks", "all")}><ListChecks className="size-4" /> All tasks</Button>
         </div>
-        <div className="card overflow-x-auto px-4 sm:px-5">
+        {/* Wide tables scroll sideways on phones: reachable by keyboard (WCAG 2.1.1). */}
+        <div className="card overflow-x-auto px-4 sm:px-5" tabIndex={0} role="region" aria-label="What the team is doing">
           <table className="w-full min-w-[640px] text-body-sm">
             <thead><tr className="text-left text-xs text-muted">
               <th className="py-2.5 pr-3 font-semibold">Person</th><th className="px-2 font-semibold">Open tasks</th><th className="px-2 font-semibold">Done</th>
@@ -830,7 +831,7 @@ function Billing({ onOpen }) {
           <span className="text-xs text-muted">{subs.length} account{subs.length === 1 ? "" : "s"}</span>
         </div>
         {subs.length === 0 ? <p className="text-sm text-muted">No accounts with that status.</p> : (
-          <div className="card overflow-x-auto px-4 sm:px-5">
+          <div className="card overflow-x-auto px-4 sm:px-5" tabIndex={0} role="region" aria-label="Accounts">
             <table className="w-full min-w-[640px] text-body-sm">
               <thead><tr className="text-left text-xs text-muted">
                 <th className="py-2.5 pr-3 font-semibold">Customer</th><th className="px-2 font-semibold">Plan</th><th className="px-2 text-right font-semibold">Monthly</th>

@@ -21,7 +21,7 @@ function Loading() {
 function Mark() {
   return (
     <span className="flex items-center gap-2 font-display text-body-lg font-bold text-strong">
-      <span className="grid size-7 place-items-center rounded-lg bg-strong text-xs text-surface">A</span>
+      <span aria-hidden className="grid size-7 place-items-center rounded-lg bg-strong text-xs text-surface">A</span>
       AIMVA <span className="font-medium text-muted">Team</span>
     </span>
   );
@@ -49,7 +49,7 @@ function SignIn() {
     } finally { setBusy(false); }
   };
   return (
-    <div className="grid min-h-screen place-items-center px-4 py-10">
+    <main className="grid min-h-screen place-items-center px-4 py-10">
       <div className="w-full max-w-sm">
         <div className="mb-8"><Mark /></div>
         <h1 className="text-2xl font-bold">Sign in to the team app</h1>
@@ -62,7 +62,7 @@ function SignIn() {
         </form>
         <p className="mt-6 text-xs text-muted">First time? An owner adds your email on the Team tab. Create your account with that email in the AIMVA app, verify it, then sign in here. Forgot your password? Reset it in the AIMVA app.</p>
       </div>
-    </div>
+    </main>
   );
 }
 
@@ -87,7 +87,7 @@ function Shell() {
     <div className="min-h-screen">
       <header className="sticky top-0 z-30 border-b border-line bg-bg/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 sm:px-6">
-          <Link to="/" aria-label="AIMVA Team home"><Mark /></Link>
+          <Link to="/"><Mark /></Link>
           <nav aria-label="Team app" className="flex items-center gap-1">
             <NavLink to="/" end className={link}><ShieldCheck className="size-4" /> Console</NavLink>
             {canSeeQuality(user) && <NavLink to="/quality" className={link}><Gauge className="size-4" /> Quality and usage</NavLink>}
