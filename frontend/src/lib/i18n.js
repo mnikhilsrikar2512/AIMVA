@@ -52,7 +52,9 @@ const HI = {
   "Connect Meta": "Meta जोड़ें", "Choose the ad account it runs from.": "वह ऐड अकाउंट चुनें जिससे यह चलेगा।",
   "Choose the Facebook page it shows as.": "वह Facebook पेज चुनें जिसके नाम से यह दिखेगा।", Choose: "चुनें",
   "Meta shows no card or UPI on this account yet. Add one there, or go ahead if you use prepaid balance.": "इस अकाउंट पर Meta में अभी कोई कार्ड या UPI नहीं दिख रहा। वहाँ जोड़ें, या प्रीपेड बैलेंस हो तो आगे बढ़ें।",
-  "Add in Meta": "Meta में जोड़ें", Done: "हो गया", "Facebook and Instagram": "Facebook और Instagram", and: "और",
+  "Add in Meta": "Meta में जोड़ें", "Setting up your ad account on Meta…": "Meta पर आपका ऐड अकाउंट तैयार हो रहा है…",
+  "Check again": "फिर से देखें", "Accept in Meta": "Meta में स्वीकार करें",
+  "Accept Meta's lead ads terms for your page. It's one tap.": "अपने पेज के लिए Meta की लीड ऐड शर्तें स्वीकार करें। बस एक टैप।", Done: "हो गया", "Facebook and Instagram": "Facebook और Instagram", and: "और",
   "Connect {name} to launch": "लॉन्च के लिए {name} जोड़ें", "See results": "नतीजे देखें",
   // Settings
   "App screens in": "ऐप की भाषा", "Menus, Home, Leads and Launch follow this. Other screens are still English.": "मेनू, होम, लीड्स और लॉन्च इस भाषा में दिखेंगे। बाकी स्क्रीन अभी अंग्रेज़ी में हैं।",

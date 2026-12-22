@@ -706,9 +706,10 @@ def has_payment(token: str, account: str) -> Optional[bool]:
     return bool(a.get("funding_source") or (a.get("funding_source_details") or {}).get("type"))
 
 
-def billing_url(account: str) -> str:
-    """Meta's own page for adding a payment method to this ad account."""
-    return f"https://business.facebook.com/billing_hub/payment_settings/?asset_id={_act(account)[4:]}"
+def billing_url(account: str, business_id: str = "") -> str:
+    """Meta's own page for adding a payment method to this ad account (opened in the right business when known)."""
+    biz = f"&business_id={business_id}" if str(business_id or "").isdigit() else ""
+    return f"https://business.facebook.com/billing_hub/payment_settings/?asset_id={_act(account)[4:]}{biz}"
 
 
 def only_ad_account(token: str) -> Optional[dict]:

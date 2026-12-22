@@ -10,6 +10,30 @@ Connect button needs `META_APP_ID` / `META_APP_SECRET`. The token stays on the s
 Code: `backend/app/meta_ads.py` (publishing), `backend/app/meta_leads.py` (leads in), `backend/app/lead_quality.py`
 (outcomes out). Tests: `backend/tests/test_meta_ads.py` (every Meta call mocked).
 
+## One pop-up setup (Facebook Login for Business)
+
+With `META_LOGIN_CONFIG_ID` set, **Connect Meta** opens Facebook Login for Business instead of the ordinary login.
+In one Meta pop-up the owner picks or creates their business portfolio, Facebook Page and Instagram account. The code
+exchange returns a business integration system-user token (no `expires_in`): it never expires, so no 60-day
+reconnect and no reminder email. Right after, the `meta_setup` job (`backend/app/meta_setup.py`):
+
+1. reads the business (`/me?fields=client_business_id`); a blocked portfolio (`META_BLOCKED_BUSINESSES`, always
+   including Planorahub) is refused: the token is dropped and nothing is made or kept;
+2. forgets an ad account or Page from an older login that the new token can't reach;
+3. picks the one usable INR ad account, or makes one (`POST /{business}/adaccount`, INR, `META_TIMEZONE_ID`) and
+   gives the system user MANAGE/ADVERTISE/ANALYZE on it; several accounts leave the choice to the owner;
+4. picks the account's pixel or makes one (`/act_x/adspixels`) and saves it as `dataset_id` (Conversions API);
+5. queues `page_setup` for the only Page.
+
+The owner keeps two one-tap steps, shown inside Launch only while missing (`GET /api/campaigns/meta/ready`):
+payment method (`billing_url`, nudge only) and the Page's lead ads terms (`lead_terms`, `lead_terms_url`).
+
+Meta side, once: app owned by AIMVA's verified business portfolio; Facebook Login for Business → Configurations →
+Create, token type **System-user access token**, assets Pages + Ad accounts + Instagram accounts + Pixels, the same
+permissions as the ordinary login (ads_management, ads_read, business_management, leads_retrieval, pages_show_list,
+pages_manage_ads, pages_read_engagement, pages_manage_metadata, pages_manage_posts, instagram_basic,
+instagram_content_publish). App Review for them before non-testers can connect. Not live-tested yet.
+
 ## What Launch does on Meta
 
 | Step | Meta object | Notes |

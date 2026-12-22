@@ -513,13 +513,22 @@ function Charges({ daily }) {
 function MetaSteps({ ready, loading, busy, onConnect, onRecheck, onAccount, onPage }) {
   if (loading && !ready) return <p className="mb-3 text-sm text-muted">{tr("Checking your Meta account…")}</p>;
   if (!ready) return null;
+  if (ready.connected && ready.setting_up) return (
+    <p className="mb-3 flex items-center justify-between gap-3 text-sm text-muted">
+      <span>{tr("Setting up your ad account on Meta…")}</span>
+      <Button size="sm" variant="subtle" onClick={onRecheck}>{tr("Check again")}</Button>
+    </p>
+  );
   const steps = !ready.connected
-    ? [[tr("Connect your Meta account so the ad runs from it."), <Button key="c" size="sm" variant="accent" busy={busy} onClick={onConnect}>{tr("Connect Meta")}</Button>]]
+    ? [[ready.problem ? tr(ready.problem) : tr("Connect your Meta account so the ad runs from it."), <Button key="c" size="sm" variant="accent" busy={busy} onClick={onConnect}>{tr("Connect Meta")}</Button>]]
     : [
-        !ready.ad_account && [tr("Choose the ad account it runs from."), <Button key="a" size="sm" variant="subtle" onClick={onAccount}>{tr("Choose")}</Button>],
+        !ready.ad_account && [ready.problem ? tr(ready.problem) : tr("Choose the ad account it runs from."), <Button key="a" size="sm" variant="subtle" onClick={onAccount}>{tr("Choose")}</Button>],
         !ready.page && [tr("Choose the Facebook page it shows as."), <Button key="p" size="sm" variant="subtle" onClick={onPage}>{tr("Choose")}</Button>],
         ready.payment === false && [tr("Meta shows no card or UPI on this account yet. Add one there, or go ahead if you use prepaid balance."), <span key="b" className="flex gap-2">
           <a href={ready.billing_url} target="_blank" rel="noreferrer" className="btn-accent btn-sm">{tr("Add in Meta")}</a>
+          <Button size="sm" variant="subtle" onClick={onRecheck}>{tr("Done")}</Button></span>],
+        ready.lead_terms === false && [tr("Accept Meta's lead ads terms for your page. It's one tap."), <span key="t" className="flex gap-2">
+          <a href={ready.lead_terms_url} target="_blank" rel="noreferrer" className="btn-accent btn-sm">{tr("Accept in Meta")}</a>
           <Button size="sm" variant="subtle" onClick={onRecheck}>{tr("Done")}</Button></span>],
       ].filter(Boolean);
   if (!steps.length) return null;
