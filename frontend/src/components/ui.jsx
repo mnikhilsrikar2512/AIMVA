@@ -300,7 +300,8 @@ export function StatStrip({ children, className }) {
 
 export function Notice({ tone = "attention", icon: Icon, children, action }) {
   return (
-    <div className={cx("mb-6 flex flex-col gap-3 rounded-2xl border-0 px-5 py-3.5 text-sm sm:flex-row sm:items-center sm:justify-between", TONES[tone].chip)}>
+    <div role={tone === "danger" ? "alert" : undefined}
+      className={cx("mb-6 flex flex-col gap-3 rounded-2xl border-0 px-5 py-3.5 text-sm sm:flex-row sm:items-center sm:justify-between", TONES[tone].chip)}>
       <div className="flex items-start gap-2.5">
         {Icon && <Icon className="mt-0.5 size-4 shrink-0" />}
         <div>{children}</div>
