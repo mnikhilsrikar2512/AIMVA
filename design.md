@@ -209,7 +209,8 @@ Status key: **Built** = on main today. **Pilot** = needed for the 23 Dec pilot, 
 
 **Gap 2: the real cost wasn't shown before Launch.** Meta adds 18% GST: ₹500 a day is charged as ₹590.
 - Pilot rule, copy only (the one exception to the freeze, because hiding the charged amount breaks the trust rule in 13.4): the Launch confirmation shows "₹{budget}/day + 18% GST = ₹{budget × 1.18}/day charged by Meta. Pause anytime." **Built** in `Ads.jsx` (Meta only).
-- The same line goes in the pilot's WhatsApp confirmation to the owner. AIMVA sends no launch confirmation on WhatsApp today (only an email when an ad needs the owner), so during the pilot the team sends it by hand.
+- The same line reaches the owner after Launch: AIMVA sends an email and a phone notification with it (`alerts.on_launch`, job `meta_launched`). **Built.** AIMVA has no WhatsApp channel to the owner (it only writes to leads from the business's own number), so during the pilot the team sends the WhatsApp copy by hand.
+- The Launch button shows the charged amount too ("Spend ₹590 a day"), so the button and the line never disagree.
 - No separate GST lines or invoices until after the pilot.
 
 Gates outside the product: a verified AIMVA business portfolio owning the Meta app, the app in Live mode (Meta refuses creatives from a development-mode app), App Review for `ads_management` and `leads_retrieval`. Until then pilots join as app testers.
@@ -297,7 +298,7 @@ From the 2026-12-22 adoption review (`Design-Final.md`). That file was written o
 
 ### 13.8 Decisions recorded (owner, 2026-12-22)
 - Agency persona removed. Teams stay. No client switcher or agency approvals in the pilot.
-- Sign-up: the You / Business / Brand checklist stands over "3 questions max". Every step can be skipped, so a hurried owner reaches Home in about three answers. Drop-off per checklist step is to be measured; there is no tracking for it in the app yet, so during the pilot the team counts it from the setup records (`onboarding_answers.checklist`).
+- Sign-up: the You / Business / Brand checklist stands over "3 questions max". Every step can be skipped, so a hurried owner reaches Home in about three answers. Drop-off per checklist step is to be measured; each part's first finish or skip is now timed (`onboarding_answers.checklist_at`), and `backend/scripts/checklist_funnel.py` prints how many owners reached each part and the minutes it took. **Built.**
 - After the pilot (freeze): WhatsApp OTP sign-up, GST breakdown screens, sample mode, push alerts, Hindi app screens.
 - Platforms: Meta only for the pilot. Google and LinkedIn hidden. X out.
 
