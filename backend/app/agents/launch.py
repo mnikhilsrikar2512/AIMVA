@@ -154,7 +154,9 @@ def _hero(db: Session, user: User, body: LaunchIn) -> str:
     img = db.scalar(select(BrandAsset).where(BrandAsset.user_id == user.id, BrandAsset.kind == "image").order_by(BrandAsset.id.desc()))
     if img:
         return f"brand:{img.id}"
-    a = db.scalar(select(Asset).where(Asset.user_id == user.id, Asset.kind == "image", Asset.status == "done").order_by(Asset.id.desc()))
+    # not the Facebook cover or first posts AIMVA drew (app/page_kit.py): they carry words
+    a = db.scalar(select(Asset).where(Asset.user_id == user.id, Asset.kind == "image", Asset.status == "done", Asset.model != "aimva")
+                  .order_by(Asset.id.desc()))
     return f"asset:{a.id}" if a else ""
 
 
@@ -277,6 +279,8 @@ def run(db: Session, job_row: AgentJob) -> None:
                               *(["gallery"] if _gallery(body) else [])]}
         if not facts.get("headline") and name != facts["business"] and not name.endswith("…"):
             brief["headline"] = name  # the project / product name reads better than "Business: whole description"
+        from ..brand import primary_logo
+        brief["include_logo"] = bool(primary_logo(db, user.id))
         if kit and kit.colors:
             brief.update(primary=kit.colors[0], accent=(kit.colors[1] if len(kit.colors) > 1 else kit.colors[0]))
         if kit and kit.font_heading:
@@ -340,6 +344,19 @@ def run(db: Session, job_row: AgentJob) -> None:
                      detail=f"“{copy['headline']}”: tracked link to the page, leads land in Command Center.")
             result["next"].append({"title": "Review the ad and press Publish", "detail": "Ads never go live without you.",
                                    "link": f"/app/campaigns/{body.platforms[0]}"})
+
+        from .. import page_kit
+        try:
+            if page_kit.make(db, user):
+                job.step("Prepared your Facebook and Instagram pages", detail="A cover, first posts and the words for each, ready to use.")
+            first = next((a.url for a in page_kit.made(db, user) if a.params.get("size") == "1:1"), "")
+            for c in db.scalars(select(Campaign).where(Campaign.id.in_(result["campaign_ids"]))) if first else []:
+                if not (c.creative or {}).get("image_url"):
+                    c.creative = {**c.creative, "image_url": first}  # the ad starts with a picture in their own brand
+            db.commit()
+        except Exception:  # noqa: BLE001 - a picture that can't be drawn never fails the launch
+            page_kit.log.warning("page kit not made for %s", user.id, exc_info=True)
+            db.rollback()
 
         agent = _voice(db, user, playbook, facts.get("business", ""))
         if agent:

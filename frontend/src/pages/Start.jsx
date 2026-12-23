@@ -5,10 +5,11 @@
 // No entrance animation: the only motion is the progress line while real work runs.
 import { useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Check, Link2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, FileText, Link2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Logo } from "../components/Logo";
 import { Dropzone } from "../components/Dropzone";
+import { SetupPreview } from "../components/SetupPreview";
 import { Button, Field, cx } from "../components/ui";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "../components/shadcn/sheet";
 import { api, del, get, patch, post, put } from "../lib/api";
@@ -148,7 +149,7 @@ function Reveal({ start, setStart }) {
   const first = start.modules[0];
   const failed = job?.status === "failed";
   const siteId = job?.result?.site_id;
-  const where = [start.profile.area, start.profile.city].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(", ");
+  const where = [start.profile.area, start.profile.city].filter(Boolean).filter((v, i, a) => !a.some((w, k) => k < i && w.includes(v))).join(", ");
   const title = [start.profile.name, where].filter(Boolean).join(", ") || "Your workspace";
   const openFirst = () => {
     if (first?.key === "page") navigate(siteId ? `/app/pages?site=${siteId}` : "/app/pages", { replace: true });
@@ -163,6 +164,19 @@ function Reveal({ start, setStart }) {
     if (m.key === "campaigns" && start.modules.some((x) => x.key === "page")) return <span className="text-sm text-muted">After your page is live</span>;
     return <span className="text-sm text-muted">Ready when you are</span>;
   };
+  if (first?.key === "page" && start.job_id && !failed) return (
+    <div>
+      <div className="flex flex-wrap items-baseline justify-between gap-3">
+        <p className="text-sm text-muted">{title}</p>
+        <button type="button" className="text-sm font-medium text-brand hover:underline" onClick={() => setEditing(true)}>Edit details</button>
+      </div>
+      <h1 className="serif-moment mt-6 text-h1 leading-tight text-strong sm:text-display">Here's how you'll look</h1>
+      {running && <p className="mt-3 flex items-center gap-3 text-sm text-muted">Making it now <ProgressLine steps={job?.steps} running /></p>}
+      <SetupPreview busy={running} details={start.profile} />
+      <EditDetails open={editing} onClose={() => setEditing(false)} start={start}
+        onSaved={(p) => setStart((s) => ({ ...s, profile: { ...s.profile, ...p } }))} />
+    </div>
+  );
   return (
     <div>
       <div className="flex flex-wrap items-baseline justify-between gap-3">
@@ -247,6 +261,9 @@ function StartFlow() {
   const [idea, setIdea] = useState(saved?.idea || "");
   const [link, setLink] = useState(saved?.link || "");
   const [showLink, setShowLink] = useState(false);
+  const [files, setFiles] = useState(saved?.files || []);          // brochures: [{id, filename}]
+  const [reading, setReading] = useState(false);                   // a brochure is uploading
+  const picker = useRef(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [start, setStart] = useState(saved?.start || null);      // the /api/start reply
@@ -278,7 +295,7 @@ function StartFlow() {
   // Keep the place (and the words typed so far) so a closed tab comes back to it; leaving the summary ends setup.
   useEffect(() => {
     if (isNew || only) return;
-    if (idea || link || start || at !== steps[0]) saveSetup(user?.id, { at, idea, link, start, answers, marks, hasLogo, logoColors, colors });
+    if (idea || link || files.length || start || at !== steps[0]) saveSetup(user?.id, { at, idea, link, files, start, answers, marks, hasLogo, logoColors, colors });
   });
   useEffect(() => () => { if (!isNew && !only) clearSetup(user?.id); }, [isNew, only, user?.id]);
   // Brand starts from what the project already knows: its colours (setup, its trade) and any logo or photos.
@@ -332,17 +349,43 @@ function StartFlow() {
 
   const submit = async (e) => {
     e?.preventDefault();
-    if (!idea.trim() && !link.trim()) { field.current?.focus(); return; }
+    if (reading) return;
+    if (!idea.trim() && !link.trim() && !files.length) { field.current?.focus(); return; }
     setBusy(true);
     setError("");
     try {
-      const d = await post("/api/start", { idea: idea.trim(), link: link.trim(), hold: true });
+      const d = await post("/api/start", { idea: idea.trim(), link: link.trim(), reference_ids: files.map((f) => f.id), hold: true });
       setStart(d);
       const g = GAP_ORDER.filter((x) => d.gaps.includes(x)).slice(0, 2);
       setAnswers(g.includes("customer_languages") ? { customer_languages: d.profile.customer_languages || [] } : {});
       setUser({ ...user, industry: d.profile.industry || user.industry || "other" });  // set up: sign-ins now go to the app
       setAt(g[0] || (d.profile?.phone ? "logo" : "phone"));
     } catch (err) { setError(err.message); } finally { setBusy(false); }
+  };
+
+  const addBrochures = async (picked) => {
+    setReading(true);
+    setError("");
+    for (const file of picked.slice(0, 5 - files.length)) {
+      const form = new FormData();
+      form.append("file", file);
+      try {
+        const r = await api("/api/references", { method: "POST", form });
+        setFiles((x) => [...x, { id: r.id, filename: r.filename }]);
+      } catch (err) { toast.error(`${file.name}: ${err.message}`); }
+    }
+    setReading(false);
+  };
+  /** Yes or no to the logo read from their website or brochure. Yes needs nothing more, so it moves on. */
+  const answerFound = async (use) => {
+    setSaving(true);
+    try {
+      const r = await post("/api/brand/found-logo", { use });
+      setKit((k) => ({ ...k, found_logo: null, logos: r.asset ? [r.asset] : k.logos }));
+      if (r.suggested_colors?.length) { setLogoColors(r.suggested_colors.slice(0, 3)); setColors(r.suggested_colors.slice(0, 3)); }
+      if (use) { setHasLogo(true); await forward(); }
+    } catch (err) { toast.error(err.message); }
+    setSaving(false);
   };
 
   const uploadFiles = async (files, kind) => {
@@ -391,7 +434,7 @@ function StartFlow() {
       }
       return forward();
     }
-    if (at === "logo") return forward();
+    if (at === "logo") return kit?.found_logo && !skip ? undefined : forward();  // the found logo wants a yes or no
     if (at === "colors") {
       const chosen = colors || kit?.colors?.slice(0, 2);
       if (!skip && chosen?.length && kit) {
@@ -439,7 +482,7 @@ function StartFlow() {
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const title = { lang: t.youTitle, phone: t.phone, logo: t.logo, colors: t.colours, photos: t.photos }[at] || t[at];
+  const title = { lang: t.youTitle, phone: t.phone, logo: kit?.found_logo ? t.foundLogo : t.logo, colors: t.colours, photos: t.photos }[at] || t[at];
   const suggested = (kit?.colors || []).slice(0, 2);
   const chosen = colors || suggested;
   const sameColors = (a, b) => a.length > 0 && a.join() === b.join();
@@ -462,7 +505,7 @@ function StartFlow() {
           </span>
         )}
       </header>
-      <main className="mx-auto max-w-3xl px-4 pb-16 pt-[10vh] sm:px-8">
+      <main className={cx("mx-auto px-4", revealing ? "max-w-5xl" : "max-w-3xl", "pb-16 pt-[10vh] sm:px-8")}>
         {at === "idea" && (
           <form onSubmit={submit}>
             <h1 className="serif-moment text-h1 leading-tight text-strong sm:text-display">{t.idea}</h1>
@@ -471,14 +514,30 @@ function StartFlow() {
                 value={idea} onChange={(e) => setIdea(e.target.value)} maxLength={1000} autoFocus disabled={busy} aria-label="Your idea"
                 onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) submit(e); }}
                 placeholder={t.ideaPlaceholder} />
-              <div className="flex items-center gap-2 px-3 pb-3">
+              {files.length > 0 && (
+                <ul className="flex flex-wrap gap-2 px-3 pb-2">
+                  {files.map((f) => (
+                    <li key={f.id} className="flex min-w-0 max-w-full items-center gap-1.5 rounded-full bg-surface-2 py-1 pl-3 pr-1.5 text-sm text-ink">
+                      <FileText className="size-4 shrink-0" /><span className="truncate">{f.filename}</span>
+                      <button type="button" aria-label={`Remove ${f.filename}`} disabled={busy} onClick={() => setFiles((x) => x.filter((y) => y.id !== f.id))}
+                        className="grid size-6 place-items-center rounded-full text-muted hover:text-danger"><X className="size-3.5" /></button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="flex flex-wrap items-center gap-2 px-3 pb-3">
+                {files.length < 5 && (
+                  <button type="button" className="btn-subtle btn-sm" onClick={() => picker.current?.click()} disabled={busy || reading}><FileText className="size-4" /> {reading ? t.addingFile : t.addFile}</button>
+                )}
+                <input ref={picker} type="file" hidden multiple accept=".pdf,.docx,image/png,image/jpeg,image/webp" aria-label={t.addFile}
+                  onChange={(e) => { const picked = [...e.target.files]; e.target.value = ""; addBrochures(picked); }} />
                 {showLink ? (
-                  <input className="input h-9 flex-1" value={link} onChange={(e) => setLink(e.target.value)} maxLength={500} disabled={busy} autoFocus
+                  <input className="input h-9 min-w-40 flex-1" value={link} onChange={(e) => setLink(e.target.value)} maxLength={500} disabled={busy} autoFocus
                     placeholder="yourwebsite.com or instagram.com/yourpage" aria-label="Website or Instagram link" inputMode="url" />
                 ) : (
                   <button type="button" className="btn-subtle btn-sm" onClick={() => setShowLink(true)}><Link2 className="size-4" /> {t.addLink}</button>
                 )}
-                <Button type="submit" variant="accent" className="ml-auto w-10 px-0" disabled={busy || (!idea.trim() && !link.trim())} aria-label="Continue">
+                <Button type="submit" variant="accent" className="ml-auto w-10 px-0" disabled={busy || reading || (!idea.trim() && !link.trim() && !files.length)} aria-label="Continue">
                   <ArrowRight className="size-4" />
                 </Button>
               </div>
@@ -526,6 +585,17 @@ function StartFlow() {
                 </div>
               )}
               {at === "logo" && (
+                kit?.found_logo ? (
+                <div className="space-y-5">
+                  <div className="grid h-32 w-56 place-items-center rounded-2xl bg-surface p-4 ring-1 ring-line">
+                    <img src={kit.found_logo.url} alt={t.foundLogo} className="max-h-full max-w-full object-contain" />
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Pill onClick={() => answerFound(true)} disabled={saving}>{t.yes}</Pill>
+                    <Pill onClick={() => answerFound(false)} disabled={saving}>{t.no}</Pill>
+                  </div>
+                </div>
+                ) : (
                 <div className="space-y-4">
                   <YesNo value={hasLogo} onChange={setHasLogo} t={t} />
                   {hasLogo && (kit?.logos?.length ? (
@@ -543,6 +613,7 @@ function StartFlow() {
                     <div className="max-w-md"><Dropzone busy={uploading === "logo"} label={t.logoDrop} hint={t.fileHint} multiple={false} onFiles={(f) => uploadFiles(f.slice(0, 1), "logo")} /></div>
                   ))}
                 </div>
+                )
               )}
               {at === "colors" && (
                 <div className="space-y-4">
@@ -596,7 +667,7 @@ function StartFlow() {
                 {at === "lang" || at === "logo" || at === "colors" || at === "photos"
                   ? <button type="button" className="btn-subtle" onClick={skipPart} disabled={saving || !!uploading}>{t.skipPart}</button>
                   : <button type="button" className="btn-subtle" onClick={() => next(true)} disabled={saving}>{t.skip}</button>}
-                <Button busy={saving} disabled={!!uploading} onClick={() => next()}>{t.continue} <ArrowRight className="size-4" /></Button>
+                {!(at === "logo" && kit?.found_logo) && <Button busy={saving} disabled={!!uploading} onClick={() => next()}>{t.continue} <ArrowRight className="size-4" /></Button>}
               </span>
             </div>
             {firstOfPart && <p className="mt-4 text-right text-xs text-muted">{t.later}</p>}

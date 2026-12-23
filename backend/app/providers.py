@@ -159,7 +159,7 @@ def _request(method: str, url: str, provider: str, **kw) -> httpx.Response:
     return r
 
 
-def download(url: str, limit: int, provider: str = "the provider") -> bytes:
+def download(url: str, limit: int, provider: str = "the provider", timeout: float = 180) -> bytes:
     """Fetch generated media with a hard size cap. Every redirect hop is re-checked with safe_url,
     so a provider can't bounce the server into its own private network."""
     for _ in range(4):
@@ -168,7 +168,7 @@ def download(url: str, limit: int, provider: str = "the provider") -> bytes:
         except ProviderError:
             raise ProviderError(f"{provider} returned a file link that isn't allowed.", 502)
         try:
-            with httpx.stream("GET", url, timeout=180, follow_redirects=False) as r:
+            with httpx.stream("GET", url, timeout=timeout, follow_redirects=False) as r:
                 if r.is_redirect:
                     url = str(r.next_request.url) if r.next_request else ""
                     continue
