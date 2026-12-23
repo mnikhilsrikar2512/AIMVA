@@ -41,6 +41,7 @@ FIT = {
     "education": ("clean", "aurora", "soft", "bold"),
     "saas": ("clean", "glass", "aurora", "bold", "flat"),
     "services": ("clean", "classic", "editorial", "soft"),
+    "fitness": ("bold", "clean", "aurora", "flat"),
     "retail": ("bold", "soft", "aurora", "clean", "flat", "retro"),
     "default": ("clean", "glass", "soft", "editorial", "aurora", "bold", "classic", "flat"),
 }
@@ -103,7 +104,8 @@ def pick(db: Session, playbook: str, rng: Optional[random.Random] = None) -> str
 
 # ---- the looks themselves --------------------------------------------------------------------------------------
 # Selectors cover our templates and AI-written pages alike (the same families the motion kit uses).
-_CARDS = ".f,.card,.plan,.t-feat,.hl,[class*=card],[class*=feature],[class*=service],[class*=tile],[class*=testimonial],[class*=review]"
+# "tiles" and "cards" are the rows around them: a look on those turned the whole section dark and hid its heading.
+_CARDS = ".f,.card,.plan,.t-feat,.hl,[class*=card]:not([class*=cards]),[class*=feature],[class*=service]:not(section),[class*=tile]:not([class*=tiles]),[class*=testimonial],[class*=review]"
 _BTNS = "a.btn,.btn,button:not([class*=close]):not([aria-label]),[type=submit],a[class*=button],a[class*=cta]"
 _FORM = "form[data-aimva-lead]"
 _FIELDS = "input:not([type=hidden]):not([type=checkbox]):not([type=radio]),textarea,select"

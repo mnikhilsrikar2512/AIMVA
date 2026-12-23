@@ -8,14 +8,28 @@ import re
 
 # What an owner taps when the message doesn't say what the business is. Keys are also the default photo sets.
 TRADES = {"beauty": "Salon or beauty parlour", "food": "Food, tiffins or restaurant", "bakery": "Cakes and bakery",
-          "fashion": "Clothes, sarees or tailoring", "education": "Tuition or classes", "clinic": "Clinic or health",
+          "fashion": "Clothes, sarees or tailoring", "shop": "Shop or grocery", "education": "Tuition or classes", "clinic": "Clinic or health",
           "fitness": "Gym or yoga", "repairs": "Repairs and home services", "realestate": "Property", "other": "Something else"}
-CTA = {"food": "Order now", "bakery": "Order now", "fashion": "Visit us", "education": "Join now", "realestate": "Enquire now",
+CTA = {"food": "Order now", "bakery": "Order now", "fashion": "Visit us", "shop": "Visit us", "education": "Join now", "realestate": "Enquire now",
        "repairs": "Call now", "other": "Contact us"}
 # Brand colours to start from, per trade, for an owner with no logo or colours yet (main, then accent).
-COLOURS = {"beauty": ["#9d2463", "#f2b8a0"], "food": ["#7a1f2b", "#f2a900"], "bakery": ["#8a3b52", "#f4b6a6"], "fashion": ["#6b1f4f", "#d4a017"],
+COLOURS = {"shop": ["#2f5d2a", "#ffc83d"], "beauty": ["#9d2463", "#f2b8a0"], "food": ["#7a1f2b", "#f2a900"], "bakery": ["#8a3b52", "#f4b6a6"], "fashion": ["#6b1f4f", "#d4a017"],
            "education": ["#1f2e78", "#ffd84d"], "clinic": ["#0f6f68", "#f4a65d"], "fitness": ["#1b1f2a", "#ff5a36"],
            "repairs": ["#123c69", "#ff9f1c"], "realestate": ["#1f4d3a", "#d9a441"], "other": ["#1e3a8a", "#f59e0b"]}
+# Other pairs for the same trade: with only one, every salon that signs up would be the same pink.
+COLOURS_MORE = {"shop": [["#7a2e0e", "#ffc857"], ["#1d4e89", "#ffb703"]], "beauty": [["#1f3b2d", "#e6c3b8"], ["#5b2a6e", "#f0c27b"]], "food": [["#2f5d2a", "#ffc83d"], ["#9a3412", "#fcd34d"]],
+                "bakery": [["#5a3a2e", "#f6c89f"], ["#2f6b62", "#f9c6cf"]], "fashion": [["#0f4c5c", "#e8b04a"], ["#7a1f2b", "#d9b38c"]],
+                "education": [["#0f5257", "#ffb703"], ["#5a2a83", "#ffd166"]], "clinic": [["#1d4e89", "#7fd1c7"], ["#3b6e4f", "#f2c14e"]],
+                "fitness": [["#14213d", "#fca311"], ["#0b3954", "#ff6b35"]], "repairs": [["#1f2937", "#fbbf24"], ["#0b5563", "#ff7a45"]],
+                "realestate": [["#14213d", "#c9a24a"], ["#5a3825", "#e0b074"]], "other": [["#0f766e", "#fbbf24"], ["#7c2d12", "#fdba74"]]}
+
+
+def colours(trade: str, seed: int) -> list:
+    """This business's starting colours: always the same for one owner, so the page, cover and posts match."""
+    pairs = [COLOURS[trade], *COLOURS_MORE.get(trade, [])] if trade in COLOURS else []
+    return pairs[seed % len(pairs)] if pairs else []
+
+
 # The fixed words on the pictures, in the script the owner wrote in.
 CARD = {"Telugu": ("మేము చేసేవి", "కాల్ లేదా WhatsApp చేయండి"), "Devanagari": ("हम क्या करते हैं", "कॉल या WhatsApp करें"),
         "Tamil": ("நாங்கள் செய்பவை", "அழைக்கவும் அல்லது WhatsApp செய்யவும்")}
@@ -39,19 +53,19 @@ RULES = [
     ("food", r"pickle|a?cha+r\b|pacchadi|अचार|పచ్చడి", "Homemade Pickles", "Homemade pickles made to order", ("Homemade taste, every meal", "Order homemade pickles"), "Mango pickle, Lemon pickle, Mixed pickle, Garlic pickle"),
     ("food", r"tiff?in|idl[iy]|dosa", "Tiffin Centre", "Fresh idli, dosa and South Indian tiffins", ("Hot tiffins, made fresh", "Idli and dosa near you"), "Idli, Dosa, Vada, Puri, Upma"),
     ("food", r"restaurant|biryani|cater|\bfood|dhaba|cafe|hotel|mess\b|sweets", "Food and Catering", "Fresh food for every meal", ("Good food, made fresh", "Order your next meal"), "Dine in, Takeaway, Home delivery, Party orders"),
-    ("other", r"kir[ai]+na|grocer|general store|provision|super ?market", "Grocery Store", "Groceries and daily needs", ("Daily needs, near you", "Groceries for your home"), "Rice and dal, Oils, Snacks, Household items, Home delivery"),
+    ("shop", r"kir[ai]+na|grocer|general store|provision|super ?market", "Grocery Store", "Groceries and daily needs", ("Daily needs, near you", "Groceries for your home"), "Rice and dal, Oils, Snacks, Household items, Home delivery"),
     ("fashion", r"sar[ei]+s?\b|चीर|साड़|చీర", "Saree Shop", "Sarees for every occasion", ("Sarees for every occasion", "Find your next saree"), "Silk sarees, Cotton sarees, Wedding sarees, Daily wear sarees"),
     ("fashion", r"cloth|tailor|boutique|dress|kurti|fashion|stitch", "Clothing and Tailoring", "Clothes and tailoring", ("Clothes for every occasion", "Find your next outfit"), "Readymade clothes, Sarees, Tailoring, Alterations, Blouse stitching"),
     ("realestate", r"\bflats?\b|apartment|plots?\b|villa|real ?estate|property|2 ?bhk|3 ?bhk", "Property Sales", "Homes and property for sale", ("Looking for a new home?", "See homes for sale"), "Flats, Plots, Villas, Site visits"),
     ("clinic", r"clinic|doctor|hospital|physio|health", "Health Clinic", "Clinic and health care", ("Care for your family", "Book a clinic visit"), "Consultation, Check-up, Follow-up visits"),
 ]
 # What to type in Facebook's and Instagram's category box: a word to search by, and the owner taps the closest match.
-CATEGORY = {"beauty": "Beauty salon", "food": "Restaurant", "bakery": "Bakery", "fashion": "Clothing store", "education": "Tutor", "clinic": "Medical",
+CATEGORY = {"beauty": "Beauty salon", "food": "Restaurant", "bakery": "Bakery", "fashion": "Clothing store", "shop": "Shopping", "education": "Tutor", "clinic": "Medical",
             "fitness": "Gym", "repairs": "Home improvement", "realestate": "Real estate"}
 _CATEGORY = [(r"dent|teeth", "Dentist"), (r"plumb|pipe", "Plumbing"), (r"electrician|wiring", "Electrician"), (r"yoga", "Yoga studio"),
              (r"grocer|kirana|daily needs", "Grocery store"), (r"mehndi|henna", "Beauty"), (r"tailor", "Tailor")]
 INDUSTRY = {"beauty": "beauty", "education": "education", "clinic": "healthcare", "realestate": "real_estate",
-            "repairs": "services", "fitness": "services", "fashion": "retail"}
+            "repairs": "services", "fitness": "services", "fashion": "retail", "shop": "retail"}
 
 ASK = """A small business owner in India typed this about their business. It may be misspelt, half a sentence, or in Hindi, \
 Telugu, Tamil or a mix written in English letters: {idea}

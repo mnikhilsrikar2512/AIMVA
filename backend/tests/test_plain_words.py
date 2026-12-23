@@ -33,7 +33,7 @@ def test_a_number_the_owner_never_typed_is_refused():
     ("pipe leakge bathroom fiting work im doing 15 yrs", "repairs", "Plumbing, leak repair and bathroom fitting"),
     ("mehandi design for marrage functions", "beauty", "Mehndi designs for weddings and functions"),
     ("dant ka clinic hai ameerpet mein", "clinic", "Dental care for the whole family"),
-    ("kirana shop home delivry free", "other", "Groceries and daily needs"),
+    ("kirana shop home delivry free", "shop", "Groceries and daily needs"),
     ("घर का बना अचार बेचती हूँ", "food", "घर का बना अचार बेचती हूँ"),
     ("మా షాప్ లో చీరలు అమ్ముతాం", "fashion", "మా షాప్ లో చీరలు అమ్ముతాం"),
     ("Hair salon in Madhapur", "beauty", "Hair salon in Madhapur"),

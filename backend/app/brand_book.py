@@ -102,8 +102,8 @@ def build(db: Session, ws: User) -> dict:
     if not colors:
         colors = list(theirs["colors"]) or ([seen["primary"]] if seen.get("primary") else [])
     if not colors and profile.get("trade"):
-        from .plain_words import COLOURS
-        colors = COLOURS.get(profile["trade"], [])
+        from .plain_words import colours
+        colors = colours(profile["trade"], ws.id)
     # No kit and no page yet: the colours and fonts proven for this kind of business, the same default new pages use.
     fit = None
     if not colors or not brief.get("font_heading"):
