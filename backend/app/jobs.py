@@ -34,6 +34,7 @@ HANDLERS = {
     "booking_remind": "app.booking:remind",
     "booking_call": "app.booking:ai_call",
     "call_retry": "app.routers.voice:retry_call",
+    "call_handoff": "app.alerts:on_call_handoff",
     "review_ask": "app.reviews:ask",
     "social_post": "app.social:run",
     "page_setup": "app.page_setup:run",

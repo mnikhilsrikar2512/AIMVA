@@ -567,7 +567,8 @@ def publish(c: Campaign, acct: Account, load: Optional[Callable] = None, video_w
             save()
     if dest == "form":
         lf = c.lead_form or {}
-        step("form_id", _sig(lf.get("fields"), lf.get("privacy_url"), lf.get("thank_you"), lf.get("higher_intent"), link),
+        step("form_id", _sig(lf.get("fields"), lf.get("privacy_url"), lf.get("thank_you"), lf.get("higher_intent"),
+                             lf.get("call_back"), link),
              lambda: {"form_id": _form(c, acct, link)})
 
     objective = {"form": "OUTCOME_LEADS", "whatsapp": "OUTCOME_ENGAGEMENT", "page": "OUTCOME_TRAFFIC"}[dest]
