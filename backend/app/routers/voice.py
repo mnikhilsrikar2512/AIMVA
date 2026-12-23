@@ -776,8 +776,12 @@ def _finish(db: Session, user_id: int, call: Call, bg: Optional[BackgroundTasks]
         bg.add_task(call_notes.write_later, call.id)  # after the lead and booking below, so the lead gets the notes
     if call.channel == "browser":  # a practice call only shows how the assistant talks: never a lead or a booking
         return
-    if call.answers and call.lead_id is None and call_notes._talked(call):  # pre-filled answers alone aren't a lead
+    wants_person = call.status == "handoff"
+    if (call.answers or wants_person) and call.lead_id is None and call_notes._talked(call):  # pre-filled answers alone aren't a lead
         _make_lead(db, user_id, call, bg)
+    if wants_person and call.lead_id:  # a job, so the caller doesn't wait on the line while the email goes out
+        from .. import jobs
+        jobs.start(bg, db, "call_handoff", {"call_id": call.id}, user_id=user_id, key=f"call_handoff:{call.id}", max_attempts=2)
     if call.answers and call.status == "completed":
         try:
             _book_from_call(db, user_id, call)

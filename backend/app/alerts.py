@@ -164,8 +164,28 @@ def on_launch(campaign_id: int) -> None:
         db.close()
 
 
-def on_handoff(db: Session, lead: Lead, said: str) -> bool:
-    """A lead asked to talk to a person: AIMVA stopped auto-replying to them, so tell the owner straight away.
+def on_call_handoff(call_id: int) -> None:
+    """Job (queued when a phone call ends with the caller needing a person): tell the owner straight away."""
+    from .db import SessionLocal
+    from .models import Call, VoiceAgent
+    db = SessionLocal()
+    try:
+        c = db.get(Call, call_id)
+        lead = db.get(Lead, c.lead_id) if c and c.lead_id else None
+        if not lead:
+            return
+        agent = db.get(VoiceAgent, c.agent_id) if c.agent_id else None
+        said = next((t.get("text") or "" for t in reversed(c.transcript or []) if t.get("role") == "user"), "")
+        on_handoff(db, lead, said, where="on a call", then=(
+            f"The assistant tried to put them through to {agent.handoff_number}. If you didn't speak, please ring them."
+            if agent and agent.handoff_number else "The assistant said your team will ring them back."))
+    finally:
+        db.close()
+
+
+def on_handoff(db: Session, lead: Lead, said: str, where: str = "on WhatsApp",
+               then: str = "AIMVA has stopped auto-replying to them for 24 hours.") -> bool:
+    """A lead asked to talk to a person, on WhatsApp or on a call: tell the owner straight away. `then` is what AIMVA did.
     Not rate limited like new-lead alerts: these are rare and someone is waiting. True when an email went out."""
     owner = db.get(User, lead.user_id)
     s = setting(db, lead.user_id, "lead_alerts")
@@ -180,12 +200,14 @@ def on_handoff(db: Session, lead: Lead, said: str) -> bool:
     open_url = f"{settings.frontend_url}/app/leads?lead={lead.id}&reply=1"
     wa = wa_link(lead.phone, "")
     text = "\n".join(x for x in [
-        f"{who} asked to talk to a person on WhatsApp, so AIMVA has stopped auto-replying to them for 24 hours.", "",
+        f"{who} asked to talk to a person {where}. {then}", "",
+        f"Phone: {lead.phone}" if lead.phone else None,
         f"“{said[:400]}”", f"In your language: {shown}" if shown else None, "", f"Reply on WhatsApp: {wa}" if wa else "", f"Open in AIMVA: {open_url}"] if x is not None)
-    html = (f"<p style='font-size:16px'><b>{escape(who)}</b> asked to talk to a person on WhatsApp.</p>"
+    html = (f"<p style='font-size:16px'><b>{escape(who)}</b> asked to talk to a person {escape(where)}.</p>"
+            + (f"<p style='color:#555'>{escape(lead.phone)}</p>" if lead.phone else "") +
             f"<blockquote style='margin:0 0 12px;padding:8px 12px;border-left:3px solid #f4a21c;color:#333'>{escape(said[:400])}"
             + (f"<br><span style='color:#555'>{escape(shown)}</span>" if shown else "") + "</blockquote>"
-            "<p style='color:#555'>AIMVA has stopped auto-replying to them for 24 hours.</p>"
+            f"<p style='color:#555'>{escape(then)}</p>"
             f"<a href='{escape(open_url)}' style='display:inline-block;padding:10px 16px;border-radius:8px;text-decoration:none;"
             "font-weight:600;background:#0f2b2d;color:#fff'>Open in AIMVA</a>")
     return bool(send_email(owner.email, f"{who} wants to talk to you", text, html))

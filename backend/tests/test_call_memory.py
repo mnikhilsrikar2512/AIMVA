@@ -203,3 +203,37 @@ def test_no_assistant_still_texts_back_straight_away(auth_client, client, db):
     missed_text_on(db)
     r = tw_post(client, incoming_path(auth_client), data={"From": "+919866666666"})
     assert "missed your call" in r.text and "<Hangup/>" in r.text
+
+
+# ---- a caller who wants a person: the owner hears about it straight away ---------------------------------------------
+def handed_over(auth_client, client, monkeypatch, sender, sid, **agent):
+    mails = []
+    monkeypatch.setattr("app.alerts.send_email", lambda to, subject, text, html: mails.append((subject, text)) or True)
+    auth_client.post("/api/integrations/twilio/key", json=TWILIO)
+    new_agent(auth_client, **agent)
+    tw_post(client, incoming_path(auth_client), data={"From": sender, "CallSid": sid})
+    return mails
+
+
+def test_asking_for_a_person_on_a_call_alerts_the_owner_once(auth_client, client, db, monkeypatch):
+    lead = add_lead(db)
+    mails = handed_over(auth_client, client, monkeypatch, lead.phone, "CA20")
+    c = last_call(db)
+    tw_post(client, f"/api/public/voice/twilio/{c.id}/turn", data={"SpeechResult": "Can I talk to a real person please"})
+    tw_post(client, incoming_path(auth_client) + "/status", data={"From": lead.phone, "CallSid": "CA20", "CallStatus": "completed",
+                                                                  "CallDuration": "20"})
+    assert last_call(db).status == "handoff"
+    [(subject, text)] = [m for m in mails if "wants to talk to you" in m[0]]
+    assert subject.startswith("Ravi Kumar") and "real person please" in text
+    assert "on a call" in text and "ring them back" in text and "auto-replying" not in text
+
+
+def test_an_unknown_caller_who_wants_a_person_is_kept_as_a_lead(auth_client, client, db, monkeypatch):
+    mails = handed_over(auth_client, client, monkeypatch, "+919844444444", "CA21", handoff_number="+919800000001",
+                        call_types={"inbound": {"questions": ["How can I help you today?"]}})
+    c = last_call(db)
+    assert not c.answers
+    tw_post(client, f"/api/public/voice/twilio/{c.id}/turn", data={"SpeechResult": "Can I talk to a real person please"})
+    lead = db.get(Lead, last_call(db).lead_id)
+    assert lead.phone == "+919844444444" and lead.source == "voice"
+    assert any("wants to talk to you" in s and "+919800000001" in t for s, t in mails)

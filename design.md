@@ -198,7 +198,7 @@ Status key: **Built** = on main today. **Pilot** = needed for the 23 Dec pilot, 
 | 7D. Instant form: higher intent, name + phone + 1 question, thank-you screen | AIMVA drafts | `higher_intent`, thank-you text, privacy link. Click-to-WhatsApp is an alternative destination. | Built |
 | 8. Publish | **Owner only** | The owner's Launch switches the paused campaign on. Status synced every 30 minutes; rejection shown in plain words. | Built; auto-rewrite after rejection is After |
 | 9. Test lead before spend | **AIMVA team only** during the pilot | Lead Ads Testing Tool fires a real webhook. Its lead is marked Test (`leads.is_test`) and never counted. | Built, see 12.1a |
-| 10. First real lead, follow-up, CAPI | Owner calls; AIMVA alerts | WhatsApp welcome in the lead's language, owner alert, Won / Qualified / Junk sent back through Conversions API once a dataset id is set. | Built; dataset id is Pilot (owner) |
+| 10. First real lead, follow-up, CAPI | Owner calls; AIMVA alerts | WhatsApp welcome in the lead's language, owner alert, Won / Qualified / Junk sent back through Conversions API once a dataset id is set. A caller who asks the call assistant for a person is emailed and pushed to the owner like a WhatsApp handover. | Built; dataset id is Pilot (owner) |
 
 ### 12.1a Pilot rules for the two Meta gaps (owner, 2026-12-22)
 
