@@ -45,6 +45,11 @@ RULES = [
     ("realestate", r"\bflats?\b|apartment|plots?\b|villa|real ?estate|property|2 ?bhk|3 ?bhk", "Property Sales", "Homes and property for sale", ("Looking for a new home?", "See homes for sale"), "Flats, Plots, Villas, Site visits"),
     ("clinic", r"clinic|doctor|hospital|physio|health", "Health Clinic", "Clinic and health care", ("Care for your family", "Book a clinic visit"), "Consultation, Check-up, Follow-up visits"),
 ]
+# What to type in Facebook's and Instagram's category box: a word to search by, and the owner taps the closest match.
+CATEGORY = {"beauty": "Beauty salon", "food": "Restaurant", "bakery": "Bakery", "fashion": "Clothing store", "education": "Tutor", "clinic": "Medical",
+            "fitness": "Gym", "repairs": "Home improvement", "realestate": "Real estate"}
+_CATEGORY = [(r"dent|teeth", "Dentist"), (r"plumb|pipe", "Plumbing"), (r"electrician|wiring", "Electrician"), (r"yoga", "Yoga studio"),
+             (r"grocer|kirana|daily needs", "Grocery store"), (r"mehndi|henna", "Beauty"), (r"tailor", "Tailor")]
 INDUSTRY = {"beauty": "beauty", "education": "education", "clinic": "healthcare", "realestate": "real_estate",
             "repairs": "services", "fitness": "services", "fashion": "retail"}
 
@@ -57,7 +62,7 @@ Indian script: then write those five in that same language and script.
 "trade": one of {trades},
 "offer": what they offer, as one natural phrase a customer would read, 4 to 14 words, no full stop, starting with a capital. Fix spelling and grammar. Name the place only if it is not already clear \
 from a city or area, which is shown separately. Keep every \
-real detail they gave (who it is for, place, offer, price). Never add a claim, number, price or discount they didn't give,
+real detail they gave (who it is for, place, offer, price). Never add a claim, number, price or discount they didn't give, nor praise they didn't use (quality, best, complete, exclusive, delicious),
 "label": 2 to 4 word plain description usable where a business name goes, like "Ladies Home Parlour",
 "names": 3 short, tasteful business names they could choose, fitting the trade and Indian customers, no famous brands,
 "said": services or products they themselves named, corrected, 1 to 4 words each, else [],
@@ -84,6 +89,10 @@ def cap(text: str) -> str:
 def tidy_name(name: str) -> str:
     """"sri balaji tiffins" -> "Sri Balaji Tiffins". A name with any capital is already how they want it."""
     return " ".join(cap(w) for w in name.split()) if name == name.lower() else name
+
+
+def category(trade: str, words: str) -> str:
+    return next((c for pat, c in _CATEGORY if re.search(pat, words, re.I)), CATEGORY.get(trade, "Local business"))
 
 
 def by_rules(idea: str) -> dict:

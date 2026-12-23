@@ -89,3 +89,8 @@ def test_the_first_ad_reads_naturally_without_the_ai(auth_client, idea, name, ba
     copy = got["ad"]["creative"]
     assert not [b for b in banned if b in copy["headline"] + copy["text"]]
     assert got["handle"]
+
+
+def test_the_guide_names_a_category_to_choose():
+    assert P.category("clinic", "Dental care for the whole family") == "Dentist" and P.category("clinic", "Physio at home") == "Medical"
+    assert P.category("other", "Groceries and daily needs") == "Grocery store" and P.category("", "") == "Local business"

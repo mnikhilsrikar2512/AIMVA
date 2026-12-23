@@ -230,6 +230,7 @@ def preview(db: Session, user: User) -> dict:
     """Everything the end of sign-up shows: how the Facebook Page and Instagram profile can look, and the first ad."""
     from .brand import primary_logo
     from .page_setup import _website, about_text
+    from .plain_words import category
     from .presence import get as site_read
     from .services import get_integration
     f, logo, kit = _facts(db, user), primary_logo(db, user.id), made(db, user)
@@ -241,7 +242,7 @@ def preview(db: Session, user: User) -> dict:
     return {"face": face, "name": f["name"], "about": about_text(user), "phone": f["phone"], "website": _website(db, user),
             "logo": f"/api/files/{logo.path}" if logo else "", "colors": f["colors"][:2], "bio": bio(f),
             "handle": theirs.group(1) if theirs else _handle(user, f["name"]),
-            "has_instagram": bool(theirs), "site_id": site.id if site else None,
+            "category": category(f["trade"], f["offer"]), "has_instagram": bool(theirs), "site_id": site.id if site else None,
             "sample_photos": any(a.params.get("sample_photo") for a in kit),
             "cover": next((a.url for a in kit if a.params.get("size") == "fb-cover"), ""),
             "posts": [{"id": a.id, "url": a.url, "caption": a.params.get("caption", "")} for a in kit if a.params.get("size") == "1:1"],
