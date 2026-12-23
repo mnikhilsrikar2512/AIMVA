@@ -27,7 +27,7 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from . import idea_sense
+from . import idea_sense, plain_words
 from .db import get_db
 from .models import AgentJob, Asset, BrandKit, Campaign, Lead, Membership, Site, User, utcnow
 from .security import WORKSPACE_COOKIE, current_person, current_user, rate_limit
@@ -368,6 +368,7 @@ class StartIn(BaseModel):
     link: str = Field("", max_length=500)
     reference_id: Optional[int] = None
     reference_ids: List[int] = Field(default_factory=list, max_length=5)  # brochures, price lists, photos of them
+    trade: str = Field("", max_length=60)  # the kind of business they tapped, when the message didn't say
     project_id: Optional[int] = None
     # The sign-up checklist asks for the brand (logo, colours, photos) before the page is made, so the first page
     # wears it: hold the page until /api/start/name is sent with launch=true.
@@ -402,15 +403,32 @@ def start(body: StartIn, bg: BackgroundTasks, request: Request, user: User = Dep
     offer = facts.get("offer") or " · ".join((facts.get("services") or [])[:3]) or facts.get("about") or ""
     # With no idea typed, their own brochure or website says it.
     words = idea or ". ".join(x for x in (facts.get("business"), offer, facts.get("location_line") or facts.get("address")) if x)
-    read = idea_sense.read_idea(words, link, write=agent_writer(db, ws.id, "site_reader"))  # AI first, rules as backup
+    write = agent_writer(db, ws.id, "site_reader")
+    told = f"{body.trade}. {words}" if body.trade else words
+    read = idea_sense.read_idea(told, link, write=write)  # AI first, rules as backup
     profile, modules = read["profile"], read["modules"]
+    plain = {}
+    if body.hold:  # sign-up: owners write roughly, so nothing they typed goes on a page as it is (app/plain_words.py)
+        plain = plain_words.understand(write, told)
+        vague = plain.get("clear") is False and not facts  # a brochure or website already says it
+        if vague and not body.trade:
+            return {"project_id": ws.id, "profile": profile, "gaps": ["trade"], "trades": list(plain_words.TRADES.values()),
+                    "modules": [], "job_id": None}
+        if plain.get("clear"):
+            profile.update(plain=True, offer=plain["offer"], trade=plain["trade"], label=plain["label"], hooks=plain["hooks"], handle=plain["handle"],
+                           services=facts.get("services") or plain["said"])
+            if plain["trade"] in plain_words.INDUSTRY:
+                profile["industry"] = plain_words.INDUSTRY[plain["trade"]]
     if not idea and facts:
-        profile["name"], profile["offer"] = facts.get("business") or "", offer[:200]
+        profile["name"] = facts.get("business") or ""
+        if offer and (plain.get("rules") or not plain.get("clear")):
+            profile["offer"] = offer[:200]
         if facts.get("location_line"):
             profile["area"] = facts["location_line"]
             read["gaps"] = [g for g in read["gaps"] if g != "customer_area"]
     profile["name"] = profile["name"] or facts.get("business") or ""
-    printed = " ".join(re.sub(r"[().]", " ", facts.get("phone") or "").split())
+    typed = brand_source.PHONE.search(idea)
+    printed = " ".join(re.sub(r"[().]", " ", facts.get("phone") or (typed.group(0) if typed else "")).split())
     phone = ((ws.onboarding_answers or {}).get("profile") or {}).get("phone") or printed
     if re.fullmatch(r"\+?[0-9][0-9 \-]{6,18}", phone):
         profile["phone"] = phone
@@ -435,7 +453,9 @@ def start(body: StartIn, bg: BackgroundTasks, request: Request, user: User = Dep
     running = set(db.scalars(select(AgentJob.id).where(AgentJob.user_id == ws.id, AgentJob.kind == "launch",
                                                        AgentJob.status.in_(("queued", "running")))))
     launch = {"url": link, "description": (words or link)[:1000], "reference_ids": [r.id for r in refs if r.kind == "document"]}
-    if modules[0] == "page" and (body.hold or not profile["name"]):
+    if plain.get("clear") and not facts.get("services"):
+        gaps = ["services", *gaps]
+    if body.hold or (modules[0] == "page" and not profile["name"]):  # sign-up makes a page for every kind of business
         # No business name in the idea: ask it first (one short question), then make the page with it. Otherwise the
         # page, its title and the ads carry a made-up name ("Hair salon in Madhapur") or the owner's own name.
         if not profile["name"]:
@@ -448,6 +468,7 @@ def start(body: StartIn, bg: BackgroundTasks, request: Request, user: User = Dep
         from .routers.agents import _run_launch
         bg.add_task(_run_launch, job_id)
     return {"project_id": ws.id, "profile": profile, "gaps": gaps,
+            "names": plain.get("names") or [], "services": plain.get("suggested") or [],
             "modules": [module_out(k, i, profile) for i, k in enumerate(modules)], "job_id": job_id}
 
 
@@ -494,13 +515,21 @@ def start_name(body: NameIn, bg: BackgroundTasks, request: Request, user: User =
         ws = user
     answers = dict(ws.onboarding_answers or {})
     profile = dict(answers.get("profile") or {})
-    name = " ".join(body.name.split())
+    name = plain_words.tidy_name(" ".join(body.name.split()))
     if name:
         profile["name"] = name
         ws.company = name
         if ws.kind == "workspace":
             ws.name = name
     launch = answers.pop("pending_launch", None) if body.launch else None
+    if isinstance(launch, dict) and not profile.get("name") and profile.get("label"):
+        # No name given: a plain description ("Ladies Home Parlour, KPHB") instead of "our business" or a made-up brand.
+        place = profile.get("area") or profile.get("city") or ""
+        profile["name"] = profile["label"] if place.lower() in profile["label"].lower() else f"{profile['label']}, {place}"
+        ws.company = ws.company if ws.company and ws.company != "New project" else profile["name"]
+    if isinstance(launch, dict) and profile.get("plain"):
+        launch = {**launch, "description": ". ".join(x for x in (profile["offer"], ", ".join(profile.get("services") or []),
+                                                                  profile.get("area") or profile.get("city")) if x)}
     ws.onboarding_answers = {**answers, "profile": profile}
     running = set(db.scalars(select(AgentJob.id).where(AgentJob.user_id == ws.id, AgentJob.kind == "launch",
                                                        AgentJob.status.in_(("queued", "running")))))
@@ -516,6 +545,15 @@ def start_name(body: NameIn, bg: BackgroundTasks, request: Request, user: User =
 def start_preview(user: User = Depends(current_user), db: Session = Depends(get_db)):
     """The end of sign-up: their Facebook Page, Instagram profile and first ad, before anything is connected."""
     from . import page_kit
+    return page_kit.preview(db, user)
+
+
+@router.post("/api/start/preview")
+def redo_preview(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The posts, cover and draft ad's picture again, after the owner changed their details or added photos."""
+    from . import page_kit
+    rate_limit(f"redo:{user.id}", 20, 3600)
+    page_kit.make(db, user, again=True)
     return page_kit.preview(db, user)
 
 

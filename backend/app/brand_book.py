@@ -101,6 +101,9 @@ def build(db: Session, ws: User) -> dict:
     colors = list(kit.colors or []) if kit and kit.colors else [c for c in (brief.get("primary"), brief.get("accent")) if c]
     if not colors:
         colors = list(theirs["colors"]) or ([seen["primary"]] if seen.get("primary") else [])
+    if not colors and profile.get("trade"):
+        from .plain_words import COLOURS
+        colors = COLOURS.get(profile["trade"], [])
     # No kit and no page yet: the colours and fonts proven for this kind of business, the same default new pages use.
     fit = None
     if not colors or not brief.get("font_heading"):
@@ -112,7 +115,7 @@ def build(db: Session, ws: User) -> dict:
     found = {
         "name": (kit.name if kit and kit.name else "") or ws.company or profile.get("name") or "",
         "tagline": (kit.tagline if kit else "") or brief.get("subheadline", "") or seen.get("subheadline", ""),
-        "what": answers.get("idea") or brief.get("about") or seen.get("about") or "",
+        "what": (profile.get("offer") if profile.get("plain") else "") or answers.get("idea") or brief.get("about") or seen.get("about") or "",
         "offer": _real_offer(brief.get("offer") or seen.get("offer") or profile.get("offer") or "", answers.get("idea") or ""),
         "audience": (kit.audience if kit else "") or profile.get("audience") or brief.get("audience") or seen.get("audience") or "",
         "area": profile.get("area") or profile.get("city") or brief.get("location_line") or seen.get("location_line") or "",

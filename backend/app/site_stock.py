@@ -13,7 +13,7 @@ STOCK = Path(__file__).resolve().parent / "stock"
 
 
 def stock_set(industry: str = "", business: str = "", page_type: str = "") -> str:
-    if page_type == "real_estate" or re.search(r"real estate|realty|apartment|villa|plot|property|builder|homes?\b",
+    if page_type == "real_estate" or re.search(r"real estate|realty|apartment|villa|plot|property|builder|homes\b",
                                                f"{industry} {business}".lower()):
         return "realestate"
     return preset_for(industry, business)
@@ -27,12 +27,27 @@ def _uri(name: str) -> str:
 
 def default_media(industry: str = "", business: str = "", page_type: str = "", about: str = "") -> dict:
     s = stock_set(industry, business, page_type)
+    if s == "general":  # "Laxmi & Sons" says nothing: what they sell does
+        s = preset_for(about)
     if not (STOCK / f"{s}-hero.webp").is_file():  # no photos for this trade: none beats a stranger's shop
         return {"hero": "", "gallery": [], "logo": ""}
     names = ["hero", "g1", "g2", "g3"]
+    if s == "repairs" and not _COOLING.search(f"{industry} {business} {about}"):
+        names = ["g1"]  # the big photo shows an air conditioner: wrong for a plumber, so only the toolbox
     if s == "beauty" and _WOMEN.search(f"{industry} {business} {about}"):
         names = ["g3", "g1", "g2"]  # a ladies' salon: the beauty hero shows a man's haircut, so lead with the women's floor
     return {"hero": _uri(f"{s}-{names[0]}"), "gallery": [g for g in (_uri(f"{s}-{n}") for n in names[1:]) if g], "logo": ""}
+
+
+_COOLING = re.compile(r"\bac\b|a/c|air[ -]?con|cooling|fridge|refrigerat|appliance", re.I)
+
+
+def sample_names(trade: str, industry: str, words: str) -> list:
+    """The default photos' names for a trade (app/plain_words.TRADES), best first; [] when there are none."""
+    s = trade if (STOCK / f"{trade}-hero.webp").is_file() else stock_set(industry, words)
+    names = (["g3", "g2", "g1"] if s == "beauty" and _WOMEN.search(words) else
+             ["g1"] if s == "repairs" and not _COOLING.search(words) else ["hero", "g1", "g2", "g3"])
+    return [f"{s}-{n}" for n in names if (STOCK / f"{s}-{n}.webp").is_file()]
 
 
 _WOMEN = re.compile(r"\b(?:ladies|lady|women|womens|women's|female|girls|bridal|brides?|parlou?r)\b", re.I)
@@ -41,7 +56,8 @@ _WOMEN = re.compile(r"\b(?:ladies|lady|women|womens|women's|female|girls|bridal|
 # What each default set shows, for the page AI ("remove the classroom photo"). Keyed by set name.
 SHOWS = {"education": "a classroom photo (students and a teacher)", "clinic": "a clinic photo (doctor and patient)",
          "beauty": "a salon photo (stylist and customer)", "food": "a food or restaurant photo",
-         "fitness": "a gym or workout photo", "realestate": "a photo of homes or an apartment",
+         "fitness": "a gym or workout photo", "fashion": "a clothes shop photo", "bakery": "a cake photo",
+         "repairs": "a home repair photo", "realestate": "a photo of homes or an apartment",
          "general": "a general business photo"}
 
 

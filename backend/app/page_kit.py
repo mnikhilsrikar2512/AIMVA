@@ -1,6 +1,7 @@
 """What a new Facebook Page and Instagram profile need, made ready from what the owner already gave: the about text and
-bio, a cover, and three first posts (owner, 2026-12-23). Drawn here from their own words, logo, colours and photo, so it
-costs nothing and never carries a claim they didn't make.
+bio, a cover, and three first posts (owner, 2026-12-23). Drawn here from their own words, logo, colours and photos, so it
+costs nothing and never carries a claim they didn't make. With no photo of their own, AIMVA's sample photo for the trade
+stands in, and the preview says so and offers to swap it.
 
 What Meta allows (checked 2026-12-23): an ordinary app can't create a Facebook Page or an Instagram account, and can't
 change an Instagram profile's name, bio or picture. So page_setup.py fills a connected Page's empty parts, and the owner
@@ -9,9 +10,8 @@ copies the Instagram part across. Screens must not promise more than that.
 import io
 import logging
 import re
-from typing import Optional
 
-from PIL import Image, ImageChops, ImageEnhance, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -28,53 +28,117 @@ def _facts(db: Session, user: User) -> dict:
     from .made import _business, _profile
     book, profile, facts = brand_book.build(db, user), _profile(user), seen(user)["facts"]
     return {"name": _business(user), "offer": " ".join(str(profile.get("offer") or "").split()).rstrip("."),
-            "services": facts.get("services") or [], "phone": str(profile.get("phone") or "").strip(),
+            "services": profile.get("services") or facts.get("services") or [], "trade": profile.get("trade") or "",
+            "industry": profile.get("industry") or user.industry or "", "hooks": profile.get("hooks") or [], "phone": str(profile.get("phone") or "").strip(),
             "area": str(profile.get("area") or profile.get("city") or "").strip(),
             "colors": book.get("colors") or ["#1e3a8a"]}
+
+
+def _card(text: str) -> tuple:
+    """("What we do", "Call or WhatsApp") in the script their words are in."""
+    from .plain_words import CARD
+    from .text_layers import script_of
+    return CARD.get(next((x for x in map(script_of, text.split()) if x), ""), ("What we do", "Call or WhatsApp"))
 
 
 def bio(f: dict) -> str:
     """An Instagram bio in the owner's own facts: whole lines only, never cut mid-word."""
     lines = []
-    for line in (f["offer"] or " · ".join(f["services"][:3]), f["area"], f"Call or WhatsApp {f['phone']}" if f["phone"] else ""):
+    offer = f["offer"] or " · ".join(f["services"][:3])
+    area = "" if f["area"].split(",")[0].lower() in offer.lower() else f["area"]
+    for line in (offer, area, f"{_card(offer)[1]}: {f['phone']}" if f["phone"] else ""):
         line = _short(line, 90)
         if line and len("\n".join([*lines, line])) <= BIO_MAX:
             lines.append(line)
     return "\n".join(lines)
 
 
-def _photo(db: Session, user: User) -> Optional[Image.Image]:
-    """One of the owner's own photos (uploaded at sign-up, or inside their brochure). Never a stock picture."""
+def _photos(db: Session, user: User, f: dict) -> tuple:
+    """(up to 3 pictures, whether they are samples): the owner's own (uploaded, or inside their brochure), else ours."""
     from .brand import UPLOADS
     from .brand_source import FILES_KEY
-    a = db.scalar(select(BrandAsset).where(BrandAsset.user_id == user.id, BrandAsset.kind == "image").order_by(BrandAsset.id.desc()))
-    if not a:
+    from .site_stock import STOCK, sample_names
+    rows = list(db.scalars(select(BrandAsset).where(BrandAsset.user_id == user.id, BrandAsset.kind == "image")
+                           .order_by(BrandAsset.id.desc()).limit(3)))
+    if not rows:
         ids = ((user.onboarding_answers or {}).get(FILES_KEY) or {}).get("pictures") or []
-        a = db.get(ReferenceFile, ids[0]) if ids else None
-        if a and a.user_id != user.id:
-            return None
-    try:
-        return Image.open(UPLOADS / a.path).convert("RGB") if a else None
-    except OSError:
-        return None
+        rows = [a for a in (db.get(ReferenceFile, i) for i in ids[:3]) if a and a.user_id == user.id]
+    paths, sample = [UPLOADS / a.path for a in rows], False
+    if not paths:
+        words = " ".join([f["name"], f["offer"], *f["services"]])
+        paths, sample = [STOCK / f"{n}.webp" for n in sample_names(f["trade"], f["industry"], words)[:3]], True
+    out = []
+    for path in paths:
+        try:
+            out.append(ImageOps.exif_transpose(Image.open(path)).convert("RGB"))
+        except OSError:
+            continue
+    return out, sample and bool(out)
 
 
-def _canvas(size: tuple, colour: str, photo: Optional[Image.Image]) -> Image.Image:
-    """Their photo, darkened so words read on it, or their brand colour, deepened when it is too light for white words."""
-    if photo:
-        return ImageEnhance.Brightness(ImageOps.fit(photo, size, Image.Resampling.LANCZOS)).enhance(0.45)
+def _deep(colour: str) -> tuple:
+    """Their colour, deepened when it is too light for white words."""
     r, g, b = (int(colour[i:i + 2], 16) for i in (1, 3, 5))
-    while 0.299 * r + 0.587 * g + 0.114 * b > 120:
+    while 0.299 * r + 0.587 * g + 0.114 * b > 110:
         r, g, b = int(r * 0.9), int(g * 0.9), int(b * 0.9)
-    return Image.new("RGB", size, (r, g, b))
+    return r, g, b
 
 
-def _draw(size: tuple, colour: str, photo, layers: list, logo) -> bytes:
-    from .brand import composite_logo
-    from .text_layers import render
+def _ground(size: tuple, colour: str) -> Image.Image:
+    """No photo: their colour with two soft shapes, so it still looks made, not blank."""
+    img = Image.new("RGB", size, _deep(colour))
+    glow = Image.new("L", size, 0)
+    d, w, h = ImageDraw.Draw(glow), *size
+    d.ellipse((w * 0.55, -h * 0.35, w * 1.35, h * 0.6), fill=60)
+    d.ellipse((-w * 0.3, h * 0.65, w * 0.4, h * 1.4), fill=36)
+    img.paste((255, 255, 255), mask=glow.filter(ImageFilter.GaussianBlur(w // 40)))
+    return img
+
+
+def _jpeg(img: Image.Image) -> bytes:
     buf = io.BytesIO()
-    render(_canvas(size, colour, photo), layers).save(buf, "JPEG", quality=92)
-    return composite_logo(buf.getvalue(), logo, "bottom-right") if logo else buf.getvalue()
+    img.convert("RGB").save(buf, "JPEG", quality=92)
+    return buf.getvalue()
+
+
+def _poster(photo, colours: list, words: str, cta: str, logo) -> bytes:
+    """An ad-like picture: the photo, one headline placed clear of the subject, a button, and the logo."""
+    from .brand import composite_logo
+    from .text_layers import design, free_corner, render
+    img = ImageOps.fit(photo, POST, Image.Resampling.LANCZOS) if photo else _ground(POST, colours[0])
+    layers = design(img, words, cta, colours)
+    out = _jpeg(render(img, layers))
+    return composite_logo(out, logo, free_corner(img, layers)) if logo else out
+
+
+def _list_card(photo, colours: list, title: str, items: list, foot: str) -> bytes:
+    """What they do, one per line, on their colour under a photo."""
+    from .text_layers import render
+    W, H = POST
+    img = _ground(POST, colours[0])
+    top = 0
+    if photo:
+        top = int(H * 0.4)
+        img.paste(ImageOps.fit(photo, (W, top), Image.Resampling.LANCZOS), (0, 0))
+        ImageDraw.Draw(img).rectangle((0, top, W, top + 10), fill=_deep(colours[-1]) if len(colours) > 1 else (255, 255, 255))
+    space = (H - top) / H
+    at = lambda share: top / H + space * share  # noqa: E731
+    layers = [{"text": title, "weight": "black", "size": 0.062, "x": 0.5, "y": at(0.17), "color": "#ffffff"}]
+    step = 0.56 / max(3, len(items))
+    layers += [{"text": s, "weight": "bold", "size": 0.044, "x": 0.5, "y": at(0.36 + step * i), "color": "#ffffff"} for i, s in enumerate(items)]
+    if foot:
+        layers.append({"text": foot, "weight": "regular", "size": 0.032, "x": 0.5, "y": at(0.93), "color": "#ffffff"})
+    return _jpeg(render(img, layers))
+
+
+def _cover(photo, colours: list, name: str, line: str) -> bytes:
+    """Facebook trims the sides on phones and lays the profile picture over the bottom left, so the words keep to the middle."""
+    from .text_layers import render
+    img = ImageOps.fit(photo, COVER, Image.Resampling.LANCZOS, centering=(0.5, 0.4)) if photo else _ground(COVER, colours[0])
+    if photo:
+        img = Image.blend(img, Image.new("RGB", COVER, _deep(colours[0])), 0.58)
+    return _jpeg(render(img, [{"text": name, "weight": "black", "size": 0.05, "x": 0.5, "y": 0.4, "color": "#ffffff"},
+                              {"text": line, "weight": "bold", "size": 0.024, "x": 0.5, "y": 0.62, "color": "#ffffff"}]))
 
 
 def _face(logo) -> bytes:
@@ -100,43 +164,52 @@ def _short(text: str, n: int) -> str:
     return text if len(text) <= n else text[:n - 1].rsplit(" ", 1)[0].rstrip(",;:") + "…"
 
 
-def make(db: Session, user: User) -> int:
-    """The cover and first posts, saved with the owner's pictures. Made once; returns how many were made now."""
+def make(db: Session, user: User, again: bool = False) -> int:
+    """The cover, profile picture and three first posts, saved with the owner's pictures. Made once, unless `again` (new
+    photos or a changed name). Returns how many were made now."""
     from .brand import primary_logo, save_generated
-    if made(db, user):
+    from .plain_words import CTA
+    old = made(db, user)
+    if old and not again:
         return 0
-    f, photo, logo = _facts(db, user), _photo(db, user), primary_logo(db, user.id)
-    main = f["colors"][0]
-    second = f["colors"][1] if len(f["colors"]) > 1 else main
+    f, logo = _facts(db, user), primary_logo(db, user.id)
+    photos, sample = _photos(db, user, f)
+    pick = lambda i: photos[i % len(photos)] if photos else None  # noqa: E731
+    colours, name, place = f["colors"], _short(f["name"], 40), f["area"]
     line = _short(f["offer"] or " · ".join(f["services"][:3]), 80)
-    big = {"weight": "black", "color": "#ffffff", "x": 0.5}
-    small = {"weight": "bold", "color": "#ffffff", "x": 0.5}
-    # Facebook trims the cover's sides on phones, so its words stay in the middle and the logo is left off it (the
-    # profile picture sits right beside it).
-    jobs = [("fb-cover", COVER, "Facebook cover", f["name"],
-             _draw(COVER, main, photo, [{**big, "text": _short(f["name"], 40), "size": 0.05, "y": 0.4},
-                                        {**small, "text": _short(line, 60), "size": 0.022, "y": 0.62}], None)),
-            ("1:1", POST, "First post: who you are", ". ".join(x for x in (f["name"], f["offer"], f["area"]) if x),
-             _draw(POST, main, photo, [{**big, "text": _short(f["name"], 40), "size": 0.085, "y": 0.38},
-                                       {**small, "text": line, "size": 0.042, "y": 0.6}], logo))]
+    hooks = [*f["hooks"], _short(line, 48), name]
+    what, ring = _card(line)
+    native = ring != "Call or WhatsApp"  # their own language: no English button beside it
+    cta = None if native else CTA.get(f["trade"], "Book now")
+    services = [x for x in f["services"] if len(x) <= 32][:5]  # one line each; a cut-off service says nothing
+    call = f"{ring}: {f['phone']}" if f["phone"] else "" if native else "Message us to know more"
+    jobs = [("fb-cover", COVER, "Facebook cover", name, _cover(pick(0), colours, name, _short(line, 60))),
+            ("1:1", POST, "First post", "\n".join(x for x in (hooks[0], f"{name}: {line}", place, call) if x),
+             _poster(pick(0), colours, hooks[0], cta, logo))]
+    if len(services) > 1:
+        jobs.append(("1:1", POST, "Second post: what you do", "\n".join(x for x in (f"{name}: {what}", *services, call) if x),
+                     _list_card(pick(1), colours, what, services, " · ".join(x for x in (name, place) if x)[:60])))
+    else:
+        jobs.append(("1:1", POST, "Second post: who you are", f"{name}: {line}\n{call}", _poster(None, colours[::-1], name, cta, logo)))
+    jobs.append(("1:1", POST, "Third post: how to reach you", "\n".join(x for x in (hooks[1], place, call) if x),
+                 _poster(pick(2), colours, hooks[1], (f['phone'] if native else f"Call {f['phone']}") if f["phone"] else None if native else "Message us", logo)))
     if logo:
         jobs.append(("fb-profile", FACE, "Profile picture", "", _face(logo)))
-    services = [s for s in f["services"] if len(s) <= 32][:5]  # one line each; a cut-off service says nothing
-    if services:
-        jobs.append(("1:1", POST, "Second post: what you do", f"{f['name']}: " + ", ".join(f["services"]),
-                     _draw(POST, second, None, [{**big, "text": "What we do", "size": 0.085, "y": 0.17},
-                                                {**small, "text": "\n".join(services), "size": 0.056, "y": 0.5}], logo)))
-    if f["phone"]:
-        jobs.append(("1:1", POST, "Third post: how to reach you", f"Call or WhatsApp {f['name']} on {f['phone']}",
-                     _draw(POST, main, None, [{**big, "text": "Call or WhatsApp", "size": 0.07, "y": 0.34},
-                                              {**big, "text": f["phone"], "size": 0.08, "y": 0.48},
-                                              {**small, "text": _short(f["area"], 60), "size": 0.042, "y": 0.62}], logo)))
+    for a in old:  # kept in Pictures, no longer the ones in use
+        a.params = {**a.params, "page_kit": False}
+    urls = {}
     for size, (w, h), label, caption, data in jobs:
+        url = "/api/files/" + save_generated(user.id, data)
+        urls.setdefault(size, url)
         # "logo": these carry words, so a page never picks one as its photo (routers/sites._own_photos)
-        db.add(Asset(user_id=user.id, kind="image", prompt=label, model="aimva", status="done",
-                     url="/api/files/" + save_generated(user.id, data),
+        db.add(Asset(user_id=user.id, kind="image", prompt=label, model="aimva", status="done", url=url,
                      params={"size": size, "width": w, "height": h, "page_kit": True, "logo": True, "caption": caption,
-                             "provider_label": "AIMVA"}))
+                             "sample_photo": sample, "provider_label": "AIMVA"}))
+    # A draft ad with no picture, or with the first post just replaced, shows the new one. A launched ad is left alone.
+    before = {a.url for a in old}
+    for c in db.scalars(select(Campaign).where(Campaign.user_id == user.id, Campaign.status == "draft")):
+        if not (c.creative or {}).get("image_url") or c.creative["image_url"] in before:
+            c.creative = {**(c.creative or {}), "image_url": urls["1:1"]}
     db.commit()
     return len(jobs)
 
@@ -146,10 +219,18 @@ def made(db: Session, user: User) -> list:
     return [a for a in rows if (a.params or {}).get("page_kit")]
 
 
+def _handle(user: User, name: str) -> str:
+    """Instagram usernames are English letters only: from the name, or the AI's spelling when the name has none."""
+    from .made import _profile
+    plain = re.sub(r"[^a-z0-9]+", "", name.lower())
+    return (plain if len(plain) > 2 else str(_profile(user).get("handle") or ""))[:30]
+
+
 def preview(db: Session, user: User) -> dict:
     """Everything the end of sign-up shows: how the Facebook Page and Instagram profile can look, and the first ad."""
     from .brand import primary_logo
     from .page_setup import _website, about_text
+    from .plain_words import category
     from .presence import get as site_read
     from .services import get_integration
     f, logo, kit = _facts(db, user), primary_logo(db, user.id), made(db, user)
@@ -160,8 +241,9 @@ def preview(db: Session, user: User) -> dict:
     face = next((a.url for a in kit if a.params.get("size") == "fb-profile"), "")
     return {"face": face, "name": f["name"], "about": about_text(user), "phone": f["phone"], "website": _website(db, user),
             "logo": f"/api/files/{logo.path}" if logo else "", "colors": f["colors"][:2], "bio": bio(f),
-            "handle": theirs.group(1) if theirs else re.sub(r"[^a-z0-9]+", "", f["name"].lower())[:30],
-            "has_instagram": bool(theirs), "site_id": site.id if site else None,
+            "handle": theirs.group(1) if theirs else _handle(user, f["name"]),
+            "category": category(f["trade"], f["offer"]), "has_instagram": bool(theirs), "site_id": site.id if site else None,
+            "sample_photos": any(a.params.get("sample_photo") for a in kit),
             "cover": next((a.url for a in kit if a.params.get("size") == "fb-cover"), ""),
             "posts": [{"id": a.id, "url": a.url, "caption": a.params.get("caption", "")} for a in kit if a.params.get("size") == "1:1"],
             "ad": {"id": ad.id, "creative": ad.creative or {}} if ad else None, "connected": bool(meta and meta.secret)}

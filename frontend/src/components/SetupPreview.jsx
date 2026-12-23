@@ -1,11 +1,12 @@
 // design-check: allow-file (mock-ups of a Facebook Page and an Instagram profile at their real sizes and colours)
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Copy, Download, Globe, Phone } from "lucide-react";
+import { Copy, Download, Globe, ImagePlus, Phone } from "lucide-react";
 import { toast } from "sonner";
 import AdPlacements from "./AdPlacements";
+import { MetaGuide } from "./MetaGuide";
 import { Button } from "./ui";
-import { get } from "../lib/api";
+import { api, get, post } from "../lib/api";
 
 const NONE = new Set();
 
@@ -88,11 +89,19 @@ function InstagramProfile({ p }) {
 /** The end of sign-up: everything AIMVA made in the owner's own brand, then one button to connect and post it.
  *  Says only what Meta lets us do (backend/app/page_kit.py): empty parts of a Facebook Page are filled for them, an
  *  Instagram profile they copy across. */
-export function SetupPreview({ busy, details }) {
+export function SetupPreview({ busy, details, t }) {
   const navigate = useNavigate();
   const [p, setP] = useState(null);
   const [going, setGoing] = useState(false);
-  useEffect(() => { get("/api/start/preview").then(setP).catch((e) => toast.error(e.message)); }, [busy, details]);
+  const [guide, setGuide] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const picker = useRef(null);
+  const first = useRef(details);
+  useEffect(() => {
+    const changed = !busy && first.current !== details;  // new name or area: the pictures carry it, so draw them again
+    first.current = details;
+    (changed ? post("/api/start/preview") : get("/api/start/preview")).then(setP).catch((e) => toast.error(e.message));
+  }, [busy, details]);
   if (!p) return <div className="mt-8 h-64 animate-pulse rounded-xl bg-surface-2" role="status" aria-label="Loading" />;
 
   const next = p.ad ? `/app/campaigns/meta?id=${p.ad.id}&launch=1` : "/app";
@@ -102,9 +111,30 @@ export function SetupPreview({ busy, details }) {
     try { window.location.href = (await get(`/api/integrations/meta/connect?back=${encodeURIComponent(next)}`)).url; }
     catch (e) { toast.error(e.message); setGoing(false); }
   };
+  const addPhotos = async (files) => {
+    setAdding(true);
+    try {
+      for (const file of files.slice(0, 3)) {
+        const form = new FormData();
+        form.append("file", file);
+        form.append("kind", "image");
+        await api("/api/brand/assets", { method: "POST", form });
+      }
+      setP(await post("/api/start/preview"));
+    } catch (e) { toast.error(e.message); }
+    setAdding(false);
+  };
   const copyBio = () => navigator.clipboard.writeText(p.bio).then(() => toast.success("Bio copied"), () => toast.error("Couldn't copy. Select the words and copy them."));
   return (
     <>
+      {p.sample_photos && !busy && (
+        <div className="mt-6 flex flex-wrap items-center gap-3 rounded-xl bg-surface-2 px-4 py-3">
+          <p className="min-w-0 flex-1 text-sm text-ink">The photos are samples. Your own photos bring more customers.</p>
+          <Button size="sm" busy={adding} onClick={() => picker.current?.click()}><ImagePlus className="size-4" /> Use my photos</Button>
+          <input ref={picker} type="file" hidden multiple accept="image/png,image/jpeg,image/webp" aria-label="Use my photos"
+            onChange={(e) => { const picked = [...e.target.files]; e.target.value = ""; if (picked.length) addPhotos(picked); }} />
+        </div>
+      )}
       <div className="mt-8 grid items-start gap-x-8 gap-y-10 lg:grid-cols-2">
         <div className="grid min-w-0 gap-y-10">
         <Part title="Your website"><Website siteId={p.site_id} busy={busy} /></Part>
@@ -123,17 +153,18 @@ export function SetupPreview({ busy, details }) {
         </div>
         <div className="grid min-w-0 gap-y-10">
         <Part title="Your Facebook Page"
-          note={<>When you connect, AIMVA fills in what's empty on your Page. What's already there stays. No Page yet? <a className="font-medium text-brand hover:underline" href="https://www.facebook.com/pages/create" target="_blank" rel="noreferrer noopener">Create one on Facebook</a> first; it's free.</>}>
+          note="No Page yet? We'll guide you. When you connect, AIMVA fills in what's empty and leaves the rest as it is.">
           <FacebookPage p={p} />
         </Part>
-        {p.ad && <Part title="Your first ad"><AdPlacements creative={p.ad.creative} brand={p.name} logo={p.face || p.logo} platform="meta" connected={NONE} still quiet /></Part>}
+        {p.ad && <Part title="Your first ad"><AdPlacements creative={p.ad.creative} brand={p.name} logo={p.face || p.logo} domain={(p.website || "").replace(/^https?:\/\//, "").split("/")[0]} platform="meta" connected={NONE} still quiet /></Part>}
         </div>
       </div>
       <div className="mt-10 flex flex-wrap items-center justify-end gap-4 border-t border-line pt-6">
         <p className="mr-auto text-sm text-muted">Nothing is posted and no money is spent until you approve it.</p>
         <button type="button" className="btn-subtle" disabled={busy} onClick={() => navigate(p.site_id ? `/app/pages?site=${p.site_id}` : "/app/pages", { replace: true })}>Open my page</button>
-        <Button variant="accent" onClick={connect} busy={going} disabled={busy}>{p.connected ? "Post my ad" : "Connect Meta"}</Button>
+        <Button variant="accent" onClick={p.connected ? connect : () => setGuide(true)} disabled={busy}>{p.connected ? "Post my ad" : "Connect Meta"}</Button>
       </div>
+      <MetaGuide open={guide} onClose={() => setGuide(false)} p={p} t={t} onConnect={connect} busy={going} />
     </>
   );
 }

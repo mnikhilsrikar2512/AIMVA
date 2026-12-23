@@ -88,7 +88,7 @@ def test_pages_without_photos_get_default_photos_for_the_trade():
     assert stock_set("dental clinic") == "clinic" and stock_set("", "Skyline Homes", "real_estate") == "realestate"
     m = default_media("dental clinic")
     assert m["hero"].startswith("data:image/webp;base64,") and len(m["gallery"]) == 3
-    assert default_media("plumbing services")["hero"] == ""  # no photos for the trade: none, not a stranger's shop
+    assert default_media("drone surveys")["hero"] == ""  # no photos for the trade: none, not a stranger's shop
 
 
 def test_studio_page_renders_without_inventing(monkeypatch):
