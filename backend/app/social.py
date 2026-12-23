@@ -86,14 +86,20 @@ def _facebook(acct, post: SocialPost, link: str) -> str:
     return str(out.get("post_id") or out.get("id") or "")
 
 
+def _instagram_id(acct) -> str:
+    from .meta_ads import _call
+    ig = (_call("GET", acct.page_id, acct.page_token or acct.token, "Instagram account",
+                params={"fields": "instagram_business_account"}).get("instagram_business_account") or {}).get("id")
+    if not ig:
+        raise PostError(NO_IG)
+    return str(ig)
+
+
 def _instagram(acct, post: SocialPost, link: str, state: dict) -> str:
     """Creates the Instagram container (once), waits for it to be ready, publishes it. Returns the media id."""
     from .meta_ads import _call
     token = acct.page_token or acct.token
-    ig = (_call("GET", acct.page_id, token, "Instagram account", params={"fields": "instagram_business_account"})
-          .get("instagram_business_account") or {}).get("id")
-    if not ig:
-        raise PostError(NO_IG)
+    ig = _instagram_id(acct)
     if not state.get("container"):
         data = {"caption": post.caption}
         data.update({"media_type": "REELS", "video_url": link} if post.kind == "video" else {"image_url": link})
@@ -103,6 +109,8 @@ def _instagram(acct, post: SocialPost, link: str, state: dict) -> str:
         st = _call("GET", state["container"], token, "Instagram post", params={"fields": "status_code"}).get("status_code")
         if st in (None, "FINISHED"):
             break
+        if st == "PUBLISHED":  # an earlier try went through but its answer got lost: never post it twice
+            return state["container"]
         if st == "ERROR":
             state.pop("container", None)
             raise PostError("Instagram couldn't use this file. Videos must be 3 to 90 seconds, pictures JPG.")
@@ -134,6 +142,17 @@ def account(db: Session, user_id: int):
     except meta_ads.MetaError as e:
         raise PostError(_err(e))
     return acct
+
+
+def check_ready(db: Session, user_id: int, targets) -> None:
+    """PostError when a planned post couldn't go out: said while the owner is approving, not days later."""
+    from .meta_ads import MetaError
+    acct = account(db, user_id)
+    if "instagram" in targets:
+        try:
+            _instagram_id(acct)
+        except MetaError as e:
+            raise PostError(_err(e))
 
 
 def publish(db: Session, post: SocialPost) -> None:

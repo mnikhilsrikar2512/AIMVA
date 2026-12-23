@@ -1,5 +1,5 @@
 import {
-  AudioLines, BarChart3, CalendarDays, Compass, Globe, Image, LayoutDashboard, MessageCircle, Megaphone,
+  AudioLines, BarChart3, CalendarClock, CalendarDays, Compass, Globe, Image, LayoutDashboard, MessageCircle, Megaphone,
   Palette, Search, Server, Settings, Sparkles, Users, Video,
 } from "lucide-react";
 import { Facebook, Linkedin } from "./brandIcons";
@@ -29,6 +29,7 @@ export const NAV = [
     { to: "/app/pages", label: "Pages", icon: Globe, client: true, desc: "Landing pages with lead forms", keywords: "website builder landing" },
     { to: "/app/pictures", label: "Pictures", icon: Image, desc: "Ad pictures from a sentence", keywords: "image generation creative" },
     { to: "/app/videos", label: "Videos", icon: Video, desc: "Short promo videos", keywords: "video generation" },
+    { to: "/app/posts", label: "Posts", icon: CalendarClock, desc: "Planned Instagram and Facebook posts", keywords: "instagram facebook schedule social planned" },
     { to: "/app/web-address", label: "Web address", icon: Server, desc: "Your page's own web address", keywords: "domain hosting deploy netlify vercel dns" },
   ]},
   { group: "Ads", icon: Megaphone, items: [
