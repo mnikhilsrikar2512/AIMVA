@@ -117,11 +117,14 @@ def layout_for(preset: str, shape: str = "") -> dict:
 
 
 _PRESET_WORDS = [
-    ("realestate", r"real estate|realty|apartment|villa|plots?\b|property|properties|builder|homes?\b|flats?\b|bhk"),
+    ("realestate", r"real estate|realty|apartment|villa|plots?\b|property|properties|builder|homes\b|flats?\b|bhk"),
     ("education", r"coach|tuition|school|class|academy|institute|tutor|exam|jee|neet|learning|course|training centre"),
     ("clinic", r"dent|clinic|doctor|health|physio|hospital|skin|derma|eye|care|pharma|diagnostic|ayur|wellness"),
-    ("food", r"cafe|café|restaurant|tiffin|food|bakery|kitchen|sweets|catering|cloud kitchen|biryani|dhaba|tea|coffee"),
-    ("beauty", r"salon|spa|beauty|makeup|bridal|parlour|parlor|nail|hair|boutique|fashion"),
+    ("food", r"cafe|café|restaurant|tiffin|food|kitchen|sweets|catering|cloud kitchen|biryani|dhaba|tea|coffee"),
+    ("beauty", r"salon|spa|beauty|makeup|bridal|parlour|parlor|nail|hair"),
+    ("fashion", r"saree|sari\b|boutique|fashion|cloth|garment|textile|tailor|kurti|lehenga|dress"),
+    ("bakery", r"cakes?\b|baker|cupcake|pastr"),
+    ("repairs", r"repair|plumb|electric|appliance|mechanic|pest control|carpent|service cent|\bac service|air condition"),
     ("fitness", r"gym|fitness|yoga|crossfit|sport|dance|martial|zumba|pilates|studio fit"),
 ]
 

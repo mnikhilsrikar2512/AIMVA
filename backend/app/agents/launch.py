@@ -108,6 +108,9 @@ def _facts(db: Session, user: User, body: LaunchIn, job: Job) -> dict:
             facts.setdefault("about", body.description)
     if body.business.strip():
         facts["business"] = body.business.strip()
+    known = (user.onboarding_answers or {}).get("profile") or {}
+    if known.get("services"):  # the owner ticked these themselves
+        facts["features"] = known["services"][:6]
     # The description often starts with the name ("SmileCare Dental, Kondapur…"): better than failing the launch.
     facts.setdefault("business", user.company or (short_name(body.description) if body.description else ""))
     if not facts.get("industry") and user.industry:
@@ -187,6 +190,11 @@ def _ad_copy(db: Session, user: User, facts: dict, playbook: str, product: str =
     from .. import ad_insights
     offer = facts.get("offer") or facts.get("headline") or facts["business"]
     biz = facts.get("business", "")
+    mine = (user.onboarding_answers or {}).get("profile") or {}
+    if mine.get("plain"):  # from sign-up: the clean offer alone, since the services follow as ticks
+        offer = mine.get("offer") or offer
+        if mine.get("label") and biz.startswith(mine["label"]):
+            biz = ""  # no name given yet: "Plumbing at Plumbing Services" says it twice
     # "Christmas offer." alone says nothing: name the business and end with what to do (2026-12-18).
     bits = [offer.rstrip(".") + (f" at {biz}." if biz and biz.lower() not in offer.lower() else ".")]
     if facts.get("price_from"):
@@ -195,7 +203,13 @@ def _ad_copy(db: Session, user: User, facts: dict, playbook: str, product: str =
         bits.append(f"📍 {facts.get('location_line') or facts['address']}.")
     bits += [f"✓ {f}" for f in (facts.get("features") or [])[:3]]
     bits.append("Tap below and send your details: we'll get back to you today.")
-    copy = {"headline": _headline(facts, product), "text": "\n".join(bits)[:500], "cta": CTA.get(playbook, "Learn more")}
+    from ..plain_words import CARD
+    from ..text_layers import script_of
+    script = next((x for x in map(script_of, offer.split()) if x), "")
+    if script in CARD:  # their own language, with no English around it
+        bits = [f"{biz}: {offer.rstrip('.')}" if biz and biz not in offer else offer, *(f"✓ {f}" for f in (facts.get("features") or [])[:3]), CARD[script][1]]
+    headline = offer if script in CARD or (mine.get("plain") and not biz) else _headline(facts, product)
+    copy = {"headline": clip(headline, 40), "text": "\n".join(bits)[:500], "cta": CTA.get(playbook, "Learn more")}
     from .. import hashtags  # built from the facts, no AI call: helps the ad get found (Ads page "Hashtags")
     where = facts.get("location_line") or facts.get("address") or ""
     copy["hashtags"] = hashtags.build(facts["business"], facts.get("industry", ""), where)
@@ -204,7 +218,7 @@ def _ad_copy(db: Session, user: User, facts: dict, playbook: str, product: str =
     if write:
         from ..brand_book import build, copy_rules
         out = write("Write one Meta lead ad for this business as JSON {\"headline\": max 40 chars, \"text\": max 300 chars, \"more_headlines\": 2 other headlines, max 40 chars each, different angles}. "
-                    "Use only these facts; no invented numbers, awards or claims; no exclamation marks. "
+                    "Use only these facts; no invented numbers, awards or claims; no exclamation marks. Mention a festival, Christmas or New Year only if the facts do. "
                     + copy_rules(build(db, user)) + " " + ad_insights.hint(db, user.industry, user=user) + " Facts: "
                     + json.dumps({k: facts[k] for k in facts if k in ("business", "offer", "features", "price_from", "location_line", "audience")},
                                  ensure_ascii=False), max_tokens=400)
@@ -277,6 +291,13 @@ def run(db: Session, job_row: AgentJob) -> None:
                  **({"gallery": _gallery(body)} if _gallery(body) else {}),
                  "sections": ["features", *(["faq"] if facts.get("faqs") else []), *(["about"] if facts.get("about") else []),
                               *(["gallery"] if _gallery(body) else [])]}
+        trade = ((user.onboarding_answers or {}).get("profile") or {}).get("trade")
+        if trade:  # the trade's playbook can be a near miss ("Reserve a table" for a home baker): use the button that fits
+            from ..plain_words import CONTACT, CTA as BUTTON
+            from ..text_layers import script_of
+            script = next((x for x in map(script_of, str(facts.get("offer") or "").split()) if x), "")
+            button, form = CONTACT.get(script, (BUTTON.get(trade, "Book now"), "Send us a message"))
+            brief.update(cta=button, form_title=form)
         if not facts.get("headline") and name != facts["business"] and not name.endswith("…"):
             brief["headline"] = name  # the project / product name reads better than "Business: whole description"
         from ..brand import primary_logo
@@ -349,11 +370,6 @@ def run(db: Session, job_row: AgentJob) -> None:
         try:
             if page_kit.make(db, user):
                 job.step("Prepared your Facebook and Instagram pages", detail="A cover, first posts and the words for each, ready to use.")
-            first = next((a.url for a in page_kit.made(db, user) if a.params.get("size") == "1:1"), "")
-            for c in db.scalars(select(Campaign).where(Campaign.id.in_(result["campaign_ids"]))) if first else []:
-                if not (c.creative or {}).get("image_url"):
-                    c.creative = {**c.creative, "image_url": first}  # the ad starts with a picture in their own brand
-            db.commit()
         except Exception:  # noqa: BLE001 - a picture that can't be drawn never fails the launch
             page_kit.log.warning("page kit not made for %s", user.id, exc_info=True)
             db.rollback()

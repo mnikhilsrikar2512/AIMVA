@@ -22,7 +22,9 @@ import { clearSetup, readSetup, saveSetup } from "../lib/setupResume";
 const LANGS = [["te-IN", "Telugu"], ["hi-IN", "Hindi"], ["en", "English"], ["hi-Latn", "Hinglish"], ["ta-IN", "Tamil"], ["kn-IN", "Kannada"],
   ["ml-IN", "Malayalam"], ["mr-IN", "Marathi"], ["bn-IN", "Bengali"], ["gu-IN", "Gujarati"], ["pa-IN", "Punjabi"], ["od-IN", "Odia"], ["ur-IN", "Urdu"]];
 const MAX_LANGS = 5;
-const GAP_ORDER = ["business_name", "customer_languages", "customer_area", "reply_owner", "ads_today"];
+// Who replies and whether they run ads are asked later: at sign-up only what the page and posts need (owner, 2026-12-23).
+const GAP_ORDER = ["business_name", "services", "customer_area", "customer_languages"];
+const MAX_GAPS = 3;
 // Ready colour pairs for an owner with no logo: main colour first, then the accent. Each main colour holds white text.
 // These are brand colours an owner can pick for their own business, not AIMVA's UI colours, so they can't be tokens.
 const PALETTES = [["#0f766e", "#f59e0b"], ["#1e3a8a", "#f97362"], ["#166534", "#ca8a04"], ["#6b21a8", "#ec4899"], ["#1f2937", "#d4a017"], ["#b91c1c", "#57534e"]];  // design-check: allow
@@ -42,7 +44,7 @@ function Pill({ on, children, onClick, disabled }) {
 }
 
 /** One gap question. `value` is the answer so far; Enter or the arrow continues. */
-function GapStep({ gap, value, onChange, t }) {
+function GapStep({ gap, value, onChange, t, names = [], choices = [] }) {
   if (gap === "customer_languages") {
     const picked = value || [];
     return (
@@ -56,8 +58,18 @@ function GapStep({ gap, value, onChange, t }) {
     );
   }
   if (gap === "business_name") {
-    return <input className="input max-w-md" value={value || ""} onChange={(e) => onChange(e.target.value)} maxLength={120} autoFocus
-      placeholder={t.namePlaceholder} aria-label={t.business_name} />;
+    return (
+      <div className="space-y-4">
+        <input className="input max-w-md" value={value || ""} onChange={(e) => onChange(e.target.value)} maxLength={120} autoFocus
+          placeholder={t.namePlaceholder} aria-label={t.business_name} />
+        {names.length > 0 && (
+          <div>
+            <p className="mb-2 text-sm text-muted">{t.pickName}</p>
+            <div className="flex flex-wrap gap-2">{names.map((n) => <Pill key={n} on={value === n} onClick={() => onChange(value === n ? "" : n)}>{n}</Pill>)}</div>
+          </div>
+        )}
+      </div>
+    );
   }
   if (gap === "customer_area") {
     return (
@@ -70,10 +82,26 @@ function GapStep({ gap, value, onChange, t }) {
       </div>
     );
   }
-  const options = Object.entries(gap === "reply_owner" ? t.reply : t.ads);
+  return <Services value={value || []} choices={choices} onChange={onChange} t={t} />;
+}
+
+/** Tick what they do. Typing is only for something the list missed. */
+function Services({ value, choices, onChange, t }) {
+  const [more, setMore] = useState("");
+  const has = (s) => value.some((v) => v.toLowerCase() === s.toLowerCase());
+  const add = () => { const s = more.trim(); if (s && !has(s)) onChange([...value, s].slice(0, 8)); setMore(""); };
   return (
-    <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t[gap]}>
-      {options.map(([v, l]) => <Pill key={v} on={value === v} onClick={() => onChange(v)}>{l}</Pill>)}
+    <div className="space-y-4">
+      <div className="flex flex-wrap gap-2" role="group" aria-label={t.services}>
+        {[...choices, ...value.filter((v) => !choices.some((c) => c.toLowerCase() === v.toLowerCase()))].map((s) => (
+          <Pill key={s} on={has(s)} disabled={!has(s) && value.length >= 8} onClick={() => onChange(has(s) ? value.filter((v) => v.toLowerCase() !== s.toLowerCase()) : [...value, s])}>{s}</Pill>
+        ))}
+      </div>
+      <div className="flex max-w-md gap-2">
+        <input className="input" value={more} onChange={(e) => setMore(e.target.value)} maxLength={40} placeholder={t.addService} aria-label={t.addService}
+          onKeyDown={(e) => { if (e.key === "Enter" && more.trim()) { e.preventDefault(); e.stopPropagation(); add(); } }} />
+        <Button type="button" onClick={add} disabled={!more.trim()}>{t.add}</Button>
+      </div>
     </div>
   );
 }
@@ -142,14 +170,14 @@ function EditDetails({ open, onClose, start, onSaved }) {
   );
 }
 
-function Reveal({ start, setStart }) {
+function Reveal({ start, setStart, t }) {
   const navigate = useNavigate();
   const [editing, setEditing] = useState(false);
   const { job, running } = useJob(start.job_id);
   const first = start.modules[0];
   const failed = job?.status === "failed";
   const siteId = job?.result?.site_id;
-  const where = [start.profile.area, start.profile.city].filter(Boolean).filter((v, i, a) => !a.some((w, k) => k < i && w.includes(v))).join(", ");
+  const where = [start.profile.area, start.profile.city].filter((v) => v && !(start.profile.name || "").includes(v)).filter((v, i, a) => !a.some((w, k) => k < i && w.includes(v))).join(", ");
   const title = [start.profile.name, where].filter(Boolean).join(", ") || "Your workspace";
   const openFirst = () => {
     if (first?.key === "page") navigate(siteId ? `/app/pages?site=${siteId}` : "/app/pages", { replace: true });
@@ -164,7 +192,7 @@ function Reveal({ start, setStart }) {
     if (m.key === "campaigns" && start.modules.some((x) => x.key === "page")) return <span className="text-sm text-muted">After your page is live</span>;
     return <span className="text-sm text-muted">Ready when you are</span>;
   };
-  if (first?.key === "page" && start.job_id && !failed) return (
+  if (start.job_id && !failed) return (
     <div>
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <p className="text-sm text-muted">{title}</p>
@@ -172,7 +200,7 @@ function Reveal({ start, setStart }) {
       </div>
       <h1 className="serif-moment mt-6 text-h1 leading-tight text-strong sm:text-display">Here's how you'll look</h1>
       {running && <p className="mt-3 flex items-center gap-3 text-sm text-muted">Making it now <ProgressLine steps={job?.steps} running /></p>}
-      <SetupPreview busy={running} details={start.profile} />
+      <SetupPreview busy={running} details={start.profile} t={t} />
       <EditDetails open={editing} onClose={() => setEditing(false)} start={start}
         onSaved={(p) => setStart((s) => ({ ...s, profile: { ...s.profile, ...p } }))} />
     </div>
@@ -264,6 +292,7 @@ function StartFlow() {
   const [files, setFiles] = useState(saved?.files || []);          // brochures: [{id, filename}]
   const [reading, setReading] = useState(false);                   // a brochure is uploading
   const picker = useRef(null);
+  const [trades, setTrades] = useState(null);                      // kinds of business to tap, when the message was too short
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [start, setStart] = useState(saved?.start || null);      // the /api/start reply
@@ -280,7 +309,7 @@ function StartFlow() {
   const field = useRef(null);
   useEffect(() => { document.title = "Start · AIMVA"; return () => { document.title = "AIMVA"; }; }, []);
 
-  const gaps = start ? GAP_ORDER.filter((g) => start.gaps.includes(g)).slice(0, 2) : [];
+  const gaps = start ? GAP_ORDER.filter((g) => start.gaps.includes(g)).slice(0, MAX_GAPS) : [];
   const steps = [
     ...(!isNew && only !== "brand" ? ["lang"] : []),
     ...(!only ? ["idea", ...gaps, ...(start && !start.profile?.phone ? ["phone"] : [])] : []),
@@ -347,17 +376,20 @@ function StartFlow() {
     put("/api/auth/reading-language", { language }).then((d) => setUser({ ...user, ...d.user })).catch(() => {});
   };
 
-  const submit = async (e) => {
+  const submit = async (e, trade = "") => {
     e?.preventDefault();
     if (reading) return;
     if (!idea.trim() && !link.trim() && !files.length) { field.current?.focus(); return; }
     setBusy(true);
     setError("");
     try {
-      const d = await post("/api/start", { idea: idea.trim(), link: link.trim(), reference_ids: files.map((f) => f.id), hold: true });
+      const d = await post("/api/start", { idea: idea.trim(), link: link.trim(), reference_ids: files.map((f) => f.id), trade, hold: true });
+      if (d.gaps[0] === "trade") { setTrades(d.trades); return; }  // the message didn't say what the business is: let them tap it
+      setTrades(null);
       setStart(d);
-      const g = GAP_ORDER.filter((x) => d.gaps.includes(x)).slice(0, 2);
-      setAnswers(g.includes("customer_languages") ? { customer_languages: d.profile.customer_languages || [] } : {});
+      const g = GAP_ORDER.filter((x) => d.gaps.includes(x)).slice(0, MAX_GAPS);
+      setAnswers({ ...(g.includes("customer_languages") && { customer_languages: d.profile.customer_languages || [] }),
+        ...(g.includes("services") && { services: d.profile.services || [] }) });
       setUser({ ...user, industry: d.profile.industry || user.industry || "other" });  // set up: sign-ins now go to the app
       setAt(g[0] || (d.profile?.phone ? "logo" : "phone"));
     } catch (err) { setError(err.message); } finally { setBusy(false); }
@@ -506,7 +538,18 @@ function StartFlow() {
         )}
       </header>
       <main className={cx("mx-auto px-4", revealing ? "max-w-5xl" : "max-w-3xl", "pb-16 pt-[10vh] sm:px-8")}>
-        {at === "idea" && (
+        {at === "idea" && trades && (
+          <div>
+            <h1 className="serif-moment text-h1 leading-tight text-strong sm:text-display">{t.trade}</h1>
+            <div className="mt-8 flex flex-wrap gap-2" role="group" aria-label={t.trade}>
+              {trades.map((x) => <Pill key={x} disabled={busy} onClick={() => submit(null, x)}>{t.trades?.[x] || x}</Pill>)}
+            </div>
+            {busy && <p className="mt-4 text-sm text-muted" role="status">{t.settingUp}</p>}
+            {error && <p role="alert" className="mt-3 text-sm text-danger">{error}</p>}
+            <button type="button" className="btn-subtle mt-10" disabled={busy} onClick={() => setTrades(null)}><ArrowLeft className="size-4" /> {t.back}</button>
+          </div>
+        )}
+        {at === "idea" && !trades && (
           <form onSubmit={submit}>
             <h1 className="serif-moment text-h1 leading-tight text-strong sm:text-display">{t.idea}</h1>
             <div className="mt-8 rounded-[10px] bg-surface ring-1 ring-field focus-within:ring-2 focus-within:ring-brand">
@@ -574,7 +617,7 @@ function StartFlow() {
                   </div>
                 </div>
               )}
-              {GAP_ORDER.includes(at) && <GapStep key={at} gap={at} value={answers[at]} onChange={(v) => setAnswers((a) => ({ ...a, [at]: v }))} t={t} />}
+              {GAP_ORDER.includes(at) && <GapStep key={at} gap={at} names={start?.names} choices={start?.services} value={answers[at]} onChange={(v) => setAnswers((a) => ({ ...a, [at]: v }))} t={t} />}
               {at === "phone" && (
                 <div className="space-y-4">
                   <YesNo value={answers.has_phone} onChange={(v) => setAnswers((a) => ({ ...a, has_phone: v }))} t={t} />
@@ -674,7 +717,7 @@ function StartFlow() {
           </div>
         )}
 
-        {revealing && <Reveal start={start} setStart={setStart} />}
+        {revealing && <Reveal start={start} setStart={setStart} t={t} />}
         {at === "end" && !revealing && <div className="grid h-40 place-items-center" role="status" aria-label="Loading"><span className="size-6 animate-spin rounded-full border-2 border-line-strong border-t-strong" /></div>}
       </main>
     </div>

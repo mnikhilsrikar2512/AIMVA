@@ -40,7 +40,7 @@ def about_text(user: User) -> str:
     if not offer:
         return ""
     text = f"{name}: {offer}" if name.lower() not in offer.lower() else offer
-    if where and where.lower() not in text.lower():
+    if where and where.split(",")[0].lower() not in text.lower():
         text += f", in {where}"
     text += "."
     if len(text) > ABOUT_MAX:

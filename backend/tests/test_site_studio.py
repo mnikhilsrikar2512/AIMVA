@@ -35,7 +35,7 @@ def test_owner_colours_win_on_studio_pages(auth_client, monkeypatch):
 
 def test_no_photos_for_an_unknown_trade_means_no_stock(auth_client, monkeypatch):
     monkeypatch.setattr(S, "writer", studio_writer({}))
-    s = auth_client.post("/api/sites", json={"business": "QuickFix", "industry": "plumbing", "offer": "Free visit"}).json()
+    s = auth_client.post("/api/sites", json={"business": "SkyMap", "industry": "drone surveys", "offer": "Free visit"}).json()
     assert s["brief"]["layout"] == "studio" and "data:image/webp" not in s["html"]
 
 
