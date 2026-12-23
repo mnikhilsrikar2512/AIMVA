@@ -37,6 +37,7 @@ HANDLERS = {
     "review_ask": "app.reviews:ask",
     "social_post": "app.social:run",
     "page_setup": "app.page_setup:run",
+    "meta_setup": "app.meta_setup:run",
     "sheets_sync": "app.google_sheets:run",
     "gcal_sync": "app.google_calendar:run",
 }

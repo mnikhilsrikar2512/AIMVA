@@ -272,11 +272,18 @@ def meta_ready(user: User = Depends(current_user), db: Session = Depends(get_db)
     integ = get_integration(db, user.id, "meta")
     token = oauth_access_token(db, user.id, "meta") if integ and integ.secret else None
     meta = (integ.meta or {}) if integ else {}
+    from .. import meta_setup
     out = {"connected": bool(token), "ad_account": meta.get("ad_account_id"), "page": meta.get("page_name") or meta.get("page_id"),
-           "payment": None, "billing_url": None}
+           "payment": None, "billing_url": None, "lead_terms": None, "lead_terms_url": None,
+           # one pop-up login: AIMVA is still making the ad account / pixel in the background
+           "setting_up": bool(token and meta.get("token_kind") == "system_user" and not meta.get("setup_done_at")),
+           "problem": meta.get("setup_problem") or None}
     if token and out["ad_account"]:
         out["payment"] = meta_ads.has_payment(token, out["ad_account"])
-        out["billing_url"] = meta_ads.billing_url(out["ad_account"])
+        out["billing_url"] = meta_ads.billing_url(out["ad_account"], meta.get("business_id") or "")
+    if token and meta.get("page_id"):
+        out["lead_terms"] = meta_setup.leadgen_terms(token, str(meta["page_id"]))
+        out["lead_terms_url"] = meta_setup.leadgen_terms_url(str(meta["page_id"]))
     return out
 
 

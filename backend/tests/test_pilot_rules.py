@@ -118,8 +118,10 @@ def test_launch_asks_only_for_what_meta_still_needs(auth_client, db, mock_http):
 
     setup_owner(db)
     route = mock_http.get(f"{GRAPH}/act_1").respond(json={"id": "act_1", "account_status": 1})
+    mock_http.get(f"{GRAPH}/PG1").respond(json={"access_token": "PT", "leadgen_tos_accepted": True})
     r = auth_client.get("/api/campaigns/meta/ready").json()
     assert r["connected"] and r["ad_account"] == "act_1" and r["page"] == "PG1"
+    assert r["lead_terms"] is True and r["setting_up"] is False  # terms accepted: no step shows
     assert r["payment"] is False and r["billing_url"].endswith("asset_id=1")
 
     route.respond(json={"id": "act_1", "account_status": 1, "funding_source": "123"})
