@@ -42,6 +42,9 @@ const HI = {
   "Everyone who asks, from your pages, ads, WhatsApp or calls, lands here. Reply fast: the first business to answer usually wins.": "आपके पेज, विज्ञापन, WhatsApp या कॉल से पूछने वाला हर व्यक्ति यहाँ आता है। जल्दी जवाब दें: जो बिज़नेस पहले जवाब देता है, अक्सर वही जीतता है।",
   "Reply to new leads for me": "नई लीड को मेरी तरफ़ से जवाब दें",
   "Welcomes every new lead on WhatsApp within seconds, then follows up on day 2 and day 7 until they reply.": "हर नई लीड को कुछ ही सेकंड में WhatsApp पर नमस्ते, फिर जवाब आने तक दूसरे और सातवें दिन याद दिलाना।",
+  "Waiting for your WhatsApp number. Until then AIMVA writes each message and you send it from your phone.": "आपके WhatsApp नंबर का इंतज़ार है। तब तक AIMVA हर मैसेज लिखता है और आप उसे अपने फ़ोन से भेजते हैं।",
+  "Waiting for an approved first message. WhatsApp needs one before a business can write first.": "पहले मैसेज की मंज़ूरी का इंतज़ार है। WhatsApp पर बिज़नेस तभी पहले लिख सकता है जब मैसेज मंज़ूर हो।",
+  "Add your template": "अपना टेम्पलेट जोड़ें",
   // Launch on Meta
   "Launch on Meta?": "Meta पर लॉन्च करें?", "Resume on Meta?": "Meta पर फिर से चलाएँ?", Launch: "लॉन्च", Resume: "फिर से चलाएँ",
   "Ad spend": "विज्ञापन खर्च", "AIMVA fee": "AIMVA फ़ीस", "Included in your plan": "आपके प्लान में शामिल", "Charged by Meta": "Meta लेगा",

@@ -137,7 +137,7 @@ function Today({ t, error, onRetry, isClient, greeting, hasPage, modules }) {
   const pages = ov.data ? [...(ov.data.products || []).flatMap((p) => p.pages), ...(ov.data.unassigned?.pages || [])].filter((p) => p.published) : [];
   const running = [
     ...campList.filter((c) => c.status === "active" && !paused[c.id]).sort((a, b) => (b.period_spend || 0) - (a.period_spend || 0)).map((c) => ({
-      key: `c${c.id}`, to: `/app/results?campaign=${c.id}`, title: c.name, health: c.health, verdict: verdictOf(c), why: c.health_why,
+      key: `c${c.id}`, to: `/app/results?campaign=${c.id}&days=7`, title: c.name, health: c.health, verdict: verdictOf(c), why: c.health_why,
       meta: `${PLATFORM[c.platform] || "Ad"} · ${plural(c.leads || 0, "lead")} · ${c.cpl ? `${inr(c.cpl)} a lead` : `${inr(c.period_spend || 0)} spent`}` })),
     ...pages.map((p) => ({ key: `p${p.id}`, to: `/app/pages?site=${p.id}`, title: p.name, health: null,
       meta: `Page${pages.filter((o) => o.name === p.name).length > 1 && p.slug ? ` /${p.slug}` : ""} · ${plural(p.visits || 0, "visit")}` })),
@@ -196,7 +196,7 @@ function Today({ t, error, onRetry, isClient, greeting, hasPage, modules }) {
               </Task>
             ) : d.c ? (
               <Task key={d.key} dot="bg-danger" title={tr(d.c.verdict === "pause" ? "An ad is spending without leads" : d.c.verdict === "fix" ? "An ad's leads cost too much" : "An ad needs a look")}
-                actions={<><Act x={{ label: tr("Fix it"), to: `/app/results?campaign=${d.c.id}`, primary: true }} />
+                actions={<><Act x={{ label: tr("Fix it"), to: `/app/results?campaign=${d.c.id}&days=7`, primary: true }} />
                   <Act x={{ label: tr("Pause it"), onClick: async () => { await patch(`/api/campaigns/${d.c.id}`, { status: "paused" }); setPaused((p) => ({ ...p, [d.c.id]: true })); } }} /></>}>
                 <span className="font-medium text-ink">{d.c.name}</span>. <span className="line-clamp-2">{d.c.health_why}</span>
               </Task>

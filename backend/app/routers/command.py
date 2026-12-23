@@ -6,10 +6,12 @@ Recommendations are plain rules over those numbers, so every suggestion says exa
 the user accepts (safe actions run in one click), snoozes or dismisses each, and every decision is logged.
 """
 import calendar
+import re
 from collections import defaultdict
 from datetime import datetime, timedelta
 from statistics import median
 from typing import Literal, Optional
+from urllib.parse import urlencode, urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -267,6 +269,7 @@ def compute(db: Session, user: User, days: int) -> dict:
         x["health_why"] = _health_why(x)
         x["verdict"] = judge(x["period_spend"], x["leads"], x["period_clicks"], x["target_cpl"])["verdict"]  # Home: scale / fix / pause
         x["product_name"] = names.get(x["product_id"])
+        x["fix"] = fix_for(x, sites) if x["status"] == "active" and (x["verdict"] in ("fix", "pause") or x["health"] == "attention") else None
 
     out_products = []
     for p in products:
@@ -340,6 +343,58 @@ def _health(x: dict) -> str:
 
 def _rs(v: float) -> str:
     return f"₹{v:,.0f}"
+
+
+def _in(n: float) -> str:
+    """Indian digit grouping (1,99,970), as the screen around these sentences writes its numbers."""
+    s = f"{n:.0f}"
+    head, tail = s[:-3], s[-3:]
+    return (re.sub(r"(?<=\d)(?=(\d\d)+$)", ",", head) + "," if head else "") + tail
+
+
+def _landing_site(link: str, sites: list) -> Optional[Site]:
+    """The owner's page an ad sends people to, or None (a page made elsewhere, or no link)."""
+    u = urlsplit(link or "")
+    host, path = (u.hostname or "").lower(), u.path.rstrip("/")
+    for s in sites:
+        d = urlsplit(s.deploy_url or "")
+        if (path == f"/s/{s.slug}" or (s.custom_domain and host == s.custom_domain.lower())
+                or (d.hostname and host == d.hostname.lower() and path == d.path.rstrip("/"))):
+            return s
+    return None
+
+
+def fix_for(x: dict, sites: list) -> dict:
+    """The likeliest reason an ad's leads cost too much, and one change ready to look at (Home's "Fix it").
+
+    Follows a lead's own path: saw the ad -> clicked -> left their details. The first step that loses too many people
+    is the cause. `to` opens the place that fixes it with the request already written; nothing runs until the owner
+    presses the button there. A live ad's words can't be edited, so an ad fix is a new version of it."""
+    cr = x.get("creative") or {}
+    imp, clicks, leads, name = x["period_impressions"], x["period_clicks"], x["leads"], x["name"]
+    ad = lambda ask: f"/app/campaigns/{x['platform'] if x['platform'] in ('meta', 'google', 'linkedin') else 'meta'}?" + urlencode(
+        {"view": "prompt", "prompt": f"A new version of the ad “{name}”{ask}"})
+    offer = f" for the offer “{cr['headline']}”" if cr.get("headline") else ""
+    if imp >= 2000 and x["ctr"] is not None and x["ctr"] < 0.8:
+        return {"cause": "Few people click the ad", "why": f"{_in(imp)} people saw it and {_in(clicks)} clicked ({x['ctr']}%). Above 1% is good.",
+                "change": "A new version with a stronger picture and first line.", "label": "Make a new version",
+                "to": ad(f"{offer}, with a stronger picture and a first line that says why to click.")}
+    if clicks >= 50 and (x["conv"] or 0) < 2:
+        why = f"{_in(clicks)} people clicked and {leads or 'none'} left their details."
+        # On Meta, a lead ad opens Meta's own form and a WhatsApp ad opens a chat: the page never sees those people.
+        to_page = cr.get("destination") != "whatsapp" and not (x["platform"] == "meta" and x["objective"] == "leads")
+        site = _landing_site(cr.get("link", ""), sites) if to_page else None
+        if site:
+            return {"cause": "People click, then leave the page", "why": why,
+                    "change": f"A shorter form and a clearer offer at the top of “{site.name}”.", "label": "Improve the page",
+                    "to": f"/app/pages?{urlencode({'site': site.id, 'ask': 'Make the enquiry form shorter (name and phone only) and put the offer and one clear button at the top.'})}"}
+        return {"cause": "People click, but don't get in touch", "why": why,
+                "change": "A new version with a clearer offer, so the people who click are ready to ask.", "label": "Make a new version",
+                "to": ad(f"{offer}, saying clearly what people get and what happens after they get in touch.")}
+    seen = f"{_in(clicks)} clicks for ₹{_in(x['period_spend'])}, or ₹{_in(x['period_spend'] / clicks)} each." if clicks else f"₹{_in(x['period_spend'])} spent and nobody has clicked yet."
+    return {"cause": "Each click costs too much" if clicks else "Nobody clicks the ad", "why": seen,
+            "change": "A new version aimed at people closer to buying.", "label": "Make a new version",
+            "to": ad(f"{offer}, aimed at people near us who are ready to buy.")}
 
 
 def _health_why(x: dict) -> str:

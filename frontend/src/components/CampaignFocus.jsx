@@ -1,7 +1,7 @@
 // One campaign's overview (2026-11-21, owner: "after launch, go straight to the overview of the specific work done").
 // Results opens on it with ?campaign=ID: after Launch, from "See results", and from Home's "Live now".
 import { Link } from "react-router-dom";
-import { ArrowRight, Pencil, Users } from "lucide-react";
+import { ArrowRight, Pencil, Users, Wrench } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 const day = (iso) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
@@ -68,6 +68,17 @@ export function CampaignFocus({ c, days, onAll }) {
         {STATUS[c.status] || c.status} on {PLATFORM[c.platform] || c.platform}
         {started && ` · since ${started}`} · {inr(c.daily_budget)} a day
       </p>
+
+      {c.fix && (  // the likeliest cause and one change ready to look at (backend command.fix_for)
+        <div className="mt-5 flex flex-wrap items-end justify-between gap-4 rounded-2xl bg-warm-soft p-4">
+          <div className="min-w-0 flex-1 basis-72">
+            <h3 className="text-title font-semibold text-strong">{c.fix.cause}</h3>
+            <p className="mt-1 text-sm text-ink">{c.fix.why}</p>
+            <p className="mt-2 text-sm text-ink"><span className="font-semibold text-strong">What to change:</span> {c.fix.change}</p>
+          </div>
+          <Link to={c.fix.to} className="btn-accent"><Wrench className="size-4" /> {c.fix.label}</Link>
+        </div>
+      )}
 
       {fresh ? (
         <p className="mt-5 border-y border-line py-5 text-body-lg text-ink">

@@ -645,7 +645,8 @@ const PROD_COLS = [{ key: "name", label: "Product" }, { key: "campaigns", label:
 export default function Command() {
   const { user } = useAuth();
   const business = user?.workspace?.name || user?.company || user?.name || "";
-  const [days, setDays] = useState("30");
+  // Home counts 7 days and links here with &days=7, so the numbers it showed are the numbers that open.
+  const [days, setDays] = useState(() => { const d = new URLSearchParams(window.location.search).get("days"); return ["7", "90"].includes(d) ? d : "30"; });
   const { data, loading, reload, error } = useApi(`/api/command/overview?days=${days}`);
   const [productModal, setProductModal] = useState({ open: false, product: null });
   const [results, setResults] = useState(null);
