@@ -1,7 +1,7 @@
 // design-check: allow-file (mock-ups of a Facebook Page and an Instagram profile at their real sizes and colours)
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { CalendarClock, Copy, Download, Globe, Phone } from "lucide-react";
+import { Copy, Download, Globe, Phone } from "lucide-react";
 import { toast } from "sonner";
 import AdPlacements from "./AdPlacements";
 import { Button } from "./ui";
@@ -114,7 +114,7 @@ export function SetupPreview({ busy, details }) {
           <InstagramProfile p={p} />
           {p.posts.length > 0 && (
             <div className="mt-3 flex flex-wrap gap-2">
-              <button type="button" className="btn-subtle btn-sm" disabled={busy} onClick={() => navigate("/app/posts", { replace: true })}><CalendarClock className="size-4" /> Plan these posts</button>
+              <button type="button" className="btn-subtle btn-sm" disabled={busy} onClick={() => navigate("/app/posts", { replace: true })}>Plan these posts</button>
               {p.face && <a className="btn-subtle btn-sm" href={p.face} download="profile-picture.jpg"><Download className="size-4" /> Profile picture</a>}
               {p.posts.map((x, i) => <a key={x.id} className="btn-subtle btn-sm" href={x.url} download={`post-${i + 1}.jpg`}><Download className="size-4" /> Post {i + 1}</a>)}
             </div>
