@@ -346,6 +346,7 @@ def test_analytics_numbers(auth_client, db):
     assert o["by_source"][0] == {"source": "website", "count": 2}
     assert {f["stage"]: f["count"] for f in o["funnel"]}["won"] == 1
     assert len(o["series"]) == 7 and sum(p["leads"] for p in o["series"]) == 3
+    assert o["prev_series"] == [0] * 7  # the period before, day by day, for the dashed line
     assert "'website'" in auth_client.get("/api/analytics/insights").json()["items"][0]
 
 

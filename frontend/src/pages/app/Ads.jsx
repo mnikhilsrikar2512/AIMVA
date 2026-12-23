@@ -14,6 +14,7 @@ import { LoadError } from "../../components/LoadError";
 import { ModulePrompt } from "../../components/ModulePrompt";
 import { ChangesPanel, CompareText, ModuleFrame, ToolbarTitle, usePanelOpen } from "../../components/ModuleChanges";
 import AdPlacements from "../../components/AdPlacements";
+import { Outcome } from "../../components/Story";
 import AdInsights from "../../components/AdInsights";
 import { del, get, patch, post } from "../../lib/api";
 import { useAction, useApi } from "../../lib/hooks";
@@ -263,12 +264,13 @@ export default function Ads() {
       <DropdownMenu>
         <Tooltip content="More"><DropdownMenuTrigger asChild><button type="button" className="btn-subtle btn-sm w-8 px-0" aria-label="More"><MoreHorizontal className="size-4" /></button></DropdownMenuTrigger></Tooltip>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => setView("all")}>All campaigns</DropdownMenuItem>
+          {campaigns.length < 2 && <DropdownMenuItem onSelect={() => setView("all")}>All campaigns</DropdownMenuItem>}
           {sel && <DropdownMenuItem onSelect={() => setLangCopy(true)}>Make a language version</DropdownMenuItem>}
           {connected && platform === "meta" && <DropdownMenuItem onSelect={() => act(async () => setAccounts(await get("/api/campaigns/meta/ad-accounts")))}>Choose the ad account</DropdownMenuItem>}
           {connected && platform === "meta" && <DropdownMenuItem onSelect={() => act(async () => setFbPages(await get("/api/campaigns/meta/pages")))}>Choose the Facebook page</DropdownMenuItem>}
         </DropdownMenuContent>
       </DropdownMenu>
+      {campaigns.length > 1 && <Button variant="ghost" size="sm" onClick={() => setView("all")}>All {campaigns.length} ads</Button>}
       <Button variant="ghost" size="sm" onClick={() => setView("prompt")}><Plus className="size-3.5" /> New</Button>
       {sel && sel.status !== "draft" && <Link to={`/app/results?campaign=${sel.id}`} className="btn-ghost btn-sm"><BarChart3 className="size-3.5" /> See results</Link>}
       {sel && sel.status !== "active" && (connected || platform === "meta"
@@ -284,10 +286,13 @@ export default function Ads() {
         <ChangesPanel kind="campaign" open={panelOpen} onToggle={togglePanel} versions={versions} loading={vLoading} onSend={sel ? change : null} sending={busy}
           placeholder="Change anything: “₹800 a day”, “within 5 km”, “shorter headline”" onRestore={restore} onCompare={compare} />
       }>
+        {sel?.spend > 0 && (
+          <p className="mb-5 text-sm text-ink"><b className="font-semibold text-strong">{rupees(sel.spend)}</b> spent so far · <Outcome kind="campaign" id={sel.id} className="!text-sm font-medium" /></p>
+        )}
         {sel && (
-          <div className="grid gap-8 xl:grid-cols-[300px_minmax(0,1fr)]">
-            <div className="order-2 xl:order-1"><AdPlacements creative={shownCr} platform={platform} places={platform === "meta" ? t.placements : undefined} still {...preview} /></div>
-            <div className="order-1 max-w-2xl border-t border-line xl:order-2"><dl>
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-8 xl:grid-cols-[300px_minmax(0,1fr)]">
+            <div className="min-w-0"><AdPlacements creative={shownCr} platform={platform} places={platform === "meta" ? t.placements : undefined} still {...preview} /></div>
+            <div className="min-w-0 max-w-2xl border-t border-line"><dl>
               <Setting label="Budget" type="number" value={sel.daily_budget} shown={`${rupees(sel.daily_budget)} a day · about ${rupees(sel.daily_budget * 30)} a month`}
                 onSave={(v) => { const n = Number(v); if (n >= 0) save({ daily_budget: n }); }} />
               <Setting locked={locked} label="Where" value={t.locations ? `${t.radius_km ? `${t.radius_km} km around ` : ""}${placeNames(t.locations)}` : ""} placeholder="A city or area, like “8 km around Kukatpally”"
