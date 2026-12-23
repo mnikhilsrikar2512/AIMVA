@@ -508,8 +508,9 @@ function GalleryPicker({ value, onChange }) {
   );
 }
 
-function Editor({ site, onClose, onChange, feedback }) {
+function Editor({ site, onClose, onChange, feedback, ask }) {
   const ed = useRef(null);
+  useEffect(() => { if (ask) ed.current?.suggest(ask); }, []);  // eslint-disable-line react-hooks/exhaustive-deps
   const navigate = useNavigate();
   const [pageSlug, setPageSlug] = useState("");  // "" = home page
   const [base, setBase] = useState(site.html);  // what the editor loaded; changes only when the page is replaced from outside
@@ -784,6 +785,7 @@ export default function Websites() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const givenPrompt = useRef(params.get("prompt") || "");
+  const givenAsk = useRef({ site: params.get("site"), text: params.get("ask") || "" });  // ?site=&ask= from "Fix it": the change waits in the editor's box
   // First visit: the one prompt. With pages already made, History comes first and "New page" opens the prompt.
   const [tab, setTab] = useState(isClient ? "history" : "create");
   // The full brief form, behind "Fill in the details yourself". In the address, so the browser's Back returns to the box.
@@ -802,7 +804,7 @@ export default function Websites() {
   const openedHere = useRef(false);
   const siteParam = params.get("site");
   useEffect(() => {
-    if (params.get("prompt")) setUrl({ prompt: null }, { replace: true });
+    if (params.get("prompt") || params.get("ask")) setUrl({ prompt: null, ask: null }, { replace: true });
   }, []);  // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (siteParam && String(current?.id) !== siteParam) get(`/api/sites/${siteParam}`).then(setCurrent).catch((e) => toast.error(e.message));
@@ -836,7 +838,7 @@ export default function Websites() {
       <StoryLine module="pages" />
       {!isClient && <div className="mb-6"><Tabs value={tab} onChange={setTab} tabs={[{ value: "create", label: "Create" }, { value: "history", label: `History${sites.length ? ` (${sites.length})` : ""}` }]} /></div>}
 
-      {current && !isClient && <Editor key={current.id} site={current} feedback={feedback} onChange={(s) => { setCurrent(s); reload(); }}
+      {current && !isClient && <Editor key={current.id} site={current} feedback={feedback} ask={givenAsk.current.site === String(current.id) ? givenAsk.current.text : ""} onChange={(s) => { setCurrent(s); reload(); }}
         onClose={closeSite} />}
       {tab === "create" && !isClient && !current && !details && (
         <PageFromPrompt given={givenPrompt.current} onDetails={() => setDetails(true)}

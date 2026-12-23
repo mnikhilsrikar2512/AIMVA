@@ -290,3 +290,19 @@ def test_rate_limits_are_shared_across_processes():
         security.rate_limit("t:shared", 3, 60)
     assert e.value.status_code == 429
     security.rate_limit("t:other", 3, 60)  # other keys are unaffected
+
+
+def test_a_switch_says_what_it_waits_for_until_whatsapp_can_send(auth_client, db):
+    waits = lambda: {a["kind"]: a["waiting_for"] for a in auth_client.get("/api/agents").json()}
+    w = waits()
+    assert w["concierge"] == w["review_ask"] == w["missed_call_text"] == "whatsapp" and w["autopilot"] == ""
+    connect(db, "owner@example.com", "whatsapp", {"access_token": "t"}, {"phone_number_id": "123"})
+    w = waits()
+    assert w["concierge"] == "template" and w["review_ask"] == ""  # connected, but the welcome still can't go out
+    db.expire_all()
+    from app.models import Integration
+    i = db.query(Integration).filter_by(provider="whatsapp").one()
+    i.meta = {**i.meta, "first_message_template": "hello_lead"}
+    db.commit()
+    assert waits()["concierge"] == ""
+    assert auth_client.put("/api/agents/concierge", json={"enabled": True}).json()["waiting_for"] == ""
