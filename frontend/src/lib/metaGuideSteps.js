@@ -2,18 +2,28 @@
 // Page and linking steps: Meta's help pages for computer, Android and iPhone, read 2026-12-24 (facebook.com/help/104002523024878,
 // /android-app/104002523024878, /1148909221857370). Professional account: facebook.com/help/instagram/502981923235522.
 // Instagram sign-up and the Connect pop-up are not spelled out by Meta, so those steps say what is asked, not only the button.
-// LOOKS is what each step looks like on screen: [kind, label as Meta writes it (English), which of the owner's details to copy].
-const name = ["field", "Page name", "name"], category = ["field", "Category", "category"], next = ["button", "Next"];
+// LOOKS is what each step looks like on screen: [kind, label as Meta writes it (English), which of the owner's details to copy,
+// how MetaGuideScene.jsx draws the screen around it: a screen name, plus its button, title or corner].
+const next = ["button", "Next"];
+const field = (label, key, cta = "Next") => ["field", label, key, { screen: "form", cta }];
+const category = (cta) => ["field", "Category", "category", { screen: "form", cta, list: true }];
+const row = (label, title) => ["row", label, null, { screen: "list", title }];
+const corner = (label, at) => ["menu", label, null, { screen: "corner", at }];
+const people = [...next, null, { screen: "people" }], photos = [...next, null, { screen: "photos" }], done = ["button", "Done", null, { screen: "switches" }];
 export const LOOKS = {
-  pagePhone: [["app", "Facebook"], ["menu", "Menu"], ["flag", "Pages"], ["button", "Create"], name, category, ["field", "Bio", "about"], next, next, ["button", "Done"]],
-  pageComputer: [["row", "facebook.com"], ["choice", "Public page"], name, category, ["field", "Bio", "about"], next, next, ["button", "Skip"], next, ["button", "Done"]],
-  insta: [["app", "Instagram"], ["button", "Create new account"], ["field", "Mobile number"], ["field", "Password"], ["field", "Birthday"], ["field", "Name", "name"],
-    ["field", "Username", "handle"], ["button", "Skip"], ["field", "Bio", "bio"]],
-  switchPhone: [["profile", "Profile"], ["menu", "Settings and activity"], ["row", "Account type and tools"], ["row", "Switch to professional account"], category, ["choice", "Business"], next, ["button", "Log in to Facebook"]],
-  switchComputer: [["menu", "More"], ["row", "Account type and tools"], ["row", "Switch to professional account"], ["choice", "Business"], category, ["button", "Done"]],
-  linkPhone: [["menu", "Menu"], ["switch", null, "name"], ["row", "Settings and privacy"], ["row", "Linked accounts"], ["row", "Instagram"], ["button", "Connect account"]],
-  linkComputer: [["switch", null, "name"], ["row", "Settings and privacy"], ["row", "Linked accounts"], ["row", "Instagram"], ["button", "Connect account"]],
-  connectSteps: [["button", "Continue"], ["choice", null, "name"], ["tick", null, "name"], ["tick", null, "handle"], ["button", "Save"]],
+  pagePhone: [["app", "Facebook", null, { screen: "apps" }], corner("Menu", "top-left"), ["flag", "Pages", null, { screen: "list", title: "Menu" }], ["button", "Create", null, { screen: "top", title: "Pages" }],
+    field("Page name", "name"), category("Create"), field("Bio", "about"), photos, people, done],
+  pageComputer: [["row", "facebook.com", null, { screen: "address" }], ["choice", "Public page", null, { screen: "choice", options: ["Public page", ""], cta: "Next" }], field("Page name", "name", "Create Page"), category("Create Page"), field("Bio", "about", "Create Page"),
+    [...next, null, { screen: "lines" }], photos, ["button", "Skip", null, { screen: "center", title: "WhatsApp" }], people, done],
+  insta: [["app", "Instagram", null, { screen: "apps" }], ["button", "Create new account", null, { screen: "center", title: "Instagram" }], field("Mobile number"), field("Password"), field("Birthday"), field("Name", "name"),
+    field("Username", "handle"), ["button", "Skip", null, { screen: "people" }], field("Bio", "bio", null)],
+  switchPhone: [["profile", "Profile", null, { screen: "corner", at: "bottom-right" }], corner("Settings and activity", "top-right"), row("Account type and tools", "Settings and activity"), row("Switch to professional account", "Account type and tools"),
+    category("Switch to professional account"), ["choice", "Business", null, { screen: "choice", options: ["Creator", "Business"], cta: "Next" }], [...next, null, { screen: "lines" }], ["button", "Log in to Facebook", null, { screen: "center", title: "Facebook" }]],
+  switchComputer: [corner("More", "bottom-left"), row("Account type and tools", "Settings"), row("Switch to professional account", "Account type and tools"), ["choice", "Business", null, { screen: "choice", options: ["Creator", "Business"], cta: "Next" }],
+    category("Done"), ["button", "Done", null, { screen: "lines" }]],
+  linkPhone: [corner("Menu", "top-left"), ["switch", null, "name", { screen: "list", title: "Menu" }], row("Settings and privacy", "Menu"), row("Linked accounts", "Settings"), row("Instagram", "Linked accounts"), ["button", "Connect account", null, { screen: "center", title: "Instagram" }]],
+  linkComputer: [["profile", null, "name", { screen: "corner", at: "top-right" }], row("Settings and privacy", "Facebook"), row("Linked accounts", "Settings"), row("Instagram", "Linked accounts"), ["button", "Connect account", null, { screen: "center", title: "Instagram" }]],
+  connectSteps: [["button", "Continue", null, { screen: "center", title: "Facebook" }], ["choice", null, "name"], ["tick", null, "name"], ["tick", null, "handle"], ["button", "Save"]],
 };
 
 // Each step: [what to do, what you'll see or what to do if it looks different].
@@ -24,6 +34,7 @@ const en = (() => {
   const invite = ["Invite friends: just press Next", "You don't have to invite anyone."];
   const done = ["Notifications: press Next or Done", "A Page opens with your business name at the top. That means it's ready."];
   return {
+    step: "Step {n} of {m}", allSteps: "Show all steps", oneStep: "One at a time", differs: "Your screen may look a little different.", stages: ["Facebook Page", "Instagram", "Connect"],
     phone: "On my phone", computer: "On a computer", english: "Button names are shown in English. If your Facebook or Instagram is in another language, look for the same thing in the same place.",
     checkPage: "Let's check", checkHow: "Open the Facebook app, tap Menu (three lines), then Pages. Is your business there, under the Pages you manage?", seePage: "Yes, my business is there", noSuchPage: "No, it isn't there",
     link: "Join your Page and Instagram", linkNote: "Did you already choose your Page in the last step? Then this is done, so go to the button at the end.", linkDone: "They're joined",
@@ -33,7 +44,7 @@ const en = (() => {
     pagePhone: [["Open the Facebook app", `Use the app. A phone browser can't make a Page. ${own}`], ["Tap Menu", "Three lines, in a top or bottom corner of the screen. Your photo may be on it."], ["Tap Pages", "It has a small flag. Scroll down if you don't see it."],
       ["Tap Create", "It's near the top. If it asks what to make, choose Create a new Page or Public page, then tap Next or Get started."], ["Paste your business name", "Then tap Next."], ["Type this as the category", `${type}, then tap Create.`],
       ["Paste this as the bio", "If you see boxes for phone and address, fill in what you want customers to see. Then tap Next. You can change it later."], photos, invite, done],
-    pageComputer: [["Press Open Facebook above", own], ["Choose Public page, then Next", "Then press Get started. If you already see a box for the name, go to the next step."], ["Paste your business name", "In the box called Page name."],
+    pageComputer: [["Press Open Facebook", own], ["Choose Public page, then Next", "Then press Get started. If you already see a box for the name, go to the next step."], ["Paste your business name", "In the box called Page name."],
       ["Type this as the category", `${type}.`], ["Paste this as the bio", "Then press Create Page."], ["Contact details: fill in what you know, then Next", "Phone, address and opening hours. You can change them later."], photos,
       ["WhatsApp: press Skip", "You can add it later."], invite, done],
     insta: [["Open the Instagram app", "No app? Get it from the Play Store or App Store."], ["Tap Create new account", "Already logged in to your personal Instagram? Open your profile, tap your username at the top, then add a new account."], ["Enter your phone number", "Instagram sends you a code. Type the code, then tap Next."],
@@ -59,6 +70,7 @@ const hi = (() => {
   const invite = ["दोस्तों को बुलाना: सिर्फ़ Next दबाएँ", "किसी को बुलाना ज़रूरी नहीं है।"];
   const done = ["Notifications: Next या Done दबाएँ", "ऊपर आपके बिज़नेस के नाम वाला Page खुलेगा। यानी Page तैयार है।"];
   return {
+    step: "कदम {n} / {m}", allSteps: "सभी कदम देखें", oneStep: "एक-एक करके", differs: "आपकी स्क्रीन थोड़ी अलग दिख सकती है।", stages: ["Facebook Page", "Instagram", "कनेक्ट"],
     phone: "फ़ोन पर", computer: "कंप्यूटर पर", english: "बटन के नाम अंग्रेज़ी में दिए हैं। आपका Facebook या Instagram दूसरी भाषा में हो तो वही चीज़ उसी जगह देखें।",
     checkPage: "चलिए देख लेते हैं", checkHow: "Facebook ऐप खोलें, Menu (तीन लाइनें) दबाएँ, फिर Pages। जिन Pages को आप चलाते हैं, क्या उनमें आपका बिज़नेस है?", seePage: "हाँ, मेरा बिज़नेस वहाँ है", noSuchPage: "नहीं, वहाँ नहीं है",
     link: "Page और Instagram को जोड़ें", linkNote: "पिछले कदम में अपना Page चुन लिया था? तो यह हो चुका है, सीधे आखिर के बटन पर जाएँ।", linkDone: "दोनों जुड़ गए",
@@ -68,7 +80,7 @@ const hi = (() => {
     pagePhone: [["Facebook ऐप खोलें", `ऐप ही खोलें। फ़ोन के ब्राउज़र में Page नहीं बनता। ${own}`], ["Menu दबाएँ", "तीन लाइनें, स्क्रीन के ऊपर या नीचे के कोने में। उस पर आपकी फ़ोटो भी हो सकती है।"], ["Pages दबाएँ", "इस पर छोटा झंडा है। न दिखे तो नीचे जाएँ।"],
       ["Create दबाएँ", "यह ऊपर की तरफ़ है। क्या बनाना है पूछे तो Create a new Page या Public page चुनें, फिर Next या Get started दबाएँ।"], ["अपने बिज़नेस का नाम पेस्ट करें", "फिर Next दबाएँ।"], ["कैटेगरी में यह लिखें", `${type}, फिर Create दबाएँ।`],
       ["Bio में यह पेस्ट करें", "फ़ोन और पते के खाने दिखें तो वही भरें जो ग्राहकों को दिखाना है। फिर Next दबाएँ। बाद में बदल सकते हैं।"], photos, invite, done],
-    pageComputer: [["ऊपर Facebook खोलें दबाएँ", own], ["Public page चुनें, फिर Next", "फिर Get started दबाएँ। नाम का खाना पहले से दिख रहा हो तो अगले कदम पर जाएँ।"], ["अपने बिज़नेस का नाम पेस्ट करें", "Page name वाले खाने में।"],
+    pageComputer: [["Facebook खोलें दबाएँ", own], ["Public page चुनें, फिर Next", "फिर Get started दबाएँ। नाम का खाना पहले से दिख रहा हो तो अगले कदम पर जाएँ।"], ["अपने बिज़नेस का नाम पेस्ट करें", "Page name वाले खाने में।"],
       ["कैटेगरी में यह लिखें", `${type}।`], ["Bio में यह पेस्ट करें", "फिर Create Page दबाएँ।"], ["संपर्क: जो पता हो भरें, फिर Next", "फ़ोन, पता और खुलने का समय। बाद में बदल सकते हैं।"], photos,
       ["WhatsApp: Skip दबाएँ", "इसे बाद में जोड़ सकते हैं।"], invite, done],
     insta: [["Instagram ऐप खोलें", "ऐप नहीं है? Play Store या App Store से लें।"], ["Create new account दबाएँ", "अपने निजी Instagram में पहले से लॉग इन हैं? प्रोफ़ाइल खोलें, ऊपर अपने यूज़रनेम को दबाएँ और नया अकाउंट जोड़ें।"], ["अपना फ़ोन नंबर डालें", "Instagram एक कोड भेजेगा। कोड लिखें, फिर Next दबाएँ।"],
@@ -94,6 +106,7 @@ const te = (() => {
   const invite = ["స్నేహితులను ఆహ్వానించడం: Next నొక్కితే చాలు", "ఎవరినీ ఆహ్వానించాల్సిన అవసరం లేదు."];
   const done = ["Notifications: Next లేదా Done నొక్కండి", "పైన మీ వ్యాపారం పేరుతో Page తెరుచుకుంటుంది. అంటే అది సిద్ధంగా ఉంది."];
   return {
+    step: "అడుగు {n} / {m}", allSteps: "అన్ని అడుగులు చూపు", oneStep: "ఒక్కొక్కటిగా", differs: "మీ స్క్రీన్ కొంచెం వేరుగా కనిపించవచ్చు.", stages: ["Facebook Page", "Instagram", "కనెక్ట్"],
     phone: "ఫోన్‌లో", computer: "కంప్యూటర్‌లో", english: "బటన్ల పేర్లు ఇంగ్లీషులో ఉన్నాయి. మీ Facebook లేదా Instagram వేరే భాషలో ఉంటే, అదే చోట అదే దానిని చూడండి.",
     checkPage: "ఒకసారి చూద్దాం", checkHow: "Facebook యాప్ తెరిచి Menu (మూడు గీతలు) నొక్కి, తర్వాత Pages నొక్కండి. మీరు నడిపే Pages లో మీ వ్యాపారం ఉందా?", seePage: "అవును, నా వ్యాపారం ఉంది", noSuchPage: "లేదు, అక్కడ లేదు",
     link: "Page ను, Instagram ను కలపండి", linkNote: "ముందు దశలోనే మీ Page ఎంచుకున్నారా? అయితే ఇది అయిపోయింది, చివర ఉన్న బటన్‌కు వెళ్లండి.", linkDone: "రెండూ కలిశాయి",
@@ -103,7 +116,7 @@ const te = (() => {
     pagePhone: [["Facebook యాప్ తెరవండి", `యాప్‌నే వాడండి. ఫోన్ బ్రౌజర్‌లో Page చేయలేరు. ${own}`], ["Menu నొక్కండి", "మూడు గీతలు, స్క్రీన్ పై లేదా కింది మూలలో ఉంటాయి. దానిపై మీ ఫోటో ఉండవచ్చు."], ["Pages నొక్కండి", "దానికి చిన్న జెండా ఉంటుంది. కనిపించకపోతే కిందికి వెళ్లండి."],
       ["Create నొక్కండి", "ఇది పైభాగంలో ఉంటుంది. ఏం చేయాలని అడిగితే Create a new Page లేదా Public page ఎంచుకుని, Next లేదా Get started నొక్కండి."], ["మీ వ్యాపారం పేరు పేస్ట్ చేయండి", "తర్వాత Next నొక్కండి."], ["కేటగిరీగా ఇది టైప్ చేయండి", `${type}, తర్వాత Create నొక్కండి.`],
       ["Bio లో ఇది పేస్ట్ చేయండి", "ఫోన్, అడ్రస్ బాక్సులు కనిపిస్తే కస్టమర్లకు చూపాలనుకున్నవి నింపండి. తర్వాత Next నొక్కండి. తర్వాత మార్చుకోవచ్చు."], photos, invite, done],
-    pageComputer: [["పైన ఉన్న Facebook తెరవండి నొక్కండి", own], ["Public page ఎంచుకుని Next నొక్కండి", "తర్వాత Get started నొక్కండి. పేరు బాక్స్ ఇప్పటికే కనిపిస్తే తర్వాతి దశకు వెళ్లండి."], ["మీ వ్యాపారం పేరు పేస్ట్ చేయండి", "Page name అనే బాక్స్‌లో."],
+    pageComputer: [["Facebook తెరవండి నొక్కండి", own], ["Public page ఎంచుకుని Next నొక్కండి", "తర్వాత Get started నొక్కండి. పేరు బాక్స్ ఇప్పటికే కనిపిస్తే తర్వాతి దశకు వెళ్లండి."], ["మీ వ్యాపారం పేరు పేస్ట్ చేయండి", "Page name అనే బాక్స్‌లో."],
       ["కేటగిరీగా ఇది టైప్ చేయండి", `${type}.`], ["Bio లో ఇది పేస్ట్ చేయండి", "తర్వాత Create Page నొక్కండి."], ["సంప్రదింపు వివరాలు: తెలిసినవి నింపి Next నొక్కండి", "ఫోన్, అడ్రస్, తెరిచే వేళలు. తర్వాత మార్చుకోవచ్చు."], photos,
       ["WhatsApp: Skip నొక్కండి", "తర్వాత జోడించవచ్చు."], invite, done],
     insta: [["Instagram యాప్ తెరవండి", "యాప్ లేదా? Play Store లేదా App Store నుండి తీసుకోండి."], ["Create new account నొక్కండి", "మీ వ్యక్తిగత Instagram లో ఇప్పటికే లాగిన్ అయ్యారా? ప్రొఫైల్ తెరిచి, పైన మీ యూజర్‌నేమ్ నొక్కి, కొత్త ఖాతా జోడించండి."], ["మీ ఫోన్ నంబర్ ఇవ్వండి", "Instagram ఒక కోడ్ పంపుతుంది. కోడ్ టైప్ చేసి Next నొక్కండి."],
@@ -129,6 +142,7 @@ const ta = (() => {
   const invite = ["நண்பர்களை அழைப்பது: Next அழுத்தினால் போதும்", "யாரையும் அழைக்கத் தேவையில்லை."];
   const done = ["Notifications: Next அல்லது Done அழுத்தவும்", "மேலே உங்கள் வணிகப் பெயருடன் Page திறக்கும். அப்படியென்றால் அது தயார்."];
   return {
+    step: "படி {n} / {m}", allSteps: "எல்லாப் படிகளையும் காட்டு", oneStep: "ஒவ்வொன்றாக", differs: "உங்கள் திரை சற்று வேறுபடலாம்.", stages: ["Facebook Page", "Instagram", "இணைப்பு"],
     phone: "ஃபோனில்", computer: "கணினியில்", english: "பொத்தான் பெயர்கள் ஆங்கிலத்தில் உள்ளன. உங்கள் Facebook அல்லது Instagram வேறு மொழியில் இருந்தால், அதே இடத்தில் அதையே பாருங்கள்.",
     checkPage: "பார்த்துவிடலாம்", checkHow: "Facebook செயலியைத் திறந்து, Menu (மூன்று கோடுகள்), பிறகு Pages அழுத்தவும். நீங்கள் நிர்வகிக்கும் Pages-இல் உங்கள் வணிகம் உள்ளதா?", seePage: "ஆம், என் வணிகம் உள்ளது", noSuchPage: "இல்லை, அங்கே இல்லை",
     link: "Page-ஐயும் Instagram-ஐயும் இணைக்கவும்", linkNote: "முந்தைய படியிலேயே உங்கள் Page-ஐத் தேர்ந்தெடுத்தீர்களா? அப்படியென்றால் இது முடிந்தது, கடைசியில் உள்ள பொத்தானுக்குச் செல்லவும்.", linkDone: "இரண்டும் இணைந்தன",
@@ -138,7 +152,7 @@ const ta = (() => {
     pagePhone: [["Facebook செயலியைத் திறக்கவும்", `செயலியையே பயன்படுத்தவும். ஃபோன் உலாவியில் Page உருவாக்க முடியாது. ${own}`], ["Menu அழுத்தவும்", "மூன்று கோடுகள், திரையின் மேல் அல்லது கீழ் மூலையில் இருக்கும். அதில் உங்கள் படம் இருக்கலாம்."], ["Pages அழுத்தவும்", "அதில் சிறிய கொடி இருக்கும். தெரியவில்லை என்றால் கீழே செல்லவும்."],
       ["Create அழுத்தவும்", "இது மேல் பகுதியில் இருக்கும். என்ன உருவாக்க வேண்டும் என்று கேட்டால் Create a new Page அல்லது Public page தேர்ந்தெடுத்து, Next அல்லது Get started அழுத்தவும்."], ["உங்கள் வணிகப் பெயரை ஒட்டவும்", "பிறகு Next அழுத்தவும்."], ["வகையாக இதைத் தட்டச்சு செய்யவும்", `${type}, பிறகு Create அழுத்தவும்.`],
       ["Bio-வில் இதை ஒட்டவும்", "ஃபோன், முகவரி பெட்டிகள் தெரிந்தால், வாடிக்கையாளர்களுக்குக் காட்ட விரும்புவதை நிரப்பவும். பிறகு Next அழுத்தவும். பின்னர் மாற்றலாம்."], photos, invite, done],
-    pageComputer: [["மேலே உள்ள Facebook திறக்கும் பொத்தானை அழுத்தவும்", own], ["Public page தேர்ந்தெடுத்து Next அழுத்தவும்", "பிறகு Get started அழுத்தவும். பெயருக்கான பெட்டி ஏற்கனவே தெரிந்தால் அடுத்த படிக்குச் செல்லவும்."], ["உங்கள் வணிகப் பெயரை ஒட்டவும்", "Page name என்ற பெட்டியில்."],
+    pageComputer: [["Facebook திறக்கும் பொத்தானை அழுத்தவும்", own], ["Public page தேர்ந்தெடுத்து Next அழுத்தவும்", "பிறகு Get started அழுத்தவும். பெயருக்கான பெட்டி ஏற்கனவே தெரிந்தால் அடுத்த படிக்குச் செல்லவும்."], ["உங்கள் வணிகப் பெயரை ஒட்டவும்", "Page name என்ற பெட்டியில்."],
       ["வகையாக இதைத் தட்டச்சு செய்யவும்", `${type}.`], ["Bio-வில் இதை ஒட்டவும்", "பிறகு Create Page அழுத்தவும்."], ["தொடர்பு விவரங்கள்: தெரிந்ததை நிரப்பி Next அழுத்தவும்", "ஃபோன், முகவரி, திறக்கும் நேரம். பின்னர் மாற்றலாம்."], photos,
       ["WhatsApp: Skip அழுத்தவும்", "பிறகு சேர்க்கலாம்."], invite, done],
     insta: [["Instagram செயலியைத் திறக்கவும்", "செயலி இல்லையா? Play Store அல்லது App Store-இல் பெறவும்."], ["Create new account அழுத்தவும்", "உங்கள் தனிப்பட்ட Instagram-இல் ஏற்கனவே உள்நுழைந்துள்ளீர்களா? சுயவிவரத்தைத் திறந்து, மேலே உங்கள் பயனர்பெயரை அழுத்தி, புதிய கணக்கைச் சேர்க்கவும்."], ["உங்கள் ஃபோன் எண்ணை உள்ளிடவும்", "Instagram ஒரு குறியீட்டை அனுப்பும். அதைத் தட்டச்சு செய்து Next அழுத்தவும்."],
