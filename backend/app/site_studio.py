@@ -256,12 +256,35 @@ def _fields(b, labels: dict) -> str:
     return "".join(out)
 
 
+def _readable_ink(colour: str) -> str:
+    """The owner's main colour, darkened just enough to carry white button text and to be read as text on the
+    near-white page (WCAG 1.4.3, 4.5:1). A light logo colour (yellow, mint) as given made buttons unreadable."""
+    from .design_intel import HEX, _shift, contrast
+    if not HEX.match(colour or ""):
+        return PRESETS["general"]["ink"]
+    for _ in range(12):
+        if contrast(colour, "#ffffff") >= 5:  # a little over 4.5, for the tinted page and lighter mixes of it
+            break
+        colour = _shift(colour, -0.12)
+    return colour
+
+
+def _on(bg: str, dark: str) -> str:
+    """White or the page's dark text on a coloured block, whichever reads (4.5:1)."""
+    from .design_intel import HEX, contrast
+    if not HEX.match(bg or ""):
+        return "#ffffff"
+    return "#ffffff" if contrast(bg, "#ffffff") >= 4.5 else dark
+
+
 def render(b, slug: str, copy: dict, media: dict, preset: str, form_script: str, tracking: str, labels: dict,
            lang: str = "en", shape: str = "") -> str:
     p = PRESETS.get(preset, PRESETS["general"])
     if getattr(b, "palette", "auto") == "brand":
-        p = {**p, "ink": b.primary, "mark": b.accent, "ink2": f"color-mix(in srgb,{b.primary} 62%,#000)",
-             "paper": f"color-mix(in srgb,{b.primary} 4%,#fff)"}
+        ink = _readable_ink(b.primary)
+        p = {**p, "ink": ink, "mark": b.accent, "ink2": f"color-mix(in srgb,{ink} 62%,#000)",
+             "paper": f"color-mix(in srgb,{ink} 4%,#fff)"}
+    p = {**p, "on_mark": _on(p["mark"], p["text"])}
     c = {**default_copy(b), **{k: v for k, v in copy.items() if v}}
     wa = re.sub(r"\D", "", b.whatsapp)
     second = (f'<a class="btn ghost" href="tel:{E(b.phone)}">Call {E(b.phone)}</a>' if b.shows_phone
@@ -472,7 +495,8 @@ background:linear-gradient(160deg,var(--ink),var(--ink2))}}.portrait-copy h1{{fo
 .feats-tiles{{padding:104px 0}}.feats-tiles h2{{font-size:clamp(2.4rem,5vw,4rem);text-transform:uppercase}}
 .tiles{{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;margin-top:40px}}
 .tile{{background:var(--ink2);color:#fff;padding:32px 28px;border-radius:6px;min-height:220px;display:flex;flex-direction:column;justify-content:flex-end}}
-.tile:nth-child(3n+2){{background:var(--mark)}}.tile h3{{color:#fff;font-size:1.9rem;text-transform:uppercase;margin:16px 0 6px}}.tile p{{color:rgba(255,255,255,.82)}}.tile .ic{{background:rgba(255,255,255,.14);color:#fff}}
+.tile h3{{color:#fff;font-size:1.9rem;text-transform:uppercase;margin:16px 0 6px}}.tile p{{color:rgba(255,255,255,.82)}}.tile .ic{{background:rgba(255,255,255,.14);color:#fff}}
+.tile:nth-child(3n+2){{background:var(--mark);color:{p['on_mark']}}}.tile:nth-child(3n+2) h3,.tile:nth-child(3n+2) p,.tile:nth-child(3n+2) .ic{{color:{p['on_mark']}}}
 .book{{padding:0 0 112px}}.book-grid{{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,440px);gap:64px;align-items:center;
 background:color-mix(in srgb,var(--ink) 7%,var(--paper));border-radius:min(var(--r),36px);padding:clamp(28px,5vw,64px)}}
 .book-copy h2{{font-size:clamp(2rem,3.6vw,3rem);line-height:1.05}}.book-copy p{{color:var(--muted);margin-top:14px;max-width:46ch}}

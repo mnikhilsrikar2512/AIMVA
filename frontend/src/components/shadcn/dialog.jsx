@@ -1,4 +1,5 @@
 // shadcn/ui-style Dialog on Radix: focus trap, focus return, Escape and outside click, screen-reader title.
+import { useRef } from "react";
 import { Dialog as D } from "radix-ui";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -7,7 +8,33 @@ export const Dialog = D.Root;
 export const DialogTrigger = D.Trigger;
 export const DialogClose = D.Close;
 
-export function DialogContent({ className, children, hideClose, ...props }) {
+/**
+ * Focus goes back to whatever opened the dialog when it closes (WCAG 2.4.3). Radix only does this for a
+ * <DialogTrigger>; the app opens most dialogs and sheets from state, so without this focus fell to the page body.
+ */
+export function useFocusReturn({ onOpenAutoFocus, onCloseAutoFocus }) {
+  const opener = useRef(null);
+  return {
+    onOpenAutoFocus: (e) => { opener.current = document.activeElement; onOpenAutoFocus?.(e); },
+    onCloseAutoFocus: (e) => {
+      onCloseAutoFocus?.(e);
+      if (e.defaultPrevented) return;
+      let el = opener.current;
+      // The opener can be gone when the dialog changed the screen under it (Edit opens a picture's own view):
+      // then start from the top of the page's content rather than the body.
+      if (!(el instanceof HTMLElement) || !el.isConnected || el === document.body) {
+        el = document.getElementById("main");
+        if (!el) return;
+        if (!el.hasAttribute("tabindex")) el.setAttribute("tabindex", "-1");
+      }
+      e.preventDefault();
+      el.focus({ preventScroll: true });
+    },
+  };
+}
+
+export function DialogContent({ className, children, hideClose, onOpenAutoFocus, onCloseAutoFocus, ...props }) {
+  const focus = useFocusReturn({ onOpenAutoFocus, onCloseAutoFocus });
   return (
     <D.Portal>
       <D.Overlay className="fixed inset-0 z-50 bg-strong/25 backdrop-blur-[2px] data-[state=open]:animate-[appfade_.12s_ease-out]" />
@@ -19,6 +46,7 @@ export function DialogContent({ className, children, hideClose, ...props }) {
           className,
         )}
         {...props}
+        {...focus}
       >
         {children}
         {!hideClose && (

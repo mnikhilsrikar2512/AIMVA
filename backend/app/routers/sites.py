@@ -263,7 +263,9 @@ document.querySelectorAll('form[data-aimva-lead]').forEach(function(f){{
       d.set('aimva_eid',eid);['_fbp','_fbc'].forEach(function(c){{var m=document.cookie.match('(?:^|; )'+c+'=([^;]*)');if(m)d.set(c.slice(1),decodeURIComponent(m[1]))}})}}
     fetch('{_lead_url(slug)}',{{method:'POST',mode:'no-cors',body:d}})
     .finally(function(){{var a=document.getElementById(f.getAttribute('data-after')||'');
-      if(a){{f.hidden=true;a.hidden=false;return}}f.innerHTML='<p style="font-size:18px;padding:24px 0">'+{msg}+'</p>';}});
+      // Move focus to the thank-you, so keyboard and screen-reader visitors hear that it went through (WCAG 4.1.3).
+      if(a){{f.hidden=true;a.hidden=false;a.setAttribute('role','status');a.tabIndex=-1;a.focus();return}}
+      f.innerHTML='<p role="status" tabindex="-1" style="font-size:18px;padding:24px 0">'+{msg}+'</p>';f.firstChild.focus();}});
   }});
 }});
 </script>"""

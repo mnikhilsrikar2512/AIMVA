@@ -98,13 +98,14 @@ def palette_for(b) -> tuple:
 
 
 def readable_palette(dark: str, gold: str, light: str) -> tuple:
-    """Owner colours as given where they read; otherwise nudged just enough. The dark sections carry white text
-    (needs 4.5:1) and the gold accent is set as large headline text on them (needs 3:1)."""
+    """Owner colours as given where they read; otherwise nudged just enough. The dark sections carry white text,
+    some of it softened to 65-75% (needs 4.5:1 even then, so the dark itself goes to 7.5:1 against white), and the
+    gold accent is set as large headline text on them (needs 3:1)."""
     from .design_intel import HEX, _shift, contrast
     if not (HEX.match(dark or "") and HEX.match(gold or "")):
         return PALETTES["slate"]
     for _ in range(10):
-        if contrast(dark, "#ffffff") >= 4.5:
+        if contrast(dark, "#ffffff") >= 7.5:
             break
         dark = _shift(dark, -0.15)
     for _ in range(10):

@@ -236,10 +236,13 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
+  // Who opened the panel, read during the first render: the effect below moves focus into the panel first, so
+  // reading it in the trap's effect got the panel itself and focus fell to the page body on close (WCAG 2.4.3).
+  const openerRef = useRef(typeof document === "undefined" ? null : document.activeElement);
   useEffect(() => { if (!typing(document.activeElement)) panelRef.current?.focus(); }, [leadId]);
   // Keep Tab inside the panel while it is open, and give focus back to whatever opened it on close.
   useEffect(() => {
-    const opener = document.activeElement;
+    const opener = openerRef.current;
     const trap = (e) => {
       const el = panelRef.current;
       if (e.key !== "Tab" || !el) return;
