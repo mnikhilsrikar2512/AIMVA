@@ -477,7 +477,12 @@ function StartFlow() {
   };
   useEffect(() => {
     if (at === "idea" || at === "end") return undefined;
-    const onKey = (e) => { if (e.key === "Enter" && !e.shiftKey && !(e.target instanceof HTMLTextAreaElement)) { e.preventDefault(); next(); } };
+    // Enter means "continue", except on a button, link or list: there it does what that control says (Back goes back).
+    const onKey = (e) => {
+      if (e.key !== "Enter" || e.shiftKey || e.isComposing || e.target.closest?.("textarea, button, a, select, summary, [role=button]")) return;
+      e.preventDefault();
+      next();
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });

@@ -33,7 +33,7 @@ from ..db import get_db
 from ..brand import UPLOADS, asset_bytes, primary_logo
 from ..models import Asset, BrandAsset, ReferenceFile, Site, SiteVersion, User, utcnow
 from .. import providers as P
-from ..design_intel import fonts_query, match_design, on_color, writer_notes
+from ..design_intel import AUTOFILL, FIELD_LINE, fonts_query, match_design, on_color, readable_on, writer_notes
 from ..quality import PLAYBOOKS, audit_page, match_playbook, playbook_ai_rules, playbook_out, readiness, review_brief
 from .references import reference_text
 from ..security import client_ip, current_user, rate_limit
@@ -567,6 +567,9 @@ def template_html(b: Brief, slug: str, media: Optional[dict] = None, playbook: s
     dark = b.theme == "dark"
     bg, fg, muted, card, line = (("#0b1020", "#e8ecf8", "#9aa3c0", "#121a33", "#1f2a4a") if dark
                                  else ("#f8fafc", "#0f172a", "#475569", "#ffffff", "#e2e8f0"))
+    # The big headline in the owner's colours, nudged where one is too pale to read (3:1 for large text, WCAG 1.4.3).
+    # A little over 3, for the soft tints behind the hero.
+    head_p, head_a = (readable_on(x, bg, 3.6) for x in (b.primary, b.accent))
     colours = {"bg": bg, "fg": fg, "muted": muted, "card": card, "line": line, "shadow": shadow}
     raw_headline = b.headline or (f"{b.business}: {b.offer}" if b.offer else b.business)
     headline = e(raw_headline)
@@ -586,7 +589,8 @@ def template_html(b: Brief, slug: str, media: Optional[dict] = None, playbook: s
             fields.append(f'<textarea name="message" rows="3" placeholder="{FIELD_LABELS[f]}" aria-label="{FIELD_LABELS[f]}"></textarea>')
         else:
             typ = {"phone": "tel", "email": "email", "preferred_date": "date"}.get(f, "text")
-            fields.append(f'<input name="{f}" type="{typ}" placeholder="{FIELD_LABELS[f]}" aria-label="{FIELD_LABELS[f]}"{req}>')
+            fill = f' autocomplete="{AUTOFILL[f]}"' if f in AUTOFILL else ""
+            fields.append(f'<input name="{f}" type="{typ}" placeholder="{FIELD_LABELS[f]}" aria-label="{FIELD_LABELS[f]}"{req}{fill}>')
     if callback:  # the AIMVA voice agent rings the visitor back within a minute
         fields.append('<label class="cb"><input type="checkbox" name="callback" value="yes"> '
                       'Call me now: our assistant will ring you within a minute</label>')
@@ -667,11 +671,11 @@ nav{{display:flex;justify-content:space-between;align-items:center;padding:20px 
 .btn{{background:var(--p);color:var(--on-p);border:0;cursor:pointer;font-size:16px;width:100%}}.btn-inline{{background:var(--p);color:var(--on-p)}}
 .wa{{background:#25d366;color:#fff}}.ghost{{border:1.5px solid {line};color:{fg}}}
 h1{{font-size:clamp(34px,5vw,56px);line-height:1.1;letter-spacing:-.02em}}
-{"h1 span{background:linear-gradient(90deg,var(--p),var(--a));-webkit-background-clip:text;color:transparent}" if grad else "h1 span{color:var(--p)}"}
+{f"h1 span{{background:linear-gradient(90deg,{head_p},{head_a});-webkit-background-clip:text;color:transparent}}" if grad else f"h1 span{{color:{head_p}}}"}
 .sub{{font-size:19px;color:{muted};margin:20px 0 28px}}.row{{display:flex;gap:12px;flex-wrap:wrap}}
 .card{{background:{card};border-radius:var(--r);padding:28px;box-shadow:{shadow}}}
 .card h2{{font-size:22px;margin-bottom:16px}}
-input,textarea{{width:100%;font-size:16px;padding:13px 14px;border:1.5px solid {line};border-radius:calc(var(--r)/2);font:inherit;margin-bottom:12px;background:{bg};color:{fg}}}
+input,textarea{{width:100%;font-size:16px;padding:13px 14px;border:1.5px solid {FIELD_LINE};border-radius:calc(var(--r)/2);font:inherit;margin-bottom:12px;background:{bg};color:{fg}}}
 input:focus,textarea:focus{{outline:2px solid var(--p);border-color:transparent}}
 a:focus-visible,button:focus-visible,summary:focus-visible{{outline:3px solid var(--p);outline-offset:3px}}
 .cb{{display:flex;gap:10px;align-items:center;font-size:14px;color:{muted};margin:2px 0 14px;cursor:pointer}}.cb input{{width:18px;height:18px;margin:0;accent-color:var(--p)}}

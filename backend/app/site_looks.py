@@ -110,6 +110,7 @@ _FIELDS = "input:not([type=hidden]):not([type=checkbox]):not([type=radio]),texta
 
 
 def _css(look: str) -> str:
+    from .design_intel import FIELD_LINE
     c, b, f, i = _CARDS, _BTNS, _FORM, _FIELDS
     sel = lambda s, extra="": ",".join(x.strip() + extra for x in s.split(","))  # noqa: E731
     if look == "clean":
@@ -137,7 +138,7 @@ def _css(look: str) -> str:
         return (f"{sel(c)},{f}{{{clay}}}"
                 f"html.am-dark :is({c}),html.am-dark {f}{{box-shadow:0 18px 36px -18px rgba(0,0,0,.6),inset 4px 4px 10px rgba(255,255,255,.06),inset -4px -4px 10px rgba(0,0,0,.35)!important}}"
                 f"{sel(b)}{{border-radius:999px!important;box-shadow:0 10px 20px -8px color-mix(in srgb,var(--am-p,#6366f1) 60%,transparent),inset 0 -3px 0 rgba(0,0,0,.15),inset 0 2px 0 rgba(255,255,255,.35)!important}}"
-                f"{sel(i)}{{border-radius:16px!important;border-color:transparent!important;box-shadow:inset 3px 3px 8px rgba(0,0,0,.08),inset -3px -3px 8px rgba(255,255,255,.7)!important}}"
+                f"{sel(i)}{{border-radius:16px!important;border:1.5px solid {FIELD_LINE}!important;box-shadow:inset 3px 3px 8px rgba(0,0,0,.08),inset -3px -3px 8px rgba(255,255,255,.7)!important}}"
                 "img{border-radius:22px}")
     if look == "classic":
         return (f"{sel(b)}{{background-image:linear-gradient(180deg,rgba(255,255,255,.28),rgba(0,0,0,.12))!important;border:1px solid rgba(0,0,0,.28)!important;"
@@ -145,7 +146,7 @@ def _css(look: str) -> str:
                 f"{sel(b, ':active')}{{box-shadow:inset 0 2px 5px rgba(0,0,0,.3)!important}}"
                 f"{sel(c)},{f}{{border:1px solid rgba(0,0,0,.12)!important;border-radius:10px!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 1px 2px rgba(0,0,0,.08),0 6px 14px -6px rgba(0,0,0,.2)!important}}"
                 f"html:not(.am-dark) :is({c}),html:not(.am-dark) {f}{{background-color:#fffcf5!important}}"
-                f"{sel(i)}{{border-radius:6px!important;box-shadow:inset 0 2px 3px rgba(0,0,0,.12)!important;border:1px solid rgba(0,0,0,.22)!important}}")
+                f"{sel(i)}{{border-radius:6px!important;box-shadow:inset 0 2px 3px rgba(0,0,0,.12)!important;border:1px solid {FIELD_LINE}!important}}")
     if look == "bold":
         ink = "var(--am-fg,#0f172a)"
         return (f"{sel(c)},{f}{{border:2.5px solid {ink}!important;border-radius:8px!important;box-shadow:6px 6px 0 {ink}!important}}"
@@ -173,7 +174,7 @@ def _css(look: str) -> str:
         return (f"{sel(c)},{f}{{box-shadow:none!important;border:0!important;border-radius:8px!important;background-color:color-mix(in srgb,var(--am-p,#6366f1) 7%,var(--am-bg,#fff))!important}}"
                 f"{sel(b)}{{box-shadow:none!important;background-image:none!important;border:0!important;border-radius:6px!important}}"
                 f"{sel(b, ':hover')}{{transform:none!important;filter:brightness(1.08)!important}}"
-                f"{sel(i)}{{box-shadow:none!important;border-radius:6px!important;border:2px solid color-mix(in srgb,var(--am-fg,#0f172a) 12%,transparent)!important}}")
+                f"{sel(i)}{{box-shadow:none!important;border-radius:6px!important;border:2px solid {FIELD_LINE}!important}}")
     if look == "retro":
         chrome = "linear-gradient(135deg,#fdfbff,#e6e9f5 40%,#fff 55%,#dfe4f2)"
         return (f"{sel(c)},{f}{{border-radius:22px!important;border:2px solid transparent!important;"
@@ -182,7 +183,7 @@ def _css(look: str) -> str:
                 f"{sel(b)}{{border-radius:999px!important;border:1px solid rgba(0,0,0,.15)!important;"
                 "background-image:linear-gradient(180deg,rgba(255,255,255,.55),rgba(255,255,255,0) 50%,rgba(0,0,0,.08))!important;"
                 "box-shadow:inset 0 2px 0 rgba(255,255,255,.7),0 6px 14px -6px rgba(0,0,0,.35)!important}"
-                f"{sel(i)}{{border-radius:999px!important;background-image:{chrome}!important;border:1px solid rgba(0,0,0,.15)!important}}"
+                f"{sel(i)}{{border-radius:999px!important;background-image:{chrome}!important;border:1px solid {FIELD_LINE}!important}}"
                 f"html.am-dark :is({i}){{background-image:none!important}}"
                 f"textarea{{border-radius:18px!important}}")
     return ""

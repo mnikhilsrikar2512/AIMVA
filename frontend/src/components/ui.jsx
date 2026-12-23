@@ -17,9 +17,10 @@ export function Spinner({ className }) {
 }
 
 /**
- * Button with guardrails: while `busy` (or while a promise returned by onClick is pending) it is disabled, shows a
+ * Button with guardrails: while `busy` (or while a promise returned by onClick is pending) it does nothing, shows a
  * spinner and says "Still working…" after 8 seconds, so a slow server never looks like a dead button and repeated
- * clicks can't fire the action twice.
+ * clicks can't fire the action twice. While working it is aria-disabled, not disabled: a disabled button drops the
+ * keyboard focus to the top of the page (WCAG 2.4.3).
  */
 // Written out in full: Tailwind only builds classes it can read in the source, so `btn-${variant}` left
 // "btn-danger" unbuilt and every red button (Delete, End call) showed as bare text (found 2026-11-29).
@@ -36,21 +37,22 @@ export const Button = forwardRef(function Button({ variant = "primary", size, bu
     const t = setTimeout(() => setSlow(true), 8000);
     return () => clearTimeout(t);
   }, [working]);
-  const handle = onClick && ((e) => {
-    if (working) { e.preventDefault(); return; }
-    const out = onClick(e);
+  const handle = (e) => {
+    if (working) { e.preventDefault(); e.stopPropagation(); return; }  // also stops a second submit, by click or by Enter in a field
+    const out = onClick?.(e);
     if (out && typeof out.then === "function") {
       setSelf(true);
       out.finally?.(() => { if (alive.current) setSelf(false); });
     }
-  });
+  };
   return (
     <button
       ref={ref}
       className={cx(VARIANTS[variant] || VARIANTS.primary, size === "sm" && "btn-sm", className)}
       {...props}
       onClick={handle}
-      disabled={working || props.disabled}
+      disabled={!working && props.disabled}
+      aria-disabled={working || props["aria-disabled"]}
       aria-busy={working || undefined}
     >
       {working && <Spinner />}
