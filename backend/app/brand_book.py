@@ -91,16 +91,16 @@ def build(db: Session, ws: User) -> dict:
     kit = db.scalar(select(BrandKit).where(BrandKit.user_id == ws.id))
     site = db.scalar(select(Site).where(Site.user_id == ws.id).order_by(Site.id.desc()))
     brief = dict((site.brief or {}) if site else {})
-    # What their existing website says (app/presence.py): below the owner's own kit and page, above setup guesses.
-    from .presence import get as site_read
-    pres = site_read(ws)
-    seen = dict((pres or {}).get("facts") or {})
+    # What their existing website and brochures say (app/brand_source.py): below the owner's own kit and page, above setup guesses.
+    from .brand_source import seen as already_have
+    theirs = already_have(ws)
+    seen = theirs["facts"]
     langs = profile.get("customer_languages") or []
     if isinstance(langs, str):
         langs = [langs]
     colors = list(kit.colors or []) if kit and kit.colors else [c for c in (brief.get("primary"), brief.get("accent")) if c]
-    if not colors and seen.get("primary"):
-        colors = [seen["primary"]]
+    if not colors:
+        colors = list(theirs["colors"]) or ([seen["primary"]] if seen.get("primary") else [])
     # No kit and no page yet: the colours and fonts proven for this kind of business, the same default new pages use.
     fit = None
     if not colors or not brief.get("font_heading"):

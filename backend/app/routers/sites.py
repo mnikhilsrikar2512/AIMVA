@@ -1968,7 +1968,7 @@ def read_site(db: Session, user_id: int, url: str) -> tuple:
     if not re.match(r"^https?://", url, re.I):
         url = "https://" + url
     try:
-        raw = P.download(url, 3 * 1024 * 1024, "that website")
+        raw = P.download(url, 3 * 1024 * 1024, "that website", timeout=20)
     except P.ProviderError as e:
         msg = e.message if "allowed" not in e.message else "That address can't be imported."
         raise HTTPException(400, msg.replace("the result from that website", "that website"))

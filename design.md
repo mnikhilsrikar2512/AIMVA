@@ -94,9 +94,9 @@ Focus mode (hide the rail) is switched on only from the palette and lasts until 
 1. Sign up with email and password, or Google where it is configured. Terms checkbox. Verify by email.
 2. `/start` is a checklist of three parts shown in the header with ticks: **You, Business, Brand**. One question per screen, every part skippable, Back keeps what was typed, a closed tab comes back to the same question.
    - **You**: name (pre-filled) and language. The language is also the one customers' messages are shown in.
-   - **Business**: the idea (a sentence or a link), at most two questions for what is missing, then "Can customers call or WhatsApp you on a number?" (skipped if the profile has one).
-   - **Brand**: "Do you have a logo?" Yes uploads it and its colours start the kit. No picks colours (suggested for the trade, six ready pairs, or your own). Then "Photos of your work?" Yes uploads them.
-3. The first page is **held until Brand ends**, so it wears the logo colours, phone and a photo. Then the reveal shows the result. Nothing on screen says what was understood or how.
+   - **Business**: the idea (a sentence, a website link, or up to five files: a brochure PDF, Word file or phone photo of one; any one is enough), at most two questions for what is missing, then "Can customers call or WhatsApp you on a number?" (skipped if the profile has one).
+   - **Brand**: when the website or brochure had a logo, "Is this your logo?" comes first and nothing wears it before the yes. Otherwise "Do you have a logo?" Yes uploads it and its colours start the kit. No picks colours (suggested for the trade, six ready pairs, or your own). Then "Photos of your work?" Yes uploads them.
+3. The first page is **held until Brand ends**, so it wears the logo colours, phone and a photo. Then "Here's how you'll look" shows the website, Facebook Page, Instagram profile and first ad in the owner's brand, with one main button: **Connect Meta**, which returns to that ad's Launch step. It promises only what Meta allows (checked 2026-12-23): AIMVA fills the empty parts of a connected Page; an app can't create a Page or an Instagram account, or edit an Instagram profile, so those are copied across. Nothing on screen says what was understood or how.
 4. Skipped parts show on Home as one quiet line each ("Add your logo and colours…") until finished. Accounts from before the checklist skip `/start` entirely.
 5. The only motion on `/start` is the progress line while real work runs.
 

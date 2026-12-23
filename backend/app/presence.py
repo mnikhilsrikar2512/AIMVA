@@ -80,24 +80,35 @@ def gaps_of(html: str, text: str, url: str, facts: dict, links: dict) -> list:
     return gaps[:5]
 
 
-def learn(db: Session, ws: User, url: str) -> dict:
-    """Read the owner's page and keep what we found on the project. Raises HTTPException (plain words) on a bad link."""
-    from fastapi import HTTPException
-    from .quality import visible_text
-    from .routers.sites import read_site
-    found, page, final, _ = read_site(db, ws.id, url)
+def clean_facts(found: dict, services=None) -> dict:
+    """The facts worth keeping from what a website or brochure said, each cut to length."""
     facts = {k: str(found[k]).strip()[:n] for k, n in FACT_KEYS.items() if found.get(k) and str(found[k]).strip()}
     if facts.get("business"):  # "Sabka Dentist – Top Dental Clinic Chain In India | Best ..." -> "Sabka Dentist"
         facts["business"] = re.split(r"\s[|\-–—:]\s", facts["business"])[0].strip()[:80]
     if facts.get("primary") and not re.fullmatch(r"#[0-9a-f]{6}", facts["primary"]):
         facts.pop("primary")
+    services = [str(f)[:80] for f in services or []][:6]
+    return {**facts, **({"services": services} if services else {})}
+
+
+def learn(db: Session, ws: User, url: str) -> dict:
+    """Read the owner's page and keep what we found on the project. Raises HTTPException (plain words) on a bad link."""
+    from fastapi import HTTPException
+    from . import brand_source
+    from .quality import visible_text
+    from .routers.sites import read_site
+    found, page, final, _ = read_site(db, ws.id, url)
+    facts = clean_facts(found, found.get("features"))
+    if facts.get("primary") and (brand_source.neutral(facts["primary"]) or not brand_source.own_site(final)):
+        facts.pop("primary")  # a white page background, or Instagram's own colour: not theirs
+    if not brand_source.own_site(final):
+        facts.pop("business", None)  # an Instagram or Maps page is titled with the platform's name
     links = links_of(page)
     if not facts and not links:
         raise HTTPException(422, "We couldn't find any business details on that page. Try your home or contact page.")
-    services = [str(f)[:80] for f in found.get("features") or []][:6]
-    if services:
-        facts["services"] = services
-    result = {"url": final[:300], "read_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    logo_colors = brand_source.offer_logo(ws, brand_source.site_logo(page, final), "website")
+    result = {"colors": list(dict.fromkeys([*([facts["primary"]] if facts.get("primary") else []), *logo_colors]))[:3],
+              "url": final[:300], "read_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
               "facts": facts, "links": links, "gaps": gaps_of(page, visible_text(page), final, facts, links)}
     answers = dict(ws.onboarding_answers or {})
     if isinstance(answers.get("presence"), dict):
@@ -139,16 +150,10 @@ def out(p: Optional[dict]) -> dict:
             "gaps": p.get("gaps") or []}
 
 
-def learn_quietly(ws_id: int, url: str) -> None:
-    """Background read for a link given at setup. A dead or odd link is simply skipped: setup never fails over it."""
-    from .db import SessionLocal
-    db = SessionLocal()
+def learn_quietly(db: Session, ws: User, url: str) -> None:
+    """The read of a link given at setup. A dead or odd link is simply skipped: setup never fails over it."""
     try:
-        ws = db.get(User, ws_id)
-        if ws and not get(ws):
-            learn(db, ws, url)
+        learn(db, ws, url)
     except Exception as e:  # noqa: BLE001 - a link we can't read is not an error the owner needs to see
-        log.info("presence: skipped link for %s (%s)", ws_id, type(e).__name__)
+        log.info("presence: skipped link for %s (%s)", ws.id, type(e).__name__)
         db.rollback()
-    finally:
-        db.close()
