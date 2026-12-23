@@ -47,27 +47,74 @@ class PostIn(BaseModel):
     post_at: Optional[datetime] = None  # empty = now
 
 
-@router.post("/api/social/posts")
-def create_post(body: PostIn, bg: BackgroundTasks, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def _checked(body: PostIn, user: User, now: datetime) -> SocialPost:
+    """The post, not saved yet, or 400 with what to change."""
     _own_file(user, body.media_url)
     if "instagram" in body.targets and body.media_url.lower().endswith(".webm"):
         raise HTTPException(400, "Instagram only takes MP4 or MOV videos. Post this one to Facebook, or make the video again.")
     if "instagram" in body.targets and len(re.findall(r"#\w", body.caption)) > IG_MAX_TAGS:
         raise HTTPException(400, f"Instagram takes at most {IG_MAX_TAGS} hashtags. Remove a few and post again.")
-    now = utcnow()
     post_at = _to_utc(body.post_at) if body.post_at else now
     if post_at < now - timedelta(minutes=1):
         raise HTTPException(400, "Pick a time from now on.")
     if post_at > now + MAX_AHEAD:
         raise HTTPException(400, "You can plan a post up to 60 days ahead.")
+    return SocialPost(user_id=user.id, media_url=body.media_url, caption=body.caption.strip(),
+                      kind="video" if body.media_url.lower().endswith(VIDEO) else "image",
+                      targets=list(dict.fromkeys(body.targets)), post_at=post_at, results={})
+
+
+@router.post("/api/social/posts")
+def create_post(body: PostIn, bg: BackgroundTasks, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    now = utcnow()
+    p = _checked(body, user, now)
     rate_limit(f"social:{user.id}", 30, 86400)
-    p = SocialPost(user_id=user.id, media_url=body.media_url, caption=body.caption.strip(),
-                   kind="video" if body.media_url.lower().endswith(VIDEO) else "image",
-                   targets=list(dict.fromkeys(body.targets)), post_at=post_at, results={})
     db.add(p)
     db.commit()
     social.schedule(db, bg, p, now)
     return post_out(p)
+
+
+def _taken(db: Session, user: User) -> set:
+    """Files already planned or posted. A cancelled or failed one can be planned again."""
+    return set(db.scalars(select(SocialPost.media_url).where(
+        SocialPost.user_id == user.id, SocialPost.status.in_(("scheduled", "posting", "posted", "partly")))))
+
+
+@router.get("/api/social/drafts")
+def drafts(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The first posts AIMVA made at sign-up that wait for the owner's yes."""
+    from .. import page_kit
+    from ..services import get_integration
+    taken, meta = _taken(db, user), get_integration(db, user.id, "meta")
+    return {"connected": bool(meta and meta.secret),
+            "posts": [{"id": a.id, "url": a.url, "caption": a.params.get("caption", "")} for a in page_kit.made(db, user)
+                      if a.params.get("size") == "1:1" and a.url not in taken]}
+
+
+class PlanIn(BaseModel):
+    posts: List[PostIn] = Field(min_length=1, max_length=10)
+
+
+@router.post("/api/social/plan")
+def plan_posts(body: PlanIn, bg: BackgroundTasks, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The owner approves several posts at once: all are planned, or none."""
+    now = utcnow()
+    rows = [_checked(x, user, now) for x in body.posts]
+    rate_limit(f"social-plan:{user.id}", 20, 86400)
+    try:
+        social.check_ready(db, user.id, {t for p in rows for t in p.targets})
+    except social.PostError as e:
+        raise HTTPException(400, str(e))
+    db.execute(select(User.id).where(User.id == user.id).with_for_update())  # a double press waits here
+    urls = [p.media_url for p in rows]
+    if len(set(urls)) < len(urls) or _taken(db, user) & set(urls):
+        raise HTTPException(409, "One of these posts is already planned. Reload to see your plan.")
+    db.add_all(rows)
+    db.commit()
+    for p in rows:
+        social.schedule(db, bg, p, now)
+    return [post_out(p) for p in rows]
 
 
 @router.get("/api/social/posts")

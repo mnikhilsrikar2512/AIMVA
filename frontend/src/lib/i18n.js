@@ -9,7 +9,7 @@ const HI = {
   // Menu and frame
   Home: "होम", Leads: "लीड्स", Create: "बनाएँ", Ads: "विज्ञापन", Results: "नतीजे", Settings: "सेटिंग्स", Projects: "प्रोजेक्ट",
   "Search (Ctrl/Cmd+K)": "खोजें (Ctrl/Cmd+K)", Search: "खोजें", Calendar: "कैलेंडर", Calls: "कॉल", Pages: "पेज", Pictures: "तस्वीरें",
-  Videos: "वीडियो", "Web address": "वेब पता", Campaigns: "कैंपेन", Charts: "चार्ट", "Brand kit": "ब्रांड किट", Brand: "ब्रांड",
+  Videos: "वीडियो", Posts: "पोस्ट", "Web address": "वेब पता", Campaigns: "कैंपेन", Charts: "चार्ट", "Brand kit": "ब्रांड किट", Brand: "ब्रांड",
   Account: "अकाउंट", More: "और", "Keep the menu open": "मेनू खुला रखें", "Let the menu close": "मेनू बंद होने दें",
   // Home
   "Good morning": "सुप्रभात", "Good afternoon": "नमस्ते", "Good evening": "शुभ संध्या", "Welcome, {name}": "स्वागत है, {name}",

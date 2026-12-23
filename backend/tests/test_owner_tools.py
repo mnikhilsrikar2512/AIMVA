@@ -197,6 +197,51 @@ def test_post_goes_to_facebook_and_instagram(auth_client, db, mock_http):
     assert auth_client.get("/api/public/media/not-a-token").status_code == 404
 
 
+def plan_of(*urls):
+    when = utcnow() + timedelta(days=1)
+    return {"posts": [{"media_url": u, "targets": ["instagram"], "caption": "Hi", "post_at": (when + timedelta(days=i)).isoformat() + "+00:00"}
+                      for i, u in enumerate(urls)]}
+
+
+def test_first_posts_are_approved_together_and_only_once(auth_client, db, mock_http):
+    from app import page_kit
+    from app.models import User
+    meta_ready(db, mock_http)
+    me = db.scalar(select(User).where(User.email == "owner@example.com"))
+    page_kit.make(db, me)
+    d = auth_client.get("/api/social/drafts").json()
+    urls = [p["url"] for p in d["posts"]]
+    assert d["connected"] and urls
+    r = auth_client.post("/api/social/plan", json=plan_of(*urls))
+    assert r.status_code == 200 and {p["status"] for p in r.json()} == {"scheduled"}, r.text
+    assert auth_client.get("/api/social/drafts").json()["posts"] == []
+    assert auth_client.post("/api/social/plan", json=plan_of(*urls)).status_code == 409
+    assert len(db.scalars(select(Job).where(Job.kind == "social_post")).all()) == len(urls)
+    auth_client.delete(f"/api/social/posts/{r.json()[0]['id']}")
+    assert [p["url"] for p in auth_client.get("/api/social/drafts").json()["posts"]] == urls[:1]
+
+
+def test_plan_needs_an_instagram_account_and_saves_nothing_without_it(auth_client, db, mock_http):
+    connect(db, "owner@example.com", "meta", {"access_token": "tok"}, {"page_id": "PG1"})
+    mock_http.get(f"{GRAPH}/PG1").respond(json={"access_token": "PAGE"})
+    r = auth_client.post("/api/social/plan", json=plan_of(picture(db)))
+    assert r.status_code == 400 and "professional account" in r.json()["detail"]
+    assert not db.scalars(select(SocialPost)).all()
+
+
+def test_instagram_post_with_a_lost_answer_is_not_posted_twice(auth_client, db, mock_http):
+    meta_ready(db, mock_http)
+    mock_http.get(f"{GRAPH}/C1").respond(json={"status_code": "PUBLISHED"})
+    pub = mock_http.post(f"{GRAPH}/IG1/media_publish").respond(json={"id": "M1"})
+    r = auth_client.post("/api/social/plan", json=plan_of(picture(db)))
+    p = db.get(SocialPost, r.json()[0]["id"])
+    p.results = {"instagram": {"container": "C1"}}
+    db.commit()
+    social.run(p.id)
+    db.expire_all()
+    assert db.get(SocialPost, p.id).status == "posted" and not pub.called
+
+
 def test_missing_posting_permission_asks_to_reconnect(auth_client, db, mock_http):
     meta_ready(db, mock_http)
     mock_http.post(f"{GRAPH}/PG1/photos").respond(400, json={"error": {"message": "(#200) Requires pages_manage_posts permission"}})

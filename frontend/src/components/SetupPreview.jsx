@@ -114,6 +114,7 @@ export function SetupPreview({ busy, details }) {
           <InstagramProfile p={p} />
           {p.posts.length > 0 && (
             <div className="mt-3 flex flex-wrap gap-2">
+              <button type="button" className="btn-subtle btn-sm" disabled={busy} onClick={() => navigate("/app/posts", { replace: true })}>Plan these posts</button>
               {p.face && <a className="btn-subtle btn-sm" href={p.face} download="profile-picture.jpg"><Download className="size-4" /> Profile picture</a>}
               {p.posts.map((x, i) => <a key={x.id} className="btn-subtle btn-sm" href={x.url} download={`post-${i + 1}.jpg`}><Download className="size-4" /> Post {i + 1}</a>)}
             </div>
