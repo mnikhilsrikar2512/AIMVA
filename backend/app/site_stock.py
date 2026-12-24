@@ -29,7 +29,7 @@ def default_media(industry: str = "", business: str = "", page_type: str = "", a
     s = trade if (STOCK / f"{trade}-hero.webp").is_file() else stock_set(industry, business, page_type)
     if s == "general":  # "Laxmi & Sons" says nothing: what they sell does
         s = preset_for(about)
-    if not (STOCK / f"{s}-hero.webp").is_file():  # no photos for this trade: none beats a stranger's shop
+    if s == "realestate" or not (STOCK / f"{s}-hero.webp").is_file():  # none beats a stranger's shop, or a home the owner doesn't sell
         return {"hero": "", "gallery": [], "logo": ""}
     names = ["hero", "g1", "g2", "g3"]
     if s == "repairs" and not _COOLING.search(f"{industry} {business} {about}"):
@@ -45,6 +45,8 @@ _COOLING = re.compile(r"\bac\b|a/c|air[ -]?con|cooling|fridge|refrigerat|applian
 def sample_names(trade: str, industry: str, words: str) -> list:
     """The default photos' names for a trade (app/plain_words.TRADES), best first; [] when there are none."""
     s = trade if (STOCK / f"{trade}-hero.webp").is_file() else stock_set(industry, words)
+    if s == "realestate":  # a sample building would pass for one of their listings
+        return []
     names = (["g3", "g2", "g1"] if s == "beauty" and _WOMEN.search(words) else
              ["g1"] if s == "repairs" and not _COOLING.search(words) else ["hero", "g1", "g2", "g3"])
     return [f"{s}-{n}" for n in names if (STOCK / f"{s}-{n}.webp").is_file()]

@@ -150,6 +150,7 @@ class Brief(BaseModel):
     layout: Layout = "auto"  # auto: a layout this user hasn't used much, so every page looks different
     trade: str = Field("", max_length=20)  # the kind of business worked out at sign-up: picks the design, photos, finish and motion
     studio_shape: str = Field("", max_length=60)  # Studio design: hero/services/order picked for this page (app/site_studio.py)
+    drawn: str = Field("", max_length=60)  # the drawn page picked for it (app/site_craft.py); older pages keep the design they have
     decor: Decor = "auto"
     look: Look = "modern"
     theme: Literal["light", "dark"] = "light"
@@ -1014,10 +1015,10 @@ def ranked_layouts(db: Session, user: User, b: Brief, playbook: str) -> list:
         photo = ("immersive", "showcase")  # a full-bleed hero needs a real photo
         prefs = [p for p in prefs if p not in photo] + [p for p in prefs if p in photo]
     # Studio pages lead (owner feedback 2026-11-27: the free-form layouts weren't good enough); real-estate projects
-    # keep the Showcase microsite first.
+    # keep the Showcase microsite first, unless sign-up gave no brochure: it would promise a cost sheet nobody has.
     if os.environ.get("SITE_DEFAULT_DESIGN", "studio").lower() != "studio":  # "classic": the free-form layouts only
         return sorted(prefs, key=lambda l: (used[l], prefs.index(l)))
-    first = ["showcase", "studio"] if playbook == "real_estate" and (b.hero_image or b.gallery) else ["studio"]
+    first = ["showcase", "studio"] if playbook == "real_estate" and (b.hero_image or b.gallery) and (b.references or not b.trade) else ["studio"]
     rest = sorted([p for p in prefs if p not in first], key=lambda l: (used[l], prefs.index(l)))
     return first + rest
 
@@ -1034,6 +1035,12 @@ def resolve_design(db: Session, user: User, b: Brief, playbook: str) -> None:
         briefs = [x or {} for x in db.scalars(select(Site.brief).where(Site.user_id == user.id).order_by(Site.id.desc()).limit(6))]
         # pages made before shapes were saved had their trade's own shape
         recent = [x.get("studio_shape") or ST.shape_of(ST.preset_for(x.get("industry", ""), x.get("business", ""))) for x in briefs]
+        from .. import site_craft
+        from ..site_stock import default_media
+        trade = ST.preset_of(b)
+        if site_craft.can(trade, LANG_CODES.get(b.language.lower(), "en")):
+            recent = db.scalars(select(Site.brief["drawn"].as_string()).where(Site.brief["drawn"].as_string().like(f"{trade}:%")).order_by(Site.id.desc()).limit(60)).all()
+            b.drawn = site_craft.pick(trade, recent, bool(b.hero_image or default_media(b.industry, b.business, "", b.offer, trade)["hero"]))
         b.studio_shape = ST.pick_shape(ST.preset_of(b), recent, seed=user.id if b.trade else 0)  # sign-up: two shops of one trade start different
 
 
@@ -1133,11 +1140,13 @@ def create_site(b: Brief, req: Request, user: User = Depends(current_user), db: 
 
 def pick_finish(db: Session, user: User, b: "Brief") -> None:
     """Fill in the page finish: the owner's pick stays; otherwise the backend picks one (app/site_looks.py pick())."""
-    from ..site_studio import LOOK_KIND
-    kind = LOOK_KIND.get(b.trade, b.trade) if b.trade else match_playbook(b.industry, user.industry)
+    from .. import site_craft, site_studio
+    kind = site_studio.LOOK_KIND.get(b.trade, b.trade) if b.trade else match_playbook(b.industry, user.industry)
     kind = kind if kind in site_looks.FIT else "default"
     if site_looks.clean(b.finish) and (b.finish_by == "owner" or b.finish_kind):
         b.finish = site_looks.clean(b.finish)
+    elif b.layout in ("studio", "auto") and (b.drawn or not b.studio_shape) and site_craft.can(site_studio.preset_of(b), LANG_CODES.get(b.language.lower(), "en")):
+        b.finish, b.finish_by = "clean", "auto"  # drawn as a whole: a glossy or glass finish on top would undo it
     else:
         b.finish, b.finish_by = site_looks.pick(db, kind), "auto"
     b.finish_kind = b.finish_kind or kind

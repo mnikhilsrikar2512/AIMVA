@@ -54,12 +54,13 @@ def test_each_new_page_gets_a_different_shape(auth_client, monkeypatch):
     monkeypatch.setattr(S, "writer", studio_writer({}))
     first = auth_client.post("/api/sites", json={"business": "Test dental clinic", "industry": "dental clinic", "offer": "Free visit",
                                                  "features": ["One", "Two", "Three"]}).json()
-    assert first["brief"]["studio_shape"].startswith("arch/cards/") and 'class="hero hero-arch"' in first["html"]
+    assert first["brief"]["studio_shape"].startswith("arch/cards/") and first["brief"]["drawn"].startswith("clinic:") and "k-hero" in first["html"]
     heroes, shapes = [], []
     for industry in ["dental clinic", "real estate", "coaching institute", "gym", "marketing agency"]:
         site = auth_client.post("/api/sites", json={"business": f"Test {industry}", "industry": industry, "offer": "Free visit",
                                                     "features": ["One", "Two", "Three"]}).json()
         shapes.append(site["brief"]["studio_shape"])
-        heroes.append(re.search(r'class="hero ?([a-z-]*)', site["html"]).group(1))
+        drawn = site["brief"]["drawn"]  # a page drawn for its trade (app/site_craft.py) names its structure; others have a hero class
+        heroes.append(drawn.split(":")[1].split("/")[0] if drawn else re.search(r'class="hero ?([a-z-]*)', site["html"]).group(1))
     assert len(set(shapes)) == len(shapes)  # no two pages alike
     assert len(set(heroes)) >= 4  # mostly different heroes

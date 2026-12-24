@@ -184,7 +184,8 @@ async def upload_asset(file: UploadFile = File(...), kind: Literal["logo", "imag
     db.commit()
     out = {"asset": asset_out(a)}
     if kind == "logo":
-        out["suggested_colors"] = suggest_palette(data)
+        from ..brand_source import logo_colours
+        out["suggested_colors"] = logo_colours(data)
     return out
 
 
