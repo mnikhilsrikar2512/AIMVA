@@ -106,7 +106,8 @@ def _poster(photo, colours: list, words: str, cta: str, logo) -> bytes:
     from .brand import composite_logo
     from .text_layers import design, free_corner, render
     img = ImageOps.fit(photo, POST, Image.Resampling.LANCZOS) if photo else _ground(POST, colours[0])
-    layers = design(img, words, cta, colours)
+    # on their own colour the button takes the second one, or it disappears
+    layers = design(img, words, cta, colours if photo else [*colours[1:], colours[0]])
     out = _jpeg(render(img, layers))
     return composite_logo(out, logo, free_corner(img, layers)) if logo else out
 
@@ -204,7 +205,7 @@ def make(db: Session, user: User, again: bool = False) -> int:
         # "logo": these carry words, so a page never picks one as its photo (routers/sites._own_photos)
         db.add(Asset(user_id=user.id, kind="image", prompt=label, model="aimva", status="done", url=url,
                      params={"size": size, "width": w, "height": h, "page_kit": True, "logo": True, "caption": caption,
-                             "sample_photo": sample, "provider_label": "AIMVA"}))
+                             "sample_photo": sample, "no_photo": not photos, "provider_label": "AIMVA"}))
     # A draft ad with no picture, or with the first post just replaced, shows the new one. A launched ad is left alone.
     before = {a.url for a in old}
     for c in db.scalars(select(Campaign).where(Campaign.user_id == user.id, Campaign.status == "draft")):
@@ -243,6 +244,7 @@ def preview(db: Session, user: User) -> dict:
             "logo": f"/api/files/{logo.path}" if logo else "", "colors": f["colors"][:2], "bio": bio(f),
             "handle": theirs.group(1) if theirs else _handle(user, f["name"]),
             "category": category(f["trade"], f["offer"]), "has_instagram": bool(theirs), "site_id": site.id if site else None,
+            "no_photos": any(a.params.get("no_photo") for a in kit),
             "sample_photos": any(a.params.get("sample_photo") for a in kit),
             "cover": next((a.url for a in kit if a.params.get("size") == "fb-cover"), ""),
             "posts": [{"id": a.id, "url": a.url, "caption": a.params.get("caption", "")} for a in kit if a.params.get("size") == "1:1"],

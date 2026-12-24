@@ -248,18 +248,18 @@ def _pollinations(url: str) -> bytes:
     try:
         r = httpx.get(url, timeout=150, follow_redirects=True, headers=headers)
     except httpx.TimeoutException:
-        raise HTTPException(504, "The free image service took too long. Try again, or connect fal.ai in Settings for faster images.")
+        raise HTTPException(504, "The picture took too long. Try again in a minute.")
     except httpx.HTTPError:
-        raise HTTPException(502, "Couldn't reach the free image service. Try again in a moment.")
+        raise HTTPException(502, "The picture couldn't be made just now. Try again in a minute.")
     if r.status_code in (402, 429):
         wait = r.headers.get("retry-after", "")
-        raise HTTPException(429, "The free image engine is busy (it makes about one image every 45 seconds). "
-                                 f"Try again {'in ' + wait + ' seconds' if wait.isdigit() else 'in a minute'}, or use Studio images.")
+        raise HTTPException(429, "Many pictures are being made right now. "
+                                 f"Try again {'in ' + wait + ' seconds' if wait.isdigit() else 'in a minute'}.")
     if r.status_code >= 400 or not r.headers.get("content-type", "").startswith("image/"):
         log.warning("Pollinations returned %s %s: %s", r.status_code, r.headers.get("content-type"), r.text[:200] if "image" not in r.headers.get("content-type", "") else "")
         if r.status_code >= 500:
-            raise HTTPException(503, "The free image service is having trouble right now. Try again in a minute, or pick another provider.")
-        raise HTTPException(502, "The free image service didn't return an image. Try again or pick another provider.")
+            raise HTTPException(503, "The picture couldn't be made just now. Try again in a minute.")
+        raise HTTPException(502, "The picture couldn't be made just now. Try again in a minute.")
     if len(r.content) > P.MAX_IMAGE_BYTES:
         raise HTTPException(502, "The generated image is too large to keep.")
     return r.content

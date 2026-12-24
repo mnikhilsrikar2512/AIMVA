@@ -76,6 +76,22 @@ def test_sample_photos_fit_the_trade():
     plumber = sample_names("repairs", "services", "plumber")
     assert plumber and not any("hero" in n for n in plumber)  # the big repairs photo shows an air conditioner
     assert any("fashion" in n for n in sample_names("fashion", "retail", "sarees"))
+    # none beats a wrong one: a washing machine for a sofa shop, dosa for biryani, a dentist's chair for a physio
+    assert sample_names("repairs", "", "Sofa repair, new covers and cushions") == [] == sample_names("food", "", "Biryani, made fresh")
+    assert sample_names("clinic", "", "Physio at home") == ["clinic-g2"]
+
+
+@pytest.mark.parametrize("idea,trade,said", [
+    ("sofa repair and new covers also cushion hyd kukatpally side 15 yrs exprnce call 9848012345", "repairs", ["Sofa repair", "New sofa covers", "Cushions"]),
+    ("ac fridge washing machin repair madhapur", "repairs", ["AC repair", "Fridge repair", "Washing machine repair"]),
+    ("silk sarees gadwal", "fashion", ["Silk sarees"]),
+    ("flower decoration for weddings", "other", ["Flower decoration"]),
+    ("plumber", "repairs", []),
+])
+def test_services_they_named_are_ticked_without_the_ai(idea, trade, said):
+    from app.plain_words import by_rules
+    got = by_rules(idea)
+    assert got["trade"] == trade and [s for s in got["said"] if s in said] == said and (said or not got["said"])
 
 
 @pytest.mark.parametrize("idea,name,banned", [

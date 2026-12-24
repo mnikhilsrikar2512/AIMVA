@@ -681,6 +681,8 @@ def reading(ctx: dict, seen, clicked, leads: int, j: dict) -> list:
     if not leads:
         if spend:
             out.append((f"You spent {money(spend)} in these {d} days but got no leads. Check that the ad's form or page still works.", "Check the ad", "/app/campaigns"))
+        elif ctx["raw_campaigns"] and all(c.status == "draft" for c in ctx["raw_campaigns"]):
+            out.append((f"No leads in these {d} days. Your ad isn't running yet: post it, or share your page.", "Open your ad", "/app/campaigns"))
         elif ctx["raw_campaigns"]:
             out.append((f"No leads in these {d} days. Your campaigns may be paused or not tracked yet.", "Open your ads", "/app/campaigns"))
         else:

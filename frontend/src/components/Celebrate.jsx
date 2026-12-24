@@ -59,17 +59,19 @@ const busyNow = () => !!document.querySelector("[role=dialog], [data-aimva-edito
 async function readFacts(onboarding, user) {
   const [all, sites] = await Promise.all([get("/api/leads").catch(() => null), get("/api/sites").catch(() => [])]);
   if (!all) return null;
-  const leads = all.filter((l) => !l.is_test);  // a test lead is never a milestone (design.md 12.1a)
+  // A test lead is never a milestone (design.md 12.1a), nor is one the owner typed in: nobody "asked to hear from you".
+  const real = all.filter((l) => !l.is_test);
+  const leads = real.filter((l) => l.source !== "manual");
   const live = liveUrl((sites || []).find((x) => x.published));
   const s = Object.fromEntries((onboarding?.steps || []).map((x) => [x.key, x.done]));
   const first = [...leads].sort((a, b) => (a.created_at < b.created_at ? -1 : 1))[0];
   const signup = user?.created_at ? parseServerDate(user.created_at) : null;
   const firstAt = first ? parseServerDate(first.created_at) : null;
   return {
-    leads: leads.length, hot: leads.filter((l) => l.score >= 70).length, won: leads.filter((l) => l.stage === "won").length,
+    leads: leads.length, hot: leads.filter((l) => l.score >= 70).length, won: real.filter((l) => l.stage === "won").length,
     pagesLive: s.publish ? 1 : 0, calls: s.voice ? 1 : 0, setupDone: !!onboarding?.all_done,
     firstLeadId: first?.id, firstLeadName: first?.name?.split(" ")[0], firstLeadMessage: first?.message || "",
-    wonValue: leads.filter((l) => l.stage === "won").reduce((t, l) => t + (Number(l.value) || 0), 0),
+    wonValue: real.filter((l) => l.stage === "won").reduce((t, l) => t + (Number(l.value) || 0), 0),
     daysSinceSignup: signup && firstAt ? Math.floor((firstAt - signup) / 86400000) : null,
     liveUrl: live, domain: live ? live.replace(/^https?:\/\//, "") : undefined,
   };

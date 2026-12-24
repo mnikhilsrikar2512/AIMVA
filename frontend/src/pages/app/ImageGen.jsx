@@ -154,7 +154,9 @@ export default function ImageGen() {
       });
       setAssets((a) => [...out, ...a]);
       setSelId(out[0]?.id ?? null);
+      given.current = "";
     } catch (err) {
+      given.current = prompt;  // the box opens again with their words, not a new suggestion
       toast.error(err.message);
       setFailed(err.message);
       if (!sel) setView("prompt");

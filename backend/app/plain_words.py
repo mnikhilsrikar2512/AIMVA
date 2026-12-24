@@ -43,19 +43,36 @@ RULES = [
     ("repairs", r"\ba\.?c\b|air ?con|fridge|refrig|washing machine", "AC and Appliance Repair", "AC and appliance repair at your home", ("AC not cooling well?", "Repairs at your home"), "AC service, AC repair, AC installation, Fridge repair, Washing machine repair"),
     ("repairs", r"plumb|pipe|leak|bathroom|tap repair", "Plumbing Services", "Plumbing, leak repair and bathroom fitting", ("Pipe leaking at home?", "Plumbing work for your home"), "Leak repair, Pipe fitting, Bathroom fitting, Tap repair, Water tank work"),
     ("repairs", r"electric|wiring", "Electrical Services", "Electrical repairs and wiring for homes and shops", ("Need an electrician?", "Wiring and repairs at home"), "Wiring, Fan fitting, Light fitting, Switch repair, Inverter fitting"),
+    ("repairs", r"(?:sofa|chair|cushion|mattress|furniture)s?\b.*(?:repair|cover|cloth|foam|cushion|clean)|(?:repair|cover|clean)\w*\b.*\b(?:sofa|cushion|mattress)|upholst",
+     "Sofa Repair", "Sofa repair, new covers and cushions", ("Old sofa? Make it new", "New covers for your sofa"), "Sofa repair, New sofa covers, Cushions, Foam change, Chair repair, Sofa cleaning"),
+    ("repairs", r"carpent|furniture (?:work|making)|wood ?work", "Carpenter", "Carpentry and furniture work for homes and shops", ("Need a carpenter?", "Furniture made for your home"), "Furniture making, Door repair, Wardrobes, Kitchen cabinets, Bed and table repair"),
+    ("repairs", r"\bpaint(?:er|ing)", "Painting Services", "Painting for homes and shops", ("Time to paint your home?", "Painting for homes and shops"), "Wall painting, Exterior painting, Texture painting, Door and window painting"),
+    ("repairs", r"pest", "Pest Control", "Pest control for homes and shops", ("Pests at home?", "Pest control for your home"), "Cockroach control, Termite control, Ant control, Mosquito control"),
+    ("repairs", r"(?:mobile|phone|laptop|computer)s?\b.*repair|repair\w*\b.*\b(?:mobile|laptop|computer)", "Phone and Laptop Repair", "Phone and laptop repair", ("Phone not working?", "Get your phone repaired"), "Screen change, Battery change, Charging problem, Laptop repair, Software problem"),
+    ("repairs", r"(?:car|bike|two ?wheeler|scooter)s?\b.*(?:repair|servic|wash)|mechanic|garage", "Vehicle Repair", "Bike and car repair and servicing", ("Bike or car giving trouble?", "Service for your vehicle"), "Bike service, Car service, Oil change, Brake repair, Puncture repair"),
     ("repairs", r"repair|carpent|painter|pest control|mechanic", "Repair Services", "Repairs and home services", ("Something need fixing?", "Repairs for your home"), "Repairs, Installation, Servicing, Home visits"),
     ("beauty", r"me[ha]+n?di|henna|मेहंदी|మెహందీ", "Mehndi Artist", "Mehndi designs for weddings and functions", ("Mehndi for your big day", "Mehndi designs for every function"), "Bridal mehndi, Arabic mehndi, Party mehndi, Function bookings"),
     ("beauty", r"parl|salon|saloon|beauty|makeup|make up|\bspa\b|hair", "Beauty Parlour", "Beauty and hair care services", ("Look good, feel good", "Book your beauty visit"), "Facial, Threading, Waxing, Haircut, Hair spa, Bridal makeup"),
     ("fitness", r"yoga", "Yoga Classes", "Yoga classes for all levels", ("Start your yoga practice", "Yoga classes near you"), "Beginner yoga, Morning batch, Evening batch, Online classes"),
     ("fitness", r"\bgym|fitness|zumba|crossfit", "Fitness Centre", "Gym and fitness training", ("Start your fitness journey", "Train at a gym near you"), "Weight training, Cardio, Personal training, Zumba"),
+    ("education", r"driving", "Driving School", "Driving lessons for beginners", ("Learn to drive", "Start your driving lessons"), "Car driving, Bike driving, Ladies batch, Licence help"),
     ("education", r"coa?ch|tut?i|tution|class(?:es)?\b|teach|academy|institute|school", "Coaching Classes", "Coaching and tuition for students", ("Learn with regular classes", "Join our coaching classes"), "Maths, Science, English, Exam preparation, Home tuition"),
     ("bakery", r"\bcak|baker|pastr|cupcake|केक|కేక్", "Homemade Cakes", "Cakes made to order for birthdays and celebrations", ("Cakes for your celebration", "Order your birthday cake"), "Birthday cakes, Custom cakes, Cupcakes, Eggless cakes"),
     ("food", r"pickle|a?cha+r\b|pacchadi|अचार|పచ్చడి", "Homemade Pickles", "Homemade pickles made to order", ("Homemade taste, every meal", "Order homemade pickles"), "Mango pickle, Lemon pickle, Mixed pickle, Garlic pickle"),
     ("food", r"tiff?in|idl[iy]|dosa", "Tiffin Centre", "Fresh idli, dosa and South Indian tiffins", ("Hot tiffins, made fresh", "Idli and dosa near you"), "Idli, Dosa, Vada, Puri, Upma"),
-    ("food", r"restaurant|biryani|cater|\bfood|dhaba|cafe|hotel|mess\b|sweets", "Food and Catering", "Fresh food for every meal", ("Good food, made fresh", "Order your next meal"), "Dine in, Takeaway, Home delivery, Party orders"),
+    ("food", r"bir[iy]+ani", "Biryani Centre", "Biryani, made fresh", ("Hot biryani, made fresh", "Order your biryani"), "Chicken biryani, Mutton biryani, Veg biryani, Starters, Party orders"),
+    ("food", r"restaurant|cater|\bfood|dhaba|cafe|hotel|mess\b|sweets", "Food and Catering", "Fresh food for every meal", ("Good food, made fresh", "Order your next meal"), "Dine in, Takeaway, Home delivery, Party orders"),
     ("shop", r"kir[ai]+na|grocer|general store|provision|super ?market", "Grocery Store", "Groceries and daily needs", ("Daily needs, near you", "Groceries for your home"), "Rice and dal, Oils, Snacks, Household items, Home delivery"),
     ("fashion", r"sar[ei]+s?\b|चीर|साड़|చీర", "Saree Shop", "Sarees for every occasion", ("Sarees for every occasion", "Find your next saree"), "Silk sarees, Cotton sarees, Wedding sarees, Daily wear sarees"),
+    ("fashion", r"tailor|stit?ch|\balter", "Tailoring Shop", "Tailoring and alterations", ("Clothes that fit you well", "Get it stitched to fit"), "Blouse stitching, Dress stitching, Alterations, Lehenga stitching, Uniforms, Saree fall and pico"),
     ("fashion", r"cloth|tailor|boutique|dress|kurti|fashion|stitch", "Clothing and Tailoring", "Clothes and tailoring", ("Clothes for every occasion", "Find your next outfit"), "Readymade clothes, Sarees, Tailoring, Alterations, Blouse stitching"),
+    ("fashion", r"jeans|t ?-?shirts?|\bshirts?|garment|lehen?ga", "Clothes Shop", "Clothes for every occasion", ("Find your next outfit", "New clothes, near you"), "Jeans, T-shirts, Shirts, Dresses, Kids clothes"),
+    ("other", r"photogra|videogra|photo ?shoot", "Photography", "Photography for weddings and events", ("Keep the day for ever", "Book your photo shoot"), "Wedding photos, Pre-wedding shoot, Birthday photos, Baby photos, Video, Albums"),
+    ("other", r"travels|\bcabs?\b|\btaxi|\btours?\b|car rental", "Travels", "Cars and trips with a driver", ("Planning a trip?", "Book your car"), "Airport drop, Outstation trips, Temple tours, Wedding trips, Tempo traveller"),
+    ("other", r"decorat|event|balloon|shamiyana|tent house", "Event Decoration", "Decoration for weddings and functions", ("Decoration for your big day", "Planning a function?"), "Wedding decoration, Birthday decoration, Flower decoration, Balloon decoration, Stage setup"),
+    ("other", r"interior|modular kitchen|false ceiling", "Interior Work", "Interior work for homes and offices", ("Planning your new home?", "Interiors for your home"), "Modular kitchen, Wardrobes, False ceiling, Living room, Office interiors"),
+    ("shop", r"mutton|chicken|\bfish|\bmeat", "Meat Shop", "Fresh meat, cut to order", ("Fresh meat, cut to order", "Order for today"), "Chicken, Mutton, Fish, Eggs, Home delivery"),
+    ("shop", r"furniture|sofa set", "Furniture Shop", "Furniture for your home", ("Furniture for your home", "Find your next sofa"), "Sofa sets, Beds, Dining tables, Wardrobes, Chairs"),
     ("realestate", r"\bflats?\b|apartment|plots?\b|villa|real ?estate|property|2 ?bhk|3 ?bhk", "Property Sales", "Homes and property for sale", ("Looking for a new home?", "See homes for sale"), "Flats, Plots, Villas, Site visits"),
     ("clinic", r"clinic|doctor|hospital|physio|health", "Health Clinic", "Clinic and health care", ("Care for your family", "Book a clinic visit"), "Consultation, Check-up, Follow-up visits"),
 ]
@@ -109,6 +126,18 @@ def category(trade: str, words: str) -> str:
     return next((c for pat, c in _CATEGORY if re.search(pat, words, re.I)), CATEGORY.get(trade, "Local business"))
 
 
+_COMMON = {"repair", "service", "home", "shop", "work", "class", "party", "order", "daily", "wear", "item", "change", "control", "problem", "fitting", "new", "and",
+           "making", "care", "online", "training", "design", "delivery", "booking", "visit", "clothe", "for", "trip"}
+
+
+def _named(text: str, services: str) -> list:
+    """The trade's services the owner named themselves: every word of it, or the word that sets it apart ("covers", "fridge")."""
+    words = lambda s: {w.rstrip("s") for w in re.findall(r"[a-z]{3,}", s.lower())}  # noqa: E731
+    typed, every = words(text), [(s, words(s)) for s in services.split(", ") if s]
+    return [s for s, mine in every
+            if mine <= typed or any(w in typed and w not in _COMMON and sum(w in other for _, other in every) == 1 for w in mine)]
+
+
 def by_rules(idea: str) -> dict:
     """The same answer as `understand` without the AI: correct words for the trade, never the rough message itself.
     Words that already read well, or are in an Indian script, are kept. Nothing found: "clear" is False, so the trade is asked."""
@@ -127,7 +156,7 @@ def by_rules(idea: str) -> dict:
         label, offer, hooks, services = _line(own, 40), own, (_line(own, 48),), ""
     elif text[:1].isupper() and not tapped and 3 <= len(own.split()) <= 14:
         offer, hooks = own, (hooks if len(own) > 48 else (own, hooks[1]))
-    return {"clear": True, "trade": tapped if tapped not in ("", "other") else trade, "offer": offer, "label": label, "names": [], "said": [],
+    return {"clear": True, "trade": tapped if tapped not in ("", "other") else trade, "offer": offer, "label": label, "names": [], "said": _named(own, services),
             "suggested": [x for x in services.split(", ") if x], "hooks": list(hooks), "handle": handle, "rules": True}
 
 

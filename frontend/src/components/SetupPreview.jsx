@@ -127,10 +127,10 @@ export function SetupPreview({ busy, details, t }) {
   const copyBio = () => navigator.clipboard.writeText(p.bio).then(() => toast.success("Bio copied"), () => toast.error("Couldn't copy. Select the words and copy them."));
   return (
     <>
-      {p.sample_photos && !busy && (
+      {(p.sample_photos || p.no_photos) && !busy && (
         <div className="mt-6 flex flex-wrap items-center gap-3 rounded-xl bg-surface-2 px-4 py-3">
-          <p className="min-w-0 flex-1 text-sm text-ink">The photos are samples. Your own photos bring more customers.</p>
-          <Button size="sm" busy={adding} onClick={() => picker.current?.click()}><ImagePlus className="size-4" /> Use my photos</Button>
+          <p className="min-w-0 flex-1 text-sm text-ink">{p.sample_photos ? "The photos are samples. Your own photos bring more customers." : "Add up to 3 photos of your work. We'll put them on your posts and ad."}</p>
+          <Button size="sm" busy={adding} onClick={() => picker.current?.click()}><ImagePlus className="size-4" /> {p.sample_photos ? "Use my photos" : "Add photos"}</Button>
           <input ref={picker} type="file" hidden multiple accept="image/png,image/jpeg,image/webp" aria-label="Use my photos"
             onChange={(e) => { const picked = [...e.target.files]; e.target.value = ""; if (picked.length) addPhotos(picked); }} />
         </div>

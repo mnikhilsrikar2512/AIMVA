@@ -404,8 +404,8 @@ def run(db: Session, job_row: AgentJob) -> None:
             job.step("Replying to new leads for you", "done", "Welcome and follow-up messages are drafted on each lead. Connect WhatsApp to send them automatically.")
             result["next"].append({"title": "Connect WhatsApp", "detail": "So follow-ups go out by themselves.", "link": "/app/settings?tab=integrations"})
         if not body.publish:
-            result["next"].insert(0, {"title": "Publish the page", "detail": "One click from Websites.", "link": "/app/pages"})
-        job.finish(result, title=f"Launch ready: {name}")
+            result["next"].insert(0, {"title": "Publish the page", "detail": "One tap from Pages.", "link": "/app/pages"})
+        job.finish(result, title=f"Your page is ready: {name}")
     except HTTPException as e:
         job.step("Stopped", "failed", str(e.detail))
         job.finish(result, title=f"Launch stopped: {e.detail}"[:200], status="failed", error=str(e.detail))
