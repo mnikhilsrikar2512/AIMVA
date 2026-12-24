@@ -40,7 +40,7 @@ export const NAV = [
   { group: "Results", icon: Compass, items: [
     { to: "/app/results", label: "Results", icon: Compass, client: true, desc: "Spend, leads and sales per campaign", keywords: "command center roi" },
     // Analytics is a section of Results now (2026-11-29); the palette still finds the charts by their old words.
-    { to: "/app/results#charts", label: "Charts", icon: BarChart3, rail: false, client: true, desc: "Leads per day, sources and spend", keywords: "analytics charts kpi insights" },
+    { to: "/app/results#charts", label: "Charts", icon: BarChart3, rail: false, client: true, desc: "Leads over time, sources and spend", keywords: "analytics charts kpi insights" },
   ]},
   { group: "Account", items: [
     { to: "/app/settings", label: "Settings", icon: Settings, desc: "Accounts, brand, team", keywords: "integrations connect" },

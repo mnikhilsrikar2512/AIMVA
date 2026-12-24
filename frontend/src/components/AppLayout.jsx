@@ -1,7 +1,7 @@
 import { Component, createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, matchPath, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { ForYou } from "./ForYou";
-import { ArrowLeft, Check, ChevronsUpDown, Compass, Gauge, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, SquareStack, Users, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronsUpDown, Compass, Gauge, LayoutDashboard, LogOut, Megaphone, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, SquareStack, Users, X } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "./shadcn/dialog";
 import { Sheet, SheetContent, SheetTitle } from "./shadcn/sheet";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "./shadcn/dropdown-menu";
@@ -123,7 +123,7 @@ function RailButton({ icon: Icon, label: en, expanded, onClick, pressed }) {
 
 /**
  * Navigation on pine. Desktop: a 64px icon rail that a pin button opens to 240px with labels (remembered); it never
- * opens on hover. Phones: the same content in a drawer from the "More" tab.
+ * opens on hover. Phones have their own full menu behind the account button (PhoneMenu).
  */
 function Sidebar({ onNavigate, expanded = true, pinned, onPin }) {
   const { user } = useAuth();
@@ -246,19 +246,60 @@ class ModuleBoundary extends Component {
 }
 
 /**
- * Phones: a bottom tab bar within thumb reach. Home, Leads and Results are one tap; "Create" opens a short sheet
- * with everything you make or send; "More" opens the full navigation drawer. The active tab is still: no gliding pill.
+ * Phones: the full menu, from the account button at the top right (owner, 2026-12-23: Ads took "More"'s place in the
+ * bottom bar). Every page under its place, then the account.
  */
-function MobileTabBar({ onMore }) {
+function PhoneMenu({ onNavigate }) {
+  const { user, logout } = useAuth();
+  const isClient = useIsClient();
+  const { list } = useProjectsContext();
+  const navigate = useNavigate();
+  const videoOn = useVideoOn();
+  const groups = railGroups(user).map((g) => ({ ...g, items: g.items.filter((it) => it.to !== "/app/videos" || videoOn === true) }));
+  const row = "flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm font-medium text-strong active:bg-surface-2";
+  const Row = ({ to, icon: Icon, label }) => (
+    <li><NavLink to={to} end={to === "/app"} state={{ rail: true }} onClick={onNavigate} className={({ isActive }) => cx(row, isActive && "bg-accent-soft")}>
+      <Icon className="size-[18px] shrink-0 text-muted" strokeWidth={1.8} />{tr(label)}</NavLink></li>
+  );
+  return (
+    <div className="flex h-full flex-col">
+      <div className="shrink-0 border-b border-line px-5 pb-3 pr-12 pt-4">
+        <p className="truncate text-sm font-semibold text-strong">{user?.name}</p>
+        <p className="truncate text-xs text-muted">{user?.email}</p>
+      </div>
+      <nav aria-label={tr("All pages")} className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+        {list.length >= 2 && <ul><Row to="/app/projects" icon={SquareStack} label="Projects" /></ul>}
+        {groups.map((g) => (
+          <div key={g.group || "home"}>
+            {g.items.length > 1 && <p className="px-3 pb-1 pt-3 text-xs font-semibold text-muted">{tr(g.group)}</p>}
+            <ul>{g.items.map((it) => <Row key={it.to} to={it.to} icon={it.icon} label={it.label} />)}</ul>
+          </div>
+        ))}
+        <ul className="mt-2 border-t border-line pt-2">
+          {!isClient && <li><button type="button" className={row} onClick={() => { onNavigate(); navigate("/app/settings?tab=usage"); }}><Gauge className="size-[18px] shrink-0 text-muted" strokeWidth={1.8} />{tr("Plan and usage")}</button></li>}
+          <li><button type="button" className={row} onClick={async () => { await logout(); navigate("/"); }}><LogOut className="size-[18px] shrink-0 text-muted" strokeWidth={1.8} />{tr("Sign out")}</button></li>
+        </ul>
+      </nav>
+    </div>
+  );
+}
+
+/**
+ * Phones: a bottom tab bar within thumb reach, the same five places in the same order as the desktop rail. "Create"
+ * opens a short sheet with everything you make; the rest is one tap. The active tab is still: no gliding pill.
+ */
+function MobileTabBar() {
   const { user } = useAuth();
   const { unseen } = useLive();
   const { pathname } = useLocation();
+  const videoOn = useVideoOn();
   const [creating, setCreating] = useState(false);
   useEffect(() => { setCreating(false); }, [pathname]);
   const nav = visibleNav(user);
   const has = (to) => nav.some((g) => g.items.some((it) => it.to === to));
   const groups = railGroups(user);
-  const create = groups.filter((g) => g.group === "Create" || g.group === "Ads").flatMap((g) => g.items);
+  // Same rule as the tabs: Videos shows once video making is switched on.
+  const create = groups.filter((g) => g.group === "Create").flatMap((g) => g.items).filter((it) => it.to !== "/app/videos" || videoOn === true);
   const createActive = create.some((it) => pathname.startsWith(it.match || it.to));
   const tab = "relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 pt-1.5 pb-1 text-xs font-medium leading-none";
   const Item = ({ to, end, icon: Icon, label, badge }) => (
@@ -284,16 +325,13 @@ function MobileTabBar({ onMore }) {
             <span>{tr("Create")}</span>
           </button>
         )}
+        {has("/app/campaigns") && <Item to="/app/campaigns" icon={Megaphone} label="Ads" />}
         {has("/app/results") && <Item to="/app/results" icon={Compass} label="Results" />}
-        <button type="button" onClick={onMore} className={cx(tab, "text-muted")} aria-label={`${tr("More")}: ${tr("all sections, projects and account")}`}>
-          <span className="grid h-7 w-12 place-items-center"><Menu className="size-[19px]" strokeWidth={1.8} /></span>
-          <span>{tr("More")}</span>
-        </button>
       </nav>
       <Dialog open={creating} onOpenChange={setCreating}>
         <DialogContent aria-describedby={undefined} className="md:hidden">
           <div className="mx-auto mt-2 h-1 w-9 rounded-full bg-line-strong" aria-hidden="true" />
-          <DialogTitle className="px-5 pt-3 pb-1 text-sm text-muted">Create or send</DialogTitle>
+          <DialogTitle className="px-5 pt-3 pb-1 text-sm text-muted">{tr("Create")}</DialogTitle>
           <ul className="px-2 pb-3">
             {create.map((it) => (
               <li key={it.to}>
@@ -506,14 +544,14 @@ export default function AppLayout() {
       )}
 
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="left" className="w-[min(18rem,85vw)] border-0 bg-strong md:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
-          <SheetTitle className="sr-only">Menu</SheetTitle>
-          <Sidebar onNavigate={() => setOpen(false)} />
+        <SheetContent side="right" className="w-[min(20rem,88vw)] border-0 bg-bg md:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
+          <SheetTitle className="sr-only">{tr("Menu and account")}</SheetTitle>
+          <PhoneMenu onNavigate={() => setOpen(false)} />
         </SheetContent>
       </Sheet>
 
       <div className={cx("relative flex min-w-0 flex-1 flex-col", railW)}>
-        {/* Phones: slim top bar (logo, search, bell); navigation lives in the bottom tab bar. */}
+        {/* Phones: slim top bar (logo, search, bell, account with the full menu); navigation lives in the bottom tab bar. */}
         <header className="z-20 flex h-12 shrink-0 items-center gap-2 border-b border-line bg-bg px-4 md:hidden">
           {origin ? <BackTo origin={origin} className="-ml-1.5" /> : <img src="/logo.svg" alt="" className="size-7 shrink-0" />}
           {location.pathname !== "/app/projects" && <ProjectSwitcher compact />}
@@ -523,6 +561,12 @@ export default function AppLayout() {
             <Search className="size-[18px]" />
           </button>
           <ForYou />
+          {!fresh && (
+            <button type="button" onClick={() => setOpen(true)} aria-label={tr("Menu and account")} aria-haspopup="dialog" className="relative -mr-1.5 grid size-10 shrink-0 place-items-center rounded-md">
+              <span className="grid size-7 place-items-center rounded-full bg-surface-2 text-xs font-semibold text-strong ring-1 ring-line">{user?.name?.[0]?.toUpperCase() || "?"}</span>
+              <UsageDot />
+            </button>
+          )}
         </header>
         {/* Desktop: 56px header, no border. Project name left; search, bell and account right. */}
         {!focus && (
@@ -554,7 +598,7 @@ export default function AppLayout() {
             </PageTitleContext.Provider>
           </main>
         </div>
-        {!fresh && <MobileTabBar onMore={() => setOpen(true)} />}
+        {!fresh && <MobileTabBar />}
       </div>
     </div>
       </OnboardingContext.Provider>

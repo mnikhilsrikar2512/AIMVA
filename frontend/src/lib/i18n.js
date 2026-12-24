@@ -10,7 +10,7 @@ const HI = {
   Home: "होम", Leads: "लीड्स", Create: "बनाएँ", Ads: "विज्ञापन", Results: "नतीजे", Settings: "सेटिंग्स", Projects: "प्रोजेक्ट",
   "Search (Ctrl/Cmd+K)": "खोजें (Ctrl/Cmd+K)", Search: "खोजें", Calendar: "कैलेंडर", Calls: "कॉल", Pages: "पेज", Pictures: "तस्वीरें",
   Videos: "वीडियो", Posts: "पोस्ट", "Web address": "वेब पता", Campaigns: "कैंपेन", Charts: "चार्ट", "Brand kit": "ब्रांड किट", Brand: "ब्रांड",
-  Account: "अकाउंट", More: "और", "Keep the menu open": "मेनू खुला रखें", "Let the menu close": "मेनू बंद होने दें",
+  Account: "अकाउंट", "Menu and account": "मेनू और अकाउंट", "All pages": "सभी पेज", "Plan and usage": "प्लान और इस्तेमाल", "Sign out": "साइन आउट", "Keep the menu open": "मेनू खुला रखें", "Let the menu close": "मेनू बंद होने दें",
   // Home
   "Good morning": "सुप्रभात", "Good afternoon": "नमस्ते", "Good evening": "शुभ संध्या", "Welcome, {name}": "स्वागत है, {name}",
   "1 thing needs you today": "आज 1 काम आपका इंतज़ार कर रहा है", "{n} things need you today": "आज {n} काम आपका इंतज़ार कर रहे हैं",
@@ -28,7 +28,7 @@ const HI = {
   "What's running": "क्या चल रहा है", "Nothing is live yet. Pages and ads show here the moment they go live.": "अभी कुछ लाइव नहीं है। पेज और विज्ञापन लाइव होते ही यहाँ दिखेंगे।",
   "Nothing scheduled for later today.": "आज बाद के लिए कुछ तय नहीं है।",
   // Leads
-  "All sources": "सभी स्रोत", "Any status": "कोई भी स्थिति", "Waiting first": "इंतज़ार वाले पहले", "Newest first": "नए पहले",
+  Filters: "फ़िल्टर", on: "चालू", "All sources": "सभी स्रोत", "Any status": "कोई भी स्थिति", "Waiting first": "इंतज़ार वाले पहले", "Newest first": "नए पहले",
   Source: "स्रोत", Language: "भाषा", Status: "स्थिति", "Last message": "आख़िरी मैसेज", Name: "नाम", "No message": "कोई मैसेज नहीं",
   Test: "टेस्ट", "Opted out": "मना कर दिया", "Clear filters": "फ़िल्टर हटाएँ", "Add lead": "लीड जोड़ें",
   "Make a page with a lead form": "लीड फ़ॉर्म वाला पेज बनाएँ", "Mark as test": "टेस्ट के रूप में चिह्नित करें", "Not a test": "टेस्ट नहीं है",

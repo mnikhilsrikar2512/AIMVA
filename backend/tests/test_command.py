@@ -281,12 +281,14 @@ def test_results_funnel_counts_one_period_in_order(auth_client, db):
     assert f["seen"] is None and f["clicked"] is None  # no ads: not tracked, never a fake 0
     assert f["per_booking"] is None and f["spend"] == 0
     assert any("1 of 3 leads never got a reply" in t for t in f["reading"])
+    assert f["next"] == {"text": f["reading"][0], "label": "Reply now", "to": "/app/leads"}  # the one thing to do next, with its button
 
 
 def test_results_funnel_empty_is_honest(auth_client):
     f = auth_client.get("/api/command/overview?days=30").json()["funnel"]
     assert f["leads"] == 0 and not f["any_leads"] and not f["has_ads"]
     assert f["reading"] == ["No leads in these 30 days. Launch an ad or share your page to start getting enquiries."]
+    assert f["next"]["to"] == "/app/campaigns?view=prompt"
 
 
 def _fix(c, name):

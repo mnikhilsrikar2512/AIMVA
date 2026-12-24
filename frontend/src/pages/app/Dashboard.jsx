@@ -20,18 +20,6 @@ import { readSetup } from "../../lib/setupResume";
 
 export const SOURCE_TONE = { website: "brand", meta: "brand", google: "success", linkedin: "brand", whatsapp: "success", voice: "brand", manual: "neutral" };
 
-export function ChartTooltip({ active, payload, label }) {
-  if (!active || !payload?.length) return null;
-  return (
-    <div className="rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-xs shadow-xl">
-      <p className="text-muted">{label}</p>
-      {payload.map((p) => (
-        <p key={p.dataKey} className="font-semibold text-strong">{p.value} {p.name}</p>
-      ))}
-    </div>
-  );
-}
-
 const inr = (v) => `₹${Number(v).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
 const SOURCE_WORD = { website: "your page", meta: "Meta ads", google: "Google ads", linkedin: "LinkedIn ads", whatsapp: "WhatsApp", voice: "calls", manual: "added by hand" };
 const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;

@@ -655,6 +655,7 @@ def funnel(db: Session, user: User, ctx: dict) -> dict:
     paid = lambda ls: [l for l in ls if l.campaign_id and l.id not in ctx["junk_ids"]]  # noqa: E731
     booked_paid = _journey(db, user, paid(rows))["booked"] if spend else 0
     prev_booked_paid = _journey(db, user, paid(prev))["booked"] if prev_spend else 0
+    steps = reading(ctx, seen, clicked, len(rows), now_j)
     return {
         "days": d, "since": since.date().isoformat(), "until": now.date().isoformat(),
         "has_ads": bool(camps), "spend_tracked": bool(tracked), "any_leads": bool(ctx["leads"]),
@@ -666,34 +667,36 @@ def funnel(db: Session, user: User, ctx: dict) -> dict:
         "prev": {"leads": len(prev), "booked": prev_j["booked"], "won": prev_j["won"], "spend": prev_spend,
                  "per_lead": k["prev_cpl"] if prev_spend else None,
                  "per_booking": _rate(prev_spend, prev_booked_paid) if prev_spend else None},
-        "reading": reading(ctx, seen, clicked, len(rows), now_j),
+        "reading": [t for t, *_ in steps],
+        # The first sentence is the one thing to do next; the button opens the place where it is done.
+        "next": {"text": steps[0][0], "label": steps[0][1], "to": steps[0][2]},
     }
 
 
 def reading(ctx: dict, seen, clicked, leads: int, j: dict) -> list:
     """Up to three plain sentences on what the numbers mean and what to do, biggest leak first. Rules only, so each
-    sentence can be checked against the numbers right above it."""
+    sentence can be checked against the numbers right above it. Each is (sentence, button, where the button goes)."""
     d, spend = ctx["days"], ctx["kpis"]["spend"]
     out = []
     if not leads:
         if spend:
-            out.append(f"You spent {money(spend)} in these {d} days but got no leads. Check that the ad's form or page still works.")
+            out.append((f"You spent {money(spend)} in these {d} days but got no leads. Check that the ad's form or page still works.", "Check the ad", "/app/campaigns"))
         elif ctx["raw_campaigns"]:
-            out.append(f"No leads in these {d} days. Your campaigns may be paused or not tracked yet.")
+            out.append((f"No leads in these {d} days. Your campaigns may be paused or not tracked yet.", "Open your ads", "/app/campaigns"))
         else:
-            out.append(f"No leads in these {d} days. Launch an ad or share your page to start getting enquiries.")
+            out.append((f"No leads in these {d} days. Launch an ad or share your page to start getting enquiries.", "Make an ad", "/app/campaigns?view=prompt"))
         return out
     unreplied = leads - j["replied"]
     if unreplied:
-        out.append(f"{unreplied} of {leads} lead{'s' if leads != 1 else ''} never got a reply. Reply to them today, newest first.")
+        out.append((f"{unreplied} of {leads} lead{'s' if leads != 1 else ''} never got a reply. Reply to them today, newest first.", "Reply now", "/app/leads"))
     if j["replied"] and not j["booked"] and not j["won"]:
-        out.append(f"{j['replied']} {'person' if j['replied'] == 1 else 'people'} got a reply but nobody booked yet. Offer a time in your reply, or call them.")
+        out.append((f"{j['replied']} {'person' if j['replied'] == 1 else 'people'} got a reply but nobody booked yet. Offer a time in your reply, or call them.", "Open these leads", "/app/leads?stage=contacted"))
     if clicked and clicked >= 20 and leads / clicked < 0.05:
-        out.append(f"{clicked:,} people clicked your ads but only {leads} left their details. Try a shorter form or a clearer offer.")
+        out.append((f"{clicked:,} people clicked your ads but only {leads} left their details. Try a shorter form or a clearer offer.", "Open your ads", "/app/campaigns"))
     elif seen and seen >= 1000 and clicked is not None and clicked / seen < 0.005:
-        out.append(f"{seen:,} people saw your ads but few clicked. Try a new picture or headline.")
+        out.append((f"{seen:,} people saw your ads but few clicked. Try a new picture or headline.", "Change the ad", "/app/campaigns"))
     if not out:
-        out.append("Nothing is leaking right now: leads are getting replies and booking. Keep the same pace.")
+        out.append(("Nothing is leaking right now: leads are getting replies and booking. Keep the same pace.", "", ""))
     return out[:3]
 
 

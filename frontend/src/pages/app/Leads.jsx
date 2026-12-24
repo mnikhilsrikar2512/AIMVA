@@ -2,7 +2,7 @@ import { useState } from "react";
 import { tr, useT } from "../../lib/i18n";
 import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { BadgeCheck, LayoutGrid, List, Download, MessageCircle, Phone, Plus, RefreshCw, Search, Users, Cloud, Volume2, Square } from "lucide-react";
+import { SlidersHorizontal, BadgeCheck, LayoutGrid, List, Download, MessageCircle, Phone, Plus, RefreshCw, Search, Users, Cloud, Volume2, Square } from "lucide-react";
 import { Button, Chip, Empty, Field, Modal, PageHeader, Spinner, cx, ListSkeleton, IconButton, Pager, usePaged } from "../../components/ui";
 import { LoadError, LoadErrorBar } from "../../components/LoadError";
 import { AgentSwitch } from "../../components/Agents";
@@ -147,11 +147,19 @@ export default function Leads() {
   const newLeads = leads.filter(isNew);
   const earlier = usePaged(leads.filter((l) => !isNew(l)), 25, `${q}|${source}|${stage}|${sort}`);
   const earlierCount = leads.length - newLeads.length;
+  // The people come first (owner, 2026-12-23): the auto-reply switch sits under the new leads, or on top when there are none.
+  const autoReply = isClient ? null : (
+    <AgentSwitch kind="concierge" title={tr("Reply to new leads for me")}
+      text={tr("Welcomes every new lead on WhatsApp within seconds, then follows up on day 2 and day 7 until they reply.")} />
+  );
+  const switchInList = !loading && newLeads.length > 0;
   const rows = [
     ...(newLeads.length ? [{ head: `New · ${newLeads.length}`, sub: "Waiting for an answer, or arrived today" }, ...newLeads] : []),
+    ...(switchInList && autoReply ? [{ head: "auto-reply", node: autoReply }] : []),
     ...(earlierCount ? [{ head: newLeads.length ? `Earlier · ${earlierCount}` : `All leads · ${earlierCount}` }, ...earlier.items] : []),
   ];
   const [adding, setAdding] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);  // phones: the filters fold behind one button
   const [form, setForm] = useState({ name: "", email: "", phone: "", message: "" });
   const [busy, run] = useAction();
   const [fresh, setFresh] = useState(() => new Set());
@@ -193,17 +201,19 @@ export default function Leads() {
       <StoryLine module="leads" className="sm:-mt-6" />
       <DaySummary />
       {!isClient && <SheetsNudge user={user} google={integrations.find((i) => i.provider === "google")} leadCount={leads.length} />}
-      {!isClient && <div className="mb-6">
-        <AgentSwitch kind="concierge" title={tr("Reply to new leads for me")}
-          text={tr("Welcomes every new lead on WhatsApp within seconds, then follows up on day 2 and day 7 until they reply.")} />
-      </div>}
+      {!loading && !switchInList && autoReply && <div className="mb-6">{autoReply}</div>}
       {/* After Attio: one edge-to-edge table, no card around it; the row opens the drawer, which has its own URL. */}
       <div className="-mx-4 sm:-mx-6 lg:-mx-8">
         <div className="flex flex-wrap items-center gap-2 border-y border-line px-4 py-2 sm:px-6 lg:px-8">
-          <div className="relative min-w-[12rem] flex-1">
+          <div className="relative min-w-[10rem] flex-1">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
             <input className="h-8 w-full rounded-md bg-transparent pl-8 pr-2 text-sm text-strong placeholder:text-muted focus:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand" aria-label="Search leads" placeholder={tr("Search name, email, phone")} value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
+          <button type="button" onClick={() => setFiltersOpen((o) => !o)} aria-expanded={filtersOpen} aria-controls="lead-filters"
+            className="flex h-10 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium text-ink hover:bg-surface-2 sm:hidden">
+            <SlidersHorizontal className="size-4" aria-hidden /> {tr("Filters")}{(source || stage) && <span className="size-2 rounded-full bg-brand" role="img" aria-label={tr("on")} />}
+          </button>
+          <div id="lead-filters" className={cx("w-full flex-wrap items-center gap-2 sm:contents", filtersOpen ? "flex" : "hidden")}>
           <select className={FILTER} aria-label="Filter by source" value={source} onChange={(e) => setSource(e.target.value)}>
             <option value="">{tr("All sources")}</option>
             {Object.keys(SOURCE_TONE).filter((s) => adPlatformOn(user, s)).map((s) => <option key={s} value={s}>{SOURCE_LABEL[s] || s}</option>)}
@@ -223,6 +233,7 @@ export default function Leads() {
                 <Icon className="size-3.5" aria-hidden /> {tr(label)}
               </button>
             ))}
+          </div>
           </div>
         </div>
         {!loading && error && leads.length > 0 && <LoadErrorBar what="the latest leads" onRetry={reload} />}
@@ -252,7 +263,9 @@ export default function Leads() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((l) => l.head ? (
+                {rows.map((l) => l.node ? (
+                  <tr key="auto-reply" className="block border-b border-line md:table-row"><td colSpan={6} className="block px-4 py-3 sm:px-6 md:table-cell lg:px-8">{l.node}</td></tr>
+                ) : l.head ? (
                   <tr key={`h-${l.head}`} className="block border-b border-line bg-bg md:table-row">
                     <th scope="rowgroup" colSpan={isClient ? 5 : 6} className="block px-4 pb-2 pt-5 text-left sm:px-6 md:table-cell lg:px-8">
                       <span className="text-sm font-semibold text-strong">{l.head}</span>
@@ -300,7 +313,7 @@ export default function Leads() {
             </table>
             ) : (
               <div className="px-4 sm:px-6 lg:px-8">
-                {rows.map((l) => l.head ? (
+                {rows.map((l) => l.node ? <div key="auto-reply" className="mt-6">{l.node}</div> : l.head ? (
                   <h2 key={`h-${l.head}`} className="mb-3 mt-6 flex items-baseline gap-2 first:mt-4">
                     <span className="text-sm font-semibold text-strong">{l.head}</span>
                     {l.sub && <span className="text-xs text-muted">{l.sub}</span>}
