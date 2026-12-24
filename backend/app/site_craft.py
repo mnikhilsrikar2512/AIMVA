@@ -31,9 +31,33 @@ _TYPE = {
     "shop": [("Baloo+2:wght@600;800&family=Mukta:wght@400;500;600", "'Baloo 2'", "'Mukta'", 800, 1, "10px"),
              ("Bungee&family=Hind:wght@400;500;600", "'Bungee'", "'Hind'", 400, .7, "0px"),
              ("Lilita+One&family=Nunito+Sans:wght@400;600;700", "'Lilita One'", "'Nunito Sans'", 400, 1.04, "22px")],
+    "food": [("Yatra+One&family=Mukta:wght@400;500;600", "'Yatra One'", "'Mukta'", 400, 1, "4px"),
+             ("Abril+Fatface&family=Hind:wght@400;500;600", "'Abril Fatface'", "'Hind'", 400, .98, "0px"),
+             ("Bree+Serif&family=Nunito+Sans:wght@400;600;700", "'Bree Serif'", "'Nunito Sans'", 400, 1, "18px")],
+    "bakery": [("Fredoka:wght@600&family=Nunito+Sans:wght@400;600;700", "'Fredoka'", "'Nunito Sans'", 600, 1, "26px"),
+               ("Gloock&family=Figtree:wght@400;500;600", "'Gloock'", "'Figtree'", 400, .96, "6px"),
+               ("Grandstander:wght@700&family=Mukta:wght@400;500;600", "'Grandstander'", "'Mukta'", 700, .98, "16px")],
+    "beauty": [("Italiana&family=Figtree:wght@400;500;600", "'Italiana'", "'Figtree'", 400, 1.12, "0px"),
+               ("Bodoni+Moda:opsz,wght@6..96,600&family=Jost:wght@400;500;600", "'Bodoni Moda'", "'Jost'", 600, .94, "30px"),
+               ("Unbounded:wght@500&family=Figtree:wght@400;500;600", "'Unbounded'", "'Figtree'", 500, .7, "14px")],
+    "fitness": [("Anton&family=Barlow:wght@400;500;600", "'Anton'", "'Barlow'", 400, 1.04, "0px"),
+                ("Saira+Condensed:wght@800&family=Barlow:wght@400;500;600", "'Saira Condensed'", "'Barlow'", 800, 1.14, "4px"),
+                ("Russo+One&family=Hind:wght@400;500;600", "'Russo One'", "'Hind'", 400, .8, "12px")],
+    "clinic": [("Outfit:wght@600&family=Figtree:wght@400;500;600", "'Outfit'", "'Figtree'", 600, .92, "24px"),
+               ("Lora:wght@600&family=Source+Sans+3:wght@400;500;600", "'Lora'", "'Source Sans 3'", 600, .9, "6px"),
+               ("Quicksand:wght@700&family=Nunito+Sans:wght@400;600;700", "'Quicksand'", "'Nunito Sans'", 700, .92, "14px")],
+    "education": [("Bricolage+Grotesque:wght@700&family=Hind:wght@400;500;600", "'Bricolage Grotesque'", "'Hind'", 700, .94, "8px"),
+                  ("Patrick+Hand&family=Mukta:wght@400;500;600", "'Patrick Hand'", "'Mukta'", 400, 1.2, "18px"),
+                  ("Fraunces:wght@700&family=Figtree:wght@400;500;600", "'Fraunces'", "'Figtree'", 700, .92, "0px")],
+    "realestate": [("Cormorant+Garamond:wght@600&family=Figtree:wght@400;500;600", "'Cormorant Garamond'", "'Figtree'", 600, 1.1, "0px"),
+                   ("Josefin+Sans:wght@600&family=Hind:wght@400;500;600", "'Josefin Sans'", "'Hind'", 600, .96, "4px"),
+                   ("Cinzel:wght@600&family=Karla:wght@400;500;600", "'Cinzel'", "'Karla'", 600, .78, "12px")],
 }
-_ORNAMENT = {"fashion": ["temple", "check", "wave"], "repairs": ["hazard", "rule", "check"], "shop": ["awning", "bunting", "check"]}
-_ORDER = {"fashion": 0, "repairs": 1, "shop": 4}  # which structure a trade starts from
+_ORNAMENT = {"fashion": ["temple", "check", "wave"], "repairs": ["hazard", "rule", "check"], "shop": ["awning", "bunting", "check"],
+             "food": ["leaf", "check", "kolam"], "bakery": ["drip", "sprinkle", "bunting"], "beauty": ["arch", "petal", "wave"],
+             "fitness": ["chevron", "lanes", "hazard"], "clinic": ["plus", "rule", "wave"], "education": ["zigzag", "beads", "ruled"],
+             "realestate": ["skyline", "brick", "rule"]}
+_ORDER = {"fashion": 0, "repairs": 1, "shop": 4, "food": 5, "bakery": 7, "beauty": 6, "fitness": 1, "clinic": 0, "education": 4, "realestate": 2}  # which structure a trade starts from
 
 
 def schemes(trade: str, photo: bool) -> list:
@@ -63,7 +87,28 @@ TRADES = {
                 "offer": "What we fix", "ask": "What is the problem?", "lead": "Problem", "options": [], "send": "Request a call", "ticks": "box"},
     "shop": {"cta": "Make your list", "lede": "Tick what you need and send us the list.",
              "offer": "In the shop", "ask": "Your list", "lead": "I need", "options": [], "send": "Send my list", "ticks": "line"},
+    "food": {"cta": "Start your order", "lede": "Tell us what you would like and we will call you back.",
+             "offer": "What we make", "ask": "What would you like?", "lead": "I would like", "options": [], "send": "Send my order", "ticks": "line"},
+    "bakery": {"cta": "Plan your cake", "lede": "Tell us about the day and we will call you back.",
+               "offer": "What we bake", "ask": "What is the occasion?", "lead": "Occasion",
+               "options": ["Birthday", "Wedding", "Anniversary", "Baby shower", "Office party", "Something else"], "send": "Ask for a price", "ticks": "chip"},
+    "beauty": {"cta": "Ask for a time", "lede": "Pick what you would like and we will call you with a time.",
+               "offer": "What we do", "ask": "What would you like done?", "lead": "I would like", "options": [], "send": "Ask for a time", "ticks": "chip"},
+    "fitness": {"cta": "Ask about joining", "lede": "Tell us your goal and we will call you back.",
+                "offer": "Train with us", "ask": "What is your goal?", "lead": "My goal",
+                "options": ["Get stronger", "Get fitter", "Lose weight", "Learn the basics", "Start again after a break", "Train for a sport"],
+                "send": "Request a call", "ticks": "box"},
+    "clinic": {"cta": "Ask for an appointment", "lede": "Tell us what the visit is for and we will call you with a time.",
+               "offer": "What we do", "ask": "What is the visit for?", "lead": "Visit for", "options": [], "send": "Ask for an appointment", "ticks": "line"},
+    "education": {"cta": "Ask about classes", "lede": "Tell us what you want to learn and we will call you back.",
+                  "offer": "What we teach", "ask": "What would you like to learn?", "lead": "Interested in", "options": [], "send": "Request a call", "ticks": "box"},
+    "realestate": {"cta": "Ask what's available", "lede": "Tell us what you are looking for and we will call you back.",
+                   "offer": "What we offer", "ask": "What are you looking for?", "lead": "Looking for", "options": [], "send": "Request a call", "ticks": "box"},
 }
+_YOGA = ["Move more easily", "Feel calmer", "Get stronger", "Learn the basics", "Start again after a break"]
+# Which sample photos suit the business, best first; the usual order is hero, then the three others.
+_LEAD = [("fitness", r"yoga", [2]), ("fitness", r"", [1, 3, 0]), ("beauty", r"me[ha]+n?di|henna|bridal|makeup", [2, 1]), ("food", r"restaurant|cater|biryani|dine", [2, 1, 0, 3]),
+         ("food", r"pickle", [3])]
 _PROBLEMS = [  # what goes wrong, by what the business says it repairs: questions for the visitor, not claims
     (r"\bac\b|air ?con|cooling", ["Not cooling", "Water leaking", "Making a noise", "Won't switch on", "Due for service", "New installation"]),
     (r"plumb|pipe|leak|\btap\b|bathroom", ["Tap or pipe leaking", "Blocked drain", "No water", "Low water pressure", "New fitting"]),
@@ -88,6 +133,8 @@ def _drawing(name: str) -> str:
 
 
 def _options(trade: str, b, feats: list) -> list:
+    if trade == "fitness" and re.search(r"yoga", " ".join([*feats, b.offer, b.business]), re.I) and not re.search(r"\bgym", b.business + b.offer, re.I):
+        return _YOGA
     if TRADES[trade]["options"]:
         return TRADES[trade]["options"]
     if trade == "repairs":
@@ -95,12 +142,12 @@ def _options(trade: str, b, feats: list) -> list:
         hits = [(m.start(), o) for pat, o in _PROBLEMS if (m := re.search(pat, text))]
         if hits:
             return min(hits)[1]
-    return feats
+    return [*feats, "Not sure yet"] if trade == "clinic" and feats else feats
 
 
 def top_label(b, preset: str) -> str:
     from .plain_words import CTA
-    return TRADES[preset]["cta"] if b.cta == CTA.get(preset) else b.cta
+    return TRADES[preset]["cta"] if b.cta == CTA.get(preset, "Book now") else b.cta
 
 
 def whatsapp_of(b) -> str:
@@ -149,6 +196,12 @@ def render(b, preset: str, c: dict, media: dict, fields: str, second: str, extra
     where = f'<p class="k-where">{E(b.location_line)}</p>' if b.location_line else ""
     if preset == "fashion" and face == "1" and not b.hero_image:
         pics = pics[1:2] + pics[:1] + pics[2:]  # the sample photos are the same for every shop of a trade: some lead with the other one
+    elif not own_photos and not b.hero_image and len(pics) == 4:
+        about = " ".join([b.business, b.offer, *feats]).lower()
+        order = next((o for tr, pat, o in _LEAD if tr == preset and re.search(pat, about) and (pat or face == "1")), None)
+        if preset == "clinic" and not re.search(r"dent|teeth|tooth|braces", about):
+            order = [2]  # the other samples are a dentist's
+        pics = [pics[i] for i in order] if order else [pics[int(face)], *(x for i, x in enumerate(pics) if i != int(face))]
     fit = min(1.0, 11 / max((len(w) for w in c["headline"].split()), default=1)) * (1 if len(c["headline"]) <= 36 else .8)
     copy = (f'{where}<h1 style="--fit:{fit:.2f}">{E(c["headline"])}</h1><p class="k-lede">{E(c["subheadline"] if own_words else t["lede"])}</p>')
     act = f'<div class="actions"><a class="btn" href="#contact">{E(cta)}</a>{second}</div>'
@@ -206,7 +259,7 @@ def render(b, preset: str, c: dict, media: dict, fields: str, second: str, extra
     main += f'<div class="k-band">{more}</div>' if more else ""
     css = f":root{{--kw:{weight};--ks:{size};--kr:{radius}}}" + _CSS
     own = " own" if b.motion == "calm" else ""
-    return f'<div class="k s-{structure if structure != "card" else "over"}{own}">{main}</div>' + _SCRIPT, css
+    return f'<div class="k p-{preset} s-{structure if structure != "card" else "over"}{own}">{main}</div>' + _SCRIPT, css
 
 
 # The ticks become the first line of the message; anything the visitor typed stays.
@@ -229,7 +282,21 @@ k.classList.add('mv');var o=new IntersectionObserver(function(es){es.forEach(fun
 _svg = lambda w, h, body: f"url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='{w}' height='{h}'%3E{body}%3C/svg%3E\")"  # noqa: E731
 _TEMPLE = _svg(48, 56, "%3Cpath d='M0 0h48v5H0zM0 10h48v2H0zM24 54L4 20h40zM24 44l10-18H14z' fill-rule='evenodd'/%3E%3Ccircle cx='0' cy='40' r='4'/%3E%3Ccircle cx='48' cy='40' r='4'/%3E")
 _WAVE = _svg(60, 40, "%3Cpath d='M0 20q15-22 30 0t30 0M0 34q15-22 30 0t30 0' fill='none' stroke='%23000' stroke-width='4'/%3E")
-_CSS = """
+_LEAF = _svg(64, 56, "%3Cpath d='M4 28C14 8 40 6 60 28 40 50 14 48 4 28zM10 26.5h40v3H10z' fill-rule='evenodd'/%3E")
+_KOLAM = _svg(56, 56, "%3Cpath d='M28 6l22 22-22 22L6 28zM28 14L14 28l14 14 14-14z' fill-rule='evenodd'/%3E%3Ccircle cx='28' cy='28' r='5'/%3E%3Ccircle cx='0' cy='28' r='4'/%3E%3Ccircle cx='56' cy='28' r='4'/%3E")
+_DRIP = _svg(180, 64, "%3Cpath d='M0 0h180v18c0 9-14 9-14 0 0-8-14-8-14 0v26c0 12-18 12-18 0V26c0-9-14-9-14 0v6c0 10-16 10-16 0v-8c0-8-14-8-14 0v28c0 12-20 12-20 0V28c0-9-14-9-14 0v10c0 10-16 10-16 0V20c0-8-14-8-14 0 c0 12-14 12-14 0 0-6-12-8-12-2z'/%3E")
+_SPRINKLE = _svg(120, 56, "%3Cg stroke='%23000' stroke-width='7' stroke-linecap='round'%3E%3Cpath d='M12 14l12 6M44 38l6-12M66 12h13M98 20l6 12M22 44l12-4M78 42l11 5M112 46l2-1'/%3E%3C/g%3E")
+_ARCH = _svg(48, 56, "%3Cpath d='M4 56V26a20 20 0 0140 0v30h-6V26a14 14 0 00-28 0v30zM18 56V28a6 6 0 0112 0v28z'/%3E")
+_PETAL = _svg(64, 56, "%3Cg transform='translate(32 28)'%3E%3Cellipse cy='-13' rx='6' ry='11'/%3E%3Cellipse cy='13' rx='6' ry='11'/%3E%3Cellipse cx='-13' rx='11' ry='6'/%3E%3Cellipse cx='13' rx='11' ry='6'/%3E%3C/g%3E%3Ccircle cx='0' cy='28' r='4'/%3E%3Ccircle cx='64' cy='28' r='4'/%3E")
+_CHEVRON = _svg(44, 40, "%3Cpath d='M0 0h18l20 20-20 20H0l20-20z'/%3E")
+_PLUS = _svg(48, 48, "%3Cpath d='M20 12h8v8h8v8h-8v8h-8v-8h-8v-8h8z'/%3E")
+_ZIGZAG = _svg(40, 40, "%3Cpath d='M0 0h40L20 34z'/%3E")
+_BEADS = _svg(150, 48, "%3Cpath d='M0 22h150v4H0z'/%3E%3Cg%3E%3Crect x='6' y='8' width='18' height='32' rx='9'/%3E%3Crect x='27' y='8' width='18' height='32' rx='9'/%3E%3Crect x='48' y='8' width='18' height='32' rx='9'/%3E%3Crect x='104' y='8' width='18' height='32' rx='9'/%3E%3C/g%3E")
+_SKYLINE = _svg(260, 64, "%3Cpath d='M0 64V34h28V18h30v46h10V8h34v56h10V28l20-14 20 14v36h12V22h26v42h12V4h22v60h12V38h24v26z'/%3E")
+_BRICK = _svg(64, 40, "%3Cpath d='M0 2h30v16H0zM34 2h30v16H34zM0 22h14v16H0zM18 22h30v16H18zM52 22h12v16H52z'/%3E")
+_masks = {"leaf": (_LEAF, 56), "kolam": (_KOLAM, 56), "drip": (_DRIP, 64), "sprinkle": (_SPRINKLE, 56), "arch": (_ARCH, 56), "petal": (_PETAL, 56), "chevron": (_CHEVRON, 40),
+          "plus": (_PLUS, 48), "zigzag": (_ZIGZAG, 40), "beads": (_BEADS, 48), "skyline": (_SKYLINE, 64), "brick": (_BRICK, 40)}
+_CSS = ("""
 body{background:#fff}header.top{background:#fff}.k h1,.k h2,.k h3,.k legend{font-family:var(--kd);font-weight:var(--kw);letter-spacing:-.01em;color:var(--h)}
 .k,.k *{min-width:0}.k-img{display:block;width:100%;height:100%;object-fit:cover}
 .on-ink,.on-deep{background:var(--ink);color:#fff;--h:#fff;--ln:rgba(255,255,255,.55);--cb:var(--mark);--co:var(--onmark);--bb:var(--mark);--bt:var(--onmark)}.on-deep{background:var(--ink2);--h:var(--mark)}
@@ -291,6 +358,7 @@ body{background:#fff}header.top{background:#fff}.k h1,.k h2,.k h3,.k legend{font
 .k-mosaic>.k-img:nth-child(2){grid-column:span 5;height:clamp(300px,44vw,560px)}.m-list{grid-column:span 4;padding:clamp(28px,3.4vw,48px)}.k-mosaic>.k-img:nth-child(4){grid-column:span 8;height:clamp(260px,32vw,420px)}.m-copy:has(+.m-list){grid-column:span 8}.m-list:last-child{grid-column:span 12}.m-list{display:flex;flex-direction:column;justify-content:flex-end}.k-mosaic>.k-stock:nth-child(4),.k-page>.k-stock{grid-template-columns:1fr 1fr;gap:5%;padding:4% 6%}.k-page>.k-stock{height:auto;min-height:0;grid-auto-rows:minmax(0,240px)}.m-copy:has(+.m-list)+.m-list{grid-column:span 4}
 .k-index>.wrap{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,.7fr);gap:56px;padding:72px 0 88px;align-items:center}.k-index .k-copy{padding:0}.k-index .k-list{grid-column:1/-1;border-top:2px solid var(--mark);padding-top:26px}.s-index h1{font-size:clamp(2.2rem,calc(4vw*var(--ks)*var(--fit)),calc(3.9rem*var(--ks)))}.k-index .wrap>.k-img{aspect-ratio:4/3;border-radius:var(--kr)}
 .k-over{padding-bottom:88px;background:#fff}.k-over>.k-img{height:min(78vh,700px)}.k-sign{position:relative;width:min(660px,100% - 40px);margin:-240px 0 0 max(20px,calc((100vw - 1180px)/2));padding:clamp(28px,4vw,52px);border-radius:var(--kr)}.k-sign h1{font-size:clamp(2.4rem,calc(4.6vw*var(--ks)*var(--fit)),calc(4.4rem*var(--ks)))}.s-over .k-sec{padding-top:24px}
+.s-over .half>.k-img{max-height:none}
 .k-extra>section{background:#fff;padding:clamp(56px,7vw,96px) 0}.k-extra>.moment{background:var(--ink2)}
 .k-tick span,.k .btn{transition:background-color .18s,color .18s,transform .18s}.k-tick input:active+span,.k .btn:active{transform:scale(.97)}
 .own .am-in,.own .am-hero>*{opacity:1!important;transform:none!important;animation:none!important;transition:none!important}
@@ -311,4 +379,20 @@ body{background:#fff}header.top{background:#fff}.k h1,.k h2,.k h3,.k legend{font
 .half>.k-img{min-height:0;height:auto;aspect-ratio:1}.half>.k-stock{aspect-ratio:auto}.k-hero.half>.k-img{order:-1}.k .half>.k-copy,.k .half>.k-img+div{padding:44px 20px 52px}.two .k-fields,.on-ink .one .k-fields{padding:24px 20px}
 .k-stick{position:static;min-height:0;padding:12px 20px 44px}.k-stick .brand,.k-stick .logo{display:none}.k-stick .k-orn{margin:0 -20px 28px}.k-page>.k-sec{padding:52px 20px}.k-pin{padding-top:28px}.k-pin .k-copy{padding:8px 0}.k-slip{padding:30px 22px 22px}.s-poster h1{font-size:max(2.7rem,calc(17vw*var(--ks)*var(--fit)*.95))}
 .k-mosaic>*,.k-mosaic>.k-img:nth-child(n),.m-copy:has(+.m-list),.m-list:last-child{grid-column:1/-1!important}.m-copy{min-height:0}.k-sign{margin:-72px auto 0}.k-over{padding-bottom:56px}.k-over>.k-img{height:58vh}.k-index>.wrap{gap:32px;padding:44px 0 56px}.t-box .k-ticks{grid-template-columns:1fr 1fr}.t-box span{min-height:72px;padding:12px 14px}.l-cols.drawn ul{grid-template-columns:1fr 1fr}}
-""".replace("TEMPLE", _TEMPLE).replace("WAVE", _WAVE).replace("COLOUR", "%23fff")
+""" + "".join(f".o-{n}{{height:{h}px}}.o-{n}::after{{-webkit-mask:{m} 50% 0 repeat-x;mask:{m} 50% 0 repeat-x}}" for n, (m, h) in _masks.items()) + """
+.o-drip{background:none}.o-drip::after{background:var(--ink)}.o-lanes{height:44px}.o-lanes::after{background:repeating-linear-gradient(var(--mark) 0 4px,transparent 4px 13px);top:7px}
+.o-ruled{height:52px}.o-ruled::after{background:linear-gradient(90deg,transparent 88px,var(--mark) 88px 92px,transparent 92px),repeating-linear-gradient(transparent 0 11px,var(--mark) 11px 13px)}
+.t-box .k-ticks:has(>:nth-child(4):last-child){grid-template-columns:1fr 1fr}
+.p-food .k-index .wrap>.k-img{aspect-ratio:1;border-radius:50%}.p-food .l-rows li{border-top-style:dotted;border-top-width:3px}
+.p-bakery .o-bunting::after{background-image:linear-gradient(90deg,var(--ink) 50%,var(--mark) 0)}.p-bakery .t-chip span{border:3px dotted var(--ln)}.p-bakery .t-chip input:checked+span{border-style:solid;border-color:var(--cb)}.p-bakery .k-index .wrap>.k-img{border-radius:44px}
+.p-beauty .k-index .wrap>.k-img{aspect-ratio:3/4;border-radius:999px 999px 0 0}.p-beauty .k-tick span{border-radius:99px}.p-beauty .t-line .k-tick span{border-radius:0}
+.p-fitness :is(h1,h3,legend,.l-cols h2,.l-rows h2){text-transform:uppercase}.p-fitness .t-box span{transform:skewX(-9deg)}
+.p-clinic .k-form .k-fields{border-top:14px solid var(--mark)}.p-clinic .on-mark .k-form .k-fields{border-top-color:var(--ink)}.p-clinic .k-form.slip .k-fields,.p-clinic .on-white .k-form.one .k-fields{border:0}
+.p-education .k-ticks{counter-reset:q}.p-education .k-tick{counter-increment:q}.p-education .k-tick span{gap:14px}
+.p-education .k-tick span::before{content:counter(q,upper-alpha);width:36px;height:36px;flex:none;border:2px solid currentColor;border-radius:50%;display:grid;place-items:center;font-size:1rem}
+.p-education .k-tick input:checked+span::before{background:currentColor;border-color:currentColor}.p-education .t-line input:checked+span::before{background:var(--cb);border-color:var(--cb);color:var(--cb)}
+.p-realestate .t-box span{border:0;border-radius:0;min-height:136px;padding:52px 14px 14px;justify-content:center;text-align:center;background:color-mix(in srgb,var(--ln) 24%,transparent);clip-path:polygon(50% 0,100% 34%,100% 100%,0 100%,0 34%)}
+.p-realestate .on-ink .t-box span{background:rgba(0,0,0,.26)}.p-realestate .k-hero .t-box input:checked+span,.p-realestate .on-ink .t-box input:checked+span,.p-realestate .t-box input:checked+span{background:var(--cb)}.p-realestate .t-box .k-tick:has(:focus-visible){outline:3px solid var(--cb);outline-offset:3px}
+@media(min-width:901px){.p-beauty .half>.k-img{align-self:end;justify-self:center;width:82%;height:calc(100% - 64px);max-height:none;border-radius:999px 999px 0 0}}
+@media(max-width:900px){.p-realestate .t-box span{min-height:112px;padding:42px 10px 10px}}
+""").replace("TEMPLE", _TEMPLE).replace("WAVE", _WAVE).replace("COLOUR", "%23fff")

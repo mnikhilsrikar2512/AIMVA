@@ -17,11 +17,11 @@ COLOURS = {"shop": ["#a81d17", "#ffcf2e"], "beauty": ["#9d2463", "#f2b8a0"], "fo
            "education": ["#1f2e78", "#ffd84d"], "clinic": ["#0f6f68", "#f4a65d"], "fitness": ["#1b1f2a", "#ff5a36"],
            "repairs": ["#123fa8", "#ff7a1a"], "realestate": ["#1f4d3a", "#d9a441"], "other": ["#1e3a8a", "#f59e0b"]}
 # Other pairs for the same trade: with only one, every salon that signs up would be the same pink.
-COLOURS_MORE = {"shop": [["#14602f", "#ffd43b"], ["#173f8f", "#ff9d2e"], ["#7a1f5c", "#ffb8c9"], ["#0e4f52", "#ff7f5c"], ["#1b1b1f", "#ff5a4f"], ["#0a4aa8", "#8fe0f5"]], "beauty": [["#1f3b2d", "#e6c3b8"], ["#5b2a6e", "#f0c27b"]], "food": [["#2f5d2a", "#ffc83d"], ["#9a3412", "#fcd34d"]],
-                "bakery": [["#5a3a2e", "#f6c89f"], ["#2f6b62", "#f9c6cf"]], "fashion": [["#0b4d78", "#f7a823"], ["#0f5a3c", "#f4a7b9"], ["#4b1d6b", "#ff9b54"], ["#1c1c20", "#e8b7a0"], ["#7d1128", "#9fd3c7"], ["#12355b", "#e85d75"]],
-                "education": [["#0f5257", "#ffb703"], ["#5a2a83", "#ffd166"]], "clinic": [["#1d4e89", "#7fd1c7"], ["#3b6e4f", "#f2c14e"]],
-                "fitness": [["#14213d", "#fca311"], ["#0b3954", "#ff6b35"]], "repairs": [["#0a5a6b", "#ffb020"], ["#22307a", "#ff5c39"], ["#1e5631", "#ffd23f"], ["#1d1f24", "#45c4f0"], ["#8c1c13", "#f7c59f"], ["#0d3b66", "#f4d35e"]],
-                "realestate": [["#14213d", "#c9a24a"], ["#5a3825", "#e0b074"]], "other": [["#0f766e", "#fbbf24"], ["#7c2d12", "#fdba74"]]}
+COLOURS_MORE = {"shop": [["#14602f", "#ffd43b"], ["#173f8f", "#ff9d2e"], ["#7a1f5c", "#ffb8c9"], ["#0e4f52", "#ff7f5c"], ["#1b1b1f", "#ff5a4f"], ["#0a4aa8", "#8fe0f5"]], "beauty": [["#1f4d3a", "#f2c1c9"], ["#5b2a6e", "#f0c27b"], ["#b3264a", "#ffd9a8"], ["#0f4c5c", "#f6a58c"], ["#1c1c20", "#ff9fb2"], ["#8a2f1d", "#f7cfa1"]], "food": [["#1f6b2e", "#ffc83d"], ["#b0350f", "#ffd34d"], ["#0f4f4a", "#ff9f45"], ["#1c1c1f", "#ffb52e"], ["#8b1a3a", "#a8dba0"], ["#24407a", "#ff8a4c"]],
+                "bakery": [["#5c2f22", "#ffc794"], ["#17675c", "#ffb9c6"], ["#b32650", "#ffe08a"], ["#2b3f8c", "#ffb3c7"], ["#6a2c7a", "#ffd166"], ["#a33a1a", "#bfe6dc"]], "fashion": [["#0b4d78", "#f7a823"], ["#0f5a3c", "#f4a7b9"], ["#4b1d6b", "#ff9b54"], ["#1c1c20", "#e8b7a0"], ["#7d1128", "#9fd3c7"], ["#12355b", "#e85d75"]],
+                "education": [["#0f5257", "#ffb703"], ["#5a2a83", "#ffd166"], ["#1f5c33", "#ffe066"], ["#a32638", "#ffd08a"], ["#123f8c", "#ff9a6b"], ["#1d1f24", "#7fe0b0"]], "clinic": [["#1d4e89", "#7fd1c7"], ["#2c6b47", "#f7cf5c"], ["#0b5c78", "#ffb59a"], ["#4a3a8c", "#9fe0d0"], ["#8a2f57", "#ffd0bd"], ["#16406b", "#ffd166"]],
+                "fitness": [["#14213d", "#fca311"], ["#0b4a6b", "#ff7a45"], ["#a31621", "#ffd23f"], ["#134e3a", "#b9f04a"], ["#3d1f7a", "#ff8fb1"], ["#1a1a1d", "#3fd0e0"]], "repairs": [["#0a5a6b", "#ffb020"], ["#22307a", "#ff5c39"], ["#1e5631", "#ffd23f"], ["#1d1f24", "#45c4f0"], ["#8c1c13", "#f7c59f"], ["#0d3b66", "#f4d35e"]],
+                "realestate": [["#14305c", "#e3b24a"], ["#6b3a22", "#f0c48a"], ["#0f4f57", "#ffae7a"], ["#7a1f33", "#f0c9a0"], ["#2a2a30", "#e8a15c"], ["#23568c", "#ffd37a"]], "other": [["#0f766e", "#fbbf24"], ["#7c2d12", "#fdba74"]]}
 
 
 def colours(trade: str, seed: int) -> list:

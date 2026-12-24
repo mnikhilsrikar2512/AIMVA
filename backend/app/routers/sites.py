@@ -1015,10 +1015,10 @@ def ranked_layouts(db: Session, user: User, b: Brief, playbook: str) -> list:
         photo = ("immersive", "showcase")  # a full-bleed hero needs a real photo
         prefs = [p for p in prefs if p not in photo] + [p for p in prefs if p in photo]
     # Studio pages lead (owner feedback 2026-11-27: the free-form layouts weren't good enough); real-estate projects
-    # keep the Showcase microsite first.
+    # keep the Showcase microsite first, unless sign-up gave no brochure: it would promise a cost sheet nobody has.
     if os.environ.get("SITE_DEFAULT_DESIGN", "studio").lower() != "studio":  # "classic": the free-form layouts only
         return sorted(prefs, key=lambda l: (used[l], prefs.index(l)))
-    first = ["showcase", "studio"] if playbook == "real_estate" and (b.hero_image or b.gallery) else ["studio"]
+    first = ["showcase", "studio"] if playbook == "real_estate" and (b.hero_image or b.gallery) and (b.references or not b.trade) else ["studio"]
     rest = sorted([p for p in prefs if p not in first], key=lambda l: (used[l], prefs.index(l)))
     return first + rest
 

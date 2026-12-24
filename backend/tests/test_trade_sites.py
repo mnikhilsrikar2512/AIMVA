@@ -1,5 +1,7 @@
 """Sign-up websites pick their design, finish, motion and colours from the kind of business (owner, 2026-12-23:
 "the websites you built look the same")."""
+import re
+
 import pytest
 
 from app import plain_words as P
@@ -31,7 +33,7 @@ def sign_up(client, idea, name):
 def test_sign_up_uses_the_trades_design(auth_client, idea, trade):
     s = sign_up(auth_client, idea, "Lakshmi And Sons")
     assert s["brief"]["trade"] == trade and s["brief"]["layout"] == "studio"
-    assert ST.PRESETS[trade]["display"].strip("'") in s["html"]
+    assert C._TYPE[trade][int(s["brief"]["drawn"].split("/")[1])][1].strip("'") in s["html"]  # one of this trade's own letterings
     assert s["brief"]["studio_shape"].split("/")[0] != "sheet"  # the plain form-first page every one of these used to get
     assert s["brief"]["motion"] == ("calm" if trade in C.TRADES else s["brief"]["motion"]) and s["brief"]["motion"] in (*ST.MOTION.get(trade, ()), "calm")
 
@@ -68,7 +70,7 @@ def crafted(trade, **kw):
     return ST.render(b, "v", {}, {"hero": "", "gallery": []}, trade, "", "", S.FIELD_LABELS)
 
 
-@pytest.mark.parametrize("trade", ["fashion", "repairs", "shop"])
+@pytest.mark.parametrize("trade", list(C.TRADES))
 def test_a_drawn_page_asks_the_shops_own_question_once(trade):
     html = crafted(trade)
     assert html.count("<form") == 1 and html.count('id="contact"') == 1 and html.count("k-tick\"") >= 2
@@ -179,3 +181,25 @@ def test_every_photo_added_at_sign_up_goes_on_the_page(client):
         db.add_all(rows); db.commit()
         job = db.get(AgentJob, _queue_launch(db, u, "Padma Silks", {}))
         assert [job.input["image"], *job.input["gallery"]] == [f"brand:{r.id}" for r in rows]
+
+
+def test_a_property_owner_with_photos_but_no_brochure_gets_a_drawn_page(client):
+    from types import SimpleNamespace
+
+    from app.db import SessionLocal
+    b = dict(business="Sri Homes", hero_image="https://x.test/a.jpg", trade="realestate")
+    with SessionLocal() as db:
+        first = lambda **kw: S.ranked_layouts(db, SimpleNamespace(id=1), S.Brief(**{**b, **kw}), "real_estate")[0]  # noqa: E731
+        assert (first(), first(references=[1]), first(trade="")) == ("studio", "showcase", "showcase")
+
+
+def test_questions_and_photos_follow_what_the_business_does():
+    assert "Feel calmer" in crafted("fitness", business="Shanti Yoga", features=["Beginner yoga"]) and "Lose weight" in crafted("fitness", features=["Cardio"])
+    assert "Not sure yet" in crafted("clinic", features=["Fever"])
+    def lead(trade, business, features):
+        b = S.Brief(business=business, trade=trade, features=features, drawn=f"{trade}:split/0/0")
+        html = ST.render(b, "v", {}, {"hero": "0.webp", "gallery": ["1.webp", "2.webp", "3.webp"]}, trade, "", "", S.FIELD_LABELS)
+        return re.findall(r'src="(\d)\.webp"', html)
+    assert lead("fitness", "Shanti Yoga", ["Beginner yoga"]) == ["2"]
+    assert lead("clinic", "Asha Clinic", ["Fever"]) == ["2"]  # no dentist's chair for a general doctor
+    assert lead("clinic", "Asha Dental", ["Braces"])[0] == "0"
