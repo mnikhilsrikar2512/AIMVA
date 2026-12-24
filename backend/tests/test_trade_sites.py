@@ -60,3 +60,48 @@ def test_the_turning_gallery_waits_for_enough_photos():
 
 def test_a_finish_never_styles_the_row_around_the_cards():
     assert ":not([class*=tiles])" in _CARDS and ":not([class*=cards])" in _CARDS  # it hid the section's heading
+
+
+def crafted(trade, **kw):
+    b = S.Brief(**{"business": "Test shop", "trade": trade, "drawn": True, "features": ["Rice and dal", "Oils"], **kw})
+    return ST.render(b, "v", {}, {"hero": "", "gallery": []}, trade, "", "", S.FIELD_LABELS)
+
+
+@pytest.mark.parametrize("trade", ["fashion", "repairs", "shop"])
+def test_a_drawn_page_asks_the_shops_own_question_once(trade):
+    html = crafted(trade)
+    assert html.count("<form") == 1 and html.count('id="contact"') == 1 and html.count("k-tick\"") >= 2
+    assert "How it works" not in html and 'class="ic"' not in html  # no filler steps, no stand-in icons
+
+
+def test_a_drawn_page_escapes_what_the_owner_typed():
+    html = crafted("shop", features=['"><script>x</script>'], headline="<b>Hi</b>")
+    assert "<script>x" not in html and "<b>Hi" not in html
+
+
+def test_ticks_reach_the_owner_even_without_a_message_box():
+    assert '<input type="hidden" name="message">' in crafted("repairs", form_fields=["name", "phone"])
+
+
+def test_the_problems_offered_match_what_is_repaired():
+    assert "Not cooling" in crafted("repairs", features=["AC service"]) and "Blocked drain" in crafted("repairs", features=["Pipe fitting"])
+    html = crafted("repairs", features=["Sofa repair", "Chair repair"])
+    assert 'value="Sofa repair"' in html and "Not cooling" not in html
+
+
+def test_other_languages_keep_the_usual_page():
+    b = S.Brief(business="Test", trade="shop", features=["A"], drawn=True)
+    assert "k-hero" not in ST.render(b, "v", {}, {}, "shop", "", "", S.FIELD_LABELS, "te").split("<body")[1]
+
+
+def test_logo_colours_stay_usable():
+    assert ST._accent("#d91e18", "#d91e18", "#FFC83D") == "#FFC83D" and ST._accent("#0b4d78", "#f7a823", "#FFC83D") == "#f7a823"
+    r, g, b = (int(ST._readable_ink("#f6d8e0")[i:i + 2], 16) for i in (1, 3, 5))
+    assert r - g > 80  # a pale pink goes to a real pink, not grey-brown
+
+
+def test_only_new_sites_get_a_drawn_page_and_edits_keep_it(auth_client):
+    s = sign_up(auth_client, "sarees shop wholesale and retail", "Lakshmi And Sons")
+    assert s["brief"]["drawn"] is True and "k-hero" in s["html"] and s["brief"]["finish"] == "clean"
+    old = S.Brief(business="Lakshmi", trade="fashion", features=["Silk sarees"], studio_shape="portrait/cards/0")
+    assert "k-hero" not in ST.render(old, "v", {}, {}, "fashion", "", "", S.FIELD_LABELS).split("<body")[1]

@@ -13,14 +13,14 @@ TRADES = {"beauty": "Salon or beauty parlour", "food": "Food, tiffins or restaur
 CTA = {"food": "Order now", "bakery": "Order now", "fashion": "Visit us", "shop": "Visit us", "education": "Join now", "realestate": "Enquire now",
        "repairs": "Call now", "other": "Contact us"}
 # Brand colours to start from, per trade, for an owner with no logo or colours yet (main, then accent).
-COLOURS = {"shop": ["#2f5d2a", "#ffc83d"], "beauty": ["#9d2463", "#f2b8a0"], "food": ["#7a1f2b", "#f2a900"], "bakery": ["#8a3b52", "#f4b6a6"], "fashion": ["#6b1f4f", "#d4a017"],
+COLOURS = {"shop": ["#a81d17", "#ffcf2e"], "beauty": ["#9d2463", "#f2b8a0"], "food": ["#7a1f2b", "#f2a900"], "bakery": ["#8a3b52", "#f4b6a6"], "fashion": ["#a3123f", "#f5b82e"],
            "education": ["#1f2e78", "#ffd84d"], "clinic": ["#0f6f68", "#f4a65d"], "fitness": ["#1b1f2a", "#ff5a36"],
-           "repairs": ["#123c69", "#ff9f1c"], "realestate": ["#1f4d3a", "#d9a441"], "other": ["#1e3a8a", "#f59e0b"]}
+           "repairs": ["#123fa8", "#ff7a1a"], "realestate": ["#1f4d3a", "#d9a441"], "other": ["#1e3a8a", "#f59e0b"]}
 # Other pairs for the same trade: with only one, every salon that signs up would be the same pink.
-COLOURS_MORE = {"shop": [["#7a2e0e", "#ffc857"], ["#1d4e89", "#ffb703"]], "beauty": [["#1f3b2d", "#e6c3b8"], ["#5b2a6e", "#f0c27b"]], "food": [["#2f5d2a", "#ffc83d"], ["#9a3412", "#fcd34d"]],
-                "bakery": [["#5a3a2e", "#f6c89f"], ["#2f6b62", "#f9c6cf"]], "fashion": [["#0f4c5c", "#e8b04a"], ["#7a1f2b", "#d9b38c"]],
+COLOURS_MORE = {"shop": [["#14602f", "#ffd43b"], ["#173f8f", "#ffc928"]], "beauty": [["#1f3b2d", "#e6c3b8"], ["#5b2a6e", "#f0c27b"]], "food": [["#2f5d2a", "#ffc83d"], ["#9a3412", "#fcd34d"]],
+                "bakery": [["#5a3a2e", "#f6c89f"], ["#2f6b62", "#f9c6cf"]], "fashion": [["#0b4d78", "#f7a823"], ["#0f5a3c", "#f2b632"]],
                 "education": [["#0f5257", "#ffb703"], ["#5a2a83", "#ffd166"]], "clinic": [["#1d4e89", "#7fd1c7"], ["#3b6e4f", "#f2c14e"]],
-                "fitness": [["#14213d", "#fca311"], ["#0b3954", "#ff6b35"]], "repairs": [["#1f2937", "#fbbf24"], ["#0b5563", "#ff7a45"]],
+                "fitness": [["#14213d", "#fca311"], ["#0b3954", "#ff6b35"]], "repairs": [["#0a5a6b", "#ffb020"], ["#22307a", "#ff5c39"]],
                 "realestate": [["#14213d", "#c9a24a"], ["#5a3825", "#e0b074"]], "other": [["#0f766e", "#fbbf24"], ["#7c2d12", "#fdba74"]]}
 
 

@@ -55,8 +55,8 @@ PRESETS = {
                 "display": "'Archivo'", "body": "'IBM Plex Sans'", "radius": "8px", "texture": "stripes"},
     "shop": {"paper": "#F1F6EA", "ink": "#2F5D2A", "ink2": "#183415", "mark": "#FFC83D", "pop": "#D9482B",
              "text": "#1D2B1A", "muted": "#586653", "card": "#FFFFFF",
-             "fonts": "Lexend:wght@500;700;800&family=Lexend+Deca:wght@400;500",
-             "display": "'Lexend'", "body": "'Lexend Deca'", "radius": "12px", "texture": "graph"},
+             "fonts": "Baloo+2:wght@600;800&family=Mukta:wght@400;500;600",
+             "display": "'Baloo 2'", "body": "'Mukta'", "radius": "12px", "texture": "graph"},
     "general": {"paper": "#EAEFF7", "ink": "#22356B", "ink2": "#141F40", "mark": "#F6B93B", "pop": "#2BB3A3",
                 "text": "#1A2236", "muted": "#566079", "card": "#FFFFFF",
                 "fonts": "Sora:wght@500;600;700&family=DM+Sans:wght@400;500;700",
@@ -332,14 +332,22 @@ def _fields(b, labels: dict) -> str:
 def _readable_ink(colour: str) -> str:
     """The owner's main colour, darkened just enough to carry white button text and to be read as text on the
     near-white page (WCAG 1.4.3, 4.5:1). A light logo colour (yellow, mint) as given made buttons unreadable."""
-    from .design_intel import HEX, _shift, contrast
+    import colorsys
+
+    from .design_intel import HEX, contrast
     if not HEX.match(colour or ""):
         return PRESETS["general"]["ink"]
-    for _ in range(12):
-        if contrast(colour, "#ffffff") >= 5:  # a little over 4.5, for the tinted page and lighter mixes of it
-            break
-        colour = _shift(colour, -0.12)
+    h, light, s = colorsys.rgb_to_hls(*(int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)))
+    while contrast(colour, "#ffffff") < 5 and light > 0:  # a little over 4.5, for the tinted page and lighter mixes of it
+        light -= 0.02  # only darker, same hue and strength: mixing in black turned a pale pink into grey-brown
+        colour = "#" + "".join(f"{round(max(0, x) * 255):02x}" for x in colorsys.hls_to_rgb(h, max(0, light), s))
     return colour
+
+
+def _accent(ink: str, mark: str, own: str) -> str:
+    """The accent, or the trade's own when it can't be told from the main colour (a logo with one colour): its button vanished."""
+    from .design_intel import HEX, contrast
+    return own if HEX.match(mark or "") and contrast(ink, mark) < 2 and contrast(ink, own) >= 2 else mark
 
 
 def _on(bg: str, dark: str) -> str:
@@ -350,12 +358,18 @@ def _on(bg: str, dark: str) -> str:
     return "#ffffff" if contrast(bg, "#ffffff") >= 4.5 else dark
 
 
+def _sign(p: dict) -> str:
+    """Large lettering on the accent colour: the main colour when it reads there (3:1), else plain dark or white."""
+    from .design_intel import HEX, contrast
+    return p["ink"] if HEX.match(p["ink"]) and HEX.match(p["mark"]) and contrast(p["ink"], p["mark"]) >= 4.5 else p["on_mark"]
+
+
 def render(b, slug: str, copy: dict, media: dict, preset: str, form_script: str, tracking: str, labels: dict,
            lang: str = "en", shape: str = "") -> str:
     p = PRESETS.get(preset, PRESETS["general"])
     if getattr(b, "palette", "auto") == "brand":
         ink = _readable_ink(b.primary)
-        p = {**p, "ink": ink, "mark": b.accent, "ink2": f"color-mix(in srgb,{ink} 62%,#000)",
+        p = {**p, "ink": ink, "mark": _accent(ink, b.accent, p["mark"]), "ink2": f"color-mix(in srgb,{ink} 62%,#000)",
              "paper": f"color-mix(in srgb,{ink} 4%,#fff)"}
     p = {**p, "on_mark": _on(p["mark"], p["text"])}
     c = {**default_copy(b), **{k: v for k, v in copy.items() if v}}
@@ -468,6 +482,13 @@ def render(b, slug: str, copy: dict, media: dict, preset: str, form_script: str,
     parts = {"hero": hero, "moment": moment, "features": features, "gallery": gallery, "quotes": quotes, "prices": prices,
              "steps": steps, "faq": faq, "band": band, "book": book}
     from .design_intel import FIELD_LINE
+    from . import site_craft
+    main, craft_css, top = "".join(parts[k] for k in layout["order"]), "", b.cta
+    if site_craft.fits(b, preset, lang):  # a page drawn for this kind of shop
+        main, craft_css = site_craft.render(b, preset, c, media, _fields(b, labels), second, moment + quotes + prices + faq,
+                                            bool(copy.get("subheadline") or b.subheadline))
+        top = site_craft.top_label(b, preset)
+        craft_css = f":root{{--kd:{p['display']},Georgia,serif;--onmark:{p['on_mark']};--sign:{_sign(p)}}}" + craft_css
     tex = TEXTURES[p["texture"]]
     css = f""":root{{--paper:{p['paper']};--ink:{p['ink']};--ink2:{p['ink2']};--mark:{p['mark']};--pop:{p['pop']};--text:{p['text']};
 --muted:{p['muted']};--card:{p['card']};--r:{p['radius']};--line:color-mix(in srgb,var(--ink) 9%,transparent);--p:var(--ink);--a:var(--mark)}}
@@ -614,6 +635,6 @@ footer{{background:var(--ink2);color:rgba(255,255,255,.75);border:0}}footer .bra
 <meta property="og:title" content="{E(b.seo_title or b.business)}"><meta property="og:description" content="{E(c['subheadline'])}">
 <meta name="aimva:layout" content="studio"><meta name="aimva:preset" content="{preset}">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family={p['fonts']}&display=swap" rel="stylesheet">{tracking}
-<style>{css}</style></head><body class="s-{preset}">
-<header class="top"><div class="wrap">{f'<img class="logo" src="{E(media["logo"])}" alt="{E(b.business)}">' if media.get("logo") else f'<p class="brand">{E(b.business)}</p>'}<a class="btn ghost" href="#contact">{E(b.cta)}</a></div></header>
-<main>{"".join(parts[k] for k in layout["order"])}</main>{footer}{form_script}</body></html>"""
+<style>{css}{craft_css}</style></head><body class="s-{preset}">
+<header class="top"><div class="wrap">{f'<img class="logo" src="{E(media["logo"])}" alt="{E(b.business)}">' if media.get("logo") else f'<p class="brand">{E(b.business)}</p>'}<a class="btn ghost" href="#contact">{E(top)}</a></div></header>
+<main>{main}</main>{footer}{form_script}</body></html>"""
