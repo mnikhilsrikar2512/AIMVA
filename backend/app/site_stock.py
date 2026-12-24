@@ -89,6 +89,16 @@ def _by_uri() -> dict:
     return out
 
 
+@lru_cache(maxsize=1)
+def _names() -> dict:
+    return {_uri(f.stem): f.stem for f in STOCK.glob("*.webp")}
+
+
+def name_of(data_uri: str) -> str:
+    """Which default photo this is ("food-g1"), or "" for the owner's own pictures."""
+    return _names().get(data_uri, "")
+
+
 def describe(data_uri: str) -> str:
     """A short description of a default photo, or "" for the owner's own pictures."""
     return _by_uri().get(data_uri, "")

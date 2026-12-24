@@ -19,12 +19,20 @@ os.environ.setdefault("DATABASE_URL", "sqlite://")
 sys.path.insert(0, str(ROOT / "backend"))
 
 SITES = {  # key: trade, scheme, colours, name, place, headline, what they do
-    "cafe": ("food", "food:index/1/0", ("#7a2410", "#ffc53d"), "Annapurna Tiffins", "Indiranagar, Bengaluru", "Hot tiffins from 6 in the morning", ["Idli and vada", "Ghee dosa", "Lemon rice", "Filter coffee"]),
+    "cafe": ("food", "food:cover/1/0", ("#7a2410", "#ffc53d"), "Annapurna Tiffins", "Indiranagar, Bengaluru", "Hot tiffins from 6 in the morning", ["Idli and vada", "Ghee dosa", "Lemon rice", "Filter coffee"]),
     "salon": ("beauty", "beauty:doors/0/0", ("#8f1d5b", "#f4b8a0"), "Green Leaf Unisex Salon", "Baner, Pune", "Hair and skin, done with care", ["Haircut", "Facial", "Hair colour", "Bridal makeup"]),
-    "dental": ("clinic", "clinic:cover/0/0", ("#0f6b62", "#ffc857"), "Smile Studio Dental", "Jubilee Hills, Hyderabad", "Gentle care for your teeth", ["Teeth cleaning", "Braces", "Root canal", "Children's teeth"]),
+    "dental": ("clinic", "clinic:counter/0/0", ("#0f6b62", "#ffc857"), "Smile Studio Dental", "Jubilee Hills, Hyderabad", "Gentle care for your teeth", ["Teeth cleaning", "Braces", "Root canal", "Children's teeth"]),
     "fitness": ("fitness", "fitness:poster/0/0", ("#141a2a", "#ffab00"), "Stride Fitness Studio", "Adyar, Chennai", "Train strong, close to home", ["Weight training", "Personal training", "Group classes"]),
     "coaching": ("education", "education:fan/0/1", ("#22308f", "#ffd43b"), "Vidya Coaching Centre", "Vijayawada", "Small classes, clear teaching", ["Maths", "Physics", "Chemistry"]),
     "homes": ("realestate", "realestate:doors/0/1", ("#123a5c", "#e3b341"), "Skyline Homes", "Whitefield, Bengaluru", "Find your next home near the metro", ["2 BHK flats", "Villas", "Plots"]),
+}
+ABOUT = {  # what these made-up owners said about themselves, as a real owner would at sign-up
+    "cafe": "We grind our batter every night. Open 6 am to 9 pm, closed on Monday. Office orders are packed the same morning.",
+    "salon": "For women and men. Open 10 am to 8 pm.",
+    "dental": "Children are welcome here. Open 9 am to 7 pm.",
+    "fitness": "Come and see the floor first. Open 5 am to 10 pm.",
+    "coaching": "Classes 8 to 12, in English and Telugu. Evening batches from 5 pm.",
+    "homes": "We show you the flat before you decide.",
 }
 QUIET = """<script>/* AIMVA sample: forms here don't send anything */
 document.addEventListener('submit',function(e){e.preventDefault();e.stopImmediatePropagation();
@@ -53,7 +61,8 @@ def pages():
 
     for key, (trade, scheme, (ink, mark), name, place, headline, does) in SITES.items():
         b = Brief(business=name, trade=trade, industry=trade, drawn=scheme, headline=headline, features=does, offer=does[0], address=place,
-                  palette="brand", primary=ink, accent=mark, motion="calm", cta=CTA.get(trade, "Book now"), form_fields=["name", "phone"])
+                  palette="brand", primary=ink, accent=mark, motion="calm", cta=CTA.get(trade, "Book now"), form_fields=["name", "phone"],
+                  sections=["features", "about"], about=ABOUT[key])
         html = site_studio.render(b, key, {}, default_media(trade, name, "", " ".join(does), trade), trade, "", "", FIELD_LABELS)
         html = add_look(add_style(html, "calm", ""), "clean")
         html = re.sub(r"data:image/webp;base64,([A-Za-z0-9+/=]+)", photo, html)

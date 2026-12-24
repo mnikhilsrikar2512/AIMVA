@@ -148,6 +148,79 @@ def _drawing(name: str, trade: str = "shop") -> str:
             f'<g transform="translate(114 27.5) scale(.75)">{d}</g><g class="front" transform="translate(40 0)">{d}</g></svg>')
 
 
+# The second thing this trade needs to know before it can answer: (question, words before it in the message, options).
+_WHEN = {
+    "fashion": ("When do you need it?", "Needed", ["This week", "This month", "Just looking"]),
+    "repairs": ("When do you need it done?", "When", ["Today", "Tomorrow", "Later this week"]),
+    "shop": ("When do you need it?", "When", ["Today", "Tomorrow", "This week"]),
+    "food": ("When is it for?", "For", ["Today", "Tomorrow", "A function"]),
+    "bakery": ("When is the day?", "The day is", ["This week", "Next week", "Later"]),
+    "beauty": ("What time suits you?", "Time that suits", ["Morning", "Afternoon", "Evening", "Weekend"]),
+    "fitness": ("When would you train?", "Would train in the", ["Early morning", "Daytime", "Evening"]),
+    "clinic": ("What time suits you?", "Time that suits", ["Morning", "Afternoon", "Evening"]),
+    "education": ("Who is it for?", "For", ["My child", "Myself"]),
+    "realestate": ("When would you like to visit?", "Would visit", ["On a weekday", "At the weekend", "Not yet"]),
+}
+# What a service is, for a visitor who doesn't know the word: true of the thing anywhere, never a claim about this shop.
+# Used only when the page's writer gave no line of its own.
+_SAY = {k: [(re.compile(rf"\b(?:{pat})", re.I), line) for pat, line in v] for k, v in {
+    "food": [("idl[iy]", "Soft steamed rice cakes, eaten with chutney and sambar."), ("dosa", "A thin, crisp pancake of rice and lentil batter."), ("vada", "Lentil batter fried crisp outside, soft inside."),
+             ("(?:filter )?coffee", "Strong decoction with hot milk, poured to a froth."), ("tea|chai", "Boiled with milk, hot by the glass."), ("lemon rice", "Rice tossed with lemon, peanuts and curry leaves."),
+             ("biryani", "Rice and masala cooked together in one pot."), ("(?:\\w+ )?(?:meals|thali)", "Rice with curries, dal and sides on one plate."), ("poori|puri", "Puffed, deep-fried bread with a potato curry."),
+             ("pongal|upma", "A warm, soft breakfast with ghee and pepper."), ("cater|function|bulk", "Tell us the date and how many people."), ("pickle", "Tell us which one and how much."), ("sweets?", "By the piece or by the box.")],
+    "bakery": [("birthday", "Tell us the name, the age and the flavour."), ("wedding|anniversary", "Tell us the date and how many guests."), ("cup ?cakes?", "Small cakes, one for each guest."), ("eggless", "Baked without any egg."),
+               ("cookie|biscuit", "Baked in batches, by the box."), ("bread|bun", "Loaves and buns."), ("photo", "Your picture printed on the cake.")],
+    "beauty": [("hair ?cut", "Wash, cut and finish."), ("facial|clean", "Cleansing, massage and a mask for the face."), ("hair colou?r|highlight", "All over, or only the roots."), ("bridal", "Make-up and hair for the wedding day."),
+               ("make ?up", "For a function, a shoot or a party."), ("me[ha]*ndi|henna", "Patterns drawn by hand on hands and feet."), ("thread|wax", "Quick and neat, face or full arms and legs."), ("manicure|pedicure|nail", "Hands and feet, shaped and polished."), ("spa|massage", "Oil, steam and time to rest.")],
+    "clinic": [("(?:teeth )?(?:clean|scaling)", "Removes the hard deposits that brushing leaves behind."), ("brace|align", "Moves crooked teeth into line over some months."), ("root canal", "Treats an infected tooth so that it can stay."), ("filling", "Closes a cavity so the tooth can bite again."),
+               ("implant", "A fixed replacement for a missing tooth."), ("check|consult", "A look, a talk and what to do next."), ("fever|cold|cough", "Tell us since when, and any medicine taken."), ("vaccin", "Bring the vaccination card along."), ("physio", "Exercises and hands-on treatment for pain and movement."), ("child|kid", "Check-ups and care for young teeth."), ("whiten", "Lifts stains from the surface of the teeth.")],
+    "repairs": [("ac service|(?:ac )?servic", "Filters and coils cleaned, cooling checked."), ("ac repair", "Not cooling, leaking or noisy: tell us which."), ("gas", "Refilled when the cooling gas has run low."), ("ac install|install", "A new unit put up, or an old one moved."), ("fridge|refrig", "Not cooling, or ice building up inside."),
+                ("washing", "Not draining, not spinning or leaking."), ("plumb|pipe|tap|leak", "Drips, blocked drains and new fittings."), ("electric|wiring", "Switches, wiring, lights and fans.")],
+    "fitness": [("weight|strength", "Barbells, dumbbells and machines."), ("personal", "One trainer working with you alone."), ("group|zumba|aerobic|dance", "Everyone moving together, to music."), ("yoga", "Postures, breathing and rest."), ("cardio", "Running, rowing and cycling machines."), ("cross ?fit|functional", "Short, hard sessions with changing exercises.")],
+    "education": [("math", "Sums worked out step by step, then practised."), ("science", "Ideas first, then the problems."), ("physics", "Motion, light and electricity, worked through with problems."), ("chemistry", "Reactions and equations, one idea at a time."), ("biology", "Diagrams, terms and how living things work."), ("english", "Reading, writing, grammar and speaking."), ("hindi|telugu|tamil|kannada", "Reading, writing and grammar."), ("computer|coding", "Learning by making small programs."), ("spoken", "Practice in speaking, out loud.")],
+    "fashion": [("silk", "For weddings, festivals and gifts."), ("cotton", "Light and easy for every day."), ("bridal|wedding", "For the bride and her family."), ("kurti", "Easy wear for work and home."), ("lehenga", "Full skirts for functions."), ("blouse", "Stitched to your measurements."), ("alter|fitting", "Made to fit, longer or shorter."), ("fancy|party|designer", "For parties and functions.")],
+    "realestate": [("\\d.*bhk|flat|apartment", "Tell us the size and budget you have in mind."), ("villa|house|duplex", "A house of your own: tell us how many rooms."), ("plot|land", "Land to build on: tell us the size you want."), ("rent|lease", "Tell us the area, the rent and the date.")],
+    "shop": [("rice|dal|atta|grain", "By the kilo or the bag."), ("oil", "Pouches, bottles and tins."), ("snack|biscuit", "For tea time and tiffin boxes."), ("soap|clean|household", "For the bath, the kitchen and the wash."), ("milk|dairy|curd", "For the morning."), ("vegetable|fruit", "By the kilo."), ("masala|spice", "Whole and ground.")],
+}.items()}
+# Which sample photo shows which service; a service gets a photo only when it is really in the picture.
+_PICTURED = {"food-g1": r"coffee|tea\b|chai", "food-hero": r"dosa|vada", "food-g3": r"idl[iy]|upma|pongal|breakfast", "beauty-g2": r"bridal|make ?up", "beauty-g1": r"facial|spa|massage|head|hair oil",
+             "beauty-g3": r"hair", "beauty-hero": r"hair ?cut|men", "bakery-g1": r"birthday", "bakery-hero": r"cake", "clinic-g3": r"kid|child|clean|check", "clinic-hero": r"root|filling|braces|dent", "clinic-g1": r"braces|clean|check|whiten",
+             "clinic-g2": r"consult", "education-g1": r"home|one|english|writing", "education-hero": r"math|physics|science", "education-g2": r"test|exam|english", "fitness-g1": r"personal|trainer", "fitness-g2": r"yoga|stretch",
+             "fitness-g3": r"weight|strength|cardio|gym", "fitness-hero": r"group|zumba|dance|class|aerobic", "repairs-hero": r"\bac\b|air ?con", "repairs-g1": r"washing|fridge|repair", "fashion-hero": r"silk|bridal|wedding", "fashion-g1": r"cotton|saree"}
+
+
+def _say(trade: str, name: str) -> str:
+    return next((line for pat, line in _SAY.get(trade, []) if pat.search(name)), "")
+
+
+def _facts(b, preset: str, ground: str) -> str:
+    """What only this shop can say: the owner's own words, timings, price, approvals, distances and how to find it.
+    A fact the owner did not give has no row; with nothing to tell, there is no section."""
+    said = [x.strip() for x in re.split(r"(?<=[.!?])\s+", b.about.strip()) if x.strip()] if "about" in b.sections else []
+    hours = [x for x in said if re.match(r"(?:we are |we're )?(?:open|closed|timings?|hours)\b|.{0,24}\b(?:batches|classes|hours|timings?)\b.*\d\s*(?:am|pm)", x, re.I)]
+    said = [x for x in said if x not in hours]
+    rows = [("Price", f"From {b.price_from}" + (f" ({b.price_note})" if b.price_note else ""))] if b.price_from else []
+    rows += [(x.label or "At a glance", x.value) for x in b.stats] + [(x.name, ", ".join(y for y in (x.area, x.details, x.price) if y)) for x in b.configurations if x.area or x.details or x.price]
+    rows += [("Timings", " ".join(hours))] if hours else []
+    rows += [("Approvals", b.approvals)] if b.approvals else []
+    rows += [(x.place, x.time) for x in b.distances if x.time][:6]
+    more = [x for x in (*b.chips, *b.amenities) if x.strip()][:12]
+    rows += [("Also", ", ".join(more))] if more else []
+    out = "".join(f"<div{' class=k-price' if k == 'Price' else ''}><dt>{E(k)}</dt><dd>{E(v)}</dd></div>" for k, v in rows)
+    spot = b.address or b.location_line
+    if spot and (said or rows):
+        link = b.map_url if b.map_url.startswith("https://") else "https://www.google.com/maps/search/?api=1&query=" + quote(f"{b.business}, {spot}" if b.address else spot)
+        out += f'<div><dt>Where</dt><dd>{E(spot)}<br><a href="{E(link)}" target="_blank" rel="noopener">Open in Maps</a></dd></div>'
+    if b.shows_phone and (said or rows):
+        out += f'<div><dt>Phone</dt><dd><a href="tel:{E(b.phone)}">{E(b.phone)}</a></dd></div>'
+    if not (said or rows):
+        return ""
+    lead = said[0] if said and len(said[0]) <= 110 else f"About {b.business}"
+    rest = " ".join(said[1:] if lead != f"About {b.business}" else said)
+    words = f'<div class="k-words"><h2>{E(lead.rstrip("."))}</h2>{f"<p>{E(rest)}</p>" if rest else ""}</div>'
+    return f'<section class="k-sec k-facts {ground}" data-aimva-section="about"><div class="wrap">{words}{f"<dl>{out}</dl>" if out else ""}</div></section>'
+
+
 # A tailor stitches; "what's in stock" and "what are you shopping for" are for a shop.
 _TAILOR = {"cta": "Ask for a price", "lede": "Tell us what you want stitched and we will call you back.", "offer": "What we stitch",
            "ask": "What would you like stitched?", "lead": "I would like", "options": [], "send": "Request a call", "ticks": "chip"}
@@ -174,7 +247,7 @@ def _options(trade: str, b, feats: list) -> list:
 
 def top_label(b, preset: str) -> str:
     from .plain_words import CTA
-    return _trade(b, preset)["cta"] if b.cta == CTA.get(preset, "Book now") else b.cta
+    return _trade(b, preset)["cta"] if b.cta in (CTA.get(preset, "Book now"), type(b).model_fields["cta"].default) else b.cta  # nobody chose those
 
 
 def whatsapp_of(b) -> str:
@@ -208,7 +281,9 @@ def render(b, preset: str, c: dict, media: dict, fields: str, second: str, extra
         structure = "split"
     if structure == "fan" and preset not in _DRAWN and not (media.get("hero") or media.get("gallery")):  # no pictures to hold out
         structure = "index"
-    texts = {f["title"]: f.get("text") or "" for f in c.get("features", [])}
+    texts = {f["title"]: f.get("text") or _say(preset, f["title"]) for f in c.get("features", [])}
+    if "Request a call back" in second:  # it led to the same form as the first button: show what they sell instead
+        second = f'<a class="btn ghost" href="#offer">{E(t["offer"])}</a>' if feats and structure not in ("doors", "counter", "index", "mosaic") else ""
     cta, pics = top_label(b, preset), [x for x in [media.get("hero") or "", *(media.get("gallery") or [])] if x]
     own_photos = bool(b.hero_image or b.gallery) and len(pics) >= 4
     wa = whatsapp_of(b)
@@ -233,16 +308,36 @@ def render(b, preset: str, c: dict, media: dict, fields: str, second: str, extra
         if preset == "clinic" and not re.search(r"dent|teeth|tooth|braces", about):
             order = [2]  # the other samples are a dentist's
         pics = [pics[i] for i in order] if order else [pics[int(face)], *(x for i, x in enumerate(pics) if i != int(face))]
+    pictured = {}  # service: its photo, taken from the ones the layout doesn't lead with
+    if structure in ("ask", "poster", "cover", "rail") and not own_photos and not b.hero_image:
+        from .site_stock import name_of
+        shows = lambda x: next((f for f in feats if f not in pictured and (pat := _PICTURED.get(name_of(x))) and re.search(pat, f, re.I)), None)  # noqa: E731
+        spare = [] if preset == "clinic" else [x for x in [media.get("hero") or "", *(media.get("gallery") or [])] if x and x not in pics]
+        for x in spare + pics[:0:-1]:
+            if (x in spare or len(pics) > 2) and (f := shows(x)):
+                pictured[f] = x
+                if x in pics:
+                    pics.remove(x)
     fit = min(1.0, 11 / max((len(w) for w in c["headline"].split()), default=1)) * (1 if len(c["headline"]) <= 36 else .8)
     copy = (f'{where}<h1 style="--fit:{fit:.2f}">{E(c["headline"])}</h1><p class="k-lede">{E(c["subheadline"] if own_words else t["lede"])}</p>')
     act = f'<div class="actions"><a class="btn" href="#contact">{E(cta)}</a>{second}</div>'
-    ticks = "".join(f'<label class="k-tick"><input type="checkbox" value="{E(o)}"><span>{E(o)}</span></label>' for o in _options(preset, b, feats))
+    tick = lambda o: f'<label class="k-tick"><input type="checkbox" value="{E(o)}"><span>{E(o)}</span></label>'  # noqa: E731
+    pad = {"food": "count", "shop": "much"}.get(preset, "")  # an order has numbers in it, a grocery list has weights
+    if pad == "count":
+        ticks = "".join(f'<div class="k-qty" role="group" aria-label="{E(o)}" data-name="{E(o)}"><span>{E(o)}</span><button type="button" data-by="-1" aria-label="One less">&minus;</button>'
+                        '<output aria-live="polite">0</output><button type="button" data-by="1" aria-label="One more">+</button></div>' for o in _options(preset, b, feats))
+    else:
+        ticks = "".join(f'<div class="k-amt">{tick(o)}<input class="k-much" maxlength="30" placeholder="How much?" aria-label="How much: {E(o)}"></div>' if pad else tick(o) for o in _options(preset, b, feats))
+    q, before_it, choices = _WHEN[preset]
+    # form="k-none" keeps the choice out of the fields sent with the form: the script writes it into the message
+    when = (f'<fieldset class="k-when" data-lead="{E(before_it)}"><legend>{E(q)}</legend><div>'
+            + "".join(f'<label><input type="radio" name="k-when" form="k-none" value="{E(o)}"><span>{E(o)}</span></label>' for o in choices) + "</div></fieldset>")
     message = "" if "message" in b.form_fields else '<input type="hidden" name="message">'
 
     def form(kind: str, before: str = "") -> str:
         return (f'<form data-aimva-lead class="k-form {kind}" data-lead="{E(t["lead"])}"><div class="k-left">{before}'
-                + (f'<fieldset class="k-ask t-{"line" if kind == "slip" else t["ticks"]}"><legend>{E(t["ask"])}</legend><div class="k-ticks">{ticks}</div></fieldset>' if ticks else
-                   f'<h2>{E(t["ask"])}</h2>') + '</div>'
+                + (f'<fieldset class="k-ask t-{"line" if kind == "slip" else t["ticks"]}"><legend>{E(t["ask"])}</legend><div class="k-ticks{" k-pad" if pad else ""}">{ticks}</div></fieldset>' if ticks else
+                   f'<h2>{E(t["ask"])}</h2>') + when + '</div>'
                 f'<div class="k-fields">{fields}{message}<button class="btn wide" type="submit" data-label="{E(cta)}">{E(t["send"])}</button>{chat}'
                 '<p class="small">We only use your details to reply to you.</p></div></form>')
 
@@ -250,14 +345,16 @@ def render(b, preset: str, c: dict, media: dict, fields: str, second: str, extra
         return f'<section class="k-sec {ground}" id="contact" data-aimva-section="form"><div class="wrap">{form(kind)}</div></section>'
 
     draw = preset in _DRAWN and (bool(pics) or structure not in ("split", "mosaic", "rail"))  # those show the drawings beside the list
-    names = "".join(f'<li>{_drawing(f, preset) if draw else ""}<h3>{E(f)}</h3>{f"<p>{E(texts[f])}</p>" if texts[f] else ""}</li>' for f in feats)
+    shot = lambda f: f'<img src="{E(pictured[f])}" alt="" loading="lazy" decoding="async">' if f in pictured else ""  # noqa: E731
+    names = "".join(f'<li>{_drawing(f, preset) if draw else shot(f)}<h3>{E(f)}</h3>{f"<p>{E(texts[f])}</p>" if texts[f] else ""}</li>' for f in feats)
 
     def offer(kind: str) -> str:
         if kind == "cols" and feats and not draw:  # what they do, each on a panel of its own that leads to the question
-            panels = "".join(f'<li class="{("on-ink", "on-mark", "on-deep")[i % 3]}"><h3>{E(f)}</h3>{f"<p>{E(texts[f])}</p>" if texts[f] else ""}'
+            panels = "".join(f'<li class="{"on-deep has-pic" if f in pictured else ("on-ink", "on-mark", "on-deep")[i % 3]}">{shot(f)}<h3>{E(f)}</h3>{f"<p>{E(texts[f])}</p>" if texts[f] else ""}'
                              f'<a href="#contact" data-pick="{E(f)}" aria-label="Ask about {E(f)}">Ask about this</a></li>' for i, f in enumerate(feats))
-            return f'<div class="k-list l-panels"><h2>{E(t["offer"])}</h2><ul>{panels}</ul></div>'
-        return f'<div class="k-list l-{kind}{" drawn" if draw else ""}"><h2>{E(t["offer"])}</h2><ul>{names}</ul></div>' if feats else ""
+            return f'<div class="k-list l-panels" id="offer"><h2>{E(t["offer"])}</h2><ul>{panels}</ul></div>'
+        kind = "trio" if kind == "run" and not draw and all(texts[f] for f in feats) else kind
+        return f'<div class="k-list l-{kind}{" drawn" if draw else ""}" id="offer"><h2>{E(t["offer"])}</h2><ul>{names}</ul></div>' if feats else ""
 
     line, flip = f'<div class="k-orn o-{_ORNAMENT[preset][int(orn)]}" aria-hidden="true"></div>', f'<div class="k-orn flip o-{_ORNAMENT[preset][int(orn)]}" aria-hidden="true"></div>'
     extra = f'<div class="k-extra">{extra}</div>' if extra else ""
@@ -267,9 +364,13 @@ def render(b, preset: str, c: dict, media: dict, fields: str, second: str, extra
     wall = ('<section class="k-wall" data-aimva-section="gallery" aria-label="Photos" tabindex="0">'
             + "".join(f'<button type="button" aria-label="Open photo {n}"><img src="{E(x)}" alt="{E(b.business)}, photo {n}" loading="lazy" decoding="async"></button>'
                       for n, x in enumerate(pics[2:] if len(pics) > 5 else pics, 1)) + "</section>") if own_photos else ""
-    extra = wall + extra
+    facts = _facts(b, preset, "on-deep" if structure in ("fan", "stage", "doors", "counter", "mosaic") else "on-white")
+    extra = wall + facts + extra
     ask_about = lambda f: f'<a class="btn" href="#contact" data-pick="{E(f)}" aria-label="Ask about {E(f)}">Ask about this</a>'  # noqa: E731
     if structure == "cover":  # the photo fills the screen; the page slides up over it
+        from .site_stock import name_of
+        if pics and name_of(pics[0]) == "food-hero":
+            first += ' style="transform:scaleX(-1)"'  # the dish lies where the words go: turned round, it shows
         main = (hero("k-cover", f'{img(0, first)}<div class="on-deep k-foot"><div class="wrap">{copy}{act}</div></div>') + '<div class="k-over-it">'
                 + sec("on-white", f'<div class="wrap k-side">{offer("rows")}</div>') + (f'<div class="k-wide">{img(1)}</div>' if pics[1:] else "") + extra + line + book("on-ink")
                 + (f'<div class="k-band">{more}</div>' if more else "") + "</div>")
@@ -291,7 +392,7 @@ def render(b, preset: str, c: dict, media: dict, fields: str, second: str, extra
         main = (hero("on-white k-lobby", f'<div class="wrap">{copy}{act}</div>') + f'<section class="k-doors" data-aimva-section="features" aria-label="{E(t["offer"])}">{img(0, first) if pics else ""}{doors}</section>'
                 + (f'<div class="k-wide">{img(1)}</div>' if pics[1:] else "") + extra + line + book("on-white"))
     elif structure == "counter":  # the services laid out on a counter in front of the sign
-        tiles = "".join(f'<a class="k-tile" href="#contact" data-pick="{E(f)}">{_drawing(f, preset) if draw else ""}<h3>{E(f)}</h3><span>Ask about this</span></a>' for f in feats[:8])
+        tiles = "".join(f'<a class="k-tile" href="#contact" data-pick="{E(f)}">{_drawing(f, preset) if draw else ""}<h3>{E(f)}</h3>{f"<p>{E(texts[f])}</p>" if texts[f] else ""}<span>Ask about this</span></a>' for f in feats[:8])
         main = (hero("on-ink half k-sign-front", f'<div class="k-copy">{copy}{act}</div>{img(0, first) if pics else ""}') + f'<section class="wrap k-tiles" data-aimva-section="features" aria-label="{E(t["offer"])}">{tiles}</section>'
                 + (f'<div class="k-wide">{img(1)}</div>' if pics[1:] else "") + extra + book("on-white") + line)
     elif structure == "split":  # half colour, half photo; then the other way round
@@ -326,13 +427,19 @@ def render(b, preset: str, c: dict, media: dict, fields: str, second: str, extra
 
 # The ticks become the first line of the message; anything the visitor typed stays.
 _SCRIPT = """<script>(function(){var f=document.querySelector('form[data-lead]');if(!f)return;var m=f.querySelector('[name=message]'),last='';
-f.addEventListener('change',function(e){if(!e.target.closest('.k-ticks'))return;
-var on=[].slice.call(f.querySelectorAll('.k-ticks input:checked')).map(function(x){return x.value}),v=on.length?f.dataset.lead+': '+on.join(', ')+'. ':'';
-m.value=v+(last&&m.value.indexOf(last)===0?m.value.slice(last.length):m.value);last=v;
-wa()});
+function all(q){return [].slice.call(f.querySelectorAll(q))}
+function put(){var on=all('.k-ticks .k-tick input:checked').map(function(x){var h=x.closest('.k-amt'),n=h&&h.querySelector('.k-much').value.trim();return x.value+(n?' ('+n+')':'')})
+.concat(all('.k-qty').filter(function(x){return +x.querySelector('output').textContent}).map(function(x){return x.dataset.name+' x '+x.querySelector('output').textContent})),
+w=f.querySelector('.k-when input:checked'),v=(on.length?f.dataset.lead+': '+on.join(', ')+'. ':'')+(w?w.closest('.k-when').dataset.lead+': '+w.value+'. ':'');
+m.value=v+(last&&m.value.indexOf(last)===0?m.value.slice(last.length):m.value);last=v;wa()}
+function more(q,by){var o=q.querySelector('output');o.textContent=Math.max(0,Math.min(99,+o.textContent+by));q.classList.toggle('on',+o.textContent>0);put()}
+f.addEventListener('change',function(e){if(e.target.closest('.k-ticks,.k-when'))put()});
+f.addEventListener('input',function(e){if(!e.target.classList.contains('k-much'))return;if(e.target.value.trim())e.target.parentNode.querySelector('.k-tick input').checked=true;put()});
+f.addEventListener('click',function(e){var b=e.target.closest('[data-by]');if(b)more(b.parentNode,+b.dataset.by)});
 function wa(){var w=f.querySelector('.k-wa');if(w)w.href=w.href.split('?')[0]+'?text='+encodeURIComponent(w.dataset.hi+m.value)}
 m.addEventListener('input',wa);
-document.addEventListener('click',function(e){var a=e.target.closest('[data-pick]');if(!a)return;var n=a.dataset.pick,t=[].filter.call(f.querySelectorAll('.k-ticks input'),function(x){return x.value===n})[0];
+document.addEventListener('click',function(e){var a=e.target.closest('[data-pick]');if(!a)return;var n=a.dataset.pick,t=all('.k-tick input').filter(function(x){return x.value===n})[0],q=all('.k-qty').filter(function(x){return x.dataset.name===n})[0];
+if(q){if(!q.classList.contains('on'))more(q,1);return}
 if(t){if(!t.checked){t.checked=true;t.dispatchEvent(new Event('change',{bubbles:true}))}}else if(m.value.indexOf(n)<0){m.value+='Asking about: '+n+'. ';wa()}})})();
 (function(){var w=document.querySelector('.k-wall');if(!w||!window.HTMLDialogElement)return;var d=document.createElement('dialog');d.className='k-zoom';d.setAttribute('aria-label','Photo');
 d.innerHTML='<button type="button" aria-label="Close photo">&times;</button>';var big=new Image(),from=null;document.body.appendChild(d);
@@ -435,6 +542,18 @@ body:has(.k) header.top .brand{font-size:clamp(1.35rem,calc(2vw*var(--ks)),calc(
 body:has(.k)>footer .foot{padding:clamp(48px,7vw,96px) 0 clamp(40px,5vw,64px);align-items:end}body:has(.k)>footer .brand{font-size:clamp(2.6rem,calc(8vw*var(--ks)),calc(7rem*var(--ks)));font-weight:var(--kw);line-height:.95;overflow-wrap:anywhere;text-wrap:balance;max-width:100%}
 @media(max-width:900px){.l-run ul{display:block}.l-run li{padding:14px 0}.l-run li:not(:last-child)::after{display:none}.l-run li+li{border-top:3px solid var(--mark)}.l-panels li:last-child:nth-child(odd){grid-column:1/-1}.k-list.l-panels ul{grid-template-columns:1fr 1fr;gap:10px}.l-panels li{min-height:150px;padding:18px}.l-panels h3{font-size:calc(1.45rem*var(--ks));overflow-wrap:anywhere}}
 @media(max-width:900px){body:has(.k)>footer .foot{padding-bottom:110px}}
+.k-when{border:0;margin-top:34px}.k .k-when legend{font:600 1.08rem/1.3 var(--kb),sans-serif!important;letter-spacing:0;color:inherit!important;margin-bottom:12px;text-transform:none!important}.k-when>div{display:flex;flex-wrap:wrap;gap:10px}
+.k-when label{position:relative;cursor:pointer}.k-when input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}.k-when span{display:flex;align-items:center;min-height:46px;padding:8px 18px;border:1.5px solid var(--ln);border-radius:var(--kr);font-weight:600}
+.k-when input:checked+span{background:var(--cb);border-color:var(--cb);color:var(--co)}.k-when input:focus-visible+span{outline:3px solid var(--cb);outline-offset:3px}
+.k-ticks.k-pad{display:block}.k .k-qty>span{border:0;display:block;min-height:0}.k .k-qty>span::before{content:none}.k-qty{display:grid;grid-template-columns:minmax(0,1fr) 46px 44px 46px;align-items:center;min-height:66px;border-bottom:1.5px dashed var(--ln);font-weight:600;font-size:1.15rem}.k-qty output{text-align:center;font-variant-numeric:tabular-nums;font-size:1.3rem;opacity:.6}.k-qty.on output{opacity:1}
+.k-qty button{width:46px;height:46px;border-radius:50%;border:1.5px solid var(--ln);background:none;color:inherit;font:600 1.4rem/1 var(--kb),sans-serif;cursor:pointer}.k-qty button:last-child,.k-qty.on button{background:var(--cb);border-color:var(--cb);color:var(--co)}.k-qty button:focus-visible,.k-much:focus-visible{outline:3px solid var(--cb);outline-offset:3px}
+.k-amt{display:grid;grid-template-columns:minmax(0,1fr) minmax(96px,150px);gap:16px;align-items:center;border-bottom:1.5px dashed var(--ln)}.k-amt .k-tick span{border:0;min-height:62px}.k-much{width:100%;min-height:44px;font:inherit;font-weight:600;background:none;color:inherit;border:0;border-bottom:2px solid currentColor;padding:6px 2px;border-radius:0}.k-much::placeholder{color:inherit;opacity:.75;font-weight:400}
+.k-facts .wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:clamp(32px,6vw,88px);align-items:start}.k-facts h2{font-size:clamp(2rem,calc(4vw*var(--ks)),calc(3.6rem*var(--ks)));line-height:1.08}.k-facts p{font-size:1.15rem;margin-top:20px;max-width:46ch}
+.k-facts dl>div{display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr);gap:20px;padding:16px 0;border-top:1.5px solid var(--ln)}.k-facts dt{font-weight:600;opacity:.8}.k-facts dd{font-weight:600;font-size:1.12rem;overflow-wrap:anywhere}.k-facts a{text-underline-offset:4px}.k-facts .k-price{align-items:baseline}.k-facts .k-price dd{font:var(--kw) clamp(1.9rem,calc(3.2vw*var(--ks)),calc(2.9rem*var(--ks)))/1.1 var(--kd);color:var(--h)}
+.l-panels li.has-pic{background:var(--ink2);min-height:clamp(260px,27vw,340px)}.l-panels li>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.l-panels li.has-pic::before{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(to top,color-mix(in srgb,var(--ink2) 96%,transparent) 42%,transparent 86%)}.l-panels li.has-pic>:is(h3,p,a){position:relative;z-index:2}.l-panels li.has-pic>a{position:static}.l-panels li.has-pic>a::after{z-index:3}.l-panels .has-pic{--h:#fff}
+.l-rows li{align-items:center}.l-rows li>img{width:104px;height:104px;object-fit:cover;border-radius:50%;flex:none}.l-rows h3{flex:1 1 auto}.l-rows p{flex:0 1 40%}.k .k-side .l-rows li:has(p) h3{font-size:clamp(1.5rem,calc(2.5vw*var(--ks)),calc(2.2rem*var(--ks)))}.l-big li+li,.l-plain li+li{margin-top:14px}.l-big p,.l-plain p{max-width:38ch}
+.l-trio h2{font:600 1.1rem var(--kb),sans-serif;letter-spacing:0;color:inherit;opacity:.8;margin-bottom:26px}.l-trio ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}.l-trio li{padding:4px clamp(16px,2.4vw,34px)}.l-trio li+li{border-left:3px solid var(--mark)}.l-trio h3{font-size:clamp(1.6rem,calc(2.8vw*var(--ks)),calc(2.6rem*var(--ks)));line-height:1.12}.l-trio p{margin:10px auto 0;max-width:28ch}
+.k-tile p{opacity:.85;margin-top:-18px}.k-tile span{margin-top:auto}
 .k-tick span,.k .btn{transition:background-color .18s,color .18s,transform .18s}.k-tick input:active+span,.k .btn:active{transform:scale(.97)}
 .own .am-in,.own .am-hero>*{opacity:1!important;transform:none!important;animation:none!important;transition:none!important}
 .mv .k-wide{overflow:hidden}
@@ -450,13 +569,13 @@ body:has(.k)>footer .foot{padding:clamp(48px,7vw,96px) 0 clamp(40px,5vw,64px);al
 .mv :is(.k-door,.k-tile):nth-of-type(2){--i:1}.mv :is(.k-door,.k-tile):nth-of-type(3){--i:2}.mv :is(.k-door,.k-tile):nth-of-type(4){--i:3}.mv :is(.k-door,.k-tile):nth-of-type(n+5){--i:4}
 .k{--i:0}
 .k-cover{position:sticky;top:0;height:calc(100vh - 100px);height:calc(100svh - 100px);min-height:520px;max-height:1000px;display:flex;align-items:flex-end;background:var(--ink2)}.k-cover>.k-img{position:absolute;inset:0;object-position:50% 45%}
-.k-foot{position:relative;width:100%;padding:170px 0 clamp(36px,6vh,72px);--h:#fff;background:none}.k-foot::before{content:"";position:absolute;inset:0;background:radial-gradient(100% 120% at 0 100%,color-mix(in srgb,var(--ink2) 90%,transparent) 70%,transparent);-webkit-mask:linear-gradient(to top,#000 calc(100% - 170px),transparent);mask:linear-gradient(to top,#000 calc(100% - 170px),transparent)}.k-foot>.wrap{position:relative}.k-foot .k-lede{margin:16px 0 26px}.k-foot h1{max-width:min(15ch,58vw)}
+.k-foot{position:relative;width:100%;padding:170px 0 clamp(36px,6vh,72px);--h:#fff;background:none}.k-foot::before{content:"";position:absolute;inset:0;background:radial-gradient(78% 135% at 0 100%,color-mix(in srgb,var(--ink2) 90%,transparent) 58%,transparent);-webkit-mask:linear-gradient(to top,#000 calc(100% - 170px),transparent);mask:linear-gradient(to top,#000 calc(100% - 170px),transparent)}.k-foot>.wrap{position:relative}.k-foot .k-lede{margin:16px 0 26px}.k-foot h1{max-width:min(15ch,58vw)}
 .k-over-it{position:relative;z-index:1;background:#fff}.k-side .k-list{display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr);gap:clamp(24px,6vw,88px)}.k-side .l-rows h3{font-size:clamp(1.8rem,calc(3.4vw*var(--ks)),calc(3rem*var(--ks)))}
 .s-fan .k-hero{padding:88px 0 0;overflow:hidden}.s-fan .actions{justify-content:center}.s-fan h1{max-width:18ch}
 .k-fan{display:flex;justify-content:center;padding:64px 0 0;margin-bottom:-56px}.k-card{flex:0 0 clamp(150px,23vw,310px);aspect-ratio:3/4;margin:0 -1.1vw;border-radius:max(var(--kr),10px);overflow:hidden;border:6px solid #fff;background:#fff;z-index:calc(5 - var(--d));transform-origin:50% 130%;transform:rotate(calc(var(--n)*7deg)) translateY(calc(var(--d)*6px))}
 .k-card>*{width:100%;height:100%;object-fit:cover;display:block}.k-card>.on-mark{display:grid;align-content:space-evenly}.k-card .k-stock{display:flex;align-items:center;padding:0 7% 22%;min-height:0}.k-card .k-stock svg{height:auto;width:100%;border-bottom-width:8px}
 .s-fan.mv .k-card{transform:rotate(0) translateX(calc(var(--n)*-92%))}.s-fan.mv .go .k-card{transform:rotate(calc(var(--n)*7deg)) translateY(calc(var(--d)*6px));transition:transform 1s cubic-bezier(.2,.9,.2,1) .15s}
-.k-lobby{padding:72px 0 56px}.k-lobby .wrap{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);column-gap:56px;align-items:end}.k-lobby h1{grid-row:1/span 3;max-width:13ch}.k-lobby .k-where{grid-column:1/-1}.k-lobby .k-lede{margin:0 0 24px}.k-lobby .k-lede,.k-lobby .actions{grid-column:2}
+.k-lobby{padding:72px 0 56px}.k-lobby .wrap{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);column-gap:56px;align-items:end}.k-lobby h1{grid-column:1;grid-row:2/span 3;max-width:13ch}.k-lobby .k-where{grid-column:1/-1;grid-row:1}.k-lobby .k-lede{margin:0 0 24px}.k-lobby .k-lede,.k-lobby .actions{grid-column:2}
 .k-doors{display:flex;height:clamp(440px,64vh,600px)}.k-doors>.k-img{flex:3 1 0;width:0}
 .k-door{position:relative;flex:1 1 0;min-width:84px;cursor:pointer;overflow:hidden;transition:flex-grow .55s cubic-bezier(.3,.8,.2,1);display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;padding:28px}.k-door input{position:absolute;opacity:0;inset:0;width:100%;height:100%;cursor:pointer}
 .k-door h3{writing-mode:vertical-rl;transform:rotate(180deg);font-size:clamp(1.5rem,calc(2.3vw*var(--ks)),calc(2.2rem*var(--ks)));line-height:1.1;white-space:nowrap}.k-in{display:none;position:relative;width:100%}.k-in svg{width:min(260px,80%);margin:0 0 26px;display:block}
@@ -471,6 +590,18 @@ body:has(.k)>footer .foot{padding:clamp(48px,7vw,96px) 0 clamp(40px,5vw,64px);al
 .k-doors{flex-direction:column;height:auto}.k-doors>.k-img{flex:none;width:100%;height:56vw}.k-door{flex:none;padding:20px;min-height:72px;justify-content:center}.k-door h3{writing-mode:horizontal-tb;transform:none}.k-door:has(input:checked){padding:34px 20px 30px}
 .s-fan .k-hero{padding-top:56px}.k-fan{padding-top:44px;margin-bottom:-24px}.k-card{flex-basis:31vw;margin:0 -2.4vw;border-width:4px}.s-counter .k-sign-front .k-copy{padding-bottom:110px!important}.k-tiles{margin-top:-72px;grid-template-columns:1fr 1fr}.k-tile{min-height:132px;padding:18px;gap:20px}.k-tile h3{font-size:calc(1.4rem*var(--ks));overflow-wrap:anywhere}}
 @media(min-width:901px){body:has(.k-rail) header.top{display:none}}
+/* the top of the page belongs to the layout: over the photo, on the shop's colour, or centred like a sign */
+body:has(.s-cover) header.top:not(:has(.logo)){position:absolute;inset:0 0 auto;z-index:5;background:linear-gradient(color-mix(in srgb,var(--ink2) 88%,transparent),color-mix(in srgb,var(--ink2) 62%,transparent) 55%,transparent)}
+body:has(.s-ask,.s-fan,.s-index) header.top:not(:has(.logo)){background:none;position:absolute;inset:0 0 auto;z-index:5}body:has(.s-ask,.s-fan,.s-index) header.top:not(:has(.logo))+main .k-hero{padding-top:clamp(120px,11vw,164px)}
+body:has(.s-cover,.s-ask,.s-fan,.s-index) header.top:not(:has(.logo)) .brand{color:#fff}body:has(.s-cover,.s-ask,.s-fan,.s-index) header.top:not(:has(.logo)) .btn{background:var(--mark);border-color:var(--mark);color:var(--onmark)}
+body:has(.s-cover) header.top:not(:has(.logo))+main .k-cover{height:100vh;height:100svh}
+@media(min-width:901px){body:has(.s-stage,.s-doors) header.top:not(:has(.logo)) .wrap{display:grid;grid-template-columns:1fr auto 1fr}body:has(.s-stage,.s-doors) header.top:not(:has(.logo)) .brand{grid-column:2;font-size:clamp(1.7rem,calc(3vw*var(--ks)),calc(2.8rem*var(--ks)))}body:has(.s-stage,.s-doors) header.top:not(:has(.logo)) .btn{justify-self:end}}
+/* the slip you fill in looks like that trade's paper */
+:is(.p-food,.p-shop,.p-bakery,.p-fashion,.p-beauty) .k-fields .fld :is(input,textarea){border-width:0 0 2px;border-radius:0;background:none;padding-inline:2px}
+.p-education .k-form:not(.slip,.one) .k-fields,.p-education .on-ink .one .k-fields{background:linear-gradient(90deg,transparent 20px,color-mix(in srgb,var(--pop) 60%,transparent) 20px 22px,transparent 22px),repeating-linear-gradient(#fff 0 33px,color-mix(in srgb,var(--ink) 14%,#fff) 33px 34px)}.p-education .k-form:not(.slip,.one) .k-fields,.p-education .on-ink .one .k-fields{padding-left:44px}
+.p-repairs .k-form:not(.slip) .k-fields{border:0 solid!important;border-top-width:14px!important;border-image:repeating-linear-gradient(-55deg,var(--mark) 0 14px,var(--ink2) 14px 28px) 14}
+:is(.p-food,.p-shop) .k-form:not(.slip,.one) .k-fields,:is(.p-food,.p-shop) .on-ink .one .k-fields{border:0;border-radius:0;padding-bottom:44px;-webkit-mask:linear-gradient(#000 0 0) 0 0/100% calc(100% - 10px) no-repeat,conic-gradient(from 135deg at 50% 0,#000 90deg,transparent 0) 50% 100%/20px 11px repeat-x;mask:linear-gradient(#000 0 0) 0 0/100% calc(100% - 10px) no-repeat,conic-gradient(from 135deg at 50% 0,#000 90deg,transparent 0) 50% 100%/20px 11px repeat-x}
+@media(max-width:900px){.l-trio ul{display:block}.l-trio li{padding:18px 0}.l-trio li+li{border-left:0;border-top:3px solid var(--mark)}.l-rows li{flex-wrap:wrap;gap:6px 18px}.l-rows li>img{width:76px;height:76px}.l-rows p{flex:1 0 100%}.l-panels li.has-pic{min-height:270px}.l-panels li.has-pic::before{background:linear-gradient(to top,color-mix(in srgb,var(--ink2) 96%,transparent) 60%,transparent 92%)}.k-facts dl>div{gap:12px}.k-tile p{margin-top:-10px}}
 @media(max-width:480px){.k-fields>.fld:nth-child(n){grid-column:1/-1}}
 @media(max-width:900px){.k-mosaic>.k-stock:nth-child(n){height:auto;min-height:0;grid-auto-rows:minmax(0,150px)}.top .wrap{gap:16px;padding:14px 0}.top .logo{max-width:44vw;max-height:52px;object-fit:contain;object-position:left}.top .logo{min-width:0;flex:0 1 auto}.top .btn{flex:none;min-height:44px;padding:8px 14px;font-size:.95rem;white-space:nowrap}.half,.k-rail,.k-pin,.k-index>.wrap,.k-form.two{grid-template-columns:minmax(0,1fr)}.two>*,.two>.k-left{grid-column:1;grid-row:auto}.two .k-left{margin-bottom:32px}.k-form.two{grid-template-rows:none}
 .half>.k-img{min-height:0;height:auto;aspect-ratio:1}.half>.k-stock{aspect-ratio:auto}.k-hero.half>.k-img{order:-1}.k .half>.k-copy,.k .half>.k-img+div{padding:44px 20px 52px}.two .k-fields,.on-ink .one .k-fields{padding:24px 20px}
