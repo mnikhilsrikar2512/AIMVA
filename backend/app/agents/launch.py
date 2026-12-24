@@ -189,7 +189,8 @@ def _headline(facts: dict, product: str = "") -> str:
     return clip(product or short_name(offer or business).rstrip("…"), 40)
 
 
-def _ad_copy(db: Session, user: User, facts: dict, playbook: str, product: str = "") -> dict:
+def _ad_copy(db: Session, user: User, facts: dict, playbook: str, product: str = "", ask: str = "") -> dict:
+    """The ad for these facts. `ask`: the owner's own sentence, so its tone, audience and language reach the writer."""
     from ..routers.providers import writer
     from .. import ad_insights
     offer = facts.get("offer") or facts.get("headline") or facts["business"]
@@ -220,21 +221,15 @@ def _ad_copy(db: Session, user: User, facts: dict, playbook: str, product: str =
     copy["keywords"] = hashtags.keywords(facts["business"], facts.get("industry", ""), where)
     write = writer(db, user.id, agent="copywriter")
     if write:
+        from .. import mediator, think
         from ..brand_book import build, copy_rules
-        out = write("Write one Meta lead ad for this business as JSON {\"headline\": max 40 chars, \"text\": max 300 chars, \"more_headlines\": 2 other headlines, max 40 chars each, different angles}. "
-                    "Use only these facts; no invented numbers, awards or claims; no exclamation marks. Mention a festival, Christmas or New Year only if the facts do. "
-                    + copy_rules(build(db, user)) + " " + ad_insights.hint(db, user.industry, user=user) + " Facts: "
-                    + json.dumps({k: facts[k] for k in facts if k in ("business", "offer", "features", "price_from", "location_line", "audience")},
-                                 ensure_ascii=False), max_tokens=400)
-        m = re.search(r"\{.*\}", out or "", re.S)
-        try:
-            ai = json.loads(m.group(0)) if m else {}
-        except ValueError:
-            ai = {}
-        if isinstance(ai, dict) and isinstance(ai.get("headline"), str) and isinstance(ai.get("text"), str) and ai["headline"].strip():
-            copy.update(headline=clip(ai["headline"].strip(), 40), text=ai["text"].strip()[:500])
-            more = ai.get("more_headlines") if isinstance(ai.get("more_headlines"), list) else []
-            more = [clip(h.strip(), 40) for h in more if isinstance(h, str) and h.strip()][:2]
+        rules = " ".join((copy_rules(build(db, user)), ad_insights.hint(db, user.industry, user=user),
+                          mediator.enrich(db, user, "copy", ask or offer, limit=2000)))
+        known = ("business", "offer", "features", "price_from", "location_line", "audience", "about")
+        ads = think.write_ads(write, ask, {k: facts[k] for k in known if facts.get(k)}, rules)
+        if ads:
+            copy.update(headline=clip(ads[0]["headline"], 40), text=ads[0]["text"][:500])
+            more = [clip(a["headline"], 40) for a in ads[1:3]]
             if more:
                 copy["headlines"] = more  # extra headlines Meta tries next to the main one (meta_ads._variants)
     return copy
@@ -358,7 +353,7 @@ def run(db: Session, job_row: AgentJob) -> None:
         if todo:
             result["next"].append({"title": "Check the page before publishing", "detail": "; ".join(todo[:3]), "link": "/app/pages"})
 
-        copy = _ad_copy(db, user, facts, playbook, name)
+        copy = _ad_copy(db, user, facts, playbook, name, ask=body.description)
         image = b.hero_image if b.hero_image.startswith("https://") else ""
         platforms = [p for p in body.platforms if p in settings.ad_platforms()]  # untested platforms stay off
         body.platforms = platforms

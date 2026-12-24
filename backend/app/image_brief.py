@@ -16,13 +16,17 @@ MAX_PROSE = 1200
 MIN_PROSE = 40  # anything shorter adds nothing to the idea
 
 SYSTEM = ("You write the picture for a small business's ad that will run on Instagram, Facebook, WhatsApp or Google. "
-          "Answer with one JSON object only, no prose around it: {\"prompt\": \"...\"}. "
+          "Answer with one JSON object only, no prose around it: {\"customer\": \"who must stop scrolling, and what they "
+          "want or worry about\", \"ideas\": [\"three different pictures that would stop them, a few words each\"], "
+          "\"prompt\": \"...\"}. Pick the idea a stranger would understand in one second and that only this business "
+          "could use, not the first stock-photo idea, and write the prompt for that one. "
           "The prompt is one natural paragraph for an image model, shaped by the idea, not by a template: "
           "say only what helps this ad sell. What matters most: what is being sold is the hero and instantly "
           "recognisable; show it the way the customer wants it (in use, the result, the moment it's enjoyed); "
           "one clear focal point that stops the scroll on a small phone screen; a look that suits the business "
-          "and, when the idea is local, feels real to Indian customers without clichés. Mention light, angle or "
-          "colours only where they make the ad stronger. Keep every fact from the idea. Don't invent brand names, "
+          "and, when the idea is local, feels real to Indian customers without clichés. Think like a photographer: name the "
+          "shot (close-up, overhead, eye level), where the light comes from and one or two real textures or small "
+          "true-to-life details. Say what is there, not what isn't. Keep every fact from the idea. Don't invent brand names, "
           "people's names, prices, offers or other numbers. Never ask for text, letters, words or logos inside the "
           "image: those are added afterwards.")
 
@@ -93,7 +97,40 @@ def brief_prompt(write: Optional[Callable[..., Optional[str]]], idea: str, hint:
     """(prompt to send, brief or None). Falls back to the idea itself whenever the writer can't help."""
     if not write:
         return idea, None
-    brief = parse(write(_ask(idea, hint, brand, for_ad, product, look), system=SYSTEM, max_tokens=500))
+    brief = parse(write(_ask(idea, hint, brand, for_ad, product, look), system=SYSTEM, max_tokens=900))
     if not brief:
         return idea, None
     return render(idea, brief)[:limit], brief
+
+
+# ---- video: the shot, planned before the paid clip is made ------------------------------------------------------
+VIDEO_SYSTEM = (
+    "You direct short vertical and wide video ads for small local businesses. The owner gives a rough sentence, often with "
+    "typos; work out what they mean. Answer with one JSON object only: {\"viewer\": \"who must stop scrolling, and what they "
+    "want\", \"prompt\": \"...\"}. The prompt is one natural paragraph for a video model, under 120 words, describing one "
+    "continuous shot that fits the length: the shot size and one camera move; the subject, with a few exact visual details; "
+    "one clear action with a beginning and an end; the place; the light and mood; and the sound (\"Ambient sound: ...\", and "
+    "light music if it suits). The most eye-catching moment happens in the first second and the last second is a calm, full "
+    "view of what is being sold. Say what is seen, not what isn't. Movements are simple and physically real. Keep every fact "
+    "from the idea and any spoken line exactly as given; if no line is given, nobody speaks. Don't invent brand names, "
+    "people's names, prices, offers or numbers, and never ask for writing, captions or logos: those are added afterwards.")
+
+
+def video_scene(write: Optional[Callable[..., Optional[str]]], idea: str, seconds: float = 8, hint: str = "", brand: str = "",
+                look: str = "", camera: str = "", from_picture: bool = False) -> str:
+    """The planned shot for a clip, or "" when there's no writer or nothing usable (the owner's words then go as they are)."""
+    if not write:
+        return ""
+    bits = [f"Idea: {idea.strip()}", f"Length: {seconds:g} seconds"]
+    if from_picture:
+        bits.append("The clip starts from a picture the owner chose, which you can't see. Describe only how it comes to life: "
+                    "the movement, camera and sound. Don't describe or change what is in it.")
+    if look:
+        bits.append(f"The owner picked this look; keep to it: {look}")
+    if camera:
+        bits.append(f"The owner picked this camera move; use it: {camera}")
+    if hint:
+        bits.append(f"What tends to suit this kind of business (use only if it fits): {hint}")
+    if brand:
+        bits.append(f"Brand: {brand}")
+    return (parse(write("\n".join(bits), system=VIDEO_SYSTEM, max_tokens=700)) or {}).get("prompt", "")
