@@ -387,7 +387,7 @@ def render(b, slug: str, copy: dict, media: dict, preset: str, form_script: str,
         ink = _readable_ink(main)
         p = {**p, "ink": ink, "mark": _accent(ink, second_colour, p["mark"], p["text"]), "ink2": f"color-mix(in srgb,{ink} 62%,#000)",
              "paper": f"color-mix(in srgb,{ink} 4%,#fff)"}
-    from . import site_craft
+    from . import site_craft, site_light
     drawn = site_craft.fits(b, preset, lang)  # a page drawn for this kind of shop
     p = {**p, **(site_craft.fonts(b, preset) if drawn else {}), "on_mark": _on(p["mark"], p["text"])}
     brand = f'<img class="logo" src="{E(media["logo"])}" alt="{E(b.business)}">' if media.get("logo") else f'<p class="brand">{E(b.business)}</p>'
@@ -507,6 +507,7 @@ def render(b, slug: str, copy: dict, media: dict, preset: str, form_script: str,
                                             bool(copy.get("subheadline") or b.subheadline), brand)
         top = site_craft.top_label(b, preset)
         craft_css = f":root{{--kd:{p['display']},Georgia,serif;--kb:{p['body']};--onmark:{p['on_mark']};--sign:{_sign(p)}}}" + craft_css
+    light = site_light.css(preset, int(b.drawn[-1]) if drawn else 0, p["ink"], p["mark"], p["on_mark"])
     tex = TEXTURES[p["texture"]]
     css = f""":root{{--paper:{p['paper']};--ink:{p['ink']};--ink2:{p['ink2']};--mark:{p['mark']};--pop:{p['pop']};--text:{p['text']};
 --muted:{p['muted']};--card:{p['card']};--r:{p['radius']};--line:color-mix(in srgb,var(--ink) 9%,transparent);--p:var(--ink);--a:var(--mark)}}
@@ -653,6 +654,6 @@ footer{{background:var(--ink2);color:rgba(255,255,255,.75);border:0}}footer .bra
 <meta property="og:title" content="{E(b.seo_title or b.business)}"><meta property="og:description" content="{E(c['subheadline'])}">
 <meta name="aimva:layout" content="studio"><meta name="aimva:preset" content="{preset}">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family={p['fonts']}&display=swap" rel="stylesheet">{tracking}
-<style>{css}{craft_css}</style></head><body class="s-{preset}">
+<style>{css}{craft_css}{light}</style></head><body class="s-{preset}">
 <header class="top"><div class="wrap">{brand}<a class="btn ghost" href="#contact">{E(top)}</a></div></header>
 <main>{main}</main>{footer}{form_script}</body></html>"""
