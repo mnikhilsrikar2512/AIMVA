@@ -549,11 +549,17 @@ def start_preview(user: User = Depends(current_user), db: Session = Depends(get_
 
 @router.post("/api/start/preview")
 def redo_preview(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """The posts, cover and draft ad's picture again, after the owner changed their details or added photos."""
+    """The posts, cover and draft ad's picture again, after the owner changed their details or added photos. New photos
+    go on the website too."""
     from . import page_kit
+    from .routers.sites import show_owner_photos
     rate_limit(f"redo:{user.id}", 20, 3600)
     page_kit.make(db, user, again=True)
-    return page_kit.preview(db, user)
+    seen = page_kit.preview(db, user)
+    site = db.get(Site, seen["site_id"]) if seen["site_id"] else None
+    if site:
+        show_owner_photos(db, user, site)
+    return seen
 
 
 # ---- Home prompt routing ----------------------------------------------------------------------------------

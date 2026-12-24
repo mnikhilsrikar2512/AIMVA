@@ -44,7 +44,7 @@ function Pill({ on, children, onClick, disabled }) {
 }
 
 /** One gap question. `value` is the answer so far; Enter or the arrow continues. */
-function GapStep({ gap, value, onChange, t, names = [], choices = [] }) {
+function GapStep({ gap, value, onChange, t, names = [], choices = [], draft }) {
   if (gap === "customer_languages") {
     const picked = value || [];
     return (
@@ -82,14 +82,17 @@ function GapStep({ gap, value, onChange, t, names = [], choices = [] }) {
       </div>
     );
   }
-  return <Services value={value || []} choices={choices} onChange={onChange} t={t} />;
+  return <Services value={value || []} choices={choices} onChange={onChange} draft={draft} t={t} />;
 }
 
+const capFirst = (s) => s.slice(0, 1).toUpperCase() + s.slice(1);
+
 /** Tick what they do. Typing is only for something the list missed. */
-function Services({ value, choices, onChange, t }) {
-  const [more, setMore] = useState("");
+function Services({ value, choices, onChange, draft, t }) {
+  const [more, setMoreState] = useState("");
+  const setMore = (v) => { setMoreState(v); if (draft) draft.current = v; };  // Continue keeps what was typed but not added
   const has = (s) => value.some((v) => v.toLowerCase() === s.toLowerCase());
-  const add = () => { const s = more.trim(); if (s && !has(s)) onChange([...value, s].slice(0, 8)); setMore(""); };
+  const add = () => { const s = capFirst(more.trim()); if (s && !has(s)) onChange([...value, s].slice(0, 8)); setMore(""); };
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-2" role="group" aria-label={t.services}>
@@ -306,6 +309,7 @@ function StartFlow() {
   const [logoColors, setLogoColors] = useState(saved?.logoColors || []);
   const [colors, setColors] = useState(saved?.colors || null);
   const [uploading, setUploading] = useState("");
+  const serviceDraft = useRef("");
   const field = useRef(null);
   useEffect(() => { document.title = "Start · AIMVA"; return () => { document.title = "AIMVA"; }; }, []);
 
@@ -483,7 +487,9 @@ function StartFlow() {
     }
     if (at === "photos") return forward();
     const gap = at;
-    const v = answers[gap];
+    const typed = gap === "services" && !skip ? capFirst(serviceDraft.current.trim()) : "";
+    const v = typed ? [...(answers.services || []), typed].slice(0, 8) : answers[gap];
+    if (typed) { setAnswers((a) => ({ ...a, services: v })); serviceDraft.current = ""; }
     const has = Array.isArray(v) ? v.length > 0 : !!(v && String(v).trim());
     if (gap === "business_name") {
       if (!skip && has) {
@@ -622,7 +628,7 @@ function StartFlow() {
                   </div>
                 </div>
               )}
-              {GAP_ORDER.includes(at) && <GapStep key={at} gap={at} names={start?.names} choices={start?.services} value={answers[at]} onChange={(v) => setAnswers((a) => ({ ...a, [at]: v }))} t={t} />}
+              {GAP_ORDER.includes(at) && <GapStep key={at} gap={at} names={start?.names} choices={start?.services} draft={serviceDraft} value={answers[at]} onChange={(v) => setAnswers((a) => ({ ...a, [at]: v }))} t={t} />}
               {at === "phone" && (
                 <div className="space-y-4">
                   <YesNo value={answers.has_phone} onChange={(v) => setAnswers((a) => ({ ...a, has_phone: v }))} t={t} />

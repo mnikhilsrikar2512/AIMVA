@@ -148,11 +148,22 @@ def _drawing(name: str, trade: str = "shop") -> str:
             f'<g transform="translate(114 27.5) scale(.75)">{d}</g><g class="front" transform="translate(40 0)">{d}</g></svg>')
 
 
+# A tailor stitches; "what's in stock" and "what are you shopping for" are for a shop.
+_TAILOR = {"cta": "Ask for a price", "lede": "Tell us what you want stitched and we will call you back.", "offer": "What we stitch",
+           "ask": "What would you like stitched?", "lead": "I would like", "options": [], "send": "Request a call", "ticks": "chip"}
+
+
+def _trade(b, preset: str) -> dict:
+    words = f"{b.offer} {b.business}"
+    tailor = preset == "fashion" and re.search(r"tailor|stitch|alteration", words, re.I) and not re.search(r"saree|readymade|clothes", words, re.I)
+    return _TAILOR if tailor else TRADES[preset]
+
+
 def _options(trade: str, b, feats: list) -> list:
     if trade == "fitness" and re.search(r"yoga", " ".join([*feats, b.offer, b.business]), re.I) and not re.search(r"\bgym", b.business + b.offer, re.I):
         return _YOGA
-    if TRADES[trade]["options"]:
-        return TRADES[trade]["options"]
+    if _trade(b, trade)["options"]:
+        return _trade(b, trade)["options"]
     if trade == "repairs":
         text = " ".join([*feats, b.offer, b.business]).lower()
         hits = [(m.start(), o) for pat, o in _PROBLEMS if (m := re.search(pat, text))]
@@ -163,7 +174,7 @@ def _options(trade: str, b, feats: list) -> list:
 
 def top_label(b, preset: str) -> str:
     from .plain_words import CTA
-    return TRADES[preset]["cta"] if b.cta == CTA.get(preset, "Book now") else b.cta
+    return _trade(b, preset)["cta"] if b.cta == CTA.get(preset, "Book now") else b.cta
 
 
 def whatsapp_of(b) -> str:
@@ -189,12 +200,14 @@ def fonts(b, preset: str) -> dict:
 
 def render(b, preset: str, c: dict, media: dict, fields: str, second: str, extra: str, own_words: bool, brand: str) -> tuple:
     """(main html, css) for a trade drawn here. `extra` is the proof, prices, reviews and questions the owner gave."""
-    t = TRADES[preset]
+    t = _trade(b, preset)
     structure, face, orn = b.drawn.split(":")[1].split("/")
     _, _, _, weight, size, radius = _TYPE[preset][int(face)]
     feats = [f["title"] for f in c.get("features", [])]
     if not feats and structure in ("doors", "counter"):  # both are made of the services
         structure = "split"
+    if structure == "fan" and preset not in _DRAWN and not (media.get("hero") or media.get("gallery")):  # no pictures to hold out
+        structure = "index"
     texts = {f["title"]: f.get("text") or "" for f in c.get("features", [])}
     cta, pics = top_label(b, preset), [x for x in [media.get("hero") or "", *(media.get("gallery") or [])] if x]
     own_photos = bool(b.hero_image or b.gallery) and len(pics) >= 4
@@ -227,8 +240,9 @@ def render(b, preset: str, c: dict, media: dict, fields: str, second: str, extra
     message = "" if "message" in b.form_fields else '<input type="hidden" name="message">'
 
     def form(kind: str, before: str = "") -> str:
-        return (f'<form data-aimva-lead class="k-form {kind}" data-lead="{E(t["lead"])}"><div class="k-left">{before}<fieldset class="k-ask t-{"line" if kind == "slip" else t["ticks"]}">'
-                f'<legend>{E(t["ask"])}</legend><div class="k-ticks">{ticks}</div></fieldset></div>'
+        return (f'<form data-aimva-lead class="k-form {kind}" data-lead="{E(t["lead"])}"><div class="k-left">{before}'
+                + (f'<fieldset class="k-ask t-{"line" if kind == "slip" else t["ticks"]}"><legend>{E(t["ask"])}</legend><div class="k-ticks">{ticks}</div></fieldset>' if ticks else
+                   f'<h2>{E(t["ask"])}</h2>') + '</div>'
                 f'<div class="k-fields">{fields}{message}<button class="btn wide" type="submit" data-label="{E(cta)}">{E(t["send"])}</button>{chat}'
                 '<p class="small">We only use your details to reply to you.</p></div></form>')
 

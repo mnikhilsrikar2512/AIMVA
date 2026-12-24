@@ -263,7 +263,7 @@ CATALOG = [
       {"greeting": "Hi, thanks for your interest in {business}. Mind if I ask a couple of questions so we can tailor your demo?",
        "instructions": "Professional and brief. If they ask for pricing, explain it depends on team size and offer the demo.",
        "questions": ["May I have your name and company?", "What problem are you hoping to solve?", "How big is your team?",
-                     "When would be a good time for a 20-minute demo?"]}, ["saas", "services"]),
+                     "When would be a good time for a 20-minute demo?"]}, ["saas"]),
     T("voice-service-quote", "voice", "Service quote", "Collects the job, location and timing for a quote.",
       {"greeting": "Hi! Thanks for calling {business}. I'll take a few details so we can send you a quote.",
        "instructions": "Helpful and practical. Confirm the address area, not the full address.",

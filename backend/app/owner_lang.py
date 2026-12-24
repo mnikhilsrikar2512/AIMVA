@@ -86,9 +86,9 @@ def translate_one(db: Session, user: User, text: str, lang: str) -> Optional[str
     return out if out and out.strip() != text.strip() else None
 
 
-def translate_many(db: Session, user: User, texts: list, lang: str) -> dict:
+def translate_many(db: Session, user: User, texts: list, lang: str, release: bool = False) -> dict:
     """Several short texts in one AI call (a call transcript, a page of leads): {original: translation}. Falls back
-    to one at a time when the answer can't be read."""
+    to one at a time when the answer can't be read. release: give the database connection back while the AI answers."""
     import json
     from .ai_engine import agent_writer
     if len(texts) == 1:
@@ -98,6 +98,8 @@ def translate_many(db: Session, user: User, texts: list, lang: str) -> dict:
     write = agent_writer(db, user.id, "lead_replier")
     if not write:
         return {}
+    if release:
+        db.commit()
     try:
         raw = write(f"Translate each of these customer messages into plain, simple {name}"
                            f"{' in ' + name + ' script' if lang != 'en' else ''}. Keep names, numbers and links as they "
@@ -123,9 +125,15 @@ def translate_many(db: Session, user: User, texts: list, lang: str) -> dict:
     return out
 
 
+_filling: set = set()  # (user, language) being translated now
+
+
 def fill(user_id: int, texts: list, lang: str) -> int:
     """Background: translate and keep what's missing, in one AI call. Quietly stops when no AI is available."""
     from .db import SessionLocal
+    if (user_id, lang) in _filling:  # Home loads the leads several times at once: one paid translation is enough
+        return 0
+    _filling.add((user_id, lang))
     db = SessionLocal()
     done = 0
     try:
@@ -133,7 +141,7 @@ def fill(user_id: int, texts: list, lang: str) -> int:
         todo = missing(db, user_id, texts, lang) if user else []
         if not todo:
             return 0
-        for t, out in translate_many(db, user, todo, lang).items():
+        for t, out in translate_many(db, user, todo, lang, release=True).items():
             db.add(Translation(user_id=user_id, key=_key(t), lang=lang, text=out[:4000]))
             try:
                 db.commit()
@@ -142,6 +150,7 @@ def fill(user_id: int, texts: list, lang: str) -> int:
                 db.rollback()
         return done
     finally:
+        _filling.discard((user_id, lang))
         db.close()
 
 

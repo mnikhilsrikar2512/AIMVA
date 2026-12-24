@@ -499,14 +499,14 @@ const VisualEditor = forwardRef(function VisualEditor({ html, siteId, page, onSa
   return createPortal(
     <div className="fixed inset-0 z-[45] flex flex-col bg-surface-2" role="region" aria-label="Page editor">
       <header className="flex flex-wrap items-center gap-2 border-b border-line bg-surface px-3 py-2 sm:px-4">
-        <div className="flex min-w-0 flex-1 items-center gap-2">{left}</div>
+        <div className="flex min-w-0 flex-auto items-center gap-2 sm:flex-1">{left}</div>
         <div className="flex items-center gap-1">
           <span className={cx("mr-1 hidden items-center gap-1 text-xs sm:flex", status === "error" ? "text-danger" : "text-muted")} aria-live="polite">
             <StatusIcon className={cx("size-3.5", (status === "saving" || status === "dirty") && "animate-spin")} /> {statusText}
           </span>
           <button type="button" className="btn-subtle btn-sm" onClick={() => send({ type: "undo" })} disabled={!hist.undo} aria-label="Undo" title="Undo (Ctrl/⌘ Z)"><Undo2 className="size-4" /></button>
           <button type="button" className="btn-subtle btn-sm" onClick={() => send({ type: "redo" })} disabled={!hist.redo} aria-label="Redo" title="Redo (Ctrl/⌘ Shift Z)"><Redo2 className="size-4" /></button>
-          <div className="inline-flex rounded-full bg-ink/[0.05] p-0.5">
+          <div className="hidden rounded-full bg-ink/[0.05] p-0.5 sm:inline-flex">
             {/* Check the page at each size a visitor uses (owner, 2026-11-29: "no tab layout to check the website"). */}
             {[["desktop", Monitor, "Desktop"], ["tablet", Tablet, "Tablet"], ["mobile", Smartphone, "Phone"]].map(([v, I, l]) => (
               <button key={v} type="button" onClick={() => setView(v)} aria-label={`${l} view`} aria-pressed={view === v} title={`${l} view`}

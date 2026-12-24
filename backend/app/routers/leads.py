@@ -275,6 +275,8 @@ def day_summary(user: User = Depends(current_user), db: Session = Depends(get_db
 def add_lead(body: LeadIn, bg: BackgroundTasks, user: User = Depends(current_user), db: Session = Depends(get_db)):
     if not (body.email or body.phone):
         raise HTTPException(400, "A lead needs an email or phone number.")
+    if body.phone.strip() and not 8 <= len(_digits(body.phone)) <= 15:
+        raise HTTPException(400, "Check the phone number: it looks too short or too long.")
     return lead_out(create_lead(db, user.id, bg, **body.model_dump()))
 
 

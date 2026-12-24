@@ -39,7 +39,7 @@ def allowed(word: str) -> bool:
 
 def tag(*words) -> str:
     """'Sri Dental', 'care' -> '#SriDentalCare' (letters and digits only, Indian scripts kept)."""
-    parts = re.findall(r"[^\W_]+", " ".join(str(w or "") for w in words))
+    parts = re.findall(r"[^\W_]+", " ".join(str(w or "") for w in words).replace("'", "").replace("’", ""))
     return "#" + "".join(p[:1].upper() + p[1:] for p in parts) if parts else ""
 
 
