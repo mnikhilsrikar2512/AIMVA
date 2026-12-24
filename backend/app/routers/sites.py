@@ -1039,7 +1039,7 @@ def resolve_design(db: Session, user: User, b: Brief, playbook: str) -> None:
         from ..site_stock import default_media
         trade = ST.preset_of(b)
         if site_craft.can(trade, LANG_CODES.get(b.language.lower(), "en")):
-            recent = db.scalars(select(Site.brief["drawn"].as_string()).where(Site.brief["drawn"].as_string().like(f"{trade}:%")).order_by(Site.id.desc()).limit(30)).all()
+            recent = db.scalars(select(Site.brief["drawn"].as_string()).where(Site.brief["drawn"].as_string().like(f"{trade}:%")).order_by(Site.id.desc()).limit(60)).all()
             b.drawn = site_craft.pick(trade, recent, bool(b.hero_image or default_media(b.industry, b.business, "", b.offer, trade)["hero"]))
         b.studio_shape = ST.pick_shape(ST.preset_of(b), recent, seed=user.id if b.trade else 0)  # sign-up: two shops of one trade start different
 

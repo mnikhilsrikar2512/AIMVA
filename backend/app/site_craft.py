@@ -18,8 +18,10 @@ from urllib.parse import quote
 
 E = H.escape
 
-STRUCTURES = ["split", "ask", "stage", "rail", "poster", "mosaic", "index", "card"]
-_NEEDS_PHOTO = {"stage", "card"}
+# cover, fan, doors and counter take a layout idea each from sites the owner liked (2026-12-24: Raw Mango and Sweetgreen's full-screen
+# photo, Brilliant's fanned cards, Lakme Salon's tall panels, Vedantu's tiles over the banner). The code, words and pictures are ours.
+STRUCTURES = ["split", "ask", "fan", "stage", "rail", "doors", "poster", "mosaic", "cover", "index", "card", "counter"]
+_NEEDS_PHOTO = {"stage", "card", "cover"}
 # Lettering: fonts to load, display face, body face, heading weight, size factor (wide faces need less), corner radius.
 _TYPE = {
     "fashion": [("Marcellus&family=Figtree:wght@400;500;600", "'Marcellus'", "'Figtree'", 400, 1, "0px"),
@@ -57,12 +59,13 @@ _ORNAMENT = {"fashion": ["temple", "check", "wave"], "repairs": ["hazard", "rule
              "food": ["leaf", "check", "kolam"], "bakery": ["drip", "sprinkle", "bunting"], "beauty": ["arch", "petal", "wave"],
              "fitness": ["chevron", "lanes", "hazard"], "clinic": ["plus", "rule", "wave"], "education": ["zigzag", "beads", "ruled"],
              "realestate": ["skyline", "brick", "rule"]}
-_ORDER = {"fashion": 0, "repairs": 1, "shop": 4, "food": 5, "bakery": 7, "beauty": 6, "fitness": 1, "clinic": 0, "education": 4, "realestate": 2}  # which structure a trade starts from
+_ORDER = {"fashion": "cover", "repairs": "ask", "shop": "poster", "food": "cover", "bakery": "card", "beauty": "doors", "fitness": "split", "clinic": "counter", "education": "fan", "realestate": "rail"}  # which structure a trade starts from
 
 
 def schemes(trade: str, photo: bool) -> list:
     """Every scheme for a trade; neighbours share neither structure, lettering nor ornament."""
-    st = [s for s in STRUCTURES[_ORDER[trade]:] + STRUCTURES[:_ORDER[trade]] if photo or s not in _NEEDS_PHOTO]
+    n = STRUCTURES.index(_ORDER[trade])
+    st = [s for s in STRUCTURES[n:] + STRUCTURES[:n] if photo or s not in _NEEDS_PHOTO]
     out = []
     for i in range(len(st) * 3):
         turn = i // len(st)  # the second time a structure comes round it wears other lettering and another ornament
@@ -190,6 +193,8 @@ def render(b, preset: str, c: dict, media: dict, fields: str, second: str, extra
     structure, face, orn = b.drawn.split(":")[1].split("/")
     _, _, _, weight, size, radius = _TYPE[preset][int(face)]
     feats = [f["title"] for f in c.get("features", [])]
+    if not feats and structure in ("doors", "counter"):  # both are made of the services
+        structure = "split"
     texts = {f["title"]: f.get("text") or "" for f in c.get("features", [])}
     cta, pics = top_label(b, preset), [x for x in [media.get("hero") or "", *(media.get("gallery") or [])] if x]
     own_photos = bool(b.hero_image or b.gallery) and len(pics) >= 4
@@ -230,7 +235,7 @@ def render(b, preset: str, c: dict, media: dict, fields: str, second: str, extra
     def book(ground: str, kind: str = "two") -> str:
         return f'<section class="k-sec {ground}" id="contact" data-aimva-section="form"><div class="wrap">{form(kind)}</div></section>'
 
-    draw = preset in _DRAWN and (bool(pics) or structure not in ("split", "mosaic", "rail"))
+    draw = preset in _DRAWN and (bool(pics) or structure not in ("split", "mosaic", "rail"))  # those show the drawings beside the list
     names = "".join(f'<li>{_drawing(f, preset) if draw else ""}<h3>{E(f)}</h3>{f"<p>{E(texts[f])}</p>" if texts[f] else ""}</li>' for f in feats)
 
     def offer(kind: str) -> str:
@@ -245,7 +250,33 @@ def render(b, preset: str, c: dict, media: dict, fields: str, second: str, extra
             + "".join(f'<button type="button" aria-label="Open photo {n}"><img src="{E(x)}" alt="{E(b.business)}, photo {n}" loading="lazy" decoding="async"></button>'
                       for n, x in enumerate(pics[2:] if len(pics) > 5 else pics, 1)) + "</section>") if own_photos else ""
     extra = wall + extra
-    if structure == "split":  # half colour, half photo; then the other way round
+    ask_about = lambda f: f'<a class="btn" href="#contact" data-pick="{E(f)}" aria-label="Ask about {E(f)}">Ask about this</a>'  # noqa: E731
+    if structure == "cover":  # the photo fills the screen; the page slides up over it
+        main = (hero("k-cover", f'{img(0, first)}<div class="on-deep k-foot"><div class="wrap">{copy}{act}</div></div>') + '<div class="k-over-it">'
+                + sec("on-white", f'<div class="wrap k-side">{offer("rows")}</div>') + (f'<div class="k-wide">{img(1)}</div>' if pics[1:] else "") + extra + line + book("on-ink")
+                + (f'<div class="k-band">{more}</div>' if more else "") + "</div>")
+        more = ""
+    elif structure == "fan":  # pictures held out like a hand of cards
+        cards = [f'<img src="{E(x)}" alt="{E(b.business)}" decoding="async">' for x in pics[:5]] or [f'<div class="on-white k-stock">{_drawing(f, preset)}</div>' for f in feats[:4] if draw]
+        names = re.sub(r"<svg.*?</svg>", "", names) if not pics else names  # the cards show the drawings already
+        if len(cards) == 2:
+            cards.append(f'<div class="on-mark">{line}{line}{line}</div>')
+        cards = cards[1::2][::-1] + cards[::2]  # the best picture in the middle
+        mid = (len(cards) - 1) / 2
+        fan = "".join(f'<div class="k-card" style="--n:{i - mid:g};--d:{abs(i - mid):g}">{x}</div>' for i, x in enumerate(cards))
+        main = (hero("on-ink center", f'<div class="wrap">{copy}{act}</div>' + (f'<div class="k-fan">{fan}</div>' if fan else ""))
+                + sec("on-white center", f'<div class="wrap">{offer("run")}</div>') + extra + line + book("on-mark"))
+        more = ""
+    elif structure == "doors":  # every service is a door; one stands open
+        doors = "".join(f'<label class="k-door {("on-mark", "on-ink", "on-deep")[i % 3]}"><input type="radio" name="door"{" checked" if i == 0 else ""}><h3>{E(f)}</h3>'
+                        f'<div class="k-in">{_drawing(f, preset) if draw else ""}{f"<p>{E(texts[f])}</p>" if texts[f] else ""}{ask_about(f)}</div></label>' for i, f in enumerate(feats[:6]))
+        main = (hero("on-white k-lobby", f'<div class="wrap">{copy}{act}</div>') + f'<section class="k-doors" data-aimva-section="features" aria-label="{E(t["offer"])}">{img(0, first) if pics else ""}{doors}</section>'
+                + (f'<div class="k-wide">{img(1)}</div>' if pics[1:] else "") + extra + line + book("on-white"))
+    elif structure == "counter":  # the services laid out on a counter in front of the sign
+        tiles = "".join(f'<a class="k-tile" href="#contact" data-pick="{E(f)}">{_drawing(f, preset) if draw else ""}<h3>{E(f)}</h3><span>Ask about this</span></a>' for f in feats[:8])
+        main = (hero("on-ink half k-sign-front", f'<div class="k-copy">{copy}{act}</div>{img(0, first) if pics else ""}') + f'<section class="wrap k-tiles" data-aimva-section="features" aria-label="{E(t["offer"])}">{tiles}</section>'
+                + (f'<div class="k-wide">{img(1)}</div>' if pics[1:] else "") + extra + book("on-white") + line)
+    elif structure == "split":  # half colour, half photo; then the other way round
         main = (hero("on-ink half", f'<div class="k-copy">{copy}{act}</div>{img(0, first)}') + line
                 + sec("on-white half swap", img(1) + offer("big")) + extra + book("on-ink") + flip)
     elif structure == "ask":  # the question is the page; the shop's name and offer sit above it
@@ -280,7 +311,11 @@ _SCRIPT = """<script>(function(){var f=document.querySelector('form[data-lead]')
 f.addEventListener('change',function(e){if(!e.target.closest('.k-ticks'))return;
 var on=[].slice.call(f.querySelectorAll('.k-ticks input:checked')).map(function(x){return x.value}),v=on.length?f.dataset.lead+': '+on.join(', ')+'. ':'';
 m.value=v+(last&&m.value.indexOf(last)===0?m.value.slice(last.length):m.value);last=v;
-var w=f.querySelector('.k-wa');if(w)w.href=w.href.split('?')[0]+'?text='+encodeURIComponent(w.dataset.hi+v)})})();
+wa()});
+function wa(){var w=f.querySelector('.k-wa');if(w)w.href=w.href.split('?')[0]+'?text='+encodeURIComponent(w.dataset.hi+m.value)}
+m.addEventListener('input',wa);
+document.addEventListener('click',function(e){var a=e.target.closest('[data-pick]');if(!a)return;var n=a.dataset.pick,t=[].filter.call(f.querySelectorAll('.k-ticks input'),function(x){return x.value===n})[0];
+if(t){if(!t.checked){t.checked=true;t.dispatchEvent(new Event('change',{bubbles:true}))}}else if(m.value.indexOf(n)<0){m.value+='Asking about: '+n+'. ';wa()}})})();
 (function(){var w=document.querySelector('.k-wall');if(!w||!window.HTMLDialogElement)return;var d=document.createElement('dialog');d.className='k-zoom';d.setAttribute('aria-label','Photo');
 d.innerHTML='<button type="button" aria-label="Close photo">&times;</button>';var big=new Image(),from=null;document.body.appendChild(d);
 function go(f){document.startViewTransition&&!matchMedia('(prefers-reduced-motion:reduce)').matches?document.startViewTransition(f):f()}
@@ -290,7 +325,7 @@ function shut(e){if(e)e.preventDefault();go(function(){big.style.viewTransitionN
 d.addEventListener('click',shut);d.addEventListener('cancel',shut)})();
 (function(){var k=document.querySelector('.k.own');if(!k||!window.IntersectionObserver||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
 k.classList.add('mv');var o=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('go');o.unobserve(e.target)}})},{threshold:.2});
-[].forEach.call(k.querySelectorAll('.k-orn,.k-wide,.t-chip,.t-box,.t-line,.k-slip,.k-mosaic,.l-giant,.k-sign'),function(e){o.observe(e)})})()</script>"""
+[].forEach.call(k.querySelectorAll('.k-orn,.k-wide,.t-chip,.t-box,.t-line,.k-slip,.k-mosaic,.l-giant,.k-sign,.k-fan,.k-doors,.k-tiles'),function(e){o.observe(e)})})()</script>"""
 
 _svg = lambda w, h, body: f"url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='{w}' height='{h}'%3E{body}%3C/svg%3E\")"  # noqa: E731
 _TEMPLE = _svg(48, 56, "%3Cpath d='M0 0h48v5H0zM0 10h48v2H0zM24 54L4 20h40zM24 44l10-18H14z' fill-rule='evenodd'/%3E%3Ccircle cx='0' cy='40' r='4'/%3E%3Ccircle cx='48' cy='40' r='4'/%3E")
@@ -385,10 +420,32 @@ body{background:#fff}header.top{background:#fff}.k h1,.k h2,.k h3,.k legend{font
 .s-over.mv .k-sign{transform:rotate(-5deg);transform-origin:0 0}.s-over.mv .k-sign.go{animation:k-hang 1.4s ease-out both}@keyframes k-hang{0%{transform:rotate(-5deg)}35%{transform:rotate(2.4deg)}65%{transform:rotate(-1deg)}100%{transform:none}}
 @supports(animation-timeline:view()){.s-rail.mv .k-page>img.k-img{animation:k-drift linear both;animation-timeline:view()}@keyframes k-drift{from{object-position:50% 0}to{object-position:50% 100%}}}
 .mv :is(.k-tick,.l-giant li,.k-mosaic>*):nth-child(2){--i:1}.mv :is(.k-tick,.l-giant li,.k-mosaic>*):nth-child(3){--i:2}.mv :is(.k-tick,.l-giant li,.k-mosaic>*):nth-child(4){--i:3}.mv :is(.k-tick,.l-giant li,.k-mosaic>*):nth-child(5){--i:4}.mv :is(.k-tick,.l-giant li,.k-mosaic>*):nth-child(6){--i:5}.mv :is(.k-tick,.l-giant li,.k-mosaic>*):nth-child(7){--i:6}.mv :is(.k-tick,.l-giant li,.k-mosaic>*):nth-child(8){--i:7}
+.mv :is(.k-door,.k-tile):nth-of-type(2){--i:1}.mv :is(.k-door,.k-tile):nth-of-type(3){--i:2}.mv :is(.k-door,.k-tile):nth-of-type(4){--i:3}.mv :is(.k-door,.k-tile):nth-of-type(n+5){--i:4}
 .k{--i:0}
+.k-cover{position:sticky;top:0;height:calc(100vh - 100px);height:calc(100svh - 100px);min-height:520px;max-height:1000px;display:flex;align-items:flex-end;background:var(--ink2)}.k-cover>.k-img{position:absolute;inset:0;object-position:50% 45%}
+.k-foot{position:relative;width:100%;padding:170px 0 clamp(36px,6vh,72px);--h:#fff;background:none}.k-foot::before{content:"";position:absolute;inset:0;background:radial-gradient(100% 120% at 0 100%,color-mix(in srgb,var(--ink2) 90%,transparent) 70%,transparent);-webkit-mask:linear-gradient(to top,#000 calc(100% - 170px),transparent);mask:linear-gradient(to top,#000 calc(100% - 170px),transparent)}.k-foot>.wrap{position:relative}.k-foot .k-lede{margin:16px 0 26px}.k-foot h1{max-width:min(15ch,58vw)}
+.k-over-it{position:relative;z-index:1;background:#fff}.k-side .k-list{display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr);gap:clamp(24px,6vw,88px)}.k-side .l-rows h3{font-size:clamp(1.8rem,calc(3.4vw*var(--ks)),calc(3rem*var(--ks)))}
+.s-fan .k-hero{padding:88px 0 0;overflow:hidden}.s-fan .actions{justify-content:center}.s-fan h1{max-width:18ch}
+.k-fan{display:flex;justify-content:center;padding:64px 0 0;margin-bottom:-56px}.k-card{flex:0 0 clamp(150px,23vw,310px);aspect-ratio:3/4;margin:0 -1.1vw;border-radius:max(var(--kr),10px);overflow:hidden;border:6px solid #fff;background:#fff;z-index:calc(5 - var(--d));transform-origin:50% 130%;transform:rotate(calc(var(--n)*7deg)) translateY(calc(var(--d)*6px))}
+.k-card>*{width:100%;height:100%;object-fit:cover;display:block}.k-card>.on-mark{display:grid;align-content:space-evenly}.k-card .k-stock{display:flex;align-items:center;padding:0 7% 22%;min-height:0}.k-card .k-stock svg{height:auto;width:100%;border-bottom-width:8px}
+.s-fan.mv .k-card{transform:rotate(0) translateX(calc(var(--n)*-92%))}.s-fan.mv .go .k-card{transform:rotate(calc(var(--n)*7deg)) translateY(calc(var(--d)*6px));transition:transform 1s cubic-bezier(.2,.9,.2,1) .15s}
+.k-lobby{padding:72px 0 56px}.k-lobby .wrap{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);column-gap:56px;align-items:end}.k-lobby h1{grid-row:1/span 3;max-width:13ch}.k-lobby .k-where{grid-column:1/-1}.k-lobby .k-lede{margin:0 0 24px}.k-lobby .k-lede,.k-lobby .actions{grid-column:2}
+.k-doors{display:flex;height:clamp(440px,64vh,600px)}.k-doors>.k-img{flex:3 1 0;width:0}
+.k-door{position:relative;flex:1 1 0;min-width:84px;cursor:pointer;overflow:hidden;transition:flex-grow .55s cubic-bezier(.3,.8,.2,1);display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;padding:28px}.k-door input{position:absolute;opacity:0;inset:0;width:100%;height:100%;cursor:pointer}
+.k-door h3{writing-mode:vertical-rl;transform:rotate(180deg);font-size:clamp(1.5rem,calc(2.3vw*var(--ks)),calc(2.2rem*var(--ks)));line-height:1.1;white-space:nowrap}.k-in{display:none;position:relative;width:100%}.k-in svg{width:min(260px,80%);margin:0 0 26px;display:block}
+.k-door:has(input:checked){flex-grow:3.6;cursor:default}.k-door:has(input:checked) h3{writing-mode:horizontal-tb;transform:none;white-space:normal;font-size:clamp(2.1rem,calc(4vw*var(--ks)),calc(3.7rem*var(--ks)));margin-bottom:20px}.k-door:has(input:checked) .k-in{display:block}.k-door:has(input:focus-visible){outline:4px solid var(--cb);outline-offset:-8px}
+.k-in .a{fill:var(--cb)}.k-in .b{fill:currentColor}.k-in .w{fill:var(--fill,#fff)}.on-ink .k-in,.on-deep .k-in{--fill:var(--ink)}.k-in p{margin-bottom:18px;max-width:34ch}
+.s-doors.mv .k-door{clip-path:inset(100% 0 0)}.s-doors.mv .go .k-door{clip-path:inset(0);transition:clip-path .7s cubic-bezier(.3,.8,.2,1),flex-grow .55s cubic-bezier(.3,.8,.2,1);transition-delay:calc(var(--i)*90ms),0s}
+.s-counter .k-sign-front .k-copy{padding-bottom:150px}.k-tiles{position:relative;z-index:1;margin-top:-92px;margin-bottom:clamp(56px,7vw,96px);display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));background:#fff;border-radius:var(--kr);box-shadow:0 22px 50px -26px rgba(0,0,0,.45);overflow:hidden}
+.k-tile{display:flex;flex-direction:column;justify-content:space-between;gap:34px;min-height:184px;padding:26px 26px 22px;color:var(--text);text-decoration:none;box-shadow:0 0 0 .75px color-mix(in srgb,var(--ink) 35%,transparent);transition:background-color .18s,color .18s}.k-tile h3{--h:var(--ink);font-size:calc(1.85rem*var(--ks));line-height:1.12}.k-tile span{font-weight:600;text-decoration:underline;text-underline-offset:4px}
+.k-tile:hover,.k-tile:focus-visible{background:var(--mark);color:var(--onmark)}.k-tile:is(:hover,:focus-visible) h3{color:inherit}.k-tile:focus-visible{outline:3px solid var(--ink);outline-offset:-5px}.k-tile svg{width:min(190px,90%)}.k-tile .a{fill:var(--mark)}.k-tile .b{fill:var(--ink)}.k-tile .w{fill:#fff}.k-tile:is(:hover,:focus-visible) .a{fill:#fff}
+.s-counter.mv .k-tile{opacity:0;transform:translateY(40px)}.s-counter.mv .go .k-tile{opacity:1;transform:none;transition:opacity .35s,transform .55s cubic-bezier(.2,.8,.2,1),background-color .18s,color .18s;transition-delay:calc(var(--i)*80ms),calc(var(--i)*80ms),0s,0s}
+@media(max-width:900px){.k-cover{height:calc(100svh - 84px)}.k-cover>.k-img{inset:0 0 auto;height:72%}.k-foot h1{max-width:none}.k-foot::before{background:linear-gradient(to top,var(--ink2) 55%,color-mix(in srgb,var(--ink2) 86%,transparent) calc(100% - 170px),transparent)}.k-side .k-list,.k-lobby .wrap{grid-template-columns:minmax(0,1fr)}.k-lobby h1,.k-lobby .k-lede,.k-lobby .actions{grid-column:1;grid-row:auto}.k-lobby{padding:48px 0 40px}.k-lobby .k-lede{margin:18px 0 24px}
+.k-doors{flex-direction:column;height:auto}.k-doors>.k-img{flex:none;width:100%;height:56vw}.k-door{flex:none;padding:20px;min-height:72px;justify-content:center}.k-door h3{writing-mode:horizontal-tb;transform:none}.k-door:has(input:checked){padding:34px 20px 30px}
+.s-fan .k-hero{padding-top:56px}.k-fan{padding-top:44px;margin-bottom:-24px}.k-card{flex-basis:31vw;margin:0 -2.4vw;border-width:4px}.s-counter .k-sign-front .k-copy{padding-bottom:110px!important}.k-tiles{margin-top:-72px;grid-template-columns:1fr 1fr}.k-tile{min-height:132px;padding:18px;gap:20px}.k-tile h3{font-size:calc(1.4rem*var(--ks));overflow-wrap:anywhere}}
 @media(min-width:901px){body:has(.k-rail) header.top{display:none}}
 @media(max-width:480px){.k-fields>.fld:nth-child(n){grid-column:1/-1}}
-@media(max-width:900px){.k-mosaic>.k-stock:nth-child(n){height:auto;min-height:0;grid-auto-rows:minmax(0,150px)}.top .wrap{gap:16px;padding:14px 0}.top .logo{max-width:44vw;max-height:52px;object-fit:contain;object-position:left}.top .btn{min-height:44px;padding:8px 14px;font-size:.95rem;white-space:nowrap}.half,.k-rail,.k-pin,.k-index>.wrap,.k-form.two{grid-template-columns:minmax(0,1fr)}.two>*,.two>.k-left{grid-column:1;grid-row:auto}.two .k-left{margin-bottom:32px}.k-form.two{grid-template-rows:none}
+@media(max-width:900px){.k-mosaic>.k-stock:nth-child(n){height:auto;min-height:0;grid-auto-rows:minmax(0,150px)}.top .wrap{gap:16px;padding:14px 0}.top .logo{max-width:44vw;max-height:52px;object-fit:contain;object-position:left}.top .logo{min-width:0;flex:0 1 auto}.top .btn{flex:none;min-height:44px;padding:8px 14px;font-size:.95rem;white-space:nowrap}.half,.k-rail,.k-pin,.k-index>.wrap,.k-form.two{grid-template-columns:minmax(0,1fr)}.two>*,.two>.k-left{grid-column:1;grid-row:auto}.two .k-left{margin-bottom:32px}.k-form.two{grid-template-rows:none}
 .half>.k-img{min-height:0;height:auto;aspect-ratio:1}.half>.k-stock{aspect-ratio:auto}.k-hero.half>.k-img{order:-1}.k .half>.k-copy,.k .half>.k-img+div{padding:44px 20px 52px}.two .k-fields,.on-ink .one .k-fields{padding:24px 20px}
 .k-stick{position:static;min-height:0;padding:12px 20px 44px}.k-stick .brand,.k-stick .logo{display:none}.k-stick .k-orn{margin:0 -20px 28px}.k-page>.k-sec{padding:52px 20px}.k-pin{padding-top:28px}.k-pin .k-copy{padding:8px 0}.k-slip{padding:30px 22px 22px}.s-poster h1{font-size:max(2.7rem,calc(17vw*var(--ks)*var(--fit)*.95))}
 .k-mosaic>*,.k-mosaic>.k-img:nth-child(n),.m-copy:has(+.m-list),.m-list:last-child{grid-column:1/-1!important}.m-copy{min-height:0}.k-sign{margin:-72px auto 0}.k-over{padding-bottom:56px}.k-over>.k-img{height:58vh}.k-index>.wrap{gap:32px;padding:44px 0 56px}.t-box .k-ticks{grid-template-columns:1fr 1fr}.t-box span{min-height:72px;padding:12px 14px}.l-cols.drawn ul{grid-template-columns:1fr 1fr}}

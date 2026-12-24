@@ -122,11 +122,11 @@ def test_shops_of_one_trade_do_not_look_alike(trade, photo):
     """Owner, 2026-12-24: "every 5 websites in 10 will look alike"."""
     recent = []
     for _ in range(40):
-        recent.insert(0, C.pick(trade, recent[:30], photo))
+        recent.insert(0, C.pick(trade, recent[:60], photo))
     assert len(set(recent[-10:])) == 10
     layouts = [r.split("/")[0] for r in recent]
     n = len({x for x in layouts})
-    assert n == (8 if photo else 6) and all(len(set(layouts[i:i + n])) == n for i in range(len(layouts) - n))  # every layout before one repeats
+    assert n == (12 if photo else 9) and all(len(set(layouts[i:i + n])) == n for i in range(len(layouts) - n))  # every layout before one repeats
     for a, b in zip(recent, recent[1:]):
         assert a.split("/")[1] != b.split("/")[1]  # neighbours never share the lettering
 
@@ -220,3 +220,14 @@ def test_ask_us_steps_aside_and_stays_in_the_footer():
     from app.site_talk import button_html
     html = button_html(SimpleNamespace(slug="a-shop"))
     assert 'id="am-ask"' in html and "am-ask-foot" in html and "visibility" in html
+
+
+@pytest.mark.parametrize("structure", ["cover", "fan", "doors", "counter"])
+def test_layouts_learnt_from_real_sites(structure):
+    def page(**kw):
+        b = S.Brief(**{"business": "Test", "trade": "food", "features": ["Idli", "Dosa"], "drawn": f"food:{structure}/0/0", **kw})
+        return ST.render(b, "v", {}, {"hero": "h.webp", "gallery": ["1.webp", "2.webp", "3.webp"]}, "food", "", "", S.FIELD_LABELS).split("<body")[1]
+    html = page()
+    assert f"s-{structure}" in html and html.count('id="contact"') == 1 and html.count("<h1") == 1 and "Idli" in html
+    assert (html.count('data-pick="') == 2) == (structure in ("doors", "counter"))  # a service there goes straight into the message
+    assert "s-split" in page(features=[]) if structure in ("doors", "counter") else f"s-{structure}" in page(features=[])
