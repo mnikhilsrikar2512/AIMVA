@@ -63,3 +63,19 @@ def test_neighbouring_shops_stand_in_different_light():
 def test_other_languages_get_the_light_and_other_trades_are_left_alone():
     assert "--lamp:" in page("shop", lang="te")
     assert L.css("general", 0, "#0b4d78", "#f7a823", "#111111") == ""
+
+
+def test_services_without_drawings_stand_on_panels_that_lead_to_the_question():
+    html = page("clinic", next(s for s in C.schemes("clinic", True) if ":ask/" in s))
+    assert html.count('data-pick="Oils"') == 1 and "l-panels" in html.split("<body")[1]
+    assert "l-panels" not in page("shop", "shop:poster/0/0").split("<body")[1]  # a shop's shelf drawings stay
+
+
+@pytest.mark.parametrize("feature,shown", [("2 BHK flats", False), ("Class 10 maths", False), ("5 kg cakes", False), ("12 trained doctors", True)])
+def test_a_size_is_never_shown_as_a_figure_to_boast_about(feature, shown):
+    assert ("proof" in ST.default_copy(S.Brief(business="Test", features=[feature]))) is shown
+
+
+def test_a_photo_is_never_taken_for_an_empty_box():
+    from app.site_motion import JS
+    assert "x.tagName!=='IMG'&&!x.children.length" in JS  # our photos have "img" in their class name

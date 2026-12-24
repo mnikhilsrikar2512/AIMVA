@@ -86,6 +86,7 @@ _CSS = """
 .k .on-mark{--veil:linear-gradient(color-mix(in srgb,var(--mark) VEIL,transparent) 0 0);background-image:var(--veil),var(--lamp),var(--surface);background-size:auto,cover,256px;background-blend-mode:MARKBLEND}
 @media(min-width:901px){.k .on-ink.half:has(>.k-img){background-size:50% 100%,256px}}
 .k .k-foot{background:none}
+body:has(.k)>footer{background-color:var(--lit2);background-image:var(--lamp),var(--surface);background-size:cover,256px;background-blend-mode:multiply}
 /* the usual page, for the trades and languages with no drawn one */
 body:not(.s-clinic) :is(.moment,.tile),.band-in{background-image:var(--lamp),var(--surface);background-size:cover,256px;background-blend-mode:multiply}
 .k{--drop:1px 2px 3px rgba(0,0,0,.2),10px 18px 36px -10px rgba(0,0,0,.42)}
@@ -99,5 +100,5 @@ body:not(.s-clinic) :is(.moment,.tile),.band-in{background-image:var(--lamp),var
 .k .btn:not(.ghost){box-shadow:inset 0 1px 0 rgba(255,255,255,.34),inset 0 -2px 0 rgba(0,0,0,.14),1px 3px 8px -2px rgba(0,0,0,.4)!important}
 .k .drawn .front,.k .k-stock .front{filter:drop-shadow(3px 2px 3px rgba(0,0,0,.34))}
 @media(max-width:900px){.k .k-door{box-shadow:inset 0 14px 18px -16px rgba(0,0,0,.55)}.k .k-fan .k-card{border-width:4px!important}}
-@media(forced-colors:active){.k :is(.on-ink,.on-deep,.on-mark),.moment,.band-in,.tile{background-image:none!important}}
+@media(forced-colors:active){.k :is(.on-ink,.on-deep,.on-mark),footer,.moment,.band-in,.tile{background-image:none!important}}
 """

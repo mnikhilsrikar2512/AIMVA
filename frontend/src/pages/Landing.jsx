@@ -11,6 +11,7 @@ import { LanguageStrip } from "../components/marketing/SkyHero";
 import { AuroraBackdrop, AuroraFinale, AuroraHero, FeatureHub, SignalStory } from "../components/marketing/Futuristic";
 import ReplyScene from "../components/marketing/ReplyScene";
 import SampleGallery from "../components/marketing/SampleGallery";
+import { sampleImg } from "../components/marketing/samples";
 
 
 const FAQ = [
@@ -76,7 +77,7 @@ export default function Landing() {
         {/* What's inside: six tools wired into one lead */}
         <FeatureHub />
 
-        {/* Made with AIMVA: the sample pages, pictures included, as phones on a rail */}
+        {/* Made with AIMVA: the sample pages, pictures included, on a rail */}
         <section id="samples" className="scroll-mt-20">
           <Scene>
           <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:py-20">
@@ -92,13 +93,16 @@ export default function Landing() {
           <Scene>
           <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:py-20">
             <Heading label="Who it's for" title="Built for people who'd rather be doing the work." />
-            <ul className="mt-8 grid gap-x-12 gap-y-6 sm:mt-12 md:grid-cols-2 md:gap-y-0">
-              {USE_CASES.map((u) => (
-                <li key={u.slug} className="border-t border-line-strong pt-5">
-                  <Link to={`/use-cases/${u.slug}`} className="group block">
-                    <p className="font-semibold text-strong">{u.short}</p>
-                    <p className="mt-2 text-body-lg leading-relaxed text-muted">{u.lede}</p>
-                    <span className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-warm">How AIMVA helps <ArrowRight className="size-4 transition group-hover:translate-x-0.5" /></span>
+            <ul className="mt-8 grid gap-4 sm:mt-12 sm:gap-6 md:grid-cols-2">
+              {USE_CASES.map((u, i) => (
+                <li key={u.slug}>
+                  <Link to={`/use-cases/${u.slug}`} className="mk-who group relative flex h-full min-h-[360px] flex-col justify-end overflow-hidden rounded-2xl p-6 sm:min-h-[420px] sm:p-8">
+                    <img src={sampleImg(["dental", "coaching"][i % 2], "wide")} alt="" loading="lazy" decoding="async" className="mk-who-pic" />
+                    <span className="relative">
+                      <span className="block text-title font-semibold text-strong">{u.short}</span>
+                      <span className="mt-2 block text-body-lg leading-relaxed text-white/75">{u.lede}</span>
+                      <span className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-warm">How AIMVA helps <ArrowRight className="size-4 transition group-hover:translate-x-0.5" /></span>
+                    </span>
                   </Link>
                 </li>
               ))}

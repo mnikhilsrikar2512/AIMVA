@@ -253,6 +253,10 @@ def render(b, preset: str, c: dict, media: dict, fields: str, second: str, extra
     names = "".join(f'<li>{_drawing(f, preset) if draw else ""}<h3>{E(f)}</h3>{f"<p>{E(texts[f])}</p>" if texts[f] else ""}</li>' for f in feats)
 
     def offer(kind: str) -> str:
+        if kind == "cols" and feats and not draw:  # what they do, each on a panel of its own that leads to the question
+            panels = "".join(f'<li class="{("on-ink", "on-mark", "on-deep")[i % 3]}"><h3>{E(f)}</h3>{f"<p>{E(texts[f])}</p>" if texts[f] else ""}'
+                             f'<a href="#contact" data-pick="{E(f)}" aria-label="Ask about {E(f)}">Ask about this</a></li>' for i, f in enumerate(feats))
+            return f'<div class="k-list l-panels"><h2>{E(t["offer"])}</h2><ul>{panels}</ul></div>'
         return f'<div class="k-list l-{kind}{" drawn" if draw else ""}"><h2>{E(t["offer"])}</h2><ul>{names}</ul></div>' if feats else ""
 
     line, flip = f'<div class="k-orn o-{_ORNAMENT[preset][int(orn)]}" aria-hidden="true"></div>', f'<div class="k-orn flip o-{_ORNAMENT[preset][int(orn)]}" aria-hidden="true"></div>'
@@ -422,6 +426,15 @@ body{background:#fff}header.top{background:#fff}.k h1,.k h2,.k h3,.k legend{font
 .k-over{padding-bottom:88px;background:#fff}.k-over>.k-img{height:min(78vh,700px)}.k-sign{position:relative;width:min(660px,100% - 40px);margin:-240px 0 0 max(20px,calc((100vw - 1180px)/2));padding:clamp(28px,4vw,52px);border-radius:var(--kr)}.k-sign h1{font-size:clamp(2.4rem,calc(4.6vw*var(--ks)*var(--fit)),calc(4.4rem*var(--ks)))}.s-over .k-sec{padding-top:24px}
 .s-over .half>.k-img{max-height:none}
 .k-extra>section{background:#fff;padding:clamp(56px,7vw,96px) 0}.k-extra>.moment{background:var(--ink2)}
+.k :is(h1,h2,h3,legend,.k-lede){text-wrap:balance}.s-poster h1{text-wrap:wrap}
+.k-list.l-panels ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:14px}.l-panels li{position:relative;display:flex;flex-direction:column;min-height:clamp(170px,19vw,250px);padding:26px;border-radius:var(--kr);overflow:hidden}
+.l-panels h3{font-size:clamp(1.7rem,calc(2.7vw*var(--ks)),calc(2.5rem*var(--ks)));line-height:1.08;margin-top:auto}.l-panels p{margin-top:8px}.l-panels a{align-self:flex-start;margin-top:12px;padding:6px 0;font-weight:600;color:inherit;text-underline-offset:4px}.l-panels a::after{content:"";position:absolute;inset:0}.l-panels a:focus-visible{outline:3px solid currentColor;outline-offset:4px}
+.l-run ul{gap:6px 0}.l-run li{position:relative;padding:0 clamp(18px,2.4vw,34px)}.l-run li:not(:last-child)::after{content:"";position:absolute;right:-5px;top:calc(50% - 5px);width:10px;height:10px;border-radius:50%;background:var(--mark)}
+.k-index>.wrap{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+body:has(.k) header.top .brand{font-size:clamp(1.35rem,calc(2vw*var(--ks)),calc(1.9rem*var(--ks)));font-weight:var(--kw);line-height:1.1}
+body:has(.k)>footer .foot{padding:clamp(48px,7vw,96px) 0 clamp(40px,5vw,64px);align-items:end}body:has(.k)>footer .brand{font-size:clamp(2.6rem,calc(8vw*var(--ks)),calc(7rem*var(--ks)));font-weight:var(--kw);line-height:.95;overflow-wrap:anywhere;text-wrap:balance;max-width:100%}
+@media(max-width:900px){.l-run ul{display:block}.l-run li{padding:14px 0}.l-run li:not(:last-child)::after{display:none}.l-run li+li{border-top:3px solid var(--mark)}.l-panels li:last-child:nth-child(odd){grid-column:1/-1}.k-list.l-panels ul{grid-template-columns:1fr 1fr;gap:10px}.l-panels li{min-height:150px;padding:18px}.l-panels h3{font-size:calc(1.45rem*var(--ks));overflow-wrap:anywhere}}
+@media(max-width:900px){body:has(.k)>footer .foot{padding-bottom:110px}}
 .k-tick span,.k .btn{transition:background-color .18s,color .18s,transform .18s}.k-tick input:active+span,.k .btn:active{transform:scale(.97)}
 .own .am-in,.own .am-hero>*{opacity:1!important;transform:none!important;animation:none!important;transition:none!important}
 .mv .k-wide{overflow:hidden}

@@ -13,7 +13,7 @@ import { MascotDissolve } from "./MascotDissolve";
 
 const small = () => typeof window !== "undefined" && window.innerWidth < 640;
 import { signupHref } from "./Site";
-import { useGL, useScrollProgress } from "./gl";
+import { prefersReduced, useGL, useScrollProgress } from "./gl";
 
 /* ---------------- Aurora light-field ---------------- */
 const AURORA_FS = `
@@ -53,7 +53,7 @@ void main(){
   float x0=(uv.x-.5)*res.x/res.y+rip*.09;
   float trail=exp(-pow(x0/(.05+deep*.22),2.));
   float lines=pow(1.-abs(2.*n(vec2(rp.x*1.3+rip*2.,rp.y*.8))-1.),9.);
-  col+=water*(vec3(.12,.62,.68)*trail*(.12+.75*low)*exp(-deep*1.6)+vec3(.96,.6,.15)*trail*exp(-pow((deep-.17)*9.,2.))*.3+vec3(.3,.85,.9)*lines*(.07+.3*trail)*smoothstep(.0,.06,deep));
+  col+=water*(vec3(.12,.62,.68)*trail*(.12+.75*low)*exp(-deep*1.6)+vec3(.96,.6,.15)*trail*exp(-pow((deep-.17)*9.,2.))*.3+vec3(.3,.85,.9)*lines*(.07+.3*trail)*smoothstep(.0,.06,deep)*(1.-smoothstep(.35,.8,deep)));
   col+=wet*vec3(.05,.34,.38)*exp(-pow((uv.y-shore)*15.,2.))*(.35+.65*fbm(vec2(uv.x*4.+t*.06,t*.05))); // mist on the shore line
   col=film(col*.74);
   col+=h(uv*res+fract(t))*.03-.015;
@@ -66,19 +66,22 @@ export function AuroraBackdrop() {
   const ok = useGL(ref, (renderer) => {
     const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     const u = { t: { value: 0 }, res: { value: new THREE.Vector2(1, 1) }, page: { value: 0 }, shore: { value: 0 }, wet: { value: 0 } };
-    const mascot = document.querySelector("#hero .fx-mascot");
+    const still = prefersReduced();
+    const stands = document.querySelectorAll("#hero .fx-mascot, #finale [data-mascot-spot]");
     const mat = new THREE.ShaderMaterial({ uniforms: u, fragmentShader: AURORA_FS, vertexShader: "varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position,1.);}" });
     scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat));
     return {
+      follow: true,
       resize: (w, h) => u.res.value.set(w, h),
       frame: (t) => {
         const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
         const target = Math.min(1, window.scrollY / max);
-        u.page.value += (target - u.page.value) * 0.08;
-        // The far edge of the water sits behind the mascot at chest height and scrolls away with him.
-        const r = mascot?.getBoundingClientRect(), vh = window.innerHeight;
+        u.page.value += (target - u.page.value) * (still ? 1 : 0.08);
+        // The far edge of the water sits behind the mascot at chest height and scrolls away with him. In the hero
+        // it clears before the story starts; at the end of the page it stays under the last words.
+        const vh = window.innerHeight, at = [...stands].findIndex((e) => { const b = e.getBoundingClientRect(); return b.bottom > -vh && b.top < vh; }), r = stands[at]?.getBoundingClientRect();
         u.shore.value = r ? 1 - (r.top + r.height * 0.42) / vh : 0;
-        u.wet.value = r ? Math.min(1, Math.max(0, (0.95 - u.shore.value) * 3)) : 0;
+        u.wet.value = r ? Math.min(1, Math.max(0, ((at ? 1.7 : 0.95) - u.shore.value) * 3)) : 0;
         u.t.value = t;
         renderer.render(scene, cam);
       },
@@ -414,7 +417,7 @@ export function FeatureHub() {
       <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:py-20">
         <div className="mx-auto max-w-2xl text-center">
           <p className="font-mono text-xs uppercase tracking-[0.2em] text-cyan-300/80">What's inside</p>
-          <h2 className="mt-3 text-[clamp(32px,4.6vw,56px)] font-semibold leading-[1.02] tracking-[-0.04em] text-white">Seven tools. <span className="fx-grad">One lead list.</span></h2>
+          <h2 className="mt-3 text-[clamp(32px,4.6vw,56px)] font-semibold leading-[1.02] tracking-[-0.04em] text-white">Six tools. <span className="fx-grad">One lead list.</span></h2>
           <p className="mt-4 text-base leading-relaxed text-white/60 sm:text-title">Whether a lead came from an ad, your page, WhatsApp or a call, it is one person with one history.</p>
         </div>
         <div className="relative mt-10 grid items-center gap-2 md:mt-14 md:grid-cols-[1fr_minmax(280px,340px)_1fr] md:gap-0">

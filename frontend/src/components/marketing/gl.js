@@ -19,7 +19,8 @@ export const prefersReduced = () => typeof window !== "undefined" && window.matc
 /**
  * Mount a three.js renderer on `canvasRef`. `setup(renderer)` returns { frame(t), resize?(w, h), dispose?() }.
  * `scale` lowers the drawing resolution (soft light looks the same at half resolution and costs a quarter).
- * With reduced motion the scene draws one still frame and stops. `fps` caps the draw rate for slow, soft scenes so
+ * With reduced motion the scene draws one still frame and stops; a scene
+ * with `follow` is also redrawn, just as still, when the page scrolls, so its light stays with the part it belongs to. `fps` caps the draw rate for slow, soft scenes so
  * the GPU stays free for scrolling (Safari stutters when a full-screen canvas redraws every frame under the page).
  */
 export function useGL(canvasRef, setup, { scale = 1, maxDpr = 2, fps = 60 } = {}) {
@@ -65,10 +66,13 @@ export function useGL(canvasRef, setup, { scale = 1, maxDpr = 2, fps = 60 } = {}
     const vis = () => !document.hidden && start();
     document.addEventListener("visibilitychange", vis);
     canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); setOk(false); });
+    const follow = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; api.frame(4); }); };
+    if (reduce && api.follow) window.addEventListener("scroll", follow, { passive: true });
     size();
     if (reduce) api.frame(4);
     return () => {
       cancelAnimationFrame(raf);
+      window.removeEventListener("scroll", follow);
       io.disconnect();
       ro.disconnect();
       document.removeEventListener("visibilitychange", vis);

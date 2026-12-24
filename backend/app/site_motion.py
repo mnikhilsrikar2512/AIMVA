@@ -115,10 +115,9 @@ if(!root.style.getPropertyValue('--am-a'))root.style.setProperty('--am-a',['--a'
  var us=(b.match(/url\\([^)]*\\)/g)||[]).map(function(u){return u.slice(4,-1).replace(/["']/g,'').trim()});
  if(us.length&&us.every(function(v){return!v||v===page})&&x.offsetWidth>120&&x.offsetHeight>80&&(x.textContent||'').trim().length<2)x.classList.add('am-art')});
  [].slice.call(d.querySelectorAll('[class*=image],[class*=img],[class*=photo],[class*=visual],[class*=media],[class*=picture]')).forEach(function(x){
-  if(!x.children.length&&!(x.textContent||'').trim()&&x.offsetWidth>120&&x.offsetHeight>80)x.classList.add('am-art')});
+  if(x.tagName!=='IMG'&&!x.children.length&&!(x.textContent||'').trim()&&x.offsetWidth>120&&x.offsetHeight>80)x.classList.add('am-art')});
  [].slice.call(d.querySelectorAll('img')).forEach(function(i){function bad(){var w=el('div',{'class':'am-art','aria-hidden':'true','style':'border-radius:'+getComputedStyle(i).borderRadius+';width:100%;aspect-ratio:4/3'});i.replaceWith(w)}
-  function again(){var t=new Image();t.onerror=bad;t.src=i.src} // a slow phone can report a good photo as missing: ask once more before covering it
-  if(!(i.getAttribute('src')||'').trim())bad();else if(i.complete&&i.naturalWidth===0)again();else i.addEventListener('error',again)})})();
+  if(!(i.getAttribute('src')||'').trim())bad();else if(i.complete&&i.naturalWidth===0)bad();else i.addEventListener('error',bad)})})();
 // A box pulled up over a picture with a negative margin must sit above it: a plain (static) box's background is painted
 // under the picture, so its words would land on the photo. Lift any such box that has its own background.
 [].slice.call(d.querySelectorAll('body *')).forEach(function(x){var cs=getComputedStyle(x);if(cs.position!=='static'||parseFloat(cs.marginTop)>=-4)return;

@@ -277,7 +277,7 @@ _KEEP_CAPITAL = re.compile(r"[A-Z]{2}|(?:English|Hindi|Telugu|Tamil|Kannada|Urdu
 def default_copy(b) -> dict:
     """Words built from the brief alone, used when there's no writer or a field is missing."""
     feats = [x for x in b.features if x.strip()][:6]
-    counts = [(re.search(r"\d[\d,]*\+?", f), f) for f in feats if not re.search(r"\d\s*(?:am|pm|a\.m|p\.m|:\d)|₹|rs\.?\s*\d|%", f, re.I)]
+    counts = [(re.search(r"\d[\d,]*\+?", f), f) for f in feats if not re.search(r"\d\s*(?:am|pm|a\.m|p\.m|:\d)|₹|rs\.?\s*\d|%|\d\s*(?:-\s*)?(?:&\s*\d\s*)?(?:bhk|bed|kg|ton|lit|ml|gm)|(?:class|std|grade|sem)\w*\s*\d", f, re.I)]  # "2 BHK flats" names a size, it isn't a figure to boast about
     num, num_fact = next(((m.group(0), f) for m, f in counts if m), ("", ""))
     headline = b.headline or (b.offer and f"{b.offer} at {b.business}") or b.business
     where = getattr(b, "location_line", "") or ""
