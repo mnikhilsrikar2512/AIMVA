@@ -484,9 +484,8 @@ def _queue_launch(db: Session, ws: User, name: str, launch: dict) -> int:
     from .models import BrandAsset
     # Photos from their brochure go on the page, unless they added photos of their own at the Brand step.
     inside = ((ws.onboarding_answers or {}).get(FILES_KEY) or {}).get("pictures") or []
-    if db.scalar(select(BrandAsset.id).where(BrandAsset.user_id == ws.id, BrandAsset.kind == "image")):
-        inside = []
-    pictures = [f"ref:{i}" for i in inside]
+    own = db.scalars(select(BrandAsset.id).where(BrandAsset.user_id == ws.id, BrandAsset.kind == "image").order_by(BrandAsset.id).limit(9)).all()
+    pictures = [f"brand:{i}" for i in own] or [f"ref:{i}" for i in inside]
     launch_in = LaunchIn(url=launch.get("url") or "", business=name, description=launch.get("description") or "",
                          reference_id=launch.get("reference_id"), reference_ids=launch.get("reference_ids") or [],
                          image=pictures[0] if pictures else "", gallery=pictures[1:], publish=True)  # live at once: the owner ends with a link to share

@@ -148,3 +148,34 @@ def test_a_page_has_its_own_movement_unless_the_owner_asked_for_a_style():
     page = lambda motion: ST.render(S.Brief(business="Test", trade="shop", features=["Rice"], drawn="shop:poster/0/0", motion=motion),  # noqa: E731
                                     "v", {}, {}, "shop", "", "", S.FIELD_LABELS)
     assert 's-poster own"' in page("calm") and 's-poster"' in page("flip")
+
+
+@pytest.mark.parametrize("kw,number", [({"phone": "98480 22338"}, "919848022338"), ({"phone": "+91 98480 22338"}, "919848022338"),
+                                       ({"phone": "040 2331 1234"}, ""), ({"phone": "9848022338", "whatsapp": "+1 415 555 0100"}, "14155550100"), ({}, "")])
+def test_whatsapp_uses_the_number_from_sign_up(kw, number):
+    html = crafted("shop", contact_mode="own_phone" if kw else "voice_agent", **kw)
+    assert (f"https://wa.me/{number}?text=" in html) if number else "Send on WhatsApp" not in html
+
+
+def test_an_owners_own_photos_get_the_photo_wall():
+    def page(**kw):
+        b = S.Brief(business="Test", trade="fashion", features=["Silk"], drawn="fashion:split/0/0", **kw)
+        return ST.render(b, "v", {}, {"hero": "h.webp", "gallery": [f"{i}.webp" for i in range(6)]}, "fashion", "", "", S.FIELD_LABELS)
+    own = page(hero_image="https://x.test/h.webp")
+    assert own.count("Open photo") == 5 and 'class="k-wall"' not in page()  # the first two are already on the page
+
+
+def test_every_photo_added_at_sign_up_goes_on_the_page(client):
+    from sqlalchemy import select
+
+    from app.db import SessionLocal
+    from app.models import AgentJob, BrandAsset, User
+    from app.projects import _queue_launch
+    from .conftest import signup_and_verify
+    signup_and_verify(client, email="photos@example.com")
+    with SessionLocal() as db:
+        u = db.scalar(select(User).where(User.email == "photos@example.com"))
+        rows = [BrandAsset(user_id=u.id, kind="image", filename=f"{i}.jpg", path=f"{i}.jpg", content_type="image/jpeg") for i in range(4)]
+        db.add_all(rows); db.commit()
+        job = db.get(AgentJob, _queue_launch(db, u, "Padma Silks", {}))
+        assert [job.input["image"], *job.input["gallery"]] == [f"brand:{r.id}" for r in rows]

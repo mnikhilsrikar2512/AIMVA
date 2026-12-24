@@ -14,6 +14,7 @@ structure is about, once. The rest stays still except where the visitor taps. An
 """
 import html as H
 import re
+from urllib.parse import quote
 
 E = H.escape
 
@@ -102,6 +103,12 @@ def top_label(b, preset: str) -> str:
     return TRADES[preset]["cta"] if b.cta == CTA.get(preset) else b.cta
 
 
+def whatsapp_of(b) -> str:
+    """The number for WhatsApp: its own, else the one given at sign-up to "Can customers call or WhatsApp you on a number?"."""
+    n = re.sub(r"\D", "", b.whatsapp or (b.phone if b.shows_phone else "")).lstrip("0")
+    return "91" + n if re.fullmatch(r"[6-9]\d{9}", n) else n if len(n) >= 11 else ""
+
+
 def can(preset: str, lang: str) -> bool:
     # shortcut: the ready questions are in English, so other languages keep the usual page until these are translated.
     return preset in TRADES and lang == "en"
@@ -124,7 +131,11 @@ def render(b, preset: str, c: dict, media: dict, fields: str, second: str, extra
     _, _, _, weight, size, radius = _TYPE[preset][int(face)]
     feats = [f["title"] for f in c.get("features", [])]
     texts = {f["title"]: f.get("text") or "" for f in c.get("features", [])}
-    cta, pics = top_label(b, preset), [x for x in [media.get("hero") or "", *(media.get("gallery") or [])] if x][:4]
+    cta, pics = top_label(b, preset), [x for x in [media.get("hero") or "", *(media.get("gallery") or [])] if x]
+    own_photos = bool(b.hero_image or b.gallery) and len(pics) >= 4
+    wa = whatsapp_of(b)
+    chat = (f'<a class="btn ghost wide k-wa" href="https://wa.me/{wa}?text={quote("Hi " + b.business + ".")}" data-hi="{E("Hi " + b.business + ". ")}" target="_blank" rel="noopener">'
+            'Send on WhatsApp instead</a>') if wa else ""
 
     def img(i: int, extra: str = "") -> str:
         """The i-th photo; with none, the shelf is drawn instead (or nothing is shown)."""
@@ -147,7 +158,7 @@ def render(b, preset: str, c: dict, media: dict, fields: str, second: str, extra
     def form(kind: str, before: str = "") -> str:
         return (f'<form data-aimva-lead class="k-form {kind}" data-lead="{E(t["lead"])}"><div class="k-left">{before}<fieldset class="k-ask t-{"line" if kind == "slip" else t["ticks"]}">'
                 f'<legend>{E(t["ask"])}</legend><div class="k-ticks">{ticks}</div></fieldset></div>'
-                f'<div class="k-fields">{fields}{message}<button class="btn wide" type="submit" data-label="{E(cta)}">{E(t["send"])}</button>'
+                f'<div class="k-fields">{fields}{message}<button class="btn wide" type="submit" data-label="{E(cta)}">{E(t["send"])}</button>{chat}'
                 '<p class="small">We only use your details to reply to you.</p></div></form>')
 
     def book(ground: str, kind: str = "two") -> str:
@@ -163,7 +174,11 @@ def render(b, preset: str, c: dict, media: dict, fields: str, second: str, extra
     extra = f'<div class="k-extra">{extra}</div>' if extra else ""
     hero = lambda cls, inside: f'<section class="k-hero {cls}" data-aimva-section="hero">{inside}</section>'  # noqa: E731
     sec = lambda cls, inside: f'<section class="k-sec {cls}" data-aimva-section="features">{inside}</section>' if inside else ""  # noqa: E731
-    more = img(2) + img(3) if pics else ""
+    more = "" if own_photos else img(2) + img(3) if pics else ""
+    wall = ('<section class="k-wall" data-aimva-section="gallery" aria-label="Photos" tabindex="0">'
+            + "".join(f'<button type="button" aria-label="Open photo {n}"><img src="{E(x)}" alt="{E(b.business)}, photo {n}" loading="lazy" decoding="async"></button>'
+                      for n, x in enumerate(pics[2:] if len(pics) > 5 else pics, 1)) + "</section>") if own_photos else ""
+    extra = wall + extra
     if structure == "split":  # half colour, half photo; then the other way round
         main = (hero("on-ink half", f'<div class="k-copy">{copy}{act}</div>{img(0, first)}') + line
                 + sec("on-white half swap", img(1) + offer("big")) + extra + book("on-ink") + flip)
@@ -198,7 +213,15 @@ def render(b, preset: str, c: dict, media: dict, fields: str, second: str, extra
 _SCRIPT = """<script>(function(){var f=document.querySelector('form[data-lead]');if(!f)return;var m=f.querySelector('[name=message]'),last='';
 f.addEventListener('change',function(e){if(!e.target.closest('.k-ticks'))return;
 var on=[].slice.call(f.querySelectorAll('.k-ticks input:checked')).map(function(x){return x.value}),v=on.length?f.dataset.lead+': '+on.join(', ')+'. ':'';
-m.value=v+(last&&m.value.indexOf(last)===0?m.value.slice(last.length):m.value);last=v})})();
+m.value=v+(last&&m.value.indexOf(last)===0?m.value.slice(last.length):m.value);last=v;
+var w=f.querySelector('.k-wa');if(w)w.href=w.href.split('?')[0]+'?text='+encodeURIComponent(w.dataset.hi+v)})})();
+(function(){var w=document.querySelector('.k-wall');if(!w||!window.HTMLDialogElement)return;var d=document.createElement('dialog');d.className='k-zoom';d.setAttribute('aria-label','Photo');
+d.innerHTML='<button type="button" aria-label="Close photo">&times;</button>';var big=new Image(),from=null;document.body.appendChild(d);
+function go(f){document.startViewTransition&&!matchMedia('(prefers-reduced-motion:reduce)').matches?document.startViewTransition(f):f()}
+w.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;from=b.firstChild;from.style.viewTransitionName='k-photo';
+go(function(){from.style.viewTransitionName='';big.src=from.src;big.alt=from.alt;d.prepend(big);big.style.viewTransitionName='k-photo';d.showModal()})});
+function shut(e){if(e)e.preventDefault();go(function(){big.style.viewTransitionName='';if(from)from.style.viewTransitionName='k-photo';d.close();setTimeout(function(){if(from)from.style.viewTransitionName=''},400)})}
+d.addEventListener('click',shut);d.addEventListener('cancel',shut)})();
 (function(){var k=document.querySelector('.k.own');if(!k||!window.IntersectionObserver||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
 k.classList.add('mv');var o=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('go');o.unobserve(e.target)}})},{threshold:.2});
 [].forEach.call(k.querySelectorAll('.k-orn,.k-wide,.t-chip,.t-box,.t-line,.k-slip,.k-mosaic,.l-giant,.k-sign'),function(e){o.observe(e)})})()</script>"""
@@ -242,6 +265,12 @@ body{background:#fff}header.top{background:#fff}.k h1,.k h2,.k h3,.k legend{font
 .drawn .a,.k-stock .a{fill:var(--mark)}.drawn .b,.k-stock .b{fill:var(--ink)}.drawn .w,.k-stock .w{fill:#fff}.drawn .front path,.k-stock .front path{stroke:#fff;stroke-width:3;paint-order:stroke}
 .on-deep .drawn svg{display:none}.drawn.l-run svg{height:110px}.k-stock{display:grid;grid-template-columns:1fr;grid-auto-rows:minmax(0,1fr);gap:7%;padding:7%;min-height:300px}.k-stock svg{width:min(380px,96%);height:100%;margin:0 auto;border-bottom:12px solid var(--ink)}
 .k-band{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}.k-band .k-img{height:clamp(260px,38vw,520px)}.k-wide .k-img{height:clamp(300px,52vw,680px);object-position:50% 35%}
+.k-wa{margin-top:10px}.k-wa::before{content:"";width:20px;height:20px;background:#25d366;border-radius:50% 50% 50% 4px}
+.k-wall{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;padding:clamp(40px,5vw,72px) max(20px,calc((100vw - 1180px)/2));scrollbar-width:thin;scrollbar-color:var(--ink) transparent;background:#fff}
+.k-wall button{flex:0 0 min(74vw,420px);aspect-ratio:3/4;padding:0;border:0;background:none;scroll-snap-align:center;cursor:zoom-in;overflow:hidden;border-radius:var(--kr)}.k-wall img{width:100%;height:100%;object-fit:cover;display:block}
+.k-wall:focus-visible,.k-wall button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.k-zoom{border:0;padding:0;background:none;max-width:none;max-height:none;margin:auto}.k-zoom::backdrop{background:rgba(0,0,0,.86)}.k-zoom img{width:auto;height:min(90vh,125vw);max-width:94vw;object-fit:contain;display:block;opacity:1}.k-zoom button{position:fixed;top:16px;right:16px;width:48px;height:48px;border-radius:50%;border:0;background:#fff;color:#111;font-size:1.7rem;line-height:1;cursor:pointer}
+@media(prefers-reduced-motion:no-preference){@supports(animation-timeline:view()){.k-wall button{animation:k-near linear both;animation-timeline:view(inline)}@keyframes k-near{0%,100%{transform:scale(.92)}50%{transform:none}}}}
 .k-orn{height:56px;background:var(--ink);position:relative;overflow:hidden}.k-orn::after{content:"";position:absolute;inset:0;background:var(--mark)}.k-orn.flip{transform:scaleY(-1)}
 .o-temple::after{-webkit-mask:TEMPLE 50% 0 repeat-x;mask:TEMPLE 50% 0 repeat-x}.o-wave::after{-webkit-mask:WAVE 50% 8px repeat-x;mask:WAVE 50% 8px repeat-x}
 .o-check{height:40px}.o-check::after{background:conic-gradient(var(--mark) 25%,transparent 0 50%,var(--mark) 0 75%,transparent 0) 0 0/40px 40px}
