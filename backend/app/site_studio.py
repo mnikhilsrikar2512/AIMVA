@@ -244,6 +244,7 @@ TEXTURES = {
 
 
 def _fields(b, labels: dict) -> str:
+    from .design_intel import AUTOFILL
     out = []
     for f in b.form_fields:
         req = " required" if f in ("name", "phone") or (f == "email" and "phone" not in b.form_fields) else ""
@@ -252,7 +253,8 @@ def _fields(b, labels: dict) -> str:
             out.append(f'<label class="fld"><span>{E(label)}</span><textarea name="message" rows="3"></textarea></label>')
         else:
             typ = {"phone": "tel", "email": "email", "preferred_date": "date"}.get(f, "text")
-            out.append(f'<label class="fld"><span>{E(label)}</span><input name="{f}" type="{typ}"{req}></label>')
+            fill = f' autocomplete="{AUTOFILL[f]}"' if f in AUTOFILL else ""
+            out.append(f'<label class="fld"><span>{E(label)}</span><input name="{f}" type="{typ}"{req}{fill}></label>')
     if b.contact_mode != "own_phone":
         out.append('<label class="cb"><input type="checkbox" name="callback" value="yes"> '
                    'Call me now: our assistant will ring you within a minute</label>')
@@ -395,6 +397,7 @@ def render(b, slug: str, copy: dict, media: dict, preset: str, form_script: str,
               f'<p class="contact">{"".join(f"<span>{x}</span>" for x in contact)}</p></div></footer>')
     parts = {"hero": hero, "moment": moment, "features": features, "gallery": gallery, "quotes": quotes, "prices": prices,
              "steps": steps, "faq": faq, "band": band, "book": book}
+    from .design_intel import FIELD_LINE
     tex = TEXTURES[p["texture"]]
     css = f""":root{{--paper:{p['paper']};--ink:{p['ink']};--ink2:{p['ink2']};--mark:{p['mark']};--pop:{p['pop']};--text:{p['text']};
 --muted:{p['muted']};--card:{p['card']};--r:{p['radius']};--line:color-mix(in srgb,var(--ink) 9%,transparent);--p:var(--ink);--a:var(--mark)}}
@@ -425,9 +428,9 @@ box-shadow:0 40px 80px -40px color-mix(in srgb,var(--ink2) 55%,transparent);anim
 box-shadow:0 1px 0 color-mix(in srgb,var(--ink) 12%,transparent),0 30px 60px -30px color-mix(in srgb,var(--ink2) 45%,transparent)}}
 .sheet h2{{font-size:1.6rem;line-height:1.15;margin-bottom:20px}}
 .fld{{display:block;margin-bottom:14px}}.fld span{{display:block;font-size:.85rem;font-weight:600;color:var(--muted);margin-bottom:6px}}
-.fld input,.fld textarea{{width:100%;font:inherit;font-size:1rem;padding:13px 14px;border:1.5px solid color-mix(in srgb,var(--ink) 18%,transparent);
+.fld input,.fld textarea{{width:100%;font:inherit;font-size:1rem;padding:13px 14px;border:1.5px solid {FIELD_LINE};
 border-radius:12px;background:var(--paper);color:var(--text)}}
-.fld input:focus,.fld textarea:focus{{outline:none;border-color:var(--ink)}}
+.fld input:focus,.fld textarea:focus{{outline:2px solid var(--ink);border-color:var(--ink)}}
 .cb{{display:flex;gap:10px;align-items:flex-start;font-size:.9rem;color:var(--muted);margin:4px 0 16px}}.cb input{{margin-top:4px;accent-color:var(--ink)}}
 .small{{font-size:.8rem;color:var(--muted);margin-top:12px;text-align:center}}
 .moment{{background:var(--ink2);color:#fff;padding:88px 0;position:relative;overflow:hidden}}
@@ -457,7 +460,7 @@ border-radius:12px;background:var(--paper);color:var(--text)}}
 .band{{padding:0 0 96px}}.band-in{{background:var(--ink);color:#fff;border-radius:min(var(--r),32px);padding:56px clamp(28px,5vw,64px);display:flex;justify-content:space-between;
 align-items:center;gap:32px;position:relative;overflow:hidden;isolation:isolate}}.band-in::before{{content:"";position:absolute;inset:0;{tex};--line:rgba(255,255,255,.08);z-index:-1}}
 .band h2{{color:#fff;font-size:clamp(1.9rem,3.4vw,2.8rem);line-height:1.08;max-width:20ch}}.band p{{color:rgba(255,255,255,.8);margin-top:12px;max-width:50ch}}
-footer{{border-top:1px solid color-mix(in srgb,var(--ink) 12%,transparent)}}.foot{{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px 32px;padding:32px 0;color:var(--muted)}}
+footer{{border-top:1px solid color-mix(in srgb,var(--ink) 12%,transparent)}}.foot{{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px 32px;padding:32px 0}}
 .foot .brand{{font-size:1.1rem}}.contact{{display:flex;flex-wrap:wrap;gap:6px 22px}}
 .center{{text-align:center}}.center .lede,.center .intro{{margin-inline:auto}}.center .actions,.center .facts{{justify-content:center}}
 .intro{{color:var(--muted);max-width:56ch;margin-top:14px}}

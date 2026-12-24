@@ -347,6 +347,7 @@ def showcase_html(b, slug: str, media: dict, real_estate: bool, form_script: str
 
     hero_bg = (f"linear-gradient(180deg,rgba(0,0,0,.25) 0%,{dark}cc 70%,{dark} 100%),url('{E(hero_img)}')" if hero_img
                else f"radial-gradient(60% 70% at 80% 10%,{gold}33,transparent 70%),linear-gradient(160deg,{dark},#000)")
+    from .design_intel import FIELD_LINE
     css = f"""
 :root{{--dk:{dark};--gd:{gold};--gdt:{gold};--on-gd:{on_gold};--lt:{light};--tx:#1f2328;--mu:#5d6470;--ln:rgba(20,20,20,.1);--hf:{hfont},Georgia,serif}}.light,.white,.card,.mbox{{--gdt:{accent_ink(gold, light)}}}
 *{{box-sizing:border-box;margin:0}}html{{scroll-behavior:smooth}}body{{font-family:Inter,system-ui,sans-serif;color:var(--tx);background:#fff;line-height:1.6;-webkit-font-smoothing:antialiased}}
@@ -388,7 +389,7 @@ details{{border-bottom:1px solid var(--ln);padding:22px 0}}summary{{cursor:point
 .rcv{{list-style:none;padding:0;margin:6px 0 30px;display:grid;gap:10px}}.rcv li{{display:flex;gap:12px;align-items:center;font-size:17px}}.rcv li:before{{content:"✓";display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--gd);color:var(--on-gd);font-size:13px;font-weight:700}}
 .card{{background:#fff;color:var(--tx);border-radius:10px;padding:34px;box-shadow:0 30px 70px -30px rgba(0,0,0,.6)}}.card h3{{font-size:28px;margin-bottom:20px}}
 .form{{display:grid;grid-template-columns:1fr 1fr;gap:14px}}.f{{display:grid;gap:6px;font-size:13px;font-weight:600;color:var(--mu)}}.f.wide,.ck,.form .btn,.fine,.form .full{{grid-column:1/-1}}
-.f input,.f select,.f textarea{{font:inherit;font-weight:400;font-size:16px;color:var(--tx);padding:13px 14px;border:1px solid #d7d9de;border-radius:6px;background:#fff;width:100%}}.f input:focus,.f select:focus,.f textarea:focus{{outline:2px solid var(--gd);border-color:transparent}}
+.f input,.f select,.f textarea{{font:inherit;font-weight:400;font-size:16px;color:var(--tx);padding:13px 14px;border:1px solid {FIELD_LINE};border-radius:6px;background:#fff;width:100%}}.f input:focus,.f select:focus,.f textarea:focus{{outline:2px solid var(--gd);border-color:transparent}}
 .ck{{display:flex;gap:10px;align-items:flex-start;font-size:13px;color:var(--mu)}}.ck input{{margin-top:3px;accent-color:var(--dk)}}.hp{{position:absolute;left:-9999px;opacity:0;height:0;width:0}}
 footer{{background:#0e0e0e;color:rgba(255,255,255,.75);padding:80px 0 120px;font-size:14px}}.fgrid{{display:grid;grid-template-columns:2fr 1fr 1fr;gap:40px}}footer .wm{{color:#fff;font-size:28px;margin-bottom:10px}}.fh{{color:#fff;font-weight:600;margin-bottom:12px}}footer a{{display:block;text-decoration:none;margin-bottom:8px}}footer a:hover{{color:var(--gdt)}}
 .disc{{border-top:1px solid rgba(255,255,255,.12);margin-top:50px;padding-top:24px;font-size:12px;line-height:1.7;color:rgba(255,255,255,.5)}}

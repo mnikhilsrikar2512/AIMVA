@@ -16,7 +16,7 @@ import { UsageDot } from "./Usage";
 import { openProject, useProjectGuards, useProjects } from "../lib/projects";
 import { post } from "../lib/api";
 import { PageTitleContext, cx } from "./ui";
-import { tr, useT } from "../lib/i18n";
+import { APP_LANGS, tr, useT } from "../lib/i18n";
 import { useApi, useVideoOn } from "../lib/hooks";
 import { recordOrigin, useGoToOrigin } from "../lib/nav";
 import { LiveProvider, useLeadEvents, useLive, usePageTitle } from "../lib/live";
@@ -52,13 +52,14 @@ export function railPlaces(user) {
 function SectionTabs() {
   const { user } = useAuth();
   const { pathname } = useLocation();
+  const { lang } = useT();
   const videoOn = useVideoOn();
   const g = railGroups(user).find((x) => x.group && x.items.some((it) => pathname.startsWith(it.match || it.to)));
   // A tab that only says "coming soon" is a dead end: Videos shows once video making is switched on.
   const items = (g?.items || []).filter((it) => it.to !== "/app/videos" || videoOn === true || pathname.startsWith("/app/videos"));
   if (!g || items.length < 2) return null;
   return (
-    <nav aria-label={g.group} className="-mt-1 mb-5 flex gap-1 overflow-x-auto border-b border-line [scrollbar-width:none]">
+    <nav aria-label={g.group} lang={screenLang(lang)} className="-mt-1 mb-5 flex gap-1 overflow-x-auto border-b border-line [scrollbar-width:none]">
       {items.map((it) => {
         const on = pathname.startsWith(it.match || it.to);
         return (
@@ -447,8 +448,13 @@ function HeaderTitle({ title }) {
   );
 }
 
+// Screens that follow the app language so far (lib/i18n.js). The rest are still English, and say so to screen readers.
+// A sign-up language the app has no words for yet (Telugu, Tamil) shows English here.
+const screenLang = (code) => (APP_LANGS.some(([c]) => c === code) ? code : "en");
+const TRANSLATED = /^\/app\/?$|^\/app\/(leads|campaigns)(\/|$)/;
+
 export default function AppLayout() {
-  useT();  // menus and titles redraw when the app language changes
+  const lang = screenLang(useT().lang);  // menus and titles redraw when the app language changes
   const [open, setOpen] = useState(false);
   const { user } = useAuth();
   const [focus, toggleFocus] = useFocusMode();
@@ -464,6 +470,11 @@ export default function AppLayout() {
     document.documentElement.classList.add("app-locked");
     return () => document.documentElement.classList.remove("app-locked");
   }, []);
+  // Tells screen readers which language to read in (WCAG 3.1.1). Back to English on the way out: the public site is English.
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    return () => { document.documentElement.lang = "en"; };
+  }, [lang]);
   // Re-check progress whenever the user moves between modules.
   useEffect(() => { reloadOnboarding(); }, [location.pathname, reloadOnboarding]);
   // A brand-new account opens on the start screen with no side bar; it appears once they start something
@@ -531,7 +542,7 @@ export default function AppLayout() {
         )}
         <ConnectionBar />
         <div id="app-scroll" className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain [scrollbar-gutter:stable]">
-          <main id="main" tabIndex={-1} className={cx("relative outline-none px-4 pt-5 pb-8 sm:px-6 sm:py-6 lg:px-8 lg:pb-12 lg:pt-8", focus && "mx-auto max-w-[96rem]")}>
+          <main id="main" tabIndex={-1} lang={TRANSLATED.test(location.pathname) ? undefined : "en"} className={cx("relative outline-none px-4 pt-5 pb-8 sm:px-6 sm:py-6 lg:px-8 lg:pb-12 lg:pt-8", focus && "mx-auto max-w-[96rem]")}>
             <PageTitleContext.Provider value={setPageTitle}>
             <StoryProvider>
               <ModuleBoundary path={location.pathname}>
