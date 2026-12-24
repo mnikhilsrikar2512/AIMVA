@@ -1,26 +1,64 @@
 """Pages drawn for one kind of shop, not one formula recoloured (owner, 2026-12-24: "the colour palette usage is not
-right ... not making me feel like AIMVA is putting any effort to build the website").
+right ... not making me feel like AIMVA is putting any effort to build the website", then "every 5 websites in 10 look alike").
 
 Rules every page here keeps:
-- three colours with fixed jobs: `ink` is the shop's colour and fills the big blocks, `mark` is only for the next step
-  and the ornament, white is the ground. No tinted band for each section.
+- three colours with fixed jobs: `ink` is the shop's colour, `mark` the contrast, white the ground. No tinted band per section.
 - services are shown once; a photo or a drawing sits with them. No stand-in icons, no filler "how it works".
 - the form opens with the question this shop would ask first; the ticks go into the message the owner receives.
+
+Two shops of one trade must not look alike: a page is a scheme "trade:structure/lettering/ornament", and pick() gives a new
+page the first scheme no recent page of that trade has. The scheme is saved in the brief, so edits keep it.
 """
 import html as H
 import re
 
 E = H.escape
 
+STRUCTURES = ["split", "ask", "stage", "rail", "poster", "mosaic", "index", "card"]
+_NEEDS_PHOTO = {"stage", "card"}
+# Lettering: fonts to load, display face, body face, heading weight, size factor (wide faces need less), corner radius.
+_TYPE = {
+    "fashion": [("Marcellus&family=Figtree:wght@400;500;600", "'Marcellus'", "'Figtree'", 400, 1, "0px"),
+                ("Rozha+One&family=Hind:wght@400;500;600", "'Rozha One'", "'Hind'", 400, 1.02, "4px"),
+                ("Syne:wght@700;800&family=Figtree:wght@400;500;600", "'Syne'", "'Figtree'", 700, .84, "20px")],
+    "repairs": [("Archivo:wght@700;800&family=IBM+Plex+Sans:wght@400;500;600", "'Archivo'", "'IBM Plex Sans'", 800, .96, "6px"),
+                ("Big+Shoulders+Display:wght@800&family=Barlow:wght@400;500;600", "'Big Shoulders Display'", "'Barlow'", 800, 1.28, "0px"),
+                ("Zilla+Slab:wght@700&family=Hind:wght@400;500;600", "'Zilla Slab'", "'Hind'", 700, 1.04, "16px")],
+    "shop": [("Baloo+2:wght@600;800&family=Mukta:wght@400;500;600", "'Baloo 2'", "'Mukta'", 800, 1, "10px"),
+             ("Bungee&family=Hind:wght@400;500;600", "'Bungee'", "'Hind'", 400, .7, "0px"),
+             ("Lilita+One&family=Nunito+Sans:wght@400;600;700", "'Lilita One'", "'Nunito Sans'", 400, 1.04, "22px")],
+}
+_ORNAMENT = {"fashion": ["temple", "check", "wave"], "repairs": ["hazard", "rule", "check"], "shop": ["awning", "bunting", "check"]}
+_ORDER = {"fashion": 0, "repairs": 1, "shop": 4}  # which structure a trade starts from
+
+
+def schemes(trade: str, photo: bool) -> list:
+    """Every scheme for a trade; neighbours share neither structure, lettering nor ornament."""
+    st = [s for s in STRUCTURES[_ORDER[trade]:] + STRUCTURES[:_ORDER[trade]] if photo or s not in _NEEDS_PHOTO]
+    out = []
+    for i in range(len(st) * 3):
+        turn = i // len(st)  # the second time a structure comes round it wears other lettering and another ornament
+        k = i % len(st)
+        out.append(f"{trade}:{st[k]}/{(i + turn * (len(st) % 3 == 0)) % 3}/{(k + turn * 2 + k // 3) % 3}")
+    return out
+
+
+def pick(trade: str, recent: list, photo: bool) -> str:
+    """The first scheme no recent page of this trade has; `recent` is newest first."""
+    every = schemes(trade, photo)
+    used = [r for r in recent if r in every][:len(every) - 1]
+    return next(x for x in every if x not in used)
+
+
 # ask: the form's question. options: ticks ([] = the business's own services). lead: words before the ticks in the message.
 TRADES = {
     "fashion": {"cta": "Ask what's in stock", "lede": "Come and see them, or tell us what you are looking for first.",
                 "offer": "What you will find", "ask": "What are you shopping for?", "lead": "Shopping for",
-                "options": ["A wedding", "A festival", "A gift", "Office wear", "Every day"], "send": "Send"},
+                "options": ["A wedding", "A festival", "A gift", "Office wear", "Every day"], "send": "Send", "ticks": "chip"},
     "repairs": {"cta": "Tell us the problem", "lede": "Tell us what is wrong and we will call you back.",
-                "offer": "What we fix", "ask": "What is the problem?", "lead": "Problem", "options": [], "send": "Request a call"},
+                "offer": "What we fix", "ask": "What is the problem?", "lead": "Problem", "options": [], "send": "Request a call", "ticks": "box"},
     "shop": {"cta": "Make your list", "lede": "Tick what you need and send us the list.",
-             "offer": "In the shop", "ask": "Your list", "lead": "I need", "options": [], "send": "Send my list"},
+             "offer": "In the shop", "ask": "Your list", "lead": "I need", "options": [], "send": "Send my list", "ticks": "line"},
 }
 _PROBLEMS = [  # what goes wrong, by what the business says it repairs: questions for the visitor, not claims
     (r"\bac\b|air ?con|cooling", ["Not cooling", "Water leaking", "Making a noise", "Won't switch on", "Due for service", "New installation"]),
@@ -41,8 +79,8 @@ _SHELF = [("sack", r"rice|dal|atta|flour|grain|pulse|sugar"), ("bottle", r"oil|j
 def _drawing(name: str) -> str:
     kind = next((k for k, pat in _SHELF if re.search(pat, name, re.I)), "jar")
     d = _DRAW[kind]  # three together, so the shelf looks stocked
-    return (f'<svg viewBox="0 0 200 110" aria-hidden="true"><g transform="translate(-4 27.5) scale(.75)">{d}</g>'
-            f'<g transform="translate(114 27.5) scale(.75)">{d}</g><g class="f" transform="translate(40 0)">{d}</g></svg>')
+    return (f'<svg viewBox="0 0 200 110" preserveAspectRatio="xMidYMax meet" aria-hidden="true"><g transform="translate(-4 27.5) scale(.75)">{d}</g>'
+            f'<g transform="translate(114 27.5) scale(.75)">{d}</g><g class="front" transform="translate(40 0)">{d}</g></svg>')
 
 
 def _options(trade: str, b, feats: list) -> list:
@@ -61,49 +99,95 @@ def top_label(b, preset: str) -> str:
     return TRADES[preset]["cta"] if b.cta == CTA.get(preset) else b.cta
 
 
-def fits(b, preset: str, lang: str) -> bool:
+def can(preset: str, lang: str) -> bool:
     # shortcut: the ready questions are in English, so other languages keep the usual page until these are translated.
-    return b.drawn and preset in TRADES and lang == "en"
+    return preset in TRADES and lang == "en"
 
 
-def render(b, preset: str, c: dict, media: dict, fields: str, second: str, extra: str, own_words: bool) -> tuple:
+def fits(b, preset: str, lang: str) -> bool:
+    return can(preset, lang) and bool(re.fullmatch(rf"{preset}:(?:{'|'.join(STRUCTURES)})/[0-2]/[0-2]", b.drawn))
+
+
+def fonts(b, preset: str) -> dict:
+    """The lettering of this page's scheme, in the shape of a Studio preset."""
+    f = _TYPE[preset][int(b.drawn.split("/")[1])]
+    return {"fonts": f[0], "display": f[1], "body": f[2]}
+
+
+def render(b, preset: str, c: dict, media: dict, fields: str, second: str, extra: str, own_words: bool, brand: str) -> tuple:
     """(main html, css) for a trade drawn here. `extra` is the proof, prices, reviews and questions the owner gave."""
     t = TRADES[preset]
+    structure, face, orn = b.drawn.split(":")[1].split("/")
+    _, _, _, weight, size, radius = _TYPE[preset][int(face)]
     feats = [f["title"] for f in c.get("features", [])]
     texts = {f["title"]: f.get("text") or "" for f in c.get("features", [])}
-    cta = top_label(b, preset)
-    hero_img, pics = media.get("hero") or "", (media.get("gallery") or [])[:3]
-    img = lambda src, cls, extra="": f'<img class="{cls}" src="{E(src)}" alt="{E(b.business)}" {extra} decoding="async">'  # noqa: E731
-    lede = c["subheadline"] if own_words else t["lede"]
+    cta, pics = top_label(b, preset), [x for x in [media.get("hero") or "", *(media.get("gallery") or [])] if x][:4]
+
+    def img(i: int, extra: str = "") -> str:
+        """The i-th photo; with none, the shelf is drawn instead (or nothing is shown)."""
+        if i < len(pics):
+            return f'<img class="k-img" src="{E(pics[i])}" alt="{E(b.business)}" {extra or 'loading="lazy"'} decoding="async">'
+        if preset == "shop" and not pics and feats:
+            return f'<div class="k-img k-stock on-white" aria-hidden="true">{"".join(_drawing(f) for f in (feats * 2)[i * 2:i * 2 + 2])}</div>'
+        return ""
+
+    first = 'fetchpriority="high"'
     where = f'<p class="k-where">{E(b.location_line)}</p>' if b.location_line else ""
-    copy = f'{where}<h1>{E(c["headline"])}</h1><p class="k-lede">{E(lede)}</p>'
+    if preset == "fashion" and face == "1" and not b.hero_image:
+        pics = pics[1:2] + pics[:1] + pics[2:]  # the sample photos are the same for every shop of a trade: some lead with the other one
+    fit = min(1.0, 11 / max((len(w) for w in c["headline"].split()), default=1)) * (1 if len(c["headline"]) <= 36 else .8)
+    copy = (f'{where}<h1 style="--fit:{fit:.2f}">{E(c["headline"])}</h1><p class="k-lede">{E(c["subheadline"] if own_words else t["lede"])}</p>')
+    act = f'<div class="actions"><a class="btn" href="#contact">{E(cta)}</a>{second}</div>'
     ticks = "".join(f'<label class="k-tick"><input type="checkbox" value="{E(o)}"><span>{E(o)}</span></label>' for o in _options(preset, b, feats))
     message = "" if "message" in b.form_fields else '<input type="hidden" name="message">'
-    form = (f'<form data-aimva-lead data-lead="{E(t["lead"])}"><fieldset class="k-ask"><legend>{E(t["ask"])}</legend><div class="k-ticks">{ticks}</div></fieldset>'
-            f'<div class="k-fields">{fields}{message}<button class="btn wide" type="submit" data-label="{E(cta)}">{E(t["send"])}</button>'
-            '<p class="small">We only use your details to reply to you.</p></div></form>')
-    names = "".join(f'<li><h3>{E(f)}</h3>{f"<p>{E(texts[f])}</p>" if texts[f] else ""}</li>' for f in feats)
-    book = f'<section class="k-book" id="contact" data-aimva-section="form"><div class="wrap">{form}</div></section>'
-    offer = (f'<section class="k-offer{" has-pic" if pics else ""}" data-aimva-section="features">'
-             + (img(pics[0], "k-side", 'loading="lazy"') if pics else "")
-             + f'<div class="k-list"><h2>{E(t["offer"])}</h2><ul>{names}</ul></div></section>') if feats else ""
-    more = ('<section class="k-more" data-aimva-section="gallery"><div class="wrap">' + "".join(img(p, "", 'loading="lazy"') for p in pics[1:]) + "</div></section>") if pics[1:] else ""
-    photo = img(hero_img, "k-photo", 'fetchpriority="high"') if hero_img else ""
-    act = f'<div class="actions"><a class="btn" href="#contact">{E(cta)}</a>{second}</div>'
-    hero = f'<section class="k-hero{" has-pic" if hero_img else ""}" data-aimva-section="hero"><div class="k-copy">{copy}{act}</div>{photo}</section>'
-    if preset == "repairs":
-        main = hero + book + offer + more + extra
-    elif preset == "shop":
-        # the sign fills the wall: as large as its longest word allows, smaller when it is a long line
-        size = min(11.5, 100 / max(len(w) for w in c["headline"].split())) if len(c["headline"]) <= 36 else 5.4
-        copy = copy.replace("<h1>", f'<h1 style="--hs:{size:.1f}vw">', 1)
-        shelf = "".join(f'<li>{_drawing(f)}<h3>{E(f)}</h3>{f"<p>{E(texts[f])}</p>" if texts[f] else ""}</li>' for f in feats)
-        main = (f'<section class="k-hero" data-aimva-section="hero"><div class="k-awning" aria-hidden="true"></div><div class="wrap k-counter"><div class="k-copy">{copy}{act}</div>'
-                f'<div class="k-slip" id="contact">{form}</div></div></section>'
-                f'<section class="k-shelf" data-aimva-section="features"><div class="wrap"><h2>{E(t["offer"])}</h2><ul>{shelf}</ul></div></section>' + more + extra)
-    else:
-        main = hero + '<div class="k-border" aria-hidden="true"></div>' + offer + more + extra + book + '<div class="k-border flip" aria-hidden="true"></div>'
-    return main + _SCRIPT, _BASE + _CSS[preset]
+
+    def form(kind: str, before: str = "") -> str:
+        return (f'<form data-aimva-lead class="k-form {kind}" data-lead="{E(t["lead"])}"><div class="k-left">{before}<fieldset class="k-ask t-{"line" if kind == "slip" else t["ticks"]}">'
+                f'<legend>{E(t["ask"])}</legend><div class="k-ticks">{ticks}</div></fieldset></div>'
+                f'<div class="k-fields">{fields}{message}<button class="btn wide" type="submit" data-label="{E(cta)}">{E(t["send"])}</button>'
+                '<p class="small">We only use your details to reply to you.</p></div></form>')
+
+    def book(ground: str, kind: str = "two") -> str:
+        return f'<section class="k-sec {ground}" id="contact" data-aimva-section="form"><div class="wrap">{form(kind)}</div></section>'
+
+    draw = preset == "shop" and (bool(pics) or structure not in ("split", "mosaic", "rail"))
+    names = "".join(f'<li>{_drawing(f) if draw else ""}<h3>{E(f)}</h3>{f"<p>{E(texts[f])}</p>" if texts[f] else ""}</li>' for f in feats)
+
+    def offer(kind: str) -> str:
+        return f'<div class="k-list l-{kind}{" drawn" if draw else ""}"><h2>{E(t["offer"])}</h2><ul>{names}</ul></div>' if feats else ""
+
+    line, flip = f'<div class="k-orn o-{_ORNAMENT[preset][int(orn)]}" aria-hidden="true"></div>', f'<div class="k-orn flip o-{_ORNAMENT[preset][int(orn)]}" aria-hidden="true"></div>'
+    extra = f'<div class="k-extra">{extra}</div>' if extra else ""
+    hero = lambda cls, inside: f'<section class="k-hero {cls}" data-aimva-section="hero">{inside}</section>'  # noqa: E731
+    sec = lambda cls, inside: f'<section class="k-sec {cls}" data-aimva-section="features">{inside}</section>' if inside else ""  # noqa: E731
+    more = img(2) + img(3) if pics else ""
+    if structure == "split":  # half colour, half photo; then the other way round
+        main = (hero("on-ink half", f'<div class="k-copy">{copy}{act}</div>{img(0, first)}') + line
+                + sec("on-white half swap", img(1) + offer("big")) + extra + book("on-ink") + flip)
+    elif structure == "ask":  # the question is the page; the shop's name and offer sit above it
+        main = (f'<section class="k-hero k-sec on-ink" id="contact" data-aimva-section="hero"><div class="wrap">{form("two", copy)}</div></section>' + line
+                + (f'<div class="k-band">{img(0, first)}{img(1)}</div>' if img(0) else "") + sec("on-white", f'<div class="wrap">{offer("cols")}</div>') + extra)
+    elif structure == "stage":  # quiet and centred; the photo is the event
+        main = (hero("on-white center", f'<div class="wrap">{copy}{act}</div>') + line + f'<div class="k-wide">{img(0, first)}</div>' + flip
+                + sec("on-white center", f'<div class="wrap">{offer("run")}</div>') + extra + book("on-mark"))
+    elif structure == "rail":  # the shop's sign stays at the side while the page moves
+        main = (f'<div class="k-rail"><aside class="on-ink"><div class="k-stick">{brand}{line}{copy}{act}</div></aside><div class="k-page">{img(0, first)}'
+                + sec("on-white", offer("rows")) + img(1) + extra + f'<section class="k-sec on-white" id="contact" data-aimva-section="form">{form("one")}</section></div></div>')
+    elif structure == "poster":  # a painted sign with the order slip pinned to it
+        main = (hero("on-mark", f'{line}<div class="wrap k-pin"><div class="k-copy">{copy}{act}</div><div class="k-slip" id="contact">{form("slip")}</div></div>')
+                + sec("on-white", f'<div class="wrap">{offer("cols")}</div>') + (f'<div class="k-band">{img(0)}{img(1)}</div>' if pics else "") + extra)
+    elif structure == "mosaic":  # everything at once, like a shop window
+        main = (hero("k-mosaic", f'<div class="on-ink m-copy">{copy}{act}</div>{img(0, first)}<div class="on-mark m-list">{offer("plain")}</div>{img(1)}')
+                + extra + line + book("on-white"))
+    elif structure == "index":  # what they sell is the headline, in the largest letters
+        main = (hero("on-deep k-index", f'<div class="wrap"><div class="k-copy">{copy}{act}</div>{img(0, first)}{offer("giant")}</div>') + line + extra
+                + (f'<div class="k-wide">{img(1)}</div>' if pics[1:] else "") + book("on-white"))
+    else:  # "card": the photo fills the screen and a sign hangs over its edge
+        main = (hero("k-over", f'{img(0, first)}<div class="on-mark k-sign">{copy}{act}</div>') + sec("on-white center", f'<div class="wrap">{offer("run")}</div>') + line
+                + extra + f'<section class="on-ink half" id="contact" data-aimva-section="form">{img(1)}<div class="k-copy">{form("one")}</div></section>')
+    main += f'<div class="k-band">{more}</div>' if more else ""
+    css = f":root{{--kw:{weight};--ks:{size};--kr:{radius}}}" + _CSS
+    return f'<div class="k s-{structure if structure != "card" else "over"}">{main}</div>' + _SCRIPT, css
 
 
 # The ticks become the first line of the message; anything the visitor typed stays.
@@ -112,86 +196,68 @@ f.addEventListener('change',function(e){if(!e.target.closest('.k-ticks'))return;
 var on=[].slice.call(f.querySelectorAll('.k-ticks input:checked')).map(function(x){return x.value}),v=on.length?f.dataset.lead+': '+on.join(', ')+'. ':'';
 m.value=v+(last&&m.value.indexOf(last)===0?m.value.slice(last.length):m.value);last=v})})()</script>"""
 
-_BASE = """
-body{background:#fff}header.top{background:#fff}main>section[class^=k-]:not(#x){padding:0;background:none}
-h1,h2,h3{letter-spacing:-.015em}.btn{border-radius:var(--kr)!important}
-.k-hero h1{max-width:12ch;margin:0}.k-where{font-weight:600;margin-bottom:18px}.k-lede{font-size:clamp(1.15rem,1.6vw,1.35rem);max-width:34ch;margin:22px 0 32px}
-.k-photo,.k-side,.k-more img{display:block;width:100%;height:100%;object-fit:cover}
-main .k-book form[data-aimva-lead],main .k-slip form[data-aimva-lead]{background:none!important;border:0!important;box-shadow:none!important;padding:0!important;border-radius:0!important}
-.k-ask{border:0;min-width:0}.k-ask legend{font-family:var(--kd);color:inherit;line-height:1.05;padding:0}
+_svg = lambda w, h, body: f"url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='{w}' height='{h}'%3E{body}%3C/svg%3E\")"  # noqa: E731
+_TEMPLE = _svg(48, 56, "%3Cpath d='M0 0h48v5H0zM0 10h48v2H0zM24 54L4 20h40zM24 44l10-18H14z' fill-rule='evenodd'/%3E%3Ccircle cx='0' cy='40' r='4'/%3E%3Ccircle cx='48' cy='40' r='4'/%3E")
+_WAVE = _svg(60, 40, "%3Cpath d='M0 20q15-22 30 0t30 0M0 34q15-22 30 0t30 0' fill='none' stroke='%23000' stroke-width='4'/%3E")
+_CSS = """
+body{background:#fff}header.top{background:#fff}.k h1,.k h2,.k h3,.k legend{font-family:var(--kd);font-weight:var(--kw);letter-spacing:-.01em;color:var(--h)}
+.k,.k *{min-width:0}.k-img{display:block;width:100%;height:100%;object-fit:cover}
+.on-ink,.on-deep{background:var(--ink);color:#fff;--h:#fff;--ln:rgba(255,255,255,.55);--cb:var(--mark);--co:var(--onmark);--bb:var(--mark);--bt:var(--onmark)}.on-deep{background:var(--ink2);--h:var(--mark)}
+.on-mark{background:var(--mark);color:var(--onmark);--h:var(--sign);--ln:currentColor;--cb:var(--ink);--co:#fff;--bb:var(--ink);--bt:#fff}
+.on-white,.k-fields,.k-slip{background:#fff;color:var(--text);--h:var(--ink);--ln:var(--ink);--cb:var(--ink);--co:#fff;--bb:var(--ink);--bt:#fff}
+.k .btn{background:var(--bb);border-color:var(--bb);color:var(--bt);border-radius:var(--kr)!important}.k .btn.ghost{background:none;color:inherit;border-color:var(--ln)}
+.k h1{font-size:clamp(2.7rem,calc(6.2vw*var(--ks)*var(--fit)),calc(6.4rem*var(--ks)));line-height:1;max-width:14ch}.k-where{font-weight:600;margin-bottom:16px}
+.k-lede{font-size:clamp(1.12rem,1.5vw,1.3rem);max-width:36ch;margin:22px 0 32px}.k-sec{padding:clamp(64px,8vw,112px) 0}.center{text-align:center}.center h1,.center .k-lede{margin-inline:auto}
+.k-copy{align-self:center;padding:72px clamp(24px,5vw,80px)}
+.k form.k-form{background:none!important;border:0!important;box-shadow:none!important;padding:0!important;border-radius:0!important}
+.k-ask{border:0}.k-ask legend{padding:0;line-height:1.05;font-size:clamp(2.1rem,calc(4vw*var(--ks)),calc(3.5rem*var(--ks)));margin-bottom:30px}
 .k-tick{position:relative;cursor:pointer;display:block}.k-tick input{position:absolute;opacity:0;width:100%;height:100%;inset:0;cursor:pointer}
-.k-tick span{display:flex;align-items:center;min-height:56px;font-weight:600}
-.k-tick input:focus-visible+span{outline:3px solid var(--mark);outline-offset:3px}
-.k-more .wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:20px;padding:0 0 112px}.k-more img{aspect-ratio:4/3}
-.k-offer h2,.k-shelf h2{font-size:clamp(2rem,3.4vw,3rem);line-height:1.05}
-@media(max-width:900px){.k-hero h1{max-width:none}.k-more .wrap{padding-bottom:72px}}
-"""
-_TWO = """
-.k-book form>*{grid-column:2}.k-book form>.k-ask{grid-column:1;grid-row:1/span 2}.k-book form{row-gap:0;grid-template-rows:auto 1fr}.k-book form>.k-fields~*{margin-top:14px!important}
-.k-book form{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(320px,.85fr);column-gap:clamp(32px,6vw,88px);align-items:start}
-.k-fields{background:#fff;color:var(--text);padding:32px;border-radius:var(--kr)}.k-ask legend{font-size:clamp(2.2rem,4.2vw,3.6rem);margin-bottom:36px}
-main>section.k-book:not(#x){background:var(--ink);color:#fff;padding:clamp(64px,8vw,112px) 0}
-@media(max-width:900px){.k-book form{grid-template-columns:minmax(0,1fr);grid-template-rows:none}.k-ask{margin-bottom:32px}.k-book form>*,.k-book form>.k-ask{grid-column:1;grid-row:auto}.k-fields{padding:24px 20px}}
-"""
-_TEMPLE = ("url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='56'%3E%3Cpath d='M0 0h48v5H0zM0 10h48v2H0z"
-           "M24 54L4 20h40zM24 44l10-18H14z' fill-rule='evenodd'/%3E%3Ccircle cx='0' cy='40' r='4'/%3E%3Ccircle cx='48' cy='40' r='4'/%3E%3C/svg%3E\")")
-_CSS = {
-    # A saree: one strong body colour, a contrast border woven along its edge, and the photo carries every other colour.
-    "fashion": _TWO + """
-:root{--kr:0px}main>section.k-hero:not(#x){background:var(--ink);color:#fff}
-.k-hero.has-pic{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);min-height:min(82vh,720px)}
-.k-copy{padding:72px clamp(24px,5vw,80px) 72px max(20px,calc((100vw - 1180px)/2));align-self:center}
-.k-hero h1{color:#fff;font-weight:400;font-size:clamp(3rem,6vw,5.6rem);line-height:1.02}.k-hero .k-photo{max-height:760px}
-.k-hero .btn{background:var(--mark);border-color:var(--mark);color:var(--onmark)}.k-hero .btn.ghost{background:none;color:#fff;border-color:rgba(255,255,255,.6)}
-.k-border{height:56px;background:var(--ink);position:relative}.k-border::after{content:"";position:absolute;inset:0;background:var(--mark);-webkit-mask:TEMPLE 50% 0 repeat-x;mask:TEMPLE 50% 0 repeat-x}
-.k-border.flip{transform:scaleY(-1);background:var(--ink)}
-.k-offer.has-pic{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr)}.k-side{max-height:720px;min-height:520px}
-.k-list{padding:clamp(56px,7vw,104px) max(20px,calc((100vw - 1180px)/2)) clamp(56px,7vw,104px) clamp(24px,6vw,88px);align-self:center}
-.k-list h2{font-size:1.25rem;font-family:inherit;font-weight:600;color:var(--muted);letter-spacing:0;margin-bottom:20px}.k-list ul{list-style:none}
-.k-list h3{font-weight:400;font-size:clamp(2rem,3.7vw,3.4rem);line-height:1.3;color:var(--ink)}.k-list p{color:var(--muted);margin-bottom:12px}
-.k-more .wrap{padding-top:20px}
-.k-ticks{display:flex;flex-wrap:wrap;gap:12px}.k-tick span{padding:12px 24px;border:1.5px solid rgba(255,255,255,.55);font-size:1.1rem}
-.k-tick input:checked+span{background:var(--mark);border-color:var(--mark);color:var(--onmark)}
-footer{border:0}
-@media(max-width:900px){.k-hero.has-pic,.k-offer.has-pic{grid-template-columns:1fr}.k-hero .k-photo{order:-1;aspect-ratio:1;height:auto}.k-side{min-height:0;aspect-ratio:4/3;height:auto}.k-copy{padding:40px 20px 48px}.k-list{padding:48px 20px 56px}}
-""".replace("TEMPLE", _TEMPLE),
-    # A job card: cool and plain so the one hot colour is always the way to get help.
-    "repairs": _TWO + """
-:root{--kr:6px}main>section.k-hero:not(#x){background:color-mix(in srgb,var(--ink) 8%,#fff)}
-.k-hero.has-pic{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);min-height:min(74vh,640px)}
-.k-copy{padding:64px clamp(24px,4vw,64px) 64px max(20px,calc((100vw - 1180px)/2));align-self:center}
-.k-hero h1{color:var(--ink);font-size:clamp(2.7rem,5.2vw,4.9rem);line-height:1;font-weight:800}.k-hero .k-photo{max-height:700px;object-position:60% 40%}
-.k-hero .btn{background:var(--mark);border-color:var(--mark);color:var(--onmark)}.k-hero .btn.ghost{background:none;color:var(--ink);border-color:var(--ink)}
-.k-ticks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.k-tick span{min-height:104px;padding:16px 22px;border-radius:var(--kr);background:color-mix(in srgb,#000 22%,var(--ink));font-size:1.15rem;line-height:1.25}
-.k-tick input:checked+span{background:#fff;color:var(--ink)}
-.k-fields .btn{background:var(--mark);border-color:var(--mark);color:var(--onmark)}
-.k-offer.has-pic{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);width:min(1180px,100% - 40px);margin:clamp(64px,8vw,112px) auto;gap:clamp(32px,6vw,88px);align-items:center}
-.k-offer:not(.has-pic) .k-list{width:min(1180px,100% - 40px);margin:auto;padding:96px 0}.k-side{aspect-ratio:4/3;height:auto;border-radius:var(--kr);order:2}
-.k-list h2{color:var(--ink);margin-bottom:28px}.k-list ul{list-style:none}.k-list li{border-top:2px solid var(--ink);padding:18px 0 22px}
-.k-list h3{font-size:1.5rem;color:var(--ink)}.k-list p{color:var(--muted)}
-@media(max-width:900px){.k-hero.has-pic,.k-offer.has-pic{grid-template-columns:minmax(0,1fr)}.k-hero .k-photo{aspect-ratio:4/3;height:auto}.k-copy{padding:40px 20px}.k-side{order:0}.k-tick span{min-height:72px;font-size:1.05rem}}
-""",
-    # A painted shop front: signboard yellow, lettering with a painted shade, a striped awning and the list on the counter.
-    "shop": """
-:root{--kr:10px}header.top{background:var(--mark)}header.top .brand{color:var(--sign)}header.top .btn.ghost{color:var(--sign);border-color:var(--sign)}
-main>section.k-hero:not(#x){background:var(--mark);color:var(--onmark)}
-.k-awning{height:64px;background:repeating-linear-gradient(90deg,var(--ink) 0 64px,#fff 64px 128px);
+.k-tick span{display:flex;align-items:center;min-height:52px;font-weight:600;font-size:1.08rem;line-height:1.25}.k-tick input:focus-visible+span{outline:3px solid var(--cb);outline-offset:3px}
+.t-chip .k-ticks{display:flex;flex-wrap:wrap;gap:12px}.t-chip span{padding:12px 24px;border:1.5px solid var(--ln);border-radius:var(--kr)}
+.t-box .k-ticks{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}.t-box span{min-height:92px;padding:14px 20px;border:1.5px solid var(--ln);border-radius:var(--kr)}
+.t-chip input:checked+span,.t-box input:checked+span{background:var(--cb);border-color:var(--cb);color:var(--co)}
+.t-line span{gap:14px;border-bottom:1.5px dashed var(--ln)}.t-line span::before{content:"";width:22px;height:22px;flex:none;border:2px solid currentColor;border-radius:5px}
+.t-line input:checked+span::before{background:var(--cb) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M4 9.5l3.2 3.2L14 5.5' fill='none' stroke='COLOUR' stroke-width='2.6'/%3E%3C/svg%3E") center/18px no-repeat;border-color:var(--cb)}
+.k-form.two{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(320px,.85fr);column-gap:clamp(32px,6vw,88px);align-items:start;grid-template-rows:auto 1fr}
+.two>*{grid-column:2}.two>.k-left{grid-column:1;grid-row:1/span 2}.two>.k-fields~*{margin-top:14px!important}
+.two .k-fields,.on-ink .one .k-fields{padding:32px;border-radius:var(--kr)}.on-white .two .k-fields{border:2px solid var(--ink)}.one .k-left{margin-bottom:32px}
+.half{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.half>.k-img{max-height:820px;min-height:480px}.half.k-sec{padding:0}.k-hero.half{min-height:min(80vh,700px)}
+.half>.k-copy:first-child{padding-left:max(20px,calc((100vw - 1180px)/2))}.half>.k-img+div{align-self:center;padding:64px max(20px,calc((100vw - 1180px)/2)) 64px clamp(24px,6vw,88px)}.half>:only-child{grid-column:1/-1;padding-inline:max(20px,calc((100vw - 1180px)/2))}
+.k-list ul{list-style:none}.k-list h2{font-size:clamp(2rem,calc(3.2vw*var(--ks)),calc(2.9rem*var(--ks)));line-height:1.1;margin-bottom:28px}.k-list p{opacity:.8}
+.l-big h2,.l-run h2,.l-giant h2,.l-plain h2{font:600 1.1rem var(--kb),sans-serif;letter-spacing:0;color:inherit;opacity:.8;margin-bottom:18px}
+.l-big h3{font-size:clamp(1.9rem,calc(3.6vw*var(--ks)),calc(3.3rem*var(--ks)));line-height:1.25}.l-plain h3{font-size:clamp(1.5rem,calc(2.3vw*var(--ks)),calc(2.2rem*var(--ks)));line-height:1.3}
+.l-cols ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:40px 0}.l-cols li{border-top:3px solid var(--ink);padding:18px 16px 0 0}.l-cols h3{font-size:calc(1.9rem*var(--ks));line-height:1.15}
+.l-run ul{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 40px}.l-run h3{font-size:clamp(1.8rem,calc(3.8vw*var(--ks)),calc(3.6rem*var(--ks)));line-height:1.2}
+.l-rows li{border-top:1.5px solid var(--ink);padding:18px 0;display:flex;justify-content:space-between;gap:24px;align-items:baseline}.l-rows h3{font-size:calc(1.7rem*var(--ks))}
+.l-giant h3{font-size:clamp(2.4rem,calc(8vw*var(--ks)),calc(7.4rem*var(--ks)));line-height:1.04;color:#fff}.l-giant p{margin:4px 0 14px}
+.drawn svg{width:min(250px,92%);display:block;margin:0 auto}.drawn.l-cols li{text-align:center;padding:0 0 0;border:0}.drawn.l-cols h3{border-top:12px solid var(--ink);padding:16px 6px 0;color:var(--text)}
+.drawn .a,.k-stock .a{fill:var(--mark)}.drawn .b,.k-stock .b{fill:var(--ink)}.drawn .w,.k-stock .w{fill:#fff}.drawn .front path,.k-stock .front path{stroke:#fff;stroke-width:3;paint-order:stroke}
+.on-deep .drawn svg{display:none}.drawn.l-run svg{height:110px}.k-stock{display:grid;grid-template-columns:1fr;grid-auto-rows:minmax(0,1fr);gap:7%;padding:7%;min-height:300px}.k-stock svg{width:min(380px,96%);height:100%;margin:0 auto;border-bottom:12px solid var(--ink)}
+.k-band{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}.k-band .k-img{height:clamp(260px,38vw,520px)}.k-wide .k-img{height:clamp(300px,52vw,680px);object-position:50% 35%}
+.k-orn{height:56px;background:var(--ink);position:relative;overflow:hidden}.k-orn::after{content:"";position:absolute;inset:0;background:var(--mark)}.k-orn.flip{transform:scaleY(-1)}
+.o-temple::after{-webkit-mask:TEMPLE 50% 0 repeat-x;mask:TEMPLE 50% 0 repeat-x}.o-wave::after{-webkit-mask:WAVE 50% 8px repeat-x;mask:WAVE 50% 8px repeat-x}
+.o-check{height:40px}.o-check::after{background:conic-gradient(var(--mark) 25%,transparent 0 50%,var(--mark) 0 75%,transparent 0) 0 0/40px 40px}
+.o-hazard{height:28px}.o-hazard::after{background:repeating-linear-gradient(-55deg,var(--mark) 0 24px,transparent 24px 48px)}.o-rule{height:14px}.o-rule::after{top:7px}
+.o-awning{height:64px;background:none}.o-awning::after{background:repeating-linear-gradient(90deg,var(--ink) 0 64px,#fff 64px 128px);
 --s:radial-gradient(circle at 32px 32px,#000 31.5px,transparent 32px) 0 0/64px 64px repeat-x,linear-gradient(#000,#000) 0 0/100% 32px no-repeat;-webkit-mask:var(--s);mask:var(--s)}
-.k-counter{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(340px,.8fr);gap:clamp(32px,6vw,80px);align-items:start;padding:56px 0 0}
-.k-hero h1{color:var(--sign);font-weight:800;font-size:clamp(3rem,var(--hs),9.4rem);line-height:.88;max-width:none;text-shadow:.035em .035em 0 var(--mark),.07em .07em 0 #fff}
-.k-hero .k-copy{padding:24px 0 72px}.k-hero .btn{background:var(--ink);border-color:var(--ink);color:#fff}.k-hero .actions .btn.ghost{background:none;color:var(--sign);border-color:var(--sign)}
-.k-slip{background:#fff;color:var(--text);padding:36px 32px 28px;margin-bottom:-72px;position:relative;box-shadow:0 18px 40px -18px rgba(0,0,0,.4)}
-.k-slip::before{content:"";position:absolute;left:0;right:0;top:-9px;height:10px;background:radial-gradient(circle at 8px 0,transparent 6px,#fff 6.5px) 0 0/16px 10px}
-.k-ask{margin-bottom:26px}.k-ask legend{font-size:2.1rem;font-weight:800;color:var(--ink);margin-bottom:10px}
-.k-tick span{border-bottom:1.5px dashed color-mix(in srgb,var(--ink) 40%,#fff);font-size:1.12rem;gap:14px;min-height:50px}
-.k-tick span::before{content:"";width:22px;height:22px;flex:none;border:2px solid var(--ink);border-radius:5px;background:#fff}
-.k-tick input:checked+span::before{background:var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M4 9.5l3.2 3.2L14 5.5' fill='none' stroke='%23fff' stroke-width='2.6'/%3E%3C/svg%3E") center/18px no-repeat}
-.k-tick input:focus-visible+span{outline-color:var(--ink)}
-main>section.k-shelf:not(#x){padding:clamp(120px,12vw,168px) 0 112px;background:#fff}.k-shelf h2{color:var(--ink);font-weight:800;margin-bottom:56px}
-.k-shelf ul{list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));row-gap:48px}
-.k-shelf li{text-align:center}.k-shelf svg{width:min(250px,92%);display:block;margin:0 auto}.k-shelf .f path{stroke:#fff;stroke-width:3;paint-order:stroke}.k-shelf h3{border-top:12px solid var(--ink);padding:18px 8px 0;font-size:1.3rem;color:var(--text)}.k-shelf p{color:var(--muted);padding:4px 10px 0}
-.k-shelf .a{fill:var(--mark)}.k-shelf .b{fill:var(--ink)}.k-shelf .w{fill:#fff}
-@media(max-width:900px){.k-counter{grid-template-columns:minmax(0,1fr);padding-top:28px}.k-hero .k-copy{padding:12px 0 8px}.k-hero h1{font-size:max(2.9rem,calc(var(--hs)*1.6))}.k-slip{padding:30px 22px 22px}.k-shelf ul{grid-template-columns:1fr 1fr}}
-""",
-}
+.o-bunting{height:52px;background:none}.o-bunting::after{background:linear-gradient(90deg,var(--ink) 50%,var(--pop) 0) 0 0/96px 100%;-webkit-mask:conic-gradient(from -30deg at 50% 100%,#000 60deg,transparent 0) 0 0/48px 46px repeat-x;mask:conic-gradient(from -30deg at 50% 100%,#000 60deg,transparent 0) 0 0/48px 46px repeat-x}
+.on-white+.o-awning,.on-white+.o-bunting,.k-hero+.o-awning,.k-hero+.o-bunting{background:#fff}
+.s-ask>.k-hero h1{font-size:clamp(1.7rem,calc(2.5vw*var(--ks)),calc(2.3rem*var(--ks)));max-width:26ch;color:#fff}.s-ask>.k-hero .k-lede{margin:12px 0 48px;font-size:1.08rem}.s-ask>.k-hero legend{font-size:clamp(2.6rem,calc(6.4vw*var(--ks)),calc(6rem*var(--ks)));color:var(--mark)}
+.s-stage .k-hero{padding:88px 0 72px}.s-stage h1{max-width:16ch}.s-stage .actions{justify-content:center}
+.k-rail{display:grid;grid-template-columns:minmax(330px,31vw) minmax(0,1fr)}.k-stick{position:sticky;top:0;min-height:100vh;padding:36px 32px;display:flex;flex-direction:column;justify-content:center}.k-stick .brand{color:#fff;font-size:1.5rem;margin-bottom:auto}.k-stick .actions{margin-bottom:auto}.k-stick .logo{align-self:flex-start;background:#fff;padding:12px 16px;border-radius:var(--kr);max-height:92px;margin-bottom:auto}.top .logo{max-height:56px}
+.k-stick .k-orn{margin:28px -32px 32px}.k-rail h1{font-size:clamp(2.4rem,calc(3.9vw*var(--ks)*var(--fit)),calc(4rem*var(--ks)))}.k-page>.k-img{height:clamp(320px,46vw,640px)}.k-page>.k-sec{padding:72px clamp(24px,5vw,72px)}.k-page .one .k-fields{max-width:560px}
+.k-pin{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(340px,.8fr);gap:clamp(32px,6vw,80px);align-items:start;padding-top:56px}.k-pin .k-copy{padding:16px 0 72px;align-self:start}
+.s-poster h1{font-size:clamp(3rem,calc(10.6vw*var(--ks)*var(--fit)*.95),calc(9rem*var(--ks)));line-height:.9;max-width:none;text-shadow:.035em .035em 0 var(--mark),.065em .065em 0 #fff}
+.k-slip{position:relative;padding:36px 32px 28px;margin-bottom:-72px;box-shadow:0 18px 40px -18px rgba(0,0,0,.4)}.k-slip::before{content:"";position:absolute;left:0;right:0;top:-9px;height:10px;background:radial-gradient(circle at 8px 0,transparent 6px,#fff 6.5px) 0 0/16px 10px}
+.k-slip legend{font-size:calc(2rem*var(--ks));margin-bottom:10px}.k-slip .k-left{margin-bottom:26px}.s-poster .k-hero+.k-sec{padding-top:168px}
+.k-mosaic{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px;padding:0 14px 14px;background:#fff}.k-mosaic>*{border-radius:var(--kr);overflow:hidden}.m-copy{grid-column:span 7;padding:clamp(32px,5vw,72px);min-height:440px;display:flex;flex-direction:column;justify-content:flex-end}
+.k-mosaic>.k-img:nth-child(2){grid-column:span 5;height:clamp(300px,44vw,560px)}.m-list{grid-column:span 4;padding:clamp(28px,3.4vw,48px)}.k-mosaic>.k-img:nth-child(4){grid-column:span 8;height:clamp(260px,32vw,420px)}.m-copy:has(+.m-list){grid-column:span 8}.m-list:last-child{grid-column:span 12}.m-copy:has(+.m-list)+.m-list{grid-column:span 4}
+.k-index>.wrap{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,.7fr);gap:56px;padding:72px 0 88px;align-items:center}.k-index .k-copy{padding:0}.k-index .k-list{grid-column:1/-1;border-top:2px solid var(--mark);padding-top:26px}.s-index h1{font-size:clamp(2.2rem,calc(4vw*var(--ks)*var(--fit)),calc(3.9rem*var(--ks)))}.k-index .wrap>.k-img{aspect-ratio:4/3;border-radius:var(--kr)}
+.k-over{padding-bottom:88px;background:#fff}.k-over>.k-img{height:min(78vh,700px)}.k-sign{position:relative;width:min(660px,100% - 40px);margin:-240px 0 0 max(20px,calc((100vw - 1180px)/2));padding:clamp(28px,4vw,52px);border-radius:var(--kr)}.k-sign h1{font-size:clamp(2.4rem,calc(4.6vw*var(--ks)*var(--fit)),calc(4.4rem*var(--ks)))}.s-over .k-sec{padding-top:24px}
+.k-extra>section{background:#fff;padding:clamp(56px,7vw,96px) 0}.k-extra>.moment{background:var(--ink2)}
+@media(min-width:901px){body:has(.k-rail) header.top{display:none}}
+@media(max-width:900px){.top .wrap{gap:16px;padding:14px 0}.top .logo{max-width:44vw;max-height:52px;object-fit:contain;object-position:left}.top .btn{min-height:44px;padding:8px 14px;font-size:.95rem;white-space:nowrap}.half,.k-rail,.k-pin,.k-index>.wrap,.k-form.two{grid-template-columns:minmax(0,1fr)}.two>*,.two>.k-left{grid-column:1;grid-row:auto}.two .k-left{margin-bottom:32px}.k-form.two{grid-template-rows:none}
+.half>.k-img{min-height:0;height:auto;aspect-ratio:1}.half>.k-stock{aspect-ratio:auto}.k-hero.half>.k-img{order:-1}.k .half>.k-copy,.k .half>.k-img+div{padding:44px 20px 52px}.two .k-fields,.on-ink .one .k-fields{padding:24px 20px}
+.k-stick{position:static;min-height:0;padding:12px 20px 44px}.k-stick .brand,.k-stick .logo{display:none}.k-stick .k-orn{margin:0 -20px 28px}.k-page>.k-sec{padding:52px 20px}.k-pin{padding-top:28px}.k-pin .k-copy{padding:8px 0}.k-slip{padding:30px 22px 22px}.s-poster h1{font-size:max(2.7rem,calc(17vw*var(--ks)*var(--fit)*.95))}
+.k-mosaic>*,.k-mosaic>.k-img:nth-child(n),.m-copy:has(+.m-list),.m-list:last-child{grid-column:1/-1!important}.m-copy{min-height:0}.k-sign{margin:-72px auto 0}.k-over{padding-bottom:56px}.k-over>.k-img{height:58vh}.k-index>.wrap{gap:32px;padding:44px 0 56px}.t-box .k-ticks{grid-template-columns:1fr 1fr}.t-box span{min-height:72px;padding:12px 14px}.l-cols.drawn ul{grid-template-columns:1fr 1fr}}
+""".replace("TEMPLE", _TEMPLE).replace("WAVE", _WAVE).replace("COLOUR", "%23fff")

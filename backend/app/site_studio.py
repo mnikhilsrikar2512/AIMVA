@@ -344,10 +344,23 @@ def _readable_ink(colour: str) -> str:
     return colour
 
 
-def _accent(ink: str, mark: str, own: str) -> str:
-    """The accent, or the trade's own when it can't be told from the main colour (a logo with one colour): its button vanished."""
+def _accent(ink: str, mark: str, own: str, text: str) -> str:
+    """The accent, lightened in its own hue until it shows on the main colour (3:1) and carries button text (4.5:1).
+    A logo with one colour has no second one, so the trade's own accent stands in."""
+    import colorsys
+
     from .design_intel import HEX, contrast
-    return own if HEX.match(mark or "") and contrast(ink, mark) < 2 and contrast(ink, own) >= 2 else mark
+    if not HEX.match(mark or ""):
+        return own
+    hls = lambda c: colorsys.rgb_to_hls(*(int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)))  # noqa: E731
+    gap = abs(hls(ink)[0] - hls(mark)[0])
+    if contrast(ink, mark) < 2 and (min(gap, 1 - gap) < 0.07 or hls(mark)[2] < 0.25):
+        mark = own
+    h, light, sat = hls(mark)
+    while light < 0.95 and (contrast(ink, mark) < 3 or max(contrast(mark, text), contrast(mark, "#ffffff")) < 4.5):
+        light += 0.02
+        mark = "#" + "".join(f"{round(min(1, x) * 255):02x}" for x in colorsys.hls_to_rgb(h, min(1, light), sat))
+    return mark
 
 
 def _on(bg: str, dark: str) -> str:
@@ -361,17 +374,23 @@ def _on(bg: str, dark: str) -> str:
 def _sign(p: dict) -> str:
     """Large lettering on the accent colour: the main colour when it reads there (3:1), else plain dark or white."""
     from .design_intel import HEX, contrast
-    return p["ink"] if HEX.match(p["ink"]) and HEX.match(p["mark"]) and contrast(p["ink"], p["mark"]) >= 4.5 else p["on_mark"]
+    return p["ink"] if HEX.match(p["ink"]) and HEX.match(p["mark"]) and contrast(p["ink"], p["mark"]) >= 3 else p["on_mark"]
 
 
 def render(b, slug: str, copy: dict, media: dict, preset: str, form_script: str, tracking: str, labels: dict,
            lang: str = "en", shape: str = "") -> str:
     p = PRESETS.get(preset, PRESETS["general"])
     if getattr(b, "palette", "auto") == "brand":
-        ink = _readable_ink(b.primary)
-        p = {**p, "ink": ink, "mark": _accent(ink, b.accent, p["mark"]), "ink2": f"color-mix(in srgb,{ink} 62%,#000)",
+        main, second_colour = b.primary, b.accent
+        if _on(main, "") != "#ffffff" and _on(second_colour, "") == "#ffffff":
+            main, second_colour = second_colour, main  # a yellow and maroon logo: the maroon carries the text, the yellow stays yellow
+        ink = _readable_ink(main)
+        p = {**p, "ink": ink, "mark": _accent(ink, second_colour, p["mark"], p["text"]), "ink2": f"color-mix(in srgb,{ink} 62%,#000)",
              "paper": f"color-mix(in srgb,{ink} 4%,#fff)"}
-    p = {**p, "on_mark": _on(p["mark"], p["text"])}
+    from . import site_craft
+    drawn = site_craft.fits(b, preset, lang)  # a page drawn for this kind of shop
+    p = {**p, **(site_craft.fonts(b, preset) if drawn else {}), "on_mark": _on(p["mark"], p["text"])}
+    brand = f'<img class="logo" src="{E(media["logo"])}" alt="{E(b.business)}">' if media.get("logo") else f'<p class="brand">{E(b.business)}</p>'
     c = {**default_copy(b), **{k: v for k, v in copy.items() if v}}
     wa = re.sub(r"\D", "", b.whatsapp)
     second = (f'<a class="btn ghost" href="tel:{E(b.phone)}">Call {E(b.phone)}</a>' if b.shows_phone
@@ -482,13 +501,12 @@ def render(b, slug: str, copy: dict, media: dict, preset: str, form_script: str,
     parts = {"hero": hero, "moment": moment, "features": features, "gallery": gallery, "quotes": quotes, "prices": prices,
              "steps": steps, "faq": faq, "band": band, "book": book}
     from .design_intel import FIELD_LINE
-    from . import site_craft
     main, craft_css, top = "".join(parts[k] for k in layout["order"]), "", b.cta
-    if site_craft.fits(b, preset, lang):  # a page drawn for this kind of shop
+    if drawn:
         main, craft_css = site_craft.render(b, preset, c, media, _fields(b, labels), second, moment + quotes + prices + faq,
-                                            bool(copy.get("subheadline") or b.subheadline))
+                                            bool(copy.get("subheadline") or b.subheadline), brand)
         top = site_craft.top_label(b, preset)
-        craft_css = f":root{{--kd:{p['display']},Georgia,serif;--onmark:{p['on_mark']};--sign:{_sign(p)}}}" + craft_css
+        craft_css = f":root{{--kd:{p['display']},Georgia,serif;--kb:{p['body']};--onmark:{p['on_mark']};--sign:{_sign(p)}}}" + craft_css
     tex = TEXTURES[p["texture"]]
     css = f""":root{{--paper:{p['paper']};--ink:{p['ink']};--ink2:{p['ink2']};--mark:{p['mark']};--pop:{p['pop']};--text:{p['text']};
 --muted:{p['muted']};--card:{p['card']};--r:{p['radius']};--line:color-mix(in srgb,var(--ink) 9%,transparent);--p:var(--ink);--a:var(--mark)}}
@@ -636,5 +654,5 @@ footer{{background:var(--ink2);color:rgba(255,255,255,.75);border:0}}footer .bra
 <meta name="aimva:layout" content="studio"><meta name="aimva:preset" content="{preset}">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family={p['fonts']}&display=swap" rel="stylesheet">{tracking}
 <style>{css}{craft_css}</style></head><body class="s-{preset}">
-<header class="top"><div class="wrap">{f'<img class="logo" src="{E(media["logo"])}" alt="{E(b.business)}">' if media.get("logo") else f'<p class="brand">{E(b.business)}</p>'}<a class="btn ghost" href="#contact">{E(top)}</a></div></header>
+<header class="top"><div class="wrap">{brand}<a class="btn ghost" href="#contact">{E(top)}</a></div></header>
 <main>{main}</main>{footer}{form_script}</body></html>"""

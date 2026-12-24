@@ -3,6 +3,7 @@
 import pytest
 
 from app import plain_words as P
+from app import site_craft as C
 from app import site_studio as ST
 from app.routers import sites as S
 from app.site_looks import FIT, _CARDS
@@ -63,7 +64,7 @@ def test_a_finish_never_styles_the_row_around_the_cards():
 
 
 def crafted(trade, **kw):
-    b = S.Brief(**{"business": "Test shop", "trade": trade, "drawn": True, "features": ["Rice and dal", "Oils"], **kw})
+    b = S.Brief(**{"business": "Test shop", "trade": trade, "drawn": C.schemes(trade, True)[0], "features": ["Rice and dal", "Oils"], **kw})
     return ST.render(b, "v", {}, {"hero": "", "gallery": []}, trade, "", "", S.FIELD_LABELS)
 
 
@@ -90,18 +91,54 @@ def test_the_problems_offered_match_what_is_repaired():
 
 
 def test_other_languages_keep_the_usual_page():
-    b = S.Brief(business="Test", trade="shop", features=["A"], drawn=True)
+    b = S.Brief(business="Test", trade="shop", features=["A"], drawn="shop:poster/0/0")
     assert "k-hero" not in ST.render(b, "v", {}, {}, "shop", "", "", S.FIELD_LABELS, "te").split("<body")[1]
 
 
 def test_logo_colours_stay_usable():
-    assert ST._accent("#d91e18", "#d91e18", "#FFC83D") == "#FFC83D" and ST._accent("#0b4d78", "#f7a823", "#FFC83D") == "#f7a823"
+    assert ST._accent("#0b4d78", "#f7a823", "#FFC83D", "#111111") == "#f7a823"
     r, g, b = (int(ST._readable_ink("#f6d8e0")[i:i + 2], 16) for i in (1, 3, 5))
     assert r - g > 80  # a pale pink goes to a real pink, not grey-brown
 
 
 def test_only_new_sites_get_a_drawn_page_and_edits_keep_it(auth_client):
     s = sign_up(auth_client, "sarees shop wholesale and retail", "Lakshmi And Sons")
-    assert s["brief"]["drawn"] is True and "k-hero" in s["html"] and s["brief"]["finish"] == "clean"
+    assert s["brief"]["drawn"].startswith("fashion:") and "k-hero" in s["html"] and s["brief"]["finish"] == "clean"
     old = S.Brief(business="Lakshmi", trade="fashion", features=["Silk sarees"], studio_shape="portrait/cards/0")
     assert "k-hero" not in ST.render(old, "v", {}, {}, "fashion", "", "", S.FIELD_LABELS).split("<body")[1]
+    from app.design_intel import contrast
+    for ink, mark in (("#d91e18", "#d91e18"), ("#1565c0", "#f16d00"), ("#2e7d32", "#da1961"), ("#111827", "#1f2937")):
+        a = ST._accent(ink, mark, "#FFC83D", "#111111")
+        assert contrast(ink, a) >= 3 and max(contrast(a, "#111111"), contrast(a, "#ffffff")) >= 4.5
+    b = S.Brief(business="Test", palette="brand", primary="#f6c51b", accent="#7b1e1e", drawn="shop:poster/0/0", trade="shop", features=["A"])
+    assert "--ink:#7b1e1e" in ST.render(b, "v", {}, {}, "shop", "", "", S.FIELD_LABELS)  # yellow stays yellow, maroon carries the text
+
+
+@pytest.mark.parametrize("trade", list(C.TRADES))
+@pytest.mark.parametrize("photo", [True, False])
+def test_shops_of_one_trade_do_not_look_alike(trade, photo):
+    """Owner, 2026-12-24: "every 5 websites in 10 will look alike"."""
+    recent = []
+    for _ in range(40):
+        recent.insert(0, C.pick(trade, recent[:30], photo))
+    assert len(set(recent[-10:])) == 10
+    layouts = [r.split("/")[0] for r in recent]
+    n = len({x for x in layouts})
+    assert n == (8 if photo else 6) and all(len(set(layouts[i:i + n])) == n for i in range(len(layouts) - n))  # every layout before one repeats
+    for a, b in zip(recent, recent[1:]):
+        assert a.split("/")[1] != b.split("/")[1]  # neighbours never share the lettering
+
+
+@pytest.mark.parametrize("scheme", [s for t in C.TRADES for s in C.schemes(t, True)])
+def test_every_scheme_makes_a_whole_page(scheme):
+    trade = scheme.split(":")[0]
+    for hero, gallery in (("H.webp", ["1.webp"]), ("", [])):
+        b = S.Brief(business="Test", trade=trade, features=["Rice and dal", "Oils"], drawn=scheme)
+        html = ST.render(b, "v", {}, {"hero": hero, "gallery": gallery}, trade, "", "", S.FIELD_LABELS)
+        assert html.count("<h1") == 1 and html.count("<form") == 1 and html.count('id="contact"') == 1 and 'src=""' not in html
+
+
+def test_the_next_shop_and_the_owners_own_choice(auth_client):
+    a = sign_up(auth_client, "kirana shop home delivry free", "Sri Rama Stores")["brief"]["drawn"]
+    second = auth_client.post("/api/sites", json={"business": "Amma Kirana", "industry": "grocery", "offer": "Groceries", "features": ["Rice"]}).json()
+    assert a.startswith("shop:") and second["brief"]["drawn"].split("/")[0] != a.split("/")[0]

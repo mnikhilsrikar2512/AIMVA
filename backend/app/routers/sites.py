@@ -150,7 +150,7 @@ class Brief(BaseModel):
     layout: Layout = "auto"  # auto: a layout this user hasn't used much, so every page looks different
     trade: str = Field("", max_length=20)  # the kind of business worked out at sign-up: picks the design, photos, finish and motion
     studio_shape: str = Field("", max_length=60)  # Studio design: hero/services/order picked for this page (app/site_studio.py)
-    drawn: bool = False  # made with its trade's own drawn page (app/site_craft.py); older pages keep the design they have
+    drawn: str = Field("", max_length=60)  # the drawn page picked for it (app/site_craft.py); older pages keep the design they have
     decor: Decor = "auto"
     look: Look = "modern"
     theme: Literal["light", "dark"] = "light"
@@ -1035,7 +1035,12 @@ def resolve_design(db: Session, user: User, b: Brief, playbook: str) -> None:
         briefs = [x or {} for x in db.scalars(select(Site.brief).where(Site.user_id == user.id).order_by(Site.id.desc()).limit(6))]
         # pages made before shapes were saved had their trade's own shape
         recent = [x.get("studio_shape") or ST.shape_of(ST.preset_for(x.get("industry", ""), x.get("business", ""))) for x in briefs]
-        b.drawn = not any(x.get("drawn") for x in briefs)  # an owner's next page gets a different design
+        from .. import site_craft
+        from ..site_stock import default_media
+        trade = ST.preset_of(b)
+        if site_craft.can(trade, LANG_CODES.get(b.language.lower(), "en")):
+            recent = db.scalars(select(Site.brief["drawn"].as_string()).where(Site.brief["drawn"].as_string().like(f"{trade}:%")).order_by(Site.id.desc()).limit(30)).all()
+            b.drawn = site_craft.pick(trade, recent, bool(b.hero_image or default_media(b.industry, b.business, "", b.offer, trade)["hero"]))
         b.studio_shape = ST.pick_shape(ST.preset_of(b), recent, seed=user.id if b.trade else 0)  # sign-up: two shops of one trade start different
 
 
@@ -1140,7 +1145,7 @@ def pick_finish(db: Session, user: User, b: "Brief") -> None:
     kind = kind if kind in site_looks.FIT else "default"
     if site_looks.clean(b.finish) and (b.finish_by == "owner" or b.finish_kind):
         b.finish = site_looks.clean(b.finish)
-    elif b.layout in ("studio", "auto") and site_craft.fits(b.model_copy(update={"drawn": b.drawn or not b.studio_shape}), site_studio.preset_of(b), LANG_CODES.get(b.language.lower(), "en")):
+    elif b.layout in ("studio", "auto") and (b.drawn or not b.studio_shape) and site_craft.can(site_studio.preset_of(b), LANG_CODES.get(b.language.lower(), "en")):
         b.finish, b.finish_by = "clean", "auto"  # drawn as a whole: a glossy or glass finish on top would undo it
     else:
         b.finish, b.finish_by = site_looks.pick(db, kind), "auto"

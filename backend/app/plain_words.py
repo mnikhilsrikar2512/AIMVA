@@ -17,10 +17,10 @@ COLOURS = {"shop": ["#a81d17", "#ffcf2e"], "beauty": ["#9d2463", "#f2b8a0"], "fo
            "education": ["#1f2e78", "#ffd84d"], "clinic": ["#0f6f68", "#f4a65d"], "fitness": ["#1b1f2a", "#ff5a36"],
            "repairs": ["#123fa8", "#ff7a1a"], "realestate": ["#1f4d3a", "#d9a441"], "other": ["#1e3a8a", "#f59e0b"]}
 # Other pairs for the same trade: with only one, every salon that signs up would be the same pink.
-COLOURS_MORE = {"shop": [["#14602f", "#ffd43b"], ["#173f8f", "#ffc928"]], "beauty": [["#1f3b2d", "#e6c3b8"], ["#5b2a6e", "#f0c27b"]], "food": [["#2f5d2a", "#ffc83d"], ["#9a3412", "#fcd34d"]],
-                "bakery": [["#5a3a2e", "#f6c89f"], ["#2f6b62", "#f9c6cf"]], "fashion": [["#0b4d78", "#f7a823"], ["#0f5a3c", "#f2b632"]],
+COLOURS_MORE = {"shop": [["#14602f", "#ffd43b"], ["#173f8f", "#ff9d2e"], ["#7a1f5c", "#ffb8c9"], ["#0e4f52", "#ff7f5c"], ["#1b1b1f", "#ff5a4f"], ["#0a4aa8", "#8fe0f5"]], "beauty": [["#1f3b2d", "#e6c3b8"], ["#5b2a6e", "#f0c27b"]], "food": [["#2f5d2a", "#ffc83d"], ["#9a3412", "#fcd34d"]],
+                "bakery": [["#5a3a2e", "#f6c89f"], ["#2f6b62", "#f9c6cf"]], "fashion": [["#0b4d78", "#f7a823"], ["#0f5a3c", "#f4a7b9"], ["#4b1d6b", "#ff9b54"], ["#1c1c20", "#e8b7a0"], ["#7d1128", "#9fd3c7"], ["#12355b", "#e85d75"]],
                 "education": [["#0f5257", "#ffb703"], ["#5a2a83", "#ffd166"]], "clinic": [["#1d4e89", "#7fd1c7"], ["#3b6e4f", "#f2c14e"]],
-                "fitness": [["#14213d", "#fca311"], ["#0b3954", "#ff6b35"]], "repairs": [["#0a5a6b", "#ffb020"], ["#22307a", "#ff5c39"]],
+                "fitness": [["#14213d", "#fca311"], ["#0b3954", "#ff6b35"]], "repairs": [["#0a5a6b", "#ffb020"], ["#22307a", "#ff5c39"], ["#1e5631", "#ffd23f"], ["#1d1f24", "#45c4f0"], ["#8c1c13", "#f7c59f"], ["#0d3b66", "#f4d35e"]],
                 "realestate": [["#14213d", "#c9a24a"], ["#5a3825", "#e0b074"]], "other": [["#0f766e", "#fbbf24"], ["#7c2d12", "#fdba74"]]}
 
 
