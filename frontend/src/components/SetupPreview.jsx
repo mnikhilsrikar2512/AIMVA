@@ -24,7 +24,7 @@ function Part({ title, note, children, action }) {
 }
 
 /** Their page, live, drawn at desktop width and scaled to fit. */
-function Website({ siteId, busy }) {
+function Website({ siteId, busy, version }) {
   const box = useRef(null);
   const [scale, setScale] = useState(0.4);
   useEffect(() => {
@@ -35,7 +35,7 @@ function Website({ siteId, busy }) {
   return (
     <div ref={box} className="relative aspect-[16/10] overflow-hidden rounded-xl bg-surface-2 ring-1 ring-line">
       {siteId && !busy ? (
-        <iframe title="Your website" src={`/api/sites/${siteId}/preview`} sandbox="allow-scripts" tabIndex={-1} inert="" aria-hidden="true"
+        <iframe key={version} title="Your website" src={`/api/sites/${siteId}/preview`} sandbox="allow-scripts" tabIndex={-1} inert="" aria-hidden="true"
           style={{ transform: `scale(${scale})` }} className="pointer-events-none h-[800px] w-[1280px] origin-top-left border-0 bg-white" />
       ) : <p className="grid size-full place-items-center text-sm text-muted" role="status">Making your website…</p>}
     </div>
@@ -120,7 +120,7 @@ export function SetupPreview({ busy, details, t }) {
         form.append("kind", "image");
         await api("/api/brand/assets", { method: "POST", form });
       }
-      setP(await post("/api/start/preview"));
+      setP({ ...(await post("/api/start/preview")), version: Date.now() });  // the website shows the photos too
     } catch (e) { toast.error(e.message); }
     setAdding(false);
   };
@@ -129,7 +129,7 @@ export function SetupPreview({ busy, details, t }) {
     <>
       {(p.sample_photos || p.no_photos) && !busy && (
         <div className="mt-6 flex flex-wrap items-center gap-3 rounded-xl bg-surface-2 px-4 py-3">
-          <p className="min-w-0 flex-1 text-sm text-ink">{p.sample_photos ? "The photos are samples. Your own photos bring more customers." : "Add up to 3 photos of your work. We'll put them on your posts and ad."}</p>
+          <p className="min-w-0 flex-1 text-sm text-ink">{p.sample_photos ? "The photos are samples. Your own photos bring more customers." : "Add up to 3 photos of your work. We'll put them on your website, posts and ad."}</p>
           <Button size="sm" busy={adding} onClick={() => picker.current?.click()}><ImagePlus className="size-4" /> {p.sample_photos ? "Use my photos" : "Add photos"}</Button>
           <input ref={picker} type="file" hidden multiple accept="image/png,image/jpeg,image/webp" aria-label="Use my photos"
             onChange={(e) => { const picked = [...e.target.files]; e.target.value = ""; if (picked.length) addPhotos(picked); }} />
@@ -137,7 +137,7 @@ export function SetupPreview({ busy, details, t }) {
       )}
       <div className="mt-8 grid items-start gap-x-8 gap-y-10 lg:grid-cols-2">
         <div className="grid min-w-0 gap-y-10">
-        <Part title="Your website"><Website siteId={p.site_id} busy={busy} /></Part>
+        <Part title="Your website"><Website siteId={p.site_id} busy={busy} version={p.version} /></Part>
         <Part title="Your Instagram profile"
           note={`Instagram doesn't let apps change a profile, so copy these across yourself.${p.has_instagram ? "" : ` “${p.handle}” is only a suggestion and may be taken.`}`}
           action={p.bio && <button type="button" className="btn-subtle btn-sm" onClick={copyBio}><Copy className="size-4" /> Copy bio</button>}>

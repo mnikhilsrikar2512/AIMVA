@@ -231,3 +231,31 @@ def test_layouts_learnt_from_real_sites(structure):
     assert f"s-{structure}" in html and html.count('id="contact"') == 1 and html.count("<h1") == 1 and "Idli" in html
     assert (html.count('data-pick="') == 2) == (structure in ("doors", "counter"))  # a service there goes straight into the message
     assert "s-split" in page(features=[]) if structure in ("doors", "counter") else f"s-{structure}" in page(features=[])
+
+
+def test_photos_added_at_the_end_of_sign_up_reach_the_website(auth_client):
+    """2026-12-24: they reached the posts and the ad only."""
+    from .test_providers import png_bytes
+    s = sign_up(auth_client, "sofa repair and new covers", "Ravi Sofa Works")
+    page = lambda: auth_client.get(f"/api/sites/{s['id']}").json()  # noqa: E731
+    add = lambda c: auth_client.post("/api/brand/assets", files={"file": ("p.png", png_bytes(c, (900, 700)), "image/png")}, data={"kind": "image"})  # noqa: E731
+    assert not s["brief"]["hero_image"]
+    for c in ((200, 50, 50), (50, 90, 200)):
+        assert add(c).status_code == 200
+    auth_client.post("/api/start/preview")
+    now = page()
+    assert now["brief"]["hero_image"].startswith("brand:") and len(now["brief"]["gallery"]) == 1
+    assert now["html"].count("data:image") > s["html"].count("data:image")
+    auth_client.post("/api/start/preview")
+    assert page()["html"] == now["html"]  # once is enough
+
+
+def test_photos_never_replace_a_page_the_owner_changed(auth_client):
+    from .test_providers import png_bytes
+    s = sign_up(auth_client, "sofa repair and new covers", "Ravi Sofa Works")
+    mine = s["html"].replace("</body>", "<p>My own words</p></body>")
+    assert auth_client.patch(f"/api/sites/{s['id']}", json={"html": mine}).status_code == 200
+    auth_client.post("/api/brand/assets", files={"file": ("p.png", png_bytes(), "image/png")}, data={"kind": "image"})
+    auth_client.post("/api/start/preview")
+    now = auth_client.get(f"/api/sites/{s['id']}").json()
+    assert "My own words" in now["html"] and not now["brief"]["hero_image"]

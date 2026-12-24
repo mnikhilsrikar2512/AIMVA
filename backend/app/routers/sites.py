@@ -1757,6 +1757,28 @@ def regenerate(site_id: int, b: Brief, req: Request, user: User = Depends(curren
     return {**site_out(s, True), "generator": source, "auto_fixed": fixed, "page_score": page_score}
 
 
+def show_owner_photos(db: Session, user: User, s: Site) -> bool:
+    """Photos added at the end of sign-up go on the page made a moment ago. A page that already shows the owner's own
+    photos, or that anyone has changed since, is left alone."""
+    b = Brief(**(s.brief or {}))
+    versions = list(db.scalars(select(SiteVersion).where(SiteVersion.site_id == s.id).order_by(SiteVersion.number.desc())))
+    if b.hero_image or b.gallery or s.pages or any(v.by_id or v.note.startswith("Edited") for v in versions) or (versions and versions[0].html != s.html):
+        return False
+    photos = [f"brand:{i}" for i in db.scalars(select(BrandAsset.id).where(BrandAsset.user_id == user.id, BrandAsset.kind == "image")
+                                               .order_by(BrandAsset.id.desc()).limit(9))]
+    if not photos:
+        return False
+    b.hero_image, b.gallery = photos[0], photos[1:]
+    if b.gallery and "gallery" not in b.sections:
+        b.sections = [*b.sections, "gallery"]
+    html, source = _generate(db, user, b, s.slug)
+    s.html, _, _ = _auto_fix(db, user, html, b, source)
+    s.brief = b.model_dump()
+    add_version(db, s, "Added your photos", source)
+    db.commit()
+    return True
+
+
 def _page_now(s: Site, slug: str) -> Optional[str]:
     """The page's html as it is now: the main page for "", an extra page by slug (None once that page is deleted)."""
     if not slug:
