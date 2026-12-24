@@ -203,3 +203,20 @@ def test_questions_and_photos_follow_what_the_business_does():
     assert lead("fitness", "Shanti Yoga", ["Beginner yoga"]) == ["2"]
     assert lead("clinic", "Asha Clinic", ["Fever"]) == ["2"]  # no dentist's chair for a general doctor
     assert lead("clinic", "Asha Dental", ["Braces"])[0] == "0"
+
+
+def test_property_pages_never_show_a_sample_building(auth_client):
+    from app.site_stock import default_media, sample_names
+    assert default_media("real estate", "Sri Homes", trade="realestate")["hero"] == "" and sample_names("realestate", "real estate", "flats") == []
+    s = sign_up(auth_client, "flats and plots selling shamshabad", "Sri Homes")
+    main = s["html"].split("<body")[1]
+    assert s["brief"]["drawn"].startswith("realestate:") and "data:image/webp" not in main and "<svg viewBox" in main
+    assert C._drawing("Plots", "realestate") != C._drawing("Flats", "realestate")
+
+
+def test_ask_us_steps_aside_and_stays_in_the_footer():
+    from types import SimpleNamespace
+
+    from app.site_talk import button_html
+    html = button_html(SimpleNamespace(slug="a-shop"))
+    assert 'id="am-ask"' in html and "am-ask-foot" in html and "visibility" in html

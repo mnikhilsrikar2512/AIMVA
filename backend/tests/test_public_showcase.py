@@ -1,7 +1,12 @@
 """The landing page's showcase: real published sites only, public, and opt-in in production."""
 from app.config import settings
 
-from .test_sites_leads import make_site
+from .test_sites_leads import make_site as _make_site
+
+
+def make_site(c, **over):
+    """A clinic, whose page has sample photos: a property page has none until its owner adds some, and isn't shown."""
+    return _make_site(c, **{"business": "City Dental", "page_type": "lead_gen", "industry": "dental clinic", "offer": "Dental check-ups", **over})
 
 
 def _publish(c, s):

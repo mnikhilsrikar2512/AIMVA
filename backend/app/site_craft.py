@@ -123,11 +123,24 @@ _DRAW = {  # simple drawings of what is on the shelf, in the page's own colours
 }
 _SHELF = [("sack", r"rice|dal|atta|flour|grain|pulse|sugar"), ("bottle", r"oil|juice|drink|milk|ghee|shampoo"),
           ("packet", r"snack|biscuit|chip|noodle|tea|coffee|masala|spice"), ("soap", r"soap|household|clean|detergent|toilet")]
+_DRAW |= {  # homes and land, drawn so nobody takes them for a photo of something on sale
+    "house": '<path class="b" d="M20 54h80v56H20z"/><path class="a" d="M8 58L60 14l52 44z"/><path class="w" d="M50 76h20v34H50zM28 70h14v14H28zM78 70h14v14H78z"/>',
+    "tower": '<path class="b" d="M28 14h64v96H28z"/><path class="a" d="M22 8h76v10H22z"/><path class="w" d="M36 28h12v12H36zM54 28h12v12H54zM72 28h12v12H72zM36 48h12v12H36zM54 48h12v12H54zM72 48h12v12H72zM36 68h12v12H36zM54 68h12v12H54zM72 68h12v12H72zM52 90h16v20H52z"/>',
+    "villa": '<path class="b" d="M10 62h100v48H10zM40 34h60v30H40z"/><path class="a" d="M4 56h36v9H4zM32 26h76v10H32z"/><path class="w" d="M18 74h26v36H18zM54 74h44v18H54zM50 42h16v14H50zM76 42h16v14H76z"/>',
+    "plot": '<path class="b" d="M38 52h130l28 56H8z"/><path class="w" d="M52 62h104l16 36H34zM56 66l-15 28h124l-13-28z" fill-rule="evenodd"/><path class="a" d="M42 22h6v36h-6zM158 22h6v36h-6zM10 66h7v40h-7zM187 66h7v40h-7zM78 26h44v22H78zM97 48h6v32h-6z"/>',
+    "pin": '<path class="b" d="M20 92c30-16 60 14 90-2s46-10 70 0v18H20z"/><path class="a" d="M100 4c-20 0-34 14-34 33 0 24 34 57 34 57s34-33 34-57c0-19-14-33-34-33z"/><circle class="w" cx="100" cy="37" r="13"/>',
+    "key": '<path class="a" d="M62 28a28 28 0 1026 40h36v18h16V68h14v14h16V54H88a28 28 0 00-26-26z"/><circle class="w" cx="58" cy="56" r="10"/>',
+}
+_HOMES = [("tower", r"flat|apartment|bhk|tower"), ("villa", r"villa|duplex|bungalow"), ("plot", r"plot|land|acre|farm|layout"), ("pin", r"visit|location|site"), ("house", r"house|home|independent")]
+_WIDE = {"plot", "pin", "key"}  # drawn once, across the whole space
+_DRAWN = {"shop", "realestate"}  # trades with drawings of what they sell
 
 
-def _drawing(name: str) -> str:
-    kind = next((k for k, pat in _SHELF if re.search(pat, name, re.I)), "jar")
+def _drawing(name: str, trade: str = "shop") -> str:
+    kind = next((k for k, pat in (_HOMES if trade == "realestate" else _SHELF) if re.search(pat, name, re.I)), "key" if trade == "realestate" else "jar")
     d = _DRAW[kind]  # three together, so the shelf looks stocked
+    if kind in _WIDE:
+        return f'<svg viewBox="0 0 200 110" preserveAspectRatio="xMidYMax meet" aria-hidden="true">{d}</svg>'
     return (f'<svg viewBox="0 0 200 110" preserveAspectRatio="xMidYMax meet" aria-hidden="true"><g transform="translate(-4 27.5) scale(.75)">{d}</g>'
             f'<g transform="translate(114 27.5) scale(.75)">{d}</g><g class="front" transform="translate(40 0)">{d}</g></svg>')
 
@@ -188,8 +201,8 @@ def render(b, preset: str, c: dict, media: dict, fields: str, second: str, extra
         """The i-th photo; with none, the shelf is drawn instead (or nothing is shown)."""
         if i < len(pics):
             return f'<img class="k-img" src="{E(pics[i])}" alt="{E(b.business)}" {extra or 'loading="lazy"'} decoding="async">'
-        if preset == "shop" and not pics and feats:
-            return f'<div class="k-img k-stock on-white" aria-hidden="true">{"".join(_drawing(f) for f in (feats * 2)[i * 2:i * 2 + 2])}</div>'
+        if preset in _DRAWN and not pics and feats:
+            return f'<div class="k-img k-stock on-white" aria-hidden="true">{"".join(_drawing(f, preset) for f in (feats * 2)[i * 2:i * 2 + 2])}</div>'
         return ""
 
     first = 'fetchpriority="high"'
@@ -217,8 +230,8 @@ def render(b, preset: str, c: dict, media: dict, fields: str, second: str, extra
     def book(ground: str, kind: str = "two") -> str:
         return f'<section class="k-sec {ground}" id="contact" data-aimva-section="form"><div class="wrap">{form(kind)}</div></section>'
 
-    draw = preset == "shop" and (bool(pics) or structure not in ("split", "mosaic", "rail"))
-    names = "".join(f'<li>{_drawing(f) if draw else ""}<h3>{E(f)}</h3>{f"<p>{E(texts[f])}</p>" if texts[f] else ""}</li>' for f in feats)
+    draw = preset in _DRAWN and (bool(pics) or structure not in ("split", "mosaic", "rail"))
+    names = "".join(f'<li>{_drawing(f, preset) if draw else ""}<h3>{E(f)}</h3>{f"<p>{E(texts[f])}</p>" if texts[f] else ""}</li>' for f in feats)
 
     def offer(kind: str) -> str:
         return f'<div class="k-list l-{kind}{" drawn" if draw else ""}"><h2>{E(t["offer"])}</h2><ul>{names}</ul></div>' if feats else ""
