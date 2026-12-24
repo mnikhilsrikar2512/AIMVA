@@ -308,7 +308,8 @@ def run(db: Session, job_row: AgentJob) -> None:
             brief["trade"] = design
             if not (body.motion or typed):  # nobody asked for a motion style: the one that suits this business
                 photos = (len(_gallery(body)) or len(default_media(facts.get("industry", ""), facts["business"], "", facts.get("offer", ""), design)["gallery"])) + 1  # with the main photo
-                brief["motion"] = ST.motion_for(design, user.id, photos)
+                from .. import site_craft
+                brief["motion"] = "calm" if design in site_craft.TRADES else ST.motion_for(design, user.id, photos)  # a drawn page has one movement of its own
         plain = (user.onboarding_answers or {}).get("profile") or {}
         if not facts.get("headline") and plain.get("plain") and plain.get("offer") == facts.get("offer"):
             brief["headline"] = facts["offer"].rstrip(".")  # the clean line whole, not cut at its first comma ("Fresh idli")

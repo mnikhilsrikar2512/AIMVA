@@ -33,7 +33,7 @@ def test_sign_up_uses_the_trades_design(auth_client, idea, trade):
     assert s["brief"]["trade"] == trade and s["brief"]["layout"] == "studio"
     assert ST.PRESETS[trade]["display"].strip("'") in s["html"]
     assert s["brief"]["studio_shape"].split("/")[0] != "sheet"  # the plain form-first page every one of these used to get
-    assert s["brief"]["motion"] in ST.MOTION.get(trade, ("calm",))
+    assert s["brief"]["motion"] == ("calm" if trade in C.TRADES else s["brief"]["motion"]) and s["brief"]["motion"] in (*ST.MOTION.get(trade, ()), "calm")
 
 
 def test_the_headline_is_the_whole_clean_line(auth_client):
@@ -142,3 +142,9 @@ def test_the_next_shop_and_the_owners_own_choice(auth_client):
     a = sign_up(auth_client, "kirana shop home delivry free", "Sri Rama Stores")["brief"]["drawn"]
     second = auth_client.post("/api/sites", json={"business": "Amma Kirana", "industry": "grocery", "offer": "Groceries", "features": ["Rice"]}).json()
     assert a.startswith("shop:") and second["brief"]["drawn"].split("/")[0] != a.split("/")[0]
+
+
+def test_a_page_has_its_own_movement_unless_the_owner_asked_for_a_style():
+    page = lambda motion: ST.render(S.Brief(business="Test", trade="shop", features=["Rice"], drawn="shop:poster/0/0", motion=motion),  # noqa: E731
+                                    "v", {}, {}, "shop", "", "", S.FIELD_LABELS)
+    assert 's-poster own"' in page("calm") and 's-poster"' in page("flip")
