@@ -25,8 +25,8 @@ def _uri(name: str) -> str:
     return "data:image/webp;base64," + base64.b64encode(f.read_bytes()).decode() if f.is_file() else ""
 
 
-def default_media(industry: str = "", business: str = "", page_type: str = "", about: str = "") -> dict:
-    s = stock_set(industry, business, page_type)
+def default_media(industry: str = "", business: str = "", page_type: str = "", about: str = "", trade: str = "") -> dict:
+    s = trade if (STOCK / f"{trade}-hero.webp").is_file() else stock_set(industry, business, page_type)
     if s == "general":  # "Laxmi & Sons" says nothing: what they sell does
         s = preset_for(about)
     if not (STOCK / f"{s}-hero.webp").is_file():  # no photos for this trade: none beats a stranger's shop

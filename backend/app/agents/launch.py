@@ -111,6 +111,10 @@ def _facts(db: Session, user: User, body: LaunchIn, job: Job) -> dict:
     known = (user.onboarding_answers or {}).get("profile") or {}
     if known.get("services"):  # the owner ticked these themselves
         facts["features"] = known["services"][:6]
+    if known.get("plain") and known.get("offer"):  # the clean line alone: services and area have their own places on the page
+        facts["offer"] = known["offer"]
+        if facts.get("about") == body.description:
+            facts.pop("about")
     # The description often starts with the name ("SmileCare Dental, Kondapur…"): better than failing the launch.
     facts.setdefault("business", user.company or (short_name(body.description) if body.description else ""))
     if not facts.get("industry") and user.industry:
@@ -254,10 +258,11 @@ def _voice(db: Session, user: User, playbook: str, business: str = "") -> Option
 def run(db: Session, job_row: AgentJob) -> None:
     """Runs in the background after POST /api/agents/launch; progress is pushed live to the user's open tabs."""
     from ..routers import sites
-    from .fixer import fix_html, remaining
+    from .fixer import remaining
     user = db.get(User, job_row.user_id)
     body = LaunchIn(**job_row.input)
     from ..site_motion import clean as clean_motion, split_slash
+    from ..site_stock import default_media
     body.description, typed = split_slash(body.description)
     motion = clean_motion(body.motion or typed)
     job = Job(db, user.id, "launch", job_row.title, job=job_row)
@@ -298,7 +303,16 @@ def run(db: Session, job_row: AgentJob) -> None:
             script = next((x for x in map(script_of, str(facts.get("offer") or "").split()) if x), "")
             button, form = CONTACT.get(script, (BUTTON.get(trade, "Book now"), "Send us a message"))
             brief.update(cta=button, form_title=form)
-        if not facts.get("headline") and name != facts["business"] and not name.endswith("…"):
+            from .. import site_studio as ST
+            design = trade if trade in ST.PRESETS else ST.preset_for("", f"{(user.onboarding_answers['profile']).get('offer') or ''} {facts['business']}")
+            brief["trade"] = design
+            if not (body.motion or typed):  # nobody asked for a motion style: the one that suits this business
+                photos = (len(_gallery(body)) or len(default_media(facts.get("industry", ""), facts["business"], "", facts.get("offer", ""), design)["gallery"])) + 1  # with the main photo
+                brief["motion"] = ST.motion_for(design, user.id, photos)
+        plain = (user.onboarding_answers or {}).get("profile") or {}
+        if not facts.get("headline") and plain.get("plain") and plain.get("offer") == facts.get("offer"):
+            brief["headline"] = facts["offer"].rstrip(".")  # the clean line whole, not cut at its first comma ("Fresh idli")
+        elif not facts.get("headline") and name != facts["business"] and not name.endswith("…"):
             brief["headline"] = name  # the project / product name reads better than "Business: whole description"
         from ..brand import primary_logo
         brief["include_logo"] = bool(primary_logo(db, user.id))
@@ -315,9 +329,7 @@ def run(db: Session, job_row: AgentJob) -> None:
         slug = sites._slugify(b.business)
         sites.pick_finish(db, user, b)
         html, source = sites._generate(db, user, b, slug)
-        fixes = []
-        if setting(db, user.id, "page_fixer").enabled:
-            html, fixes = fix_html(html, b.model_dump())
+        html, fixes, _ = sites._auto_fix(db, user, html, b, source)  # the same scored check a page made in Websites gets
         site = Site(user_id=user.id, name=b.business, slug=slug, brief=b.model_dump(), html=html, product_id=product.id)
         db.add(site)
         db.flush()

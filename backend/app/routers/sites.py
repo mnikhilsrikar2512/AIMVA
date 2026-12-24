@@ -148,6 +148,7 @@ class Brief(BaseModel):
     finish_by: Literal["auto", "owner"] = "auto"  # an owner's own pick is never re-picked
     finish_kind: str = Field("", max_length=30)  # the kind of business the finish was counted under (for which finishes convert)
     layout: Layout = "auto"  # auto: a layout this user hasn't used much, so every page looks different
+    trade: str = Field("", max_length=20)  # the kind of business worked out at sign-up: picks the design, photos, finish and motion
     studio_shape: str = Field("", max_length=60)  # Studio design: hero/services/order picked for this page (app/site_studio.py)
     decor: Decor = "auto"
     look: Look = "modern"
@@ -380,7 +381,7 @@ def _media(db: Session, user_id: int, b: Brief) -> dict:
                 b.sections = [*b.sections, "gallery"]
     if b.stock_images and not b.hero_image and not b.gallery:  # no photos of their own: AIMVA's default photos for the trade
         from ..site_stock import default_media
-        stock = default_media(b.industry, b.business, b.page_type, f"{b.offer} {b.audience}")
+        stock = default_media(b.industry, b.business, b.page_type, f"{b.offer} {b.audience}", b.trade)
         if stock["hero"]:
             if "gallery" not in b.sections:
                 b.sections = [*b.sections, "gallery"]
@@ -872,7 +873,7 @@ def build_html(b: Brief, slug: str, write=None, media: Optional[dict] = None, re
     media = media or {"hero": "", "gallery": [], "logo": ""}
     if b.layout == "studio":
         from .. import site_studio as ST
-        preset = ST.preset_for(b.industry, b.business)
+        preset = ST.preset_of(b)
         if not [f for f in b.features if f.strip()]:  # nothing given: the trade's claim-free defaults, as on other layouts
             b = b.model_copy(update={"features": PLAYBOOKS.get(playbook, PLAYBOOKS["other"])["safe_features"][:4]})
         copy = ST.parse_copy(write(ST.copy_prompt(b, playbook_ai_rules(playbook), reference, preset), max_tokens=2000) or "", b) \
@@ -1033,7 +1034,7 @@ def resolve_design(db: Session, user: User, b: Brief, playbook: str) -> None:
         briefs = [x or {} for x in db.scalars(select(Site.brief).where(Site.user_id == user.id).order_by(Site.id.desc()).limit(6))]
         # pages made before shapes were saved had their trade's own shape
         recent = [x.get("studio_shape") or ST.shape_of(ST.preset_for(x.get("industry", ""), x.get("business", ""))) for x in briefs]
-        b.studio_shape = ST.pick_shape(ST.preset_for(b.industry, b.business), recent)
+        b.studio_shape = ST.pick_shape(ST.preset_of(b), recent, seed=user.id if b.trade else 0)  # sign-up: two shops of one trade start different
 
 
 def _generate(db: Session, user: User, b: Brief, slug: str) -> tuple:
@@ -1132,7 +1133,8 @@ def create_site(b: Brief, req: Request, user: User = Depends(current_user), db: 
 
 def pick_finish(db: Session, user: User, b: "Brief") -> None:
     """Fill in the page finish: the owner's pick stays; otherwise the backend picks one (app/site_looks.py pick())."""
-    kind = match_playbook(b.industry, user.industry)
+    from ..site_studio import LOOK_KIND
+    kind = LOOK_KIND.get(b.trade, b.trade) if b.trade else match_playbook(b.industry, user.industry)
     kind = kind if kind in site_looks.FIT else "default"
     if site_looks.clean(b.finish) and (b.finish_by == "owner" or b.finish_kind):
         b.finish = site_looks.clean(b.finish)
