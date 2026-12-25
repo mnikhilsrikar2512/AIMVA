@@ -2,7 +2,8 @@
 
 Owner (2026-11-30): "they should be able to give what kind they need like animation, cinematic etc with a / before
 them". One list serves both: `kinds` says where a look makes sense (a timelapse is a video thing). The words added
-to the prompt are written for any engine and never name an artist, studio or film. Old ids stay so saved settings
+to the prompt are written for any engine and never name an artist, studio or film. They name what a viewer would see (light
+rays through haze, a contact shadow) and not what 3D software calls it. Old ids stay so saved settings
 and the admin's Advanced menu keep working. Add a look by adding a row.
 """
 from typing import Optional
@@ -12,9 +13,9 @@ _ROWS = [
     ("photographic", "Realistic photo", "Looks like a real camera shot",
      "realistic professional photograph, natural light, true-to-life colours, sharp focus", ("image", "video")),
     ("cinematic", "Cinematic", "Movie look, dramatic light",
-     "cinematic film still, dramatic lighting, rich colour grade, shallow depth of field, subtle film grain", ("image", "video")),
+     "cinematic film still, one strong light from the side or behind with visible rays through light haze, bright edge light on the subject, rich colour grade, soft highlights, shallow depth of field, subtle film grain", ("image", "video")),
     ("animation", "3D animation", "Bright, rounded animated-film look",
-     "3D animated feature film style, soft rounded shapes, expressive characters, warm colourful lighting", ("image", "video")),
+     "3D animated feature film style, soft rounded shapes, expressive characters, warm colourful lighting, light glowing softly through skin and leaves, soft contact shadows", ("image", "video")),
     ("anime", "Anime", "Japanese anime, clean lines",
      "Japanese anime style, clean line art, cel shading, vivid colours", ("image", "video")),
     ("cartoon", "Cartoon", "Fun, simple 2D cartoon",
@@ -22,7 +23,7 @@ _ROWS = [
     ("illustration", "Illustration", "Clean digital drawing",
      "clean modern digital illustration, vibrant colours, crisp shapes", ("image", "video")),
     ("3d_render", "3D render", "Smooth studio 3D",
-     "polished 3D render, soft studio lighting, smooth materials, gentle shadows", ("image", "video")),
+     "polished 3D render, large soft studio light, materials that differ clearly (matte clay, satin plastic, clear glass, brushed metal), soft dark contact shadows where things touch, a faint reflection on the floor, a thin bright edge light", ("image", "video")),
     ("watercolor", "Watercolour", "Soft hand-painted look",
      "delicate watercolour painting on textured paper, soft washes and bleeding edges", ("image", "video")),
     ("sketch", "Pencil sketch", "Hand-drawn in pencil",
@@ -42,13 +43,13 @@ _ROWS = [
     ("toy_bricks", "Toy bricks", "Built from plastic toy bricks",
      "everything built from generic interlocking plastic toy bricks, studs visible, glossy plastic, miniature toy world, no brand logos", ("image", "video")),
     ("minimal_product", "Product shot", "Clean studio product photo",
-     "minimal commercial product photography, seamless background, soft even light, gentle shadow", ("image", "video")),
+     "minimal commercial product photography, seamless background, soft even light, a small dark contact shadow under the product and a gentle wide one, fine surface texture visible", ("image", "video")),
     ("vintage", "Vintage", "Warm, faded retro film",
      "vintage 1970s film look, warm faded colours, soft grain, slight vignette", ("image", "video")),
     ("bw", "Black & white", "Timeless monochrome",
      "black and white, high contrast, rich tones", ("image", "video")),
     ("neon", "Neon", "Glowing lights, night mood",
-     "neon glow, dark background, vivid pink and cyan light, futuristic night mood", ("image", "video")),
+     "neon glow that spills onto nearby surfaces, wet ground with coloured reflections, light haze, dark background, vivid pink and cyan light, futuristic night mood", ("image", "video")),
     ("slow_motion", "Slow motion", "Smooth, slowed-down action",
      "smooth slow motion, high frame rate, every movement graceful and clear", ("video",)),
     ("timelapse", "Timelapse", "Time speeds past",

@@ -41,6 +41,16 @@ export function SiteFrame({ site, play = false, className = "", pageWidth = 0 })
   }, [play, ready]);
   const pageW = pageWidth || (size.w > 420 ? DESK_W : PHONE_W); // wide boxes show the desktop layout
   const k = size.w ? size.w / pageW : 0;
+  if (site.shots) { // a built-in sample: a photograph of the whole page that scrolls to its end
+    const [src, tall] = pageW > PHONE_W ? site.shots.wide : site.shots.phone;
+    const travel = Math.max(0, size.w * tall - size.h), secs = Math.min(16, 3 + travel / 90);
+    return (
+      <span ref={box} className={`relative block overflow-hidden bg-white ${className}`}>
+        <img src={src} alt="" loading="lazy" decoding="async" className="absolute inset-x-0 top-0 w-full"
+          style={{ aspectRatio: 1 / tall, transform: `translateY(${play ? -travel : 0}px)`, transition: `transform ${play ? secs : 0.8}s cubic-bezier(0.45,0,0.25,1) ${play ? "0.8s" : "0s"}` }} />
+      </span>
+    );
+  }
   return (
     <span ref={box} className={`${/\babsolute\b/.test(className) ? "" : "relative "}block overflow-hidden bg-white ${className}`}>
       {k > 0 && (

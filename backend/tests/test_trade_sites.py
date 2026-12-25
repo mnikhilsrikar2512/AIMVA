@@ -73,7 +73,7 @@ def crafted(trade, **kw):
 @pytest.mark.parametrize("trade", list(C.TRADES))
 def test_a_drawn_page_asks_the_shops_own_question_once(trade):
     html = crafted(trade)
-    assert html.count("<form") == 1 and html.count('id="contact"') == 1 and html.count("k-tick\"") >= 2
+    assert html.count("<form") == 1 and html.count('id="contact"') == 1 and html.count('k-tick"') + html.count('class="k-qty"') >= 2
     assert "How it works" not in html and 'class="ic"' not in html  # no filler steps, no stand-in icons
 
 
@@ -259,3 +259,32 @@ def test_photos_never_replace_a_page_the_owner_changed(auth_client):
     auth_client.post("/api/start/preview")
     now = auth_client.get(f"/api/sites/{s['id']}").json()
     assert "My own words" in now["html"] and not now["brief"]["hero_image"]
+
+
+def test_what_the_owner_told_us_is_on_the_page_and_nothing_else_is():
+    kw = {"sections": ["features", "about"], "about": "We cook at home. Open 7 am to 9 pm. We pack for offices.", "price_from": "₹62 lakh", "approvals": "RERA P024", "address": "Main Road, Kompally"}
+    html = crafted("food", **kw).split("<body")[1]
+    assert "<h2>We cook at home</h2><p>We pack for offices.</p>" in html and "<dt>Timings</dt><dd>Open 7 am to 9 pm.</dd>" in html
+    assert "From ₹62 lakh" in html and "RERA P024" in html and "query=Test%20shop%2C%20Main%20Road" in html
+    assert "k-facts" not in crafted("food", address="Main Road").split("<body")[1] and "k-facts" not in crafted("food", **{**kw, "sections": ["features"], "price_from": "", "approvals": ""}).split("<body")[1]
+    assert "<script>x" not in crafted("food", **{**kw, "about": "<script>x</script>", "approvals": "<script>x"})
+
+
+def test_a_button_nobody_chose_becomes_the_trades_own():
+    assert "Get a free quote" not in crafted("fashion").split("<body")[1] and "Book a fitting" in crafted("fashion", cta="Book a fitting")
+
+
+@pytest.mark.parametrize("trade", list(C.TRADES))
+def test_each_trade_asks_one_more_thing_that_is_not_a_form_field(trade):
+    html = crafted(trade)
+    assert html.count("<fieldset class=\"k-when\"") == 1 and 'name="k-when" form="k-none"' in html
+    assert ('class="k-qty"' in html) == (trade == "food") and ('class="k-much"' in html) == (trade == "shop")
+
+
+def test_a_photo_stands_only_with_the_service_it_shows():
+    from app.site_stock import default_media
+    b = S.Brief(business="Annapurna Tiffins", trade="food", features=["Lemon rice", "Filter coffee"], drawn="food:cover/0/0", offer="idli dosa")
+    m = default_media("food", b.business, "", b.offer, "food")
+    rows = ST.render(b, "v", {}, m, "food", "", "", S.FIELD_LABELS).split('id="offer"')[1].split("</ul>")[0]
+    assert rows.count("<img") == 1 and rows.index("<img") > rows.index("Lemon rice")
+    assert "<img" not in ST.render(b, "v", {}, {"hero": "own1.webp", "gallery": ["own2.webp", "own3.webp"]}, "food", "", "", S.FIELD_LABELS).split('id="offer"')[1].split("</ul>")[0]
