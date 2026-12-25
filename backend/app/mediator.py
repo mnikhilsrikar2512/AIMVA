@@ -4,9 +4,9 @@
 2. Guard: stop requests that ad platforms reject or that would mislead customers, before any credits are spent.
 3. Enrich: add what we know (brand kit is applied by the callers; extra context comes from registered enrichers,
    e.g. the competitor-ads phase plugs in with `register_enricher`).
-4. Check the result: text results are checked and quietly redone once when they break the rules (`checked`).
-   Pages keep their own audit and auto-fix loop (quality.audit_page, page_score.improve); pictures and videos are
-   not re-checked here, because a vision check would cost a second paid run.
+4. Check the result: ads are drafted, criticised and fixed in app/think.py, which uses `problems` below. Pages keep their own audit and auto-fix loop
+   (quality.audit_page, page_score.improve). New pictures get one cheap look (google_media.check_picture); videos are not
+   re-checked, because redoing one costs a second paid clip.
 """
 import logging
 import re
@@ -103,18 +103,6 @@ def problems(text: str) -> List[str]:
     found = [m.group(0) for m in RISKY_RE.finditer(text)]
     found += [m.group(0) for m in (p.search(text) for p, _ in BLOCK) if m]
     return list(dict.fromkeys(found))
-
-
-def checked(make: Callable[[str], object], text_of: Callable[[object], str]):
-    """make(note) -> result. Redo once, quietly, with a note when the first result breaks the rules; keep the cleaner one."""
-    first = make("")
-    bad = problems(text_of(first)) if first else []
-    if not bad:
-        return first
-    second = make("Don't use these phrases or any like them: " + ", ".join(f"“{b}”" for b in bad[:5]) + ".")
-    if second and len(problems(text_of(second))) < len(bad):
-        return second
-    return first
 
 
 from . import house_rules  # noqa: E402,F401 - registers the house rules for every generation (app/house_rules.py)

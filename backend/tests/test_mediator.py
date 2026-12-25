@@ -38,17 +38,6 @@ def test_enrichers_feed_extra_context_and_failures_are_skipped():
         mediator.ENRICHERS[:] = [f for f in mediator.ENRICHERS if f not in (good, bad)]
 
 
-def test_checked_redoes_once_quietly_and_keeps_the_cleaner_result():
-    notes = []
-
-    def make(note):
-        notes.append(note)
-        return "Risk-free results, guaranteed returns" if not note else "Tasty food, fast delivery"
-    assert mediator.checked(make, str) == "Tasty food, fast delivery"
-    assert len(notes) == 2 and "Risk-free" in notes[1]
-    assert mediator.checked(lambda n: "Fresh bread daily", str) == "Fresh bread daily"
-
-
 def test_house_rules_reach_every_generation_kind():
     from app import house_rules
     for kind in ("image", "video", "copy"):

@@ -26,6 +26,7 @@ Settings (backend/.env):
   GOOGLE_IMAGE_MODEL     default gemini-nano-banana-2.1 (with a reference picture, and for edits)
   GOOGLE_IMAGE_BACKUP_MODEL default gemini-3.1-flash-lite-image - tried once when the main image model fails
   GOOGLE_VIDEO_MODEL     default gemini-omni-1.2-flash (gemini-omni-* uses the Interactions API; veo-* still works)
+  PICTURE_SELF_CHECK     true (default) / false - look at each new picture and redraw one plainly faulty one per request
   GOOGLE_VIDEO_RESOLUTION default 720p (cheapest)
 """
 import base64
@@ -216,6 +217,29 @@ def check_edit(k: str, before_png: bytes, after_png: bytes, ask: str) -> dict:
         return {"ok": bool(got.get("ok", True)), "fix": str(got.get("fix") or "")[:300]}
     except Exception:  # noqa: BLE001
         log.warning("edit check failed; showing the edit", exc_info=True)
+        return {"ok": True, "fix": ""}
+
+
+def check_picture(k: str, picture: bytes, ask: str) -> dict:
+    """Look at a new picture before the owner does: {"ok": bool, "fix": "what to get right"}. The same cheap call as
+    check_edit; any failure counts as ok. PICTURE_SELF_CHECK=false switches it off."""
+    if _env("PICTURE_SELF_CHECK", "true").lower() == "false":
+        return {"ok": True, "fix": ""}
+    import json as _json
+    model = _env("GEMINI_MODEL", "gemini-3.5-flash")
+    q = ("This picture was made for a small business's ad. The owner asked for: \"" + ask[:600] + "\". Answer ONLY JSON: "
+         "{\"ok\": true|false, \"fix\": \"one short instruction for the next attempt, saying what should be seen, or empty\"}. "
+         "ok is false only for a fault a customer would notice at once: the main thing asked for is missing or is something "
+         "else; broken hands, faces, limbs or objects; stray or garbled writing, a watermark or a made-up logo; a frame, "
+         "blank panel or collage nobody asked for. Taste, mood and small details are fine: say ok.")
+    parts = [{"text": q}, {"inlineData": {"mimeType": _mime(picture), "data": base64.b64encode(picture).decode()}}]
+    try:
+        data = _post(f"models/{model}:generateContent", k, {"contents": [{"role": "user", "parts": parts}],
+                     "generationConfig": {"responseMimeType": "application/json", "temperature": 0}}, timeout=30)
+        got = _json.loads("".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"]))
+        return {"ok": bool(got.get("ok", True)), "fix": str(got.get("fix") or "")[:300]}
+    except Exception:  # noqa: BLE001
+        log.warning("picture check failed; showing the picture", exc_info=True)
         return {"ok": True, "fix": ""}
 
 
