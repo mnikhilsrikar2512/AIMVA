@@ -1,10 +1,10 @@
 // /start (design.md 6.1), the sign-up checklist (owner, 2026-12-21): You, Business, Brand.
-// Business opens with what the owner already has, yes or no. What they give is read on screen, one box at a time, and
+// Business opens with what the owner already has, yes or no. What they give is read on screen, in one box, and
 // nothing is made from it before they say it is right (owner, 2026-12-26). With nothing to read, they tell us the idea.
 // Business is the idea, at most two questions for what's missing and the customers' number; Brand is a yes/no on a logo
 // (yes: upload it and its colours start the kit; no: pick colours), then photos. The page is made after Brand, so it wears
 // them. Every part can be skipped and finished later from Home (?section=you|brand). One question per screen. Nothing on screen says what was understood or how; the reveal shows the result.
-// Motion means work: a box is scanned only while its own thing is being read, and stops when that answer comes.
+// Motion means work: the scan line crosses a thing only while it is being read, and stops when that answer comes.
 import { useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Check, X } from "lucide-react";
@@ -13,7 +13,7 @@ import { Logo } from "../components/Logo";
 import { Dropzone } from "../components/Dropzone";
 import { Pill, Services, Swatches, YesNo, capFirst } from "../components/SetupFields";
 import { SetupPreview } from "../components/SetupPreview";
-import { Found, HaveList, ScanBoxes, factsOf, useScan } from "../components/SignupScan";
+import { Found, HaveList, ScanBox, factsOf, useScan } from "../components/SignupScan";
 import { Button, Field, cx } from "../components/ui";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "../components/shadcn/sheet";
 import { api, del, get, patch, post, put } from "../lib/api";
@@ -602,7 +602,7 @@ function StartFlow() {
                 files={files} addFiles={addBrochures} removeFile={(id) => setFiles((x) => x.filter((f) => f.id !== id))} reading={reading} missing={missing} t={t} />}
               {at === "scan" && (
                 <div className="space-y-8">
-                  <ScanBoxes scan={scan} {...gave} t={t} />
+                  <ScanBox scan={scan} {...gave} t={t} />
                   {!scan.running && Object.keys(found).length > 0 && <Found facts={{ ...found, ...edits }} found={found} onChange={(k, v) => setEdits((e) => ({ ...e, [k]: v }))} draft={serviceDraft} t={t} />}
                   {error && <p role="alert" className="text-sm text-danger">{error}</p>}
                 </div>

@@ -1,5 +1,5 @@
-// Sign-up's "what do you already have?" and the scan that follows (owner, 2026-12-26). Each box is scanned only while its
-// own thing is really being read, one after the other, and then shows what was in it. Nothing here is a made-up progress.
+// Sign-up's "what do you already have?" and the scan that follows (owner, 2026-12-26). It is one box, scanned part by
+// part: the line crosses a part only while it is really being read, and then shows what was in it. Nothing here is a made-up progress.
 import { useEffect, useRef, useState } from "react";
 import { Check, FileText, Globe, RotateCcw, Share2, X } from "lucide-react";
 import { Dropzone } from "./Dropzone";
@@ -111,75 +111,71 @@ export function HaveList({ have, setHave, link, setLink, socials, setSocials, fi
 }
 
 const Line = ({ w }) => <span className="block h-2 rounded-full bg-line-strong" style={{ width: w }} />;
+const FADE = { animation: "fade 400ms ease-out" };
+const TINT = { done: "text-success", failed: "text-danger", reading: "text-brand", wait: "text-muted", saved: "text-muted" };
 
-function Box({ kind, wide, name, state, got, onAgain, t }) {
+/** One thing they gave, as a part of the one box. The scan line crosses only the part being read, so it travels down the box. */
+function Part({ kind, name, state, got, onAgain, t }) {
+  const site = kind === "website";
+  const Icon = site ? Globe : kind === "brochure" ? FileText : Share2;
   // Its facts are listed once, in the form below, where they can be put right.
-  const rows = (got?.links || []).map((l) => [l.label, l.url.replace(/^https?:\/\/(www\.)?/, "")]);
-  const Icon = kind === "website" ? Globe : kind === "brochure" ? FileText : Share2;
-  const social = kind in SOCIAL_NAME;
+  const links = (got?.links || []).map((l) => [l.label, l.url.replace(/^https?:\/\/(www\.)?/, "")]);
+  const counts = [got?.followers && `${t.scan.followers}: ${got.followers}`, got?.posts && `${t.scan.posts}: ${got.posts}`, got?.pictures > 0 && `${t.scan.photos}: ${got.pictures}`].filter(Boolean).join(" · ");
+  const words = { failed: got?.error, saved: t.scan.shut, done: [!site && kind !== "brochure" && got?.facts?.business, counts].filter(Boolean).join(" · ") }[state];
+  const picture = got?.cover || got?.logo;
   return (
-    <li className={cx("overflow-hidden rounded-2xl bg-surface ring-1 ring-line", wide && "sm:col-span-2")} aria-busy={state === "reading"}>
-      <div className="flex items-center gap-2 border-b border-line bg-surface-2 px-3 py-2 text-sm">
-        <Icon className="size-4 shrink-0 text-muted" aria-hidden />
-        <span className="min-w-0 flex-1 truncate text-ink">{name}</span>
-        <span role="status" className={cx("flex shrink-0 items-center gap-1 text-xs font-medium", { done: "text-success", failed: "text-danger", reading: "text-brand", wait: "text-muted", saved: "text-muted" }[state])}>
+    <li className={cx("relative overflow-hidden", state === "wait" && "opacity-60")} aria-busy={state === "reading"}>
+      <div className="flex items-center gap-3 px-4 py-3">
+        {!site && picture ? <img src={picture} alt="" className={cx("size-12 shrink-0 object-cover ring-1 ring-line", kind === "brochure" ? "rounded-lg" : "rounded-full")} style={FADE} />
+          : <span className={cx("grid shrink-0 place-items-center text-muted", site ? "size-5" : "size-12 rounded-full bg-surface-2")}><Icon className="size-5" aria-hidden /></span>}
+        <span className="min-w-0 flex-1 text-sm">
+          <span className="block truncate font-medium text-strong">{name}</span>
+          {words ? <span className="block text-ink" style={FADE}>{words}</span> : !site && state !== "done" && <span aria-hidden className="mt-1.5 block"><Line w="55%" /></span>}
+          {state === "failed" && <button type="button" className="btn-subtle btn-sm -ml-3 mt-1" onClick={onAgain}><RotateCcw className="size-4" /> {t.scan.again}</button>}
+        </span>
+        <span role="status" className={cx("flex shrink-0 items-center gap-1 text-xs font-medium", TINT[state])}>
           {state === "done" && <Check className="size-3.5" strokeWidth={3} aria-hidden />}{t.scan[state]}
         </span>
       </div>
-      {(state === "wait" || state === "reading" || got?.cover || got?.logo) && <div className={cx("relative overflow-hidden", social ? "h-32" : "h-44", state === "wait" && "opacity-50")}>
-        {got?.cover && social ? (
-          <span className="flex h-full items-center gap-4 px-5" style={{ animation: "fade 400ms ease-out" }}>
-            <img src={got.cover} alt="" className="size-20 shrink-0 rounded-full object-cover ring-1 ring-line" />
-            <span className="min-w-0"><span className="block truncate text-body-lg font-semibold text-strong">{got.facts.business}</span>
-              {got.followers && <span className="block text-sm text-ink">{t.scan.followers}: {got.followers}</span>}{got.posts && <span className="block text-sm text-ink">{t.scan.posts}: {got.posts}</span>}</span>
-          </span>
-        ) : got?.cover ? <img src={got.cover} alt="" className="h-full w-full object-cover object-[50%_25%]" style={{ animation: "fade 400ms ease-out" }} />
-          : got?.logo ? <span className="grid h-full place-items-center p-6" style={{ animation: "fade 400ms ease-out" }}><img src={got.logo} alt="" className="max-h-24 max-w-[70%] object-contain" /></span>
-          : <span aria-hidden className="block space-y-3 p-5"><Line w="45%" /><span className="block h-14 rounded-lg bg-surface-2" /><Line w="90%" /><Line w="75%" /><Line w="60%" /></span>}
-        {state === "reading" && (
-          <span aria-hidden className="absolute inset-x-0 -mt-10 h-10 border-b-2 border-brand bg-gradient-to-b from-transparent to-accent-soft" style={{ animation: "scan 1.8s ease-in-out infinite" }} />
-        )}
-      </div>}
-      {state === "saved" && <p className="px-4 py-3 text-sm text-ink">{t.scan.shut}</p>}
-      {state === "done" && social && !got.cover && <p className="px-4 py-3 text-sm text-ink"><span className="font-semibold text-strong">{got.facts.business}</span>{got.followers && ` · ${t.scan.followers}: ${got.followers}`}</p>}
-      {state === "failed" && (
-        <div className="space-y-2 border-t border-line px-4 py-3 text-sm">
-          <p className="text-ink">{got.error}</p>
-          <button type="button" className="btn-subtle btn-sm" onClick={onAgain}><RotateCcw className="size-4" /> {t.scan.again}</button>
+      {site && (picture || state === "wait" || state === "reading") && (
+        <div className="h-44 overflow-hidden border-t border-line">
+          {got?.cover ? <img src={got.cover} alt="" className="h-full w-full object-cover object-[50%_25%]" style={FADE} />
+            : got?.logo ? <span className="grid h-full place-items-center p-6" style={FADE}><img src={got.logo} alt="" className="max-h-24 max-w-[70%] object-contain" /></span>
+            : <span aria-hidden className="block space-y-3 p-5"><Line w="45%" /><span className="block h-14 rounded-lg bg-surface-2" /><Line w="90%" /><Line w="75%" /><Line w="60%" /></span>}
         </div>
       )}
-      {state === "done" && (rows.length > 0 || got.colors.length > 0 || got.pictures > 0 || got.gaps.length > 0) && (
-        <div className="border-t border-line px-4 py-3 text-sm">
-          <dl className="space-y-1.5">
-            {rows.map(([k, v], i) => (
-              <div key={k} className="flex gap-3" style={{ animation: `rise 300ms ease-out ${i * 90}ms both` }}>
-                <dt className="w-24 shrink-0 text-muted">{k}</dt><dd className="min-w-0 break-words text-ink">{v}</dd>
-              </div>
-            ))}
-          </dl>
-          {(got.colors.length > 0 || got.pictures > 0) && (
-            <p className="mt-2.5 flex items-center gap-3 text-muted">{got.colors.length > 0 && <Swatches colors={got.colors} />}{got.pictures > 0 && <span>{t.scan.photos}: {got.pictures}</span>}</p>
+      {site && state === "done" && (links.length > 0 || got.colors.length > 0 || got.gaps.length > 0) && (
+        <div className="space-y-3 border-t border-line px-4 py-3 text-sm">
+          {links.length > 0 && (
+            <dl className="space-y-1.5">
+              {links.map(([k, v]) => <div key={k} className="flex gap-3"><dt className="w-24 shrink-0 text-muted">{k}</dt><dd className="min-w-0 break-words text-ink">{v}</dd></div>)}
+            </dl>
           )}
+          {got.colors.length > 0 && <Swatches colors={got.colors} />}
           {got.gaps.length > 0 && (
-            <div className="mt-3 border-t border-line pt-3">
+            <div>
               <p className="font-medium text-warm">{t.scan.miss}</p>
               <ul className="mt-1 list-disc space-y-1 pl-4 text-ink">{got.gaps.slice(0, 3).map((g) => <li key={g.key}>{g.text}</li>)}</ul>
             </div>
           )}
         </div>
       )}
+      {state === "reading" && (
+        <span aria-hidden className="pointer-events-none absolute inset-x-0 -mt-10 h-10 border-b-2 border-brand bg-gradient-to-b from-transparent to-accent-soft mix-blend-multiply" style={{ animation: "scan 1.8s ease-in-out infinite" }} />
+      )}
     </li>
   );
 }
 
-export function ScanBoxes({ scan, link, socials, files, t }) {
-  const boxes = [link && ["website", link.replace(/^https?:\/\//, "")], ...Object.keys(socials).map((k) => [k, SOCIAL_NAME[k]]),
+/** Everything they gave, in one box (owner, 2026-12-26). */
+export function ScanBox({ scan, link, socials, files, t }) {
+  const parts = [link && ["website", link.replace(/^https?:\/\//, "")], ...Object.keys(socials).map((k) => [k, SOCIAL_NAME[k]]),
     files.length > 0 && ["brochure", files.map((f) => f.filename).join(", ")]].filter(Boolean);
   // "Saved" is not "Read": some sites show nothing to a visitor who isn't signed in, and the box says so.
   const stateOf = (k, r = scan.results[k]) => (scan.now === k ? "reading" : !r ? "wait" : r.error ? "failed" : r.read === false ? "saved" : "done");
   return (
-    <ul className={cx("grid items-start gap-4", boxes.length > 1 && "sm:grid-cols-2")}>
-      {boxes.map(([k, name]) => <Box key={k} kind={k} wide={k === "website" && boxes.length > 1} name={name} state={stateOf(k)} got={scan.now === k ? null : scan.results[k]} onAgain={() => scan.again(k)} t={t} />)}
+    <ul className="divide-y divide-line overflow-hidden rounded-2xl bg-surface ring-1 ring-line">
+      {parts.map(([k, name]) => <Part key={k} kind={k} name={name} state={stateOf(k)} got={scan.now === k ? null : scan.results[k]} onAgain={() => scan.again(k)} t={t} />)}
     </ul>
   );
 }
