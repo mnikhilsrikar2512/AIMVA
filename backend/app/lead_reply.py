@@ -232,14 +232,16 @@ def activity(db: Session, user_id: int, leads: list) -> dict:
                                   .group_by(Call.lead_id)).all():
             if at and (lid not in last_out or at > last_out[lid]):
                 last_out[lid] = at
+    from .lead_quality import looks_fake, owner_says
     out = {}
     for l in leads:
         i, o = last_in.get(l.id), last_out.get(l.id)
         since = None
-        if l.stage not in CLOSED and not l.opted_out_at:  # replied STOP: nobody should answer them
+        # Replied STOP, or the owner says they're fake: nobody should answer them.
+        if l.stage not in CLOSED and not l.opted_out_at and owner_says(l) != "fake":
             if i and (not o or o < i):
                 since = i
-            elif not i and not o and l.stage == "new":
+            elif not i and not o and l.stage == "new" and not looks_fake(l):
                 since = l.created_at
         out[l.id] = {"last_in_at": i.isoformat() if i else None, "last_out_at": o.isoformat() if o else None,
                      "waiting_since": since.isoformat() if since else None, "needs_reply": since is not None}

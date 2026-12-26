@@ -54,6 +54,9 @@
   /* Success: done, live, won, paid (5.7:1 on white, 5.1:1 on its soft tint). */
   --color-success: #067647;
   --color-success-soft: #e7f6ec;
+  /* Lead colours (with success and danger): dots and card edges only, never text; the word always sits beside them. */
+  --color-lead-yellow: #eab308;
+  --color-lead-orange: #ea580c;
   /* Errors and delete, always as text plus an icon (6.6:1). */
   --color-danger: #b42318;
 

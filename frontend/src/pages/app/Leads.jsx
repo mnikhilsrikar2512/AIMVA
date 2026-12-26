@@ -9,7 +9,8 @@ import { AgentSwitch } from "../../components/Agents";
 import { del, patch, post } from "../../lib/api";
 import { timeAgo, useAction, useApi } from "../../lib/hooks";
 import { SOURCE_TONE } from "./Dashboard";
-import LeadPanel from "../../components/LeadPanel";
+import LeadPanel, { LeadMark } from "../../components/LeadPanel";
+import { LEAD_TONE } from "../../lib/tone";
 import { DownloadMenu } from "../../components/DownloadMenu";
 import { useLeadEvents } from "../../lib/live";
 import { useAuth, useIsClient } from "../../lib/auth";
@@ -36,16 +37,7 @@ function WelcomeNote({ w }) {
   return <span className="font-semibold text-warm" title={w.note || "Open the lead to send it yourself"}>· Welcome not sent{w.note ? `: ${w.note}` : ""}</span>;
 }
 
-/** Real / Cold / Junk, from what WhatsApp did with the welcome. Nothing while it's too early to say. */
-const QUALITY = { real: ["Real", "text-brand"], cold: ["Cold", "text-muted"], junk: ["Junk", "text-danger"] };
-export function QualityTag({ q, className }) {
-  const g = q?.grade && QUALITY[q.grade];
-  if (!g) return null;
-  // Phones have no hover, so a junk lead says why right there ("This number can't be real"): it's left out of the counts.
-  return <span className={cx("text-xs font-medium", g[1], className)} title={q.why}>{g[0]}{q.grade === "junk" && q.why && <span className="font-normal sm:hidden">: {q.why}</span>}</span>;
-}
-
-/** Last night's summary ("Today ₹400 spent, 9 new leads: 6 real, 2 junk"), which the owner can hear aloud. */
+/** Last night's summary ("Today ₹400 spent, 9 new leads: 7 real, 2 fake"), which the owner can hear aloud. */
 function DaySummary() {
   const { data } = useApi("/api/leads/summary", { summary: null });
   const [playing, setPlaying] = useState(null);
@@ -141,12 +133,16 @@ export default function Leads() {
   useGoogleReturn(reloadInteg);
   const { data: leads, setData, loading, reload, error } = useApi(`/api/leads?q=${encodeURIComponent(q)}&source=${source}&stage=${stage}&sort=${sort}`, []);
   const waiting = leads.filter((l) => l.needs_reply).length;
-  const junk = leads.filter((l) => l.quality?.grade === "junk").length;
+  // Fake leads stay out of the list: one red number opens them (owner, 2026-12-26).
+  const [colour, setColour] = useState("");
+  const count = (c) => leads.filter((l) => l.quality?.colour === c).length;
+  const fakes = count("red");
+  const shown = leads.filter((l) => (colour ? l.quality?.colour === colour : l.quality?.colour !== "red"));
   // New on top, on its own (owner, 2026-12-07): waiting for an answer, or arrived in the last 24 hours. The rest is paged.
-  const isNew = (l) => l.needs_reply || (l.stage === "new" && Date.now() - new Date(l.created_at).getTime() < 86400000);
-  const newLeads = leads.filter(isNew);
-  const earlier = usePaged(leads.filter((l) => !isNew(l)), 25, `${q}|${source}|${stage}|${sort}`);
-  const earlierCount = leads.length - newLeads.length;
+  const isNew = (l) => colour !== "red" && (l.needs_reply || (l.stage === "new" && Date.now() - new Date(l.created_at).getTime() < 86400000));
+  const newLeads = shown.filter(isNew);
+  const earlier = usePaged(shown.filter((l) => !isNew(l)), 25, `${q}|${source}|${stage}|${sort}|${colour}`);
+  const earlierCount = shown.length - newLeads.length;
   // The people come first (owner, 2026-12-23): the auto-reply switch sits under the new leads, or on top when there are none.
   const autoReply = isClient ? null : (
     <AgentSwitch kind="concierge" title={tr("Reply to new leads for me")}
@@ -156,7 +152,8 @@ export default function Leads() {
   const rows = [
     ...(newLeads.length ? [{ head: `New · ${newLeads.length}`, sub: "Waiting for an answer, or arrived today" }, ...newLeads] : []),
     ...(switchInList && autoReply ? [{ head: "auto-reply", node: autoReply }] : []),
-    ...(earlierCount ? [{ head: newLeads.length ? `Earlier · ${earlierCount}` : `All leads · ${earlierCount}` }, ...earlier.items] : []),
+    ...(earlierCount ? [{ head: `${colour === "red" ? "Fake" : newLeads.length ? "Earlier" : colour ? LEAD_TONE[colour].word : "All leads"} · ${earlierCount}`,
+      sub: colour === "red" ? "Left out of your numbers. Is one of them real? Press Not fake." : undefined }, ...earlier.items] : []),
   ];
   const [adding, setAdding] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);  // phones: the filters fold behind one button
@@ -175,7 +172,7 @@ export default function Leads() {
   // J/K walk the list in the order it had when the panel opened, so replying (which re-sorts the list) doesn't skip anyone.
   const [navIds, setNavIds] = useState([]);
   const openLead = (id, reply = false, keepOrder = false) => {
-    if (!keepOrder) setNavIds(leads.map((l) => l.id));
+    if (!keepOrder) setNavIds(shown.map((l) => l.id));
     setParams((p) => { const n = new URLSearchParams(p); n.set("lead", id); reply ? n.set("reply", "1") : n.delete("reply"); return n; });
   };
   const closeLead = () => setParams((p) => { const n = new URLSearchParams(p); n.delete("lead"); n.delete("reply"); return n; });
@@ -187,6 +184,8 @@ export default function Leads() {
     toast(`${l.name || "Lead"} deleted.`, { duration: 5000, action: { label: "Undo", onClick: () => { undone = true; clearTimeout(t); reload(); } } });
   };
   const update = (id, body) => run(async () => { const l = await patch(`/api/leads/${id}`, body); setData((all) => all.map((x) => (x.id === id ? l : x))); });
+  const noWhatsApp = (l) => l.quality?.why === "Not on WhatsApp. Call them";  // the call button takes the lead instead
+  const notFake = (l) => l.quality?.colour === "red" && <Button variant="ghost" className="btn-sm whitespace-nowrap" disabled={busy} onClick={() => update(l.id, { fake: false })}>{tr("Not fake")}</Button>;
 
   return (
     <div>
@@ -201,7 +200,7 @@ export default function Leads() {
       <StoryLine module="leads" className="sm:-mt-6" />
       <DaySummary />
       {!isClient && <SheetsNudge user={user} google={integrations.find((i) => i.provider === "google")} leadCount={leads.length} />}
-      {!loading && !switchInList && autoReply && <div className="mb-6">{autoReply}</div>}
+      {!loading && !colour && !switchInList && autoReply && <div className="mb-6">{autoReply}</div>}
       {/* After Attio: one edge-to-edge table, no card around it; the row opens the drawer, which has its own URL. */}
       <div className="-mx-4 sm:-mx-6 lg:-mx-8">
         <div className="flex flex-wrap items-center gap-2 border-y border-line px-4 py-2 sm:px-6 lg:px-8">
@@ -236,6 +235,19 @@ export default function Leads() {
           </div>
           </div>
         </div>
+        {!loading && leads.length > 0 && (
+          <div role="group" aria-label={tr("How ready each lead is")} className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3 sm:px-6 lg:px-8">
+            {Object.entries(LEAD_TONE).filter(([c]) => c !== "red" || fakes || colour === "red").map(([c, t]) => (
+              <button key={c} type="button" aria-pressed={colour === c} onClick={() => setColour(colour === c ? "" : c)}
+                className={cx("flex min-h-10 items-center gap-2 rounded-lg border px-3 text-sm transition-colors", c === "red" && "sm:ml-auto",
+                  colour === c ? "border-strong bg-surface-2" : "border-line hover:border-line-strong")}>
+                <span aria-hidden className={cx("size-2.5 rounded-full", t.dot)} />
+                <span className="text-ink">{tr(t.word)}</span>
+                <span className={cx("font-semibold tabular-nums", c === "red" ? "text-danger" : "text-strong")}>{count(c)}</span>
+              </button>
+            ))}
+          </div>
+        )}
         {!loading && error && leads.length > 0 && <LoadErrorBar what="the latest leads" onRetry={reload} />}
         {loading ? <div className="px-4 sm:px-6 lg:px-8"><ListSkeleton /></div> : error && leads.length === 0 ? (
           <div className="px-4 sm:px-6 lg:px-8"><LoadError error={error} what="your leads" onRetry={reload} /></div>
@@ -248,13 +260,16 @@ export default function Leads() {
               action={<Link to="/app/pages" className="btn-primary">{tr("Make a page with a lead form")}</Link>}
               secondary={<Button variant="ghost" onClick={() => setAdding(true)}><Plus className="size-4" /> Add one yourself</Button>} />
           )
+        ) : shown.length === 0 ? (
+          <Empty filtered icon={Users} title={tr(colour ? "No leads here right now" : "Only fake leads so far")} text={tr(colour ? "Leads move between colours as they reply, book or go quiet." : "Press the red number to see them.")}
+            action={colour ? <Button variant="ghost" onClick={() => setColour("")}>{tr("Show all leads")}</Button> : undefined} />
         ) : (
           <>
             {view === "list" ? (
             <table className="w-full table-fixed text-sm">
               <thead className="hidden bg-surface-2 text-left text-xs font-medium text-muted md:table-header-group">
                 <tr className="h-8 border-b border-line">
-                  <th scope="col" className="w-[22%] pl-4 font-medium sm:pl-6 lg:pl-8">Name</th>
+                  <th scope="col" className="w-[30%] pl-4 font-medium sm:pl-6 lg:pl-8">Name</th>
                   <th scope="col" className="w-[11%] font-medium">{tr("Source")}</th>
                   <th scope="col" className="hidden w-[10%] font-medium lg:table-cell">{tr("Language")}</th>
                   <th scope="col" className="w-[13%] font-medium">{tr("Status")}</th>
@@ -274,19 +289,18 @@ export default function Leads() {
                   </tr>
                 ) : (
                   <tr key={l.id} onClick={() => openLead(l.id)}
-                    className={cx("group flex cursor-pointer flex-wrap items-center gap-x-2 border-b border-line px-4 py-2 hover:bg-surface-2/60 md:table-row md:h-10 md:p-0", openId === l.id && "bg-accent-soft/60 hover:bg-accent-soft/60", fresh.has(l.id) && "bg-accent-soft/40")}>
+                    className={cx("group flex cursor-pointer flex-wrap items-center gap-x-2 border-b border-line px-4 py-2 hover:bg-surface-2/60 md:table-row md:h-14 md:p-0", openId === l.id && "bg-accent-soft/60 hover:bg-accent-soft/60", fresh.has(l.id) && "bg-accent-soft/40")}>
                     <td className="min-w-0 flex-1 truncate md:pl-4 sm:md:pl-6 lg:pl-8">
                       <button type="button" className="max-w-full truncate text-left font-medium text-strong hover:underline" onClick={(e) => { e.stopPropagation(); openLead(l.id); }}>{l.name || l.email || l.phone || "—"}</button>
                       {l.needs_reply && <span className="ml-2 hidden text-xs font-medium text-warm md:inline" title="Nobody has answered them yet">{waited(l.waiting_since)}</span>}
                       {l.opted_out && <span className="ml-2 text-xs font-medium text-danger" title="They replied STOP: no WhatsApp or calls">{tr("Opted out")}</span>}
                       {l.is_test && <span className="ml-2 text-xs font-medium text-muted" title="Sent to check leads reach you. Not counted anywhere.">{tr("Test")}</span>}
-                      {!l.opted_out && <QualityTag q={l.quality} className="ml-2" />}
+                      <div className="flex"><LeadMark q={l.quality} /></div>
                     </td>
                     <td className="hidden truncate text-ink md:table-cell">{l.source}</td>
                     <td className="hidden truncate text-ink lg:table-cell">{l.language_name || (l.language === "en" ? "English" : "")}</td>
                     <td className="hidden truncate md:table-cell">
                       <span className={cx(l.stage === "won" ? "font-medium text-brand" : "text-ink")}>{STAGE_LABEL[l.stage] || l.stage}{l.stage === "won" && l.value ? ` · ₹${Number(l.value).toLocaleString("en-IN")}` : ""}</span>
-                      {l.score >= 70 && l.stage === "new" && <span className="ml-1.5 text-xs font-medium text-warm">hot</span>}
                     </td>
                     <td className="order-3 w-full truncate text-xs text-muted md:order-none md:w-auto md:text-sm md:text-ink">
                       <span className="md:hidden">{l.needs_reply ? <span className="font-medium text-warm">{waited(l.waiting_since)}</span> : STAGE_LABEL[l.stage] || l.stage} · {l.source} · </span>
@@ -297,12 +311,13 @@ export default function Leads() {
                     {!isClient && (
                       <td className="order-2 md:order-none md:pr-4 sm:md:pr-6 lg:pr-8" onClick={(e) => e.stopPropagation()}>
                         <span className="flex items-center justify-end gap-0.5">
+                          {notFake(l)}
                           {/* Icons only; a lead who is waiting gets the reply icon in brand colour. */}
-                          {l.phone && !l.opted_out && (
+                          {l.phone && !l.opted_out && l.quality?.colour !== "red" && (
                             <IconButton label={l.needs_reply ? `Reply on WhatsApp${l.language_name ? ` in ${l.language_name}` : ""}` : "Message on WhatsApp"}
-                              className={cx(l.needs_reply && "!text-brand")} onClick={() => openLead(l.id, true)}><MessageCircle className="size-4" strokeWidth={l.needs_reply ? 2.4 : 2} /></IconButton>)}
-                          {l.phone && !l.opted_out && <IconButton label={`Call ${l.name || "them"}`} href={`tel:${l.phone}`}><Phone className="size-4" /></IconButton>}
-                          {!["won", "lost"].includes(l.stage) ? <IconButton label="They bought: mark as won" onClick={() => { update(l.id, { stage: "won" }); openLead(l.id); }}><BadgeCheck className="size-4" /></IconButton>
+                              className={cx(l.needs_reply && !noWhatsApp(l) && "!text-brand")} onClick={() => openLead(l.id, true)}><MessageCircle className="size-4" strokeWidth={l.needs_reply && !noWhatsApp(l) ? 2.4 : 2} /></IconButton>)}
+                          {l.phone && !l.opted_out && l.quality?.colour !== "red" && <IconButton label={`Call ${l.name || "them"}`} className={cx(noWhatsApp(l) && "!text-brand")} href={`tel:${l.phone}`}><Phone className="size-4" /></IconButton>}
+                          {!["won", "lost"].includes(l.stage) && l.quality?.colour !== "red" ? <IconButton label="They bought: mark as won" onClick={() => { update(l.id, { stage: "won" }); openLead(l.id); }}><BadgeCheck className="size-4" /></IconButton>
                             : <span aria-hidden className="w-8" />}
                         </span>
                       </td>
@@ -328,17 +343,17 @@ export default function Leads() {
                       <li key={l.id}>
                         <article onClick={() => openLead(l.id)}
                           className={cx("flex h-full cursor-pointer flex-col gap-2 rounded-lg border border-line bg-surface p-4 transition-colors hover:border-line-strong",
-                            l.needs_reply && "border-l-4 border-l-warm", openId === l.id && "bg-accent-soft/60", fresh.has(l.id) && "bg-accent-soft/40")}>
+                            LEAD_TONE[l.quality?.colour] && ["border-l-4", LEAD_TONE[l.quality.colour].edge], openId === l.id && "bg-accent-soft/60", fresh.has(l.id) && "bg-accent-soft/40")}>
                           <div className="flex items-start justify-between gap-2">
                             <button type="button" className="min-w-0 truncate text-left font-semibold text-strong hover:underline" onClick={(e) => { e.stopPropagation(); openLead(l.id); }}>{l.name || l.email || l.phone || "—"}</button>
                             <span className="shrink-0 text-xs text-muted">{timeAgo(l.created_at)}</span>
                           </div>
+                          <LeadMark q={l.quality} />
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                             {l.needs_reply ? <span className="font-medium text-warm">{waited(l.waiting_since)}</span>
                               : <span className={cx(l.stage === "won" ? "font-medium text-brand" : "text-ink")}>{STAGE_LABEL[l.stage] || l.stage}{l.stage === "won" && l.value ? ` · ₹${Number(l.value).toLocaleString("en-IN")}` : ""}</span>}
-                            {l.score >= 70 && l.stage === "new" && <span className="font-medium text-warm">hot</span>}
                             <span className="text-muted">· {l.source}{l.language_name ? ` · ${l.language_name}` : ""}</span>
-                            {l.is_test ? <span className="font-medium text-muted">{tr("Test")}</span> : l.opted_out ? <span className="font-medium text-danger">{tr("Opted out")}</span> : <QualityTag q={l.quality} />}
+                            {l.is_test ? <span className="font-medium text-muted">{tr("Test")}</span> : l.opted_out && <span className="font-medium text-danger">{tr("Opted out")}</span>}
                           </div>
                           <div className="flex-1">
                             <p className="line-clamp-2 text-sm text-ink">{l.message_translation || l.message || <span className="text-muted">{tr("No message")}</span>}</p>
@@ -348,11 +363,12 @@ export default function Leads() {
                             <div className="-mb-1 -mr-1 flex items-center justify-between gap-1 border-t border-line pt-2" onClick={(e) => e.stopPropagation()}>
                               <span className="min-w-0 truncate text-xs text-muted"><WelcomeNote w={l.welcome} /></span>
                               <span className="flex shrink-0 items-center gap-0.5">
-                                {l.phone && !l.opted_out && (
+                                {notFake(l)}
+                                {l.phone && !l.opted_out && l.quality?.colour !== "red" && (
                                   <IconButton label={l.needs_reply ? `Reply on WhatsApp${l.language_name ? ` in ${l.language_name}` : ""}` : "Message on WhatsApp"}
-                                    className={cx(l.needs_reply && "!text-brand")} onClick={() => openLead(l.id, true)}><MessageCircle className="size-4" strokeWidth={l.needs_reply ? 2.4 : 2} /></IconButton>)}
-                                {l.phone && !l.opted_out && <IconButton label={`Call ${l.name || "them"}`} href={`tel:${l.phone}`}><Phone className="size-4" /></IconButton>}
-                                {!["won", "lost"].includes(l.stage) && <IconButton label="They bought: mark as won" onClick={() => { update(l.id, { stage: "won" }); openLead(l.id); }}><BadgeCheck className="size-4" /></IconButton>}
+                                    className={cx(l.needs_reply && !noWhatsApp(l) && "!text-brand")} onClick={() => openLead(l.id, true)}><MessageCircle className="size-4" strokeWidth={l.needs_reply && !noWhatsApp(l) ? 2.4 : 2} /></IconButton>)}
+                                {l.phone && !l.opted_out && l.quality?.colour !== "red" && <IconButton label={`Call ${l.name || "them"}`} className={cx(noWhatsApp(l) && "!text-brand")} href={`tel:${l.phone}`}><Phone className="size-4" /></IconButton>}
+                                {!["won", "lost"].includes(l.stage) && l.quality?.colour !== "red" && <IconButton label="They bought: mark as won" onClick={() => { update(l.id, { stage: "won" }); openLead(l.id); }}><BadgeCheck className="size-4" /></IconButton>}
                               </span>
                             </div>
                           )}
@@ -364,7 +380,7 @@ export default function Leads() {
               </div>
             )}
             <Pager {...earlier} />
-            <p className="px-4 py-3 text-xs text-muted sm:px-6 lg:px-8">{leads.length} {leads.length === 1 ? "lead" : "leads"}{waiting ? ` · ${waiting} waiting` : ""}{junk ? ` · ${junk} junk` : ""}</p>
+            <p className="px-4 py-3 text-xs text-muted sm:px-6 lg:px-8">{leads.length - fakes} {leads.length - fakes === 1 ? "lead" : "leads"}{waiting ? ` · ${waiting} waiting` : ""}{fakes ? ` · ${fakes} fake, not counted` : ""}</p>
           </>
         )}
       </div>
@@ -375,7 +391,7 @@ export default function Leads() {
         </section>
       )}
       {openId && <LeadPanel leadId={openId} startReply={replying} onClose={closeLead} onChanged={reload} onDelete={(l) => { closeLead(); removeLead(l); }}
-        ids={navIds.length ? navIds : leads.map((l) => l.id)} onNavigate={(id, reply) => openLead(id, reply, true)} />}
+        ids={navIds.length ? navIds : shown.map((l) => l.id)} onNavigate={(id, reply) => openLead(id, reply, true)} />}
       <Modal open={adding} onClose={() => setAdding(false)} title="Add lead">
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); run(async () => { await post("/api/leads", form); setAdding(false); setForm({ name: "", email: "", phone: "", message: "" }); reload(); }, "Lead added"); }}>
           <Field label="Name"><input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>

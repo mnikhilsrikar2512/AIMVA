@@ -9084,7 +9084,7 @@
   },
   "/api/leads/summary": {
    "get": {
-    "description": "Last night's summary (spend, real and junk leads) in the owner's language, with a fresh link to hear it.",
+    "description": "Last night's summary (spend, real and fake leads) in the owner's language, with a fresh link to hear it.",
     "operationId": "day_summary_api_leads_summary_get",
     "responses": {
      "200": {

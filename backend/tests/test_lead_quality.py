@@ -1,4 +1,4 @@
-"""Junk-lead shield: real / cold / junk from what WhatsApp does with the welcome, Meta told which leads were real,
+"""Real, cold and fake leads, and the colour the owner sees, from what WhatsApp, calls and bookings say;  Meta told which leads were real,
 and the owner's nightly summary."""
 import json
 from datetime import timedelta
@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from app import lead_quality
 from app.agents import nightly
-from app.models import AgentSetting, Campaign, CampaignStat, Lead, User, WaMessage, utcnow
+from app.models import AgentSetting, Booking, Call, Campaign, CampaignStat, FollowUp, Lead, User, VoiceAgent, WaMessage, utcnow
 
 from .helpers import connect
 from .test_engage import wa_post
@@ -64,17 +64,80 @@ def test_grades_follow_what_whatsapp_did(auth_client, db):
     walked = _lead(db, u, "9845066666", stage="won")
     g = lead_quality.grades(db, u.id, [replied, cold, fresh, gone, fake, broken_token, walked])
     assert {k: v["grade"] for k, v in g.items()} == {
-        replied.id: "real", cold.id: "cold", fresh.id: None, gone.id: "junk", fake.id: "junk",
+        replied.id: "real", cold.id: "cold", fresh.id: None, gone.id: "cold", fake.id: "junk",
         broken_token.id: None, walked.id: "real"}
-    assert g[gone.id]["why"] == "This number isn't on WhatsApp"
+    assert {k: v["colour"] for k, v in g.items()} == {
+        replied.id: "yellow", cold.id: "orange", fresh.id: "orange", gone.id: "orange", fake.id: "red",
+        broken_token.id: "orange", walked.id: "green"}
+    assert g[gone.id]["why"] == "Not on WhatsApp. Call them"  # a real person without WhatsApp is not a fake lead
     assert g[replied.id]["why"] == "They replied on WhatsApp"
+
+
+def test_colour_follows_calls_bookings_and_their_own_words(auth_client, db):
+    u = _owner(db)
+    agent = VoiceAgent(user_id=u.id, name="A")
+    db.add(agent)
+    db.commit()
+    visit, person, talked = (_lead(db, u, f"984501111{i}") for i in range(3))
+    asked = _lead(db, u, "9845011114", source="website", message="What is the price of a 2BHK?")
+    ad_utm = _lead(db, u, "9845011115", source="website", message="Hello\nCame from: utm_campaign=price-drop")
+    quiet = _lead(db, u, "9845011116", created_at=utcnow() - timedelta(days=3))
+    lost = _lead(db, u, "9845011117", stage="lost")
+    db.add_all([Booking(user_id=u.id, lead_id=visit.id, starts_at=utcnow(), ends_at=utcnow(), seat=0),
+                Call(user_id=u.id, agent_id=agent.id, lead_id=person.id, status="handoff"),
+                Call(user_id=u.id, agent_id=agent.id, lead_id=talked.id, status="completed")])
+    db.commit()
+    g = lead_quality.grades(db, u.id, [visit, person, talked, asked, ad_utm, quiet, lost])
+    assert {k: (v["colour"], v["why"]) for k, v in g.items()} == {
+        visit.id: ("green", "Booked a visit"), person.id: ("green", "Asked to speak to a person"),
+        talked.id: ("yellow", "They talked to your assistant"), asked.id: ("yellow", "Asked about price or a visit"),
+        ad_utm.id: ("orange", "Just arrived"), quiet.id: ("orange", "No answer from them yet"),
+        lost.id: (None, "Just arrived")}
+    assert g[asked.id]["grade"] is None  # words on a form don't prove a real person to Meta
+
+
+def test_the_owner_can_mark_a_lead_fake_and_undo_it(auth_client, db):
+    u = _owner(db)
+    l = _lead(db, u, "9845012345", source="website")
+    later, past = utcnow() + timedelta(days=2), utcnow() - timedelta(hours=1)
+    db.add_all([FollowUp(user_id=u.id, lead_id=l.id, step="day2", due_at=past), FollowUp(user_id=u.id, lead_id=l.id, step="day7", due_at=later)])
+    db.commit()
+    steps = lambda: {f.step: f.status for f in db.scalars(select(FollowUp).where(FollowUp.lead_id == l.id))}  # noqa: E731
+    assert auth_client.get("/api/today").json()["waiting"]["count"] == 1
+
+    r = auth_client.patch(f"/api/leads/{l.id}", json={"fake": True}).json()
+    assert r["quality"] == {"grade": "junk", "colour": "red", "why": "You marked them as fake"} and not r["needs_reply"]
+    assert auth_client.get("/api/today").json()["waiting"]["count"] == 0
+    db.expire_all()
+    assert steps() == {"day2": "skipped", "day7": "skipped"}
+
+    r = auth_client.patch(f"/api/leads/{l.id}", json={"fake": False}).json()
+    assert r["quality"]["colour"] == "orange" and r["needs_reply"]
+    db.expire_all()
+    assert steps() == {"day2": "skipped", "day7": "pending"}  # nothing overdue goes out in a burst
+
+
+def test_not_fake_wins_over_the_number_check(auth_client, db):
+    l = _lead(db, _owner(db), "9999999999")
+    assert auth_client.get("/api/story").json()["leads"]["leads"] == 0
+    assert not auth_client.get("/api/leads").json()[0]["needs_reply"]  # nobody waits behind a made-up number
+    r = auth_client.patch(f"/api/leads/{l.id}", json={"fake": False}).json()
+    assert r["quality"]["colour"] == "orange" and r["quality"]["grade"] is None and r["needs_reply"]
+
+
+def test_another_account_cannot_mark_my_lead(auth_client, db):
+    other = User(email="x@example.com", password_hash="x", name="X")
+    db.add(other)
+    db.commit()
+    l = _lead(db, other, "9845012345")
+    assert auth_client.patch(f"/api/leads/{l.id}", json={"fake": True}).status_code == 404
 
 
 def test_leads_list_carries_the_grade(auth_client, db):
     r = auth_client.post("/api/leads", json={"name": "Fake", "phone": "9999999999"})
     assert r.status_code == 200, r.text
     rows = auth_client.get("/api/leads").json()
-    assert rows[0]["quality"] == {"grade": "junk", "why": "This number can't be real"}
+    assert rows[0]["quality"] == {"grade": "junk", "colour": "red", "why": "This number can't be real"}
 
 
 def _status_payload(wa_id, status, errors=None):
@@ -163,8 +226,8 @@ def test_nightly_summary_runs_after_nine_pm_and_reads_back(auth_client, db, no_t
     assert not nightly.due(s, now.replace(hour=14))  # 19:30 IST: too early
     assert nightly.due(s, now)
     r = nightly.run(db, u, now)
-    assert r["english"] == "Today ₹400 spent, 3 new leads: 1 real, 1 junk."
-    assert (r["leads"], r["real"], r["junk"], r["spend"]) == (3, 1, 1, 400)
+    assert r["english"] == "Today ₹400 spent, 3 new leads: 2 real, 1 fake."
+    assert (r["leads"], r["real"], r["junk"], r["spend"]) == (3, 2, 1, 400)
     assert not nightly.due(s, now + timedelta(hours=1))  # once a day
 
     got = auth_client.get("/api/leads/summary").json()["summary"]

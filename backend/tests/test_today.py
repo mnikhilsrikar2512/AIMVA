@@ -4,7 +4,7 @@ from app.models import Lead, LeadEvent, User
 
 
 def _lead(db, uid, **kw):
-    l = Lead(user_id=uid, **{"name": "Asha", "phone": "+919800000001", "source": "website", "stage": "new", **kw})
+    l = Lead(user_id=uid, **{"name": "Asha", "phone": "+919848022001", "source": "website", "stage": "new", **kw})
     db.add(l)
     db.commit()
     return l
@@ -12,9 +12,9 @@ def _lead(db, uid, **kw):
 
 def test_today_counts_what_came_in_since_the_last_visit_and_who_is_waiting(auth_client, db):
     uid = db.query(User).filter_by(email="owner@example.com").one().id
-    old = _lead(db, uid, name="Old", phone="+919800000002", created_at=datetime.utcnow() - timedelta(days=3))
+    old = _lead(db, uid, name="Old", phone="+919848022002", created_at=datetime.utcnow() - timedelta(days=3))
     _lead(db, uid, name="Fresh")
-    won = _lead(db, uid, name="Buyer", phone="+919800000003", stage="won", value=5000,
+    won = _lead(db, uid, name="Buyer", phone="+919848022003", stage="won", value=5000,
                 created_at=datetime.utcnow() - timedelta(days=5))
     db.add(LeadEvent(user_id=uid, lead_id=won.id, kind="stage", title="Stage: qualified → won"))
     db.commit()
@@ -50,13 +50,13 @@ def test_today_speed_to_lead_counts_minutes_to_the_first_message_out(auth_client
     from app.models import WaMessage
     uid = db.query(User).filter_by(email="owner@example.com").one().id
     t0 = datetime.utcnow() - timedelta(days=2)
-    fast = _lead(db, uid, name="Fast", phone="+919800000011", created_at=t0)
-    _lead(db, uid, name="Slow", phone="+919800000012", created_at=t0)
-    _lead(db, uid, name="Never", phone="+919800000013", created_at=t0)
-    _lead(db, uid, name="Last week", phone="+919800000014", created_at=datetime.utcnow() - timedelta(days=10))
-    db.add_all([WaMessage(user_id=uid, contact="919800000011", direction="out", body="Hi", created_at=t0 + timedelta(minutes=2)),
-                WaMessage(user_id=uid, contact="919800000012", direction="out", body="Hi", created_at=t0 + timedelta(minutes=40)),
-                WaMessage(user_id=uid, contact="919800000011", direction="out", body="Hi", created_at=t0 - timedelta(days=1))])
+    fast = _lead(db, uid, name="Fast", phone="+919848022011", created_at=t0)
+    _lead(db, uid, name="Slow", phone="+919848022012", created_at=t0)
+    _lead(db, uid, name="Never", phone="+919848022013", created_at=t0)
+    _lead(db, uid, name="Last week", phone="+919848022014", created_at=datetime.utcnow() - timedelta(days=10))
+    db.add_all([WaMessage(user_id=uid, contact="919848022011", direction="out", body="Hi", created_at=t0 + timedelta(minutes=2)),
+                WaMessage(user_id=uid, contact="919848022012", direction="out", body="Hi", created_at=t0 + timedelta(minutes=40)),
+                WaMessage(user_id=uid, contact="919848022011", direction="out", body="Hi", created_at=t0 - timedelta(days=1))])
     db.commit()
     s = auth_client.get("/api/today").json()["speed"]
     assert s["this_week"] == {"leads": 3, "answered": 2, "median_min": 21.0, "within_5_pct": 33}

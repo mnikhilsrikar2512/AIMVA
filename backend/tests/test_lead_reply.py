@@ -41,16 +41,16 @@ def test_local_numbers_get_the_country_code():
 
 
 def test_leads_waiting_on_you_come_first(auth_client, db):
-    old = add(auth_client, name="Old", phone="+919800000001")
-    replied = add(auth_client, name="Done", phone="+919800000002")
+    old = add(auth_client, name="Old", phone="+919848022001")
+    replied = add(auth_client, name="Done", phone="+919848022002")
     auth_client.post(f"/api/leads/{replied['id']}/reply", json={"text": "Hi!"})
-    hot = add(auth_client, name="Hot", phone="+919800000003", message="Ready to buy this week, budget 80 lakh, call me")
+    hot = add(auth_client, name="Hot", phone="+919848022003", message="Ready to buy this week, budget 80 lakh, call me")
     rows = auth_client.get("/api/leads").json()
     assert [r["name"] for r in rows][:2] == ["Hot", "Old"] and rows[-1]["name"] == "Done"
     assert rows[0]["needs_reply"] and rows[0]["waiting_since"] and not rows[-1]["needs_reply"]
     assert rows[-1]["stage"] == "contacted" and rows[-1]["last_out_at"]
     # The lead writes back: they're waiting on you again.
-    wrote(db, "919800000002", "Is Saturday ok?", ago=timedelta(seconds=-1))
+    wrote(db, "919848022002", "Is Saturday ok?", ago=timedelta(seconds=-1))
     done = next(r for r in auth_client.get("/api/leads").json() if r["name"] == "Done")
     assert done["needs_reply"] and done["waiting_since"] == done["last_in_at"]
     assert [r["name"] for r in auth_client.get("/api/leads?sort=newest").json()] == ["Hot", "Done", "Old"]

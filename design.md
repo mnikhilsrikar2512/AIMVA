@@ -40,6 +40,7 @@ Tokens live in `frontend/src/index.css` (`@theme`). Use the token classes, never
 | `brand` | #00696B deep cyan | Links, focus rings, selected states on white (6.5:1). |
 | `accent` / `accent-ink` | #02EFF0 Vivid Cyan with Storm Green text | The screen's one main action (10.7:1). Never as text on white (1.44:1). |
 | `brand-on-dark` | #02EFF0 | Active icon and marker on the dark rail. |
+| `lead-yellow` / `lead-orange` | #EAB308 / #EA580C | Lead colours, for dots and card edges only, never text; the word sits beside them. |
 | `warm` / `warm-soft` | #A15C00 / #FFF3DF | Attention: a person is needed (5.2:1). |
 | `success` / `success-soft` | #067647 / #E7F6EC | Done, live, won, paid. |
 | `danger` | #B42318 | Errors and delete, always text plus an icon. |
@@ -121,7 +122,7 @@ Focus mode (hide the rail) is switched on only from the palette and lasts until 
 - **Edit**: one Edit button, plus an Edit chip on hover on each picture.
 
 ### 6.4 Leads, WhatsApp, Calls
-- Leads: one sentence of real numbers (how many asked, how many became customers and their worth), then new on top (waiting, or in the last 24 hours), then the auto-reply switch, then the rest, paged. On phones the filters fold behind one button. Each row says how long they've been waiting and whether the WhatsApp welcome reached them (Real / Cold / Junk). Junk numbers are left out of counts and say why. A lead opens in a side panel.
+- Leads: one sentence of real numbers (how many asked, how many became customers and their worth), then new on top (waiting, or in the last 24 hours), then the auto-reply switch, then the rest, paged. On phones the filters fold behind one button. Each row says how long they've been waiting and whether the WhatsApp welcome reached them. Every lead has a colour, always with its word and the reason beside it: green Ready (booked, asked for a person, moved forward), yellow Interested (replied, messaged, talked, asked about price or a visit), orange Not sure yet (just arrived, no answer, not on WhatsApp), red Fake (`LeadMark`, `LEAD_TONE`, rules in `backend/app/lead_quality.py`). The row of colours with counts filters the list. Fake leads are only the red number: out of the list and every count until it is pressed, each with "Not fake" to undo. Lost, opted-out and test leads have no colour. A lead opens in a side panel.
 - The AI talks to each lead in the lead's language. Everything the owner reads (chats, call notes, summaries) is in the owner's reading language or English, set in Settings.
 - A lead is called only with consent, and a call books only after the caller says yes.
 
