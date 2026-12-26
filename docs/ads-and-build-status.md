@@ -62,7 +62,7 @@ The owner decided to skip X (2026-12-20). The guide agrees that X is usually wea
 - **Pre-flight check.** Before building: locked settings, admin role, payment, privacy URL, special category, budget floor. A failure becomes "Needs you: …" or "We're on it", never a raw platform error. Built for Meta currency, status and minimum budget; After for the rest.
 - **Error words.** Every platform error is mapped to retry, owner action, AIMVA action or final, with a plain message. Unknown errors go to the AIMVA team.
 - **Test data.** Test leads and sample data are flagged, excluded from counts, cost per lead, celebrations and billing. Built for leads (`is_test`); sample data After.
-- **Lead quality loop.** WhatsApp welcome confirms the number (Real / Cold / Junk), junk is left out of counts, Won and Junk go back to Meta. Built.
+- **Lead quality loop.** WhatsApp welcome confirms the number (Ready / Interested / Not sure yet / Fake), fake leads are left out of counts, Won and Junk go back to Meta. Built.
 - **Budget guard.** Autopilot spend ceiling 1.5× daily budget with a safety pause; scale a winner at most 20–30% a day; don't edit targeting daily. Ceiling built (Phase 0); scaling rules After.
 - **Testing without going live.** Recorded API fixtures in CI, the Marketing API sandbox for write paths, a paused real build for the preview, the Lead Ads Testing Tool for the lead pipe, then one small paid canary with the owner's OK. The sandbox never proves review, delivery or cost per lead, and the app must not claim it does.
 

@@ -1,14 +1,21 @@
-"""Junk-lead shield: which leads are real people, worked out from what already happens to every lead.
+"""Which leads are real people and how ready each one is, worked out from what already happens to every lead.
 
 Every new lead gets an instant WhatsApp welcome (agents/concierge.py). What WhatsApp does with it is a free test:
-  real   they replied, messaged first, talked to the assistant, or the owner moved them on (qualified / won)
-  cold   the welcome reached their phone a day ago and they haven't answered
-  junk   the number can't be real (9999999999, 1234567890...) or WhatsApp couldn't deliver to it
-  None   too early to say (no chip is shown; nothing to act on yet)
+  real   they replied, messaged first, talked to the assistant, booked, or the owner moved them on (qualified / won)
+  cold   the welcome reached their phone a day ago and they haven't answered, or they aren't on WhatsApp
+  junk   shown as "Fake": the number can't be real (9999999999, 1234567890...) or the owner marked them fake
+  None   too early to say
+
+The owner sees a colour with its word and the reason (owner, 2026-12-26):
+  green   Ready         booked, asked for a person, or moved forward by the owner
+  yellow  Interested    replied, messaged first, talked, or asked about price or a visit
+  orange  Not sure yet  just arrived, hasn't answered, or isn't on WhatsApp
+  red     Fake          left out of every count; the owner can mark a lead fake, or undo it
+Lost, opted-out and test leads get no colour.
 
 What happens to Meta lead-form leads goes back to Meta through the Conversions API, so its targeting learns to find more
 people who answer and buy instead of more form-fillers: QualifiedLead (a real person), Won (the owner marked it won, sent
-within seconds, with the deal value) and Junk (a number that can't be real). Needs a Meta dataset: the Meta integration's
+within seconds, with the deal value) and Junk (a fake lead). Needs a Meta dataset: the Meta integration's
 `dataset_id`, else the pixel on a page; without one nothing is sent. Setup: docs/META_ADS.md. Each evening the owner gets a short summary in their customers' language, spoken when an Indian-language voice is
 set up (agents/nightly.py).
 """
@@ -24,7 +31,7 @@ from sqlalchemy.orm import Session
 
 from .config import settings
 from .lead_reply import _contacts
-from .models import Call, Campaign, CampaignStat, Integration, Lead, Site, User, WaMessage, utcnow
+from .models import Booking, Call, Campaign, CampaignStat, Integration, Lead, Site, User, WaMessage, utcnow
 
 log = logging.getLogger("aimva.lead_quality")
 GRAPH = settings.meta_graph
@@ -39,11 +46,24 @@ WHY = {
     "talked": "They talked to your assistant",
     "stage": "You moved them forward",
     "fake_number": "This number can't be real",
-    "no_whatsapp": "This number isn't on WhatsApp",
+    "marked_fake": "You marked them as fake",
+    "no_whatsapp": "Not on WhatsApp. Call them",
     "no_answer": "Got your message, hasn't replied",
+    "booked": "Booked a visit",
+    "callback": "Asked for a call back",
+    "person": "Asked to speak to a person",
+    "asked": "Asked about price or a visit",
+    "new": "Just arrived",
+    "quiet": "No answer from them yet",
 }
-GRADE_OF = {"replied": "real", "messaged": "real", "talked": "real", "stage": "real",
-            "fake_number": "junk", "no_whatsapp": "junk", "no_answer": "cold"}
+GRADE_OF = {"replied": "real", "messaged": "real", "talked": "real", "stage": "real", "booked": "real", "callback": "real",
+            "person": "real", "fake_number": "junk", "marked_fake": "junk", "no_whatsapp": "cold", "no_answer": "cold"}
+COLOUR_OF = {"stage": "green", "booked": "green", "callback": "green", "person": "green",
+             "replied": "yellow", "messaged": "yellow", "talked": "yellow", "asked": "yellow",
+             "no_whatsapp": "orange", "no_answer": "orange", "new": "orange", "quiet": "orange",
+             "fake_number": "red", "marked_fake": "red"}
+# Only read on page forms, where it is the person's own words or a box they filled in ("Budget: 5 lakh").
+_ASKED = re.compile(r"\b(price|pricing|cost|quote|budget|buy|book|booking|visit|appointment|demo|preferred date)\b", re.I)
 _SEQUENCES = ("0123456789", "1234567890", "9876543210", "0987654321")
 
 
@@ -67,8 +87,21 @@ def fake_number(phone: str) -> bool:
     return False
 
 
+def owner_says(l: Lead) -> str:
+    """"fake" or "real" when the owner has corrected AIMVA about this lead, else ""."""
+    return (l.synced or {}).get("owner_says") or ""
+
+
+def looks_fake(l: Lead) -> bool:
+    """The part of grades() that needs no messages or calls: enough to keep a fake lead out of "waiting on you"."""
+    if l.stage in ("qualified", "won"):
+        return False
+    says = owner_says(l)
+    return says == "fake" or (not says and l.source not in ("whatsapp", "voice") and fake_number(l.phone))
+
+
 def grades(db: Session, user_id: int, leads: list, now: Optional[datetime] = None) -> dict:
-    """{lead_id: {"grade": real|cold|junk|None, "why": text}} for many leads in three queries."""
+    """{lead_id: {"grade": real|cold|junk|None, "colour": green|yellow|orange|red|None, "why": text}} in four queries."""
     now = now or utcnow()
     by_contact = {}
     for l in leads:
@@ -88,27 +121,43 @@ def grades(db: Session, user_id: int, leads: list, now: Optional[datetime] = Non
                 elif status == UNDELIVERABLE:
                     undeliverable.add(lid)
     ids = [l.id for l in leads]
-    talked = set(db.scalars(select(Call.lead_id).where(Call.user_id == user_id, Call.lead_id.in_(ids),
-                                                       Call.status.in_(("completed", "handoff"))))) if ids else set()
+    calls = set(db.execute(select(Call.lead_id, Call.status).where(
+        Call.user_id == user_id, Call.lead_id.in_(ids), Call.status.in_(("completed", "handoff")))).tuples()) if ids else set()
+    talked, wants_person = {i for i, _ in calls}, {i for i, s in calls if s == "handoff"}
+    booked = {}
+    if ids:
+        for lid, kind in db.execute(select(Booking.lead_id, Booking.kind).where(
+                Booking.user_id == user_id, Booking.lead_id.in_(ids), Booking.status.in_(("booked", "done")))).all():
+            if booked.get(lid) != "booked":
+                booked[lid] = "callback" if kind == "callback" else "booked"
     out = {}
     for l in leads:
         if l.stage in ("qualified", "won"):
             why = "stage"
+        elif owner_says(l) == "fake":
+            why = "marked_fake"
+        elif looks_fake(l) and l.id not in first_in and l.id not in talked:
+            why = "fake_number"
+        elif l.id in booked:
+            why = booked[l.id]
+        elif l.id in wants_person:
+            why = "person"
         elif l.source == "whatsapp":
             why = "messaged"
         elif l.id in first_in:
             why = "replied"
         elif l.id in talked or l.source == "voice":
             why = "talked"
-        elif fake_number(l.phone):
-            why = "fake_number"
         elif l.id in undeliverable and l.id not in delivered:
             why = "no_whatsapp"
         elif l.id in delivered and delivered[l.id] + COLD_AFTER <= now:
             why = "no_answer"
+        elif l.source == "website" and _ASKED.search((l.message or "").split("\nCame from: ")[0]):
+            why = "asked"
         else:
-            why = None
-        out[l.id] = {"grade": GRADE_OF.get(why), "why": WHY.get(why, "")}
+            why = "new" if l.created_at + COLD_AFTER > now else "quiet"
+        shown = l.stage != "lost" and not l.opted_out_at and not l.is_test
+        out[l.id] = {"grade": GRADE_OF.get(why), "colour": COLOUR_OF[why] if shown else None, "why": WHY[why]}
     return out
 
 
@@ -144,10 +193,9 @@ def dataset_id(db: Session, user_id: int) -> str:
 
 
 WON_EVENT = "Won"    # the owner marked the lead won: the strongest "find more people like this" signal
-JUNK_EVENT = "Junk"  # the number can't be real or can't get WhatsApp: "find fewer like this"
+JUNK_EVENT = "Junk"  # the number can't be real, or the owner marked the lead fake: "find fewer like this"
 SIGNAL_WINDOW = timedelta(days=28)  # how old a lead can be for its outcome to still go to Meta
-JUNK_AFTER = timedelta(hours=24)  # a junk grade from a missing WhatsApp is only trusted once the lead had a day to reply
-_JUNK_WHY = {WHY["fake_number"], WHY["no_whatsapp"]}
+JUNK_AFTER = timedelta(hours=24)  # leaves the owner a day to undo a wrong "Fake" before Meta hears it
 
 
 def _sent(l: Lead, event: str) -> bool:
@@ -245,7 +293,7 @@ def _post(db: Session, user_id: int, pairs: list, now: Optional[datetime] = None
 
 def send_quality(db: Session, user: User, leads: Optional[list] = None, now: Optional[datetime] = None) -> int:
     """Tell Meta what happened to each Meta lead-form lead, once per signal: QualifiedLead for real people, Won for
-    leads the owner won (a backup for the instant send_won), Junk for numbers that can't be real. Returns how many
+    leads the owner won (a backup for the instant send_won), Junk for fake leads. Returns how many
     signals Meta accepted. Quietly does nothing without a Meta connection or a dataset: the grades still work."""
     now = now or utcnow()
     if leads is None:
@@ -261,7 +309,7 @@ def send_quality(db: Session, user: User, leads: Optional[list] = None, now: Opt
             pairs.append((l, QUALITY_EVENT))
         if l.stage == "won" and not _sent(l, WON_EVENT):
             pairs.append((l, WON_EVENT))
-        if (g[l.id]["grade"] == "junk" and g[l.id]["why"] in _JUNK_WHY and l.created_at + JUNK_AFTER <= now
+        if (g[l.id]["grade"] == "junk" and l.created_at + JUNK_AFTER <= now
                 and l.stage not in ("qualified", "won") and not _sent(l, JUNK_EVENT)):
             pairs.append((l, JUNK_EVENT))
     try:
@@ -337,17 +385,11 @@ def day_numbers(db: Session, user: User, now: Optional[datetime] = None) -> dict
     now = now or utcnow()
     start = local_day_start(now)
     today = list(db.scalars(select(Lead).where(Lead.user_id == user.id, Lead.is_test.is_(false()), Lead.created_at >= start)))
-    # Grade the last week too: a lead from Monday who answered today is today's good news.
-    week = list(db.scalars(select(Lead).where(Lead.user_id == user.id, Lead.is_test.is_(false()), Lead.created_at >= start - timedelta(days=6))))
-    g = grades(db, user.id, week, now)
-    counts = {"real": 0, "cold": 0, "junk": 0}
-    for l in today:
-        k = g[l.id]["grade"]
-        if k:
-            counts[k] += 1
+    g = grades(db, user.id, today, now)
+    junk = sum(g[l.id]["grade"] == "junk" for l in today)
     won = db.scalar(select(func.count(Lead.id)).where(Lead.user_id == user.id, Lead.is_test.is_(false()), Lead.stage == "won",
                                                       Lead.created_at >= start - timedelta(days=6))) or 0
-    return {"leads": len(today), **counts, "won_this_week": won, "spend": round(spend_today(db, user.id, now), 2)}
+    return {"leads": len(today), "real": len(today) - junk, "junk": junk, "won_this_week": won, "spend": round(spend_today(db, user.id, now), 2)}
 
 
 def summary_text(n: dict) -> str:
@@ -360,7 +402,7 @@ def summary_text(n: dict) -> str:
         s = (f"Today {money(n['spend'])} spent, " if n["spend"] else "Today ") + \
             f"{n['leads']} new lead{'s' if n['leads'] != 1 else ''}: {n['real']} real"
         if n["junk"]:
-            s += f", {n['junk']} junk"
+            s += f", {n['junk']} fake"
         s += "."
     if n["won_this_week"]:
         s += f" {n['won_this_week']} won this week."
