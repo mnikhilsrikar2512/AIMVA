@@ -386,7 +386,7 @@ export default function Leads() {
       </div>
       {!isClient && (
         <section className="mt-12 max-w-3xl">
-          <h2 className="mb-3 text-base font-semibold text-strong">Send leads somewhere else too</h2>
+          <h2 className="mb-3 text-base font-semibold text-strong">Where your leads go</h2>
           <SyncPanel integrations={integrations} reload={reloadInteg} integError={integError} />
         </section>
       )}

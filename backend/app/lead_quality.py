@@ -58,6 +58,7 @@ WHY = {
 }
 GRADE_OF = {"replied": "real", "messaged": "real", "talked": "real", "stage": "real", "booked": "real", "callback": "real",
             "person": "real", "fake_number": "junk", "marked_fake": "junk", "no_whatsapp": "cold", "no_answer": "cold"}
+WORD_OF = {"green": "Ready", "yellow": "Interested", "orange": "Not sure yet", "red": "Fake"}  # as on the Leads page
 COLOUR_OF = {"stage": "green", "booked": "green", "callback": "green", "person": "green",
              "replied": "yellow", "messaged": "yellow", "talked": "yellow", "asked": "yellow",
              "no_whatsapp": "orange", "no_answer": "orange", "new": "orange", "quiet": "orange",

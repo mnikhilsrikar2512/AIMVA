@@ -10,6 +10,7 @@ import { useAction, useApi } from "../../lib/hooks";
 import { useUrlState } from "../../lib/nav";
 import { useIsClient } from "../../lib/auth";
 import { useBookingEvents } from "../../lib/live";
+import { CalendarRow, useGoogleReturn } from "../../components/GoogleConnect";
 
 const STATUS = { booked: null, done: ["Done", "green"], no_show: ["Didn't come", "amber"], cancelled: ["Cancelled", "slate"] };
 const SOURCE = { whatsapp: "Booked on WhatsApp", page: "Booked on your booking page", app: "Booked by your team", call: "Booked on a call" };
@@ -110,7 +111,7 @@ function WeekGrid({ anchor, todayKey, byDay, offset, onOpen }) {
 }
 
 /** Subscribe to AIMVA bookings from Google, Apple or Outlook: one secret, read-only calendar link. */
-function FeedDialog({ open, onClose }) {
+function FeedDialog({ open, onClose, google, reload }) {
   const [feed, setFeed] = useState(null);
   useEffect(() => { if (open && !feed) get("/api/bookings/feed").then(setFeed).catch((e) => toast.error(e.message)); }, [open, feed]);
   const copy = async () => { try { await navigator.clipboard.writeText(feed.url); toast.success("Calendar link copied"); } catch { toast(feed.url); } };
@@ -119,12 +120,13 @@ function FeedDialog({ open, onClose }) {
   };
   return (
     <Modal open={open} onClose={onClose} title="Show bookings in your own calendar">
+      <CalendarRow google={google} reload={reload} back="/app/calendar" />
       <p className="text-sm text-ink">Subscribe once and every AIMVA booking appears in your calendar app, and stays up to date as bookings change. It's read-only: changes are made here.</p>
       {feed ? (
         <>
           <div className="mt-4 flex gap-2"><input readOnly className="input h-9 flex-1 text-xs" value={feed.url} onFocus={(e) => e.target.select()} aria-label="Calendar link" /><Button size="sm" onClick={copy}><Copy className="size-4" /> Copy</Button></div>
           <ol className="mt-4 list-decimal space-y-2 pl-5 text-sm text-ink">
-            <li><b>Google Calendar:</b> copy the link, then open <a className="text-brand underline" href="https://calendar.google.com/calendar/r/settings/addbyurl" target="_blank" rel="noreferrer">Add calendar from URL</a> and paste it.</li>
+            {!google?.calendar?.available && <li><b>Google Calendar:</b> copy the link, then open <a className="text-brand underline" href="https://calendar.google.com/calendar/r/settings/addbyurl" target="_blank" rel="noreferrer">Add calendar from URL</a> and paste it.</li>}
             <li><b>Apple Calendar or Outlook:</b> <a className="text-brand underline" href={feed.webcal}>open this link</a> and confirm the subscription.</li>
           </ol>
           <p className="mt-3 text-xs text-muted">Keep this link private: anyone with it can see your bookings. Google refreshes subscribed calendars every few hours.{" "}
@@ -287,6 +289,9 @@ export default function Calendar() {
   const [rangeStart, rangeDays] = viewRange(mode, anchor);
   const startIso = new Date(dayAt(rangeStart).getTime() - offset0 * 60000).toISOString();
   const { data, loading, error, reload } = useApi(`/api/bookings?start=${encodeURIComponent(startIso)}&days=${rangeDays}`, { bookings: [], blocks: [] });
+  const { data: integrations, reload: reloadInteg } = useApi(isClient ? null : "/api/integrations", []);
+  const google = integrations.find((i) => i.provider === "google");
+  useGoogleReturn(reloadInteg);
   const [opened, setOpened] = useState(null);
   const [feedOpen, setFeedOpen] = useState(false);
   const [booking, setBooking] = useState(false);
@@ -355,6 +360,9 @@ export default function Calendar() {
         {hoursSummary(settings.hours)} · {plural(settings.label_shown)} of {SLOT_TEXT(settings.slot_minutes)}.{" "}
         <a href={settings.page_url} target="_blank" rel="noreferrer" className="underline hover:text-ink">Your booking page</a>
       </p>
+      {google?.calendar?.available && google.app_configured && !google.calendar.on && (
+        <div className="mb-4 rounded-2xl bg-surface-2/60 px-4"><CalendarRow google={google} reload={reloadInteg} back="/app/calendar" /></div>
+      )}
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="inline-flex rounded-lg bg-surface-2 p-0.5" role="tablist" aria-label="Calendar view">
           {[["month", "Month"], ["week", "Week"], ["list", "List"]].map(([k, l]) => (
@@ -405,7 +413,7 @@ export default function Calendar() {
         {opened && <ul><Item b={opened} offset={offset} onAct={(b, what) => { setOpened(null); act(b, what); }} busy={busy} readOnly={isClient}
           what={settings.label_shown.charAt(0).toUpperCase() + settings.label_shown.slice(1)} solo={settings.team.length <= 1} /></ul>}
       </Modal>
-      <FeedDialog open={feedOpen} onClose={() => setFeedOpen(false)} />
+      <FeedDialog open={feedOpen} onClose={() => setFeedOpen(false)} google={google} reload={reloadInteg} />
       <BookDialog open={booking} onClose={() => setBooking(false)} team={settings.team} onDone={(out) => done(out, "Booked")} />
       <BookDialog open={Boolean(moving)} booking={moving} onClose={() => setMoving(null)} team={settings.team} onDone={(out) => done(out, "Moved")} />
       {params.get("settings") && <SettingsDialog open onClose={() => setParams({ settings: null })} settings={settings} blocks={data.blocks}

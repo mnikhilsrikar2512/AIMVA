@@ -38,6 +38,8 @@ LAST_COL = "J"  # HEADER has 10 columns; nothing right of J is ever touched
 STATUS = {"new": "New", "contacted": "Contacted", "qualified": "Qualified", "won": "Won", "lost": "Lost"}  # as on Leads
 SOURCE = {"meta": "Facebook / Instagram ad", "google": "Google ad", "linkedin": "LinkedIn ad", "website": "Website",
           "whatsapp": "WhatsApp", "voice": "Phone call", "manual": "Added by you", "booking": "Booking page"}
+# The Leads page's colours as light cell tints. The word is always in the cell too.
+TINT = {"green": (0.82, 0.94, 0.86), "yellow": (1.0, 0.95, 0.75), "orange": (1.0, 0.88, 0.78), "red": (0.98, 0.83, 0.82)}
 AD_SOURCES = ("meta", "google", "linkedin")
 FIRST_MESSAGE_MAX = 400
 TIMEOUT = 30
@@ -188,7 +190,9 @@ def build(db: Session, ws: User) -> dict:
     else:
         shown = {}
 
+    from .lead_quality import WORD_OF, grades
     from .lead_reply import LANGUAGES
+    quality = grades(db, uid, leads)
     tabs = {t: [HEADER] for t in TABS}
     for l in leads:
         digits = "".join(ch for ch in (l.phone or "") if ch.isdigit())
@@ -197,6 +201,9 @@ def build(db: Session, ws: User) -> dict:
         b = booked.get(l.id)
         is_missed = l.source == "voice" and l.id in missed
         status_txt = STATUS.get(l.stage, (l.stage or "").title())
+        word = WORD_OF.get(quality[l.id]["colour"])
+        if word and l.stage != "won":
+            status_txt += f" · {word}"
         if l.opted_out_at:
             status_txt += " (asked not to be messaged)"
         row = [l.name or "", l.phone or "", "Missed call" if is_missed else SOURCE.get(l.source, (l.source or "").title()),
@@ -259,6 +266,28 @@ def ensure_tabs(token: str, sheet_id: str, adopted: bool) -> int:
     return r.status_code if r.status_code >= 400 else 200
 
 
+def paint(token: str, sheet_id: str, adopted: bool) -> bool:
+    """Tint the Status cells of AIMVA's tabs by lead colour. A tab that already has colour rules is left alone, so
+    this can run again after a tab is added back. Looks only: a failure never stops the sync."""
+    try:
+        r = _call("GET", f"{API}/{sheet_id}", token, params={"fields": "sheets(properties(sheetId,title),conditionalFormats)"})
+        if r.status_code >= 400:
+            return False
+        ours, col = {tab_title(t, adopted) for t in TABS}, HEADER.index("Status")
+        from .lead_quality import WORD_OF
+        reqs = [{"addConditionalFormatRule": {"index": 0, "rule": {
+                    "ranges": [{"sheetId": s["properties"]["sheetId"], "startRowIndex": 1,
+                                "startColumnIndex": col, "endColumnIndex": col + 1}],
+                    "booleanRule": {"condition": {"type": "TEXT_CONTAINS", "values": [{"userEnteredValue": f"· {word}"}]},
+                                    "format": {"backgroundColor": dict(zip(("red", "green", "blue"), TINT[colour]))}}}}}
+                for s in r.json().get("sheets", [])
+                if s["properties"].get("title") in ours and not s.get("conditionalFormats")
+                for colour, word in WORD_OF.items()]
+        return not reqs or _call("POST", f"{API}/{sheet_id}:batchUpdate", token, json={"requests": reqs}).status_code < 400
+    except httpx.HTTPError:
+        return False
+
+
 def write(token: str, sheet_id: str, tabs: dict, adopted: bool = False) -> int:
     """Rewrite A-J of every tab and clear the rows below. Returns Google's status code (200 when done)."""
     tabs = {tab_title(t, adopted): rows for t, rows in tabs.items()}
@@ -293,10 +322,14 @@ def sync(db: Session, user_id: int) -> bool:
             _set_meta(db, integ, **made, sheets_adopted=False, spreadsheet_title=_title(ws))
             m, sheet_id, adopted = integ.meta, made["spreadsheet_id"], False
         code = write(token, sheet_id, tabs, adopted)
+        painted = m.get("sheets_painted") == sheet_id
         if code == 400 and ensure_tabs(token, sheet_id, adopted) == 200:
             code = write(token, sheet_id, tabs, adopted)  # a tab was missing: added, written again
+            painted = False
         if code == 200:
-            _set_meta(db, integ, sheets_synced_at=utcnow().isoformat(), sheets_problem=False)
+            painted = painted or paint(token, sheet_id, adopted)
+            _set_meta(db, integ, sheets_synced_at=utcnow().isoformat(), sheets_problem=False,
+                      sheets_painted=sheet_id if painted else "")
             return True
         if code in (401,):
             _set_meta(db, integ, needs_reconnect=True)

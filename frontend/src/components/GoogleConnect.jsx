@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { CalendarDays, ExternalLink, FileSpreadsheet, FolderOpen, RefreshCw, X } from "lucide-react";
+import { CalendarDays, ExternalLink, FileSpreadsheet, FolderOpen, Inbox, RefreshCw, ScanSearch, X } from "lucide-react";
 import { Button, IconButton, cx } from "./ui";
 import { del, get, patch, post } from "../lib/api";
 import { timeAgo, useAction } from "../lib/hooks";
@@ -62,12 +62,54 @@ function Row({ icon: Icon, title, text, warn, children }) {
   );
 }
 
+/** Where a new lead goes, left to right. A step is solid once it's connected. `calendar` is null while it isn't offered. */
+function LeadPath({ sheet, calendar }) {
+  const steps = [
+    { icon: Inbox, text: "Forms, ads and WhatsApp", on: true },
+    { icon: ScanSearch, text: "AIMVA checks each lead", on: true },
+    { icon: FileSpreadsheet, text: "Google Sheet", on: sheet },
+    ...(calendar === null ? [] : [{ icon: CalendarDays, text: "Google Calendar", on: calendar }]),
+  ];
+  return (
+    <ol aria-label="Where each new lead goes" className="flex py-5">
+      {steps.map(({ icon: Icon, text, on }, i) => (
+        <li key={text} className="relative flex min-w-0 flex-1 flex-col items-center gap-2 px-1 text-center">
+          {i > 0 && <span aria-hidden className={cx("absolute right-1/2 top-5 mr-6 w-[calc(100%-3rem)] border-t-2", on ? "border-brand" : "border-dashed border-line")} />}
+          <span className={cx("grid size-10 place-items-center rounded-full transition-colors duration-500", on ? "bg-brand/15 text-brand" : "bg-surface text-muted ring-1 ring-line")}>
+            <Icon className="size-5" aria-hidden />
+          </span>
+          <span className={cx("text-xs", on ? "text-strong" : "text-muted")}>{text}{!on && <span className="block">Not connected</span>}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** Bookings in the owner's Google Calendar: in Settings, on Leads and on the Calendar page. Nothing while it isn't offered. */
+export function CalendarRow({ google, reload, back = "" }) {
+  const [busy, run] = useAction();
+  const cal = google?.calendar || {};
+  if (!cal.available) return null;
+  const who = google.email ? ` (${google.email})` : "";
+  const reconnect = google.connected && google.meta?.needs_reconnect;
+  return (
+    <Row icon={CalendarDays} title="Bookings in Google Calendar" warn={cal.on && reconnect}
+      text={cal.on && reconnect ? "Google access was removed. Connect again to keep your calendar up to date."
+        : cal.on ? `Visits and call backs appear in your Google Calendar${who}, in a calendar called Bookings.` : "Every visit AIMVA books shows up in your Google Calendar, with what the person asked for."}>
+      {cal.on && !reconnect ? (
+        <IconButton label="Stop adding bookings" onClick={() => run(async () => { await patch("/api/integrations/google/meta", { meta: { calendar_on: false } }); reload(); }, "Calendar updates stopped")}><X className="size-4" /></IconButton>
+      ) : (
+        <Button size="sm" busy={busy} disabled={!google.app_configured} aria-label={cal.on ? undefined : "Connect Google Calendar"} onClick={() => run(() => connectGoogle("calendar", back))}>{cal.on ? "Connect again" : "Connect"}</Button>
+      )}
+    </Row>
+  );
+}
+
 /** Settings and the Leads page. `google` is the /api/integrations row for provider "google". */
 export function GoogleCards({ google, reload, back = "" }) {
   const [busy, run] = useAction();
   if (!google) return null;
   const sheets = google.sheets || {};
-  const cal = google.calendar || {};
   const configured = google.app_configured;
   const reconnect = google.connected && google.meta?.needs_reconnect;
   const who = google.email ? ` (${google.email})` : "";
@@ -76,9 +118,10 @@ export function GoogleCards({ google, reload, back = "" }) {
     reconnect ? "Google access was removed. Connect again to keep the sheet up to date." :
       sheets.on ? (sheets.url ? `Every lead goes to ${sheets.adopted && sheets.title ? `"${sheets.title}", in the tabs starting with AIMVA` : "your sheet"}${who}${sheets.last_synced_at ? `, updated ${timeAgo(sheets.last_synced_at)}` : ""}.`
         : "Making your sheet. It appears in your Google Drive within a minute.") :
-        "A copy of every lead in a Google Sheet in your own Drive. It updates by itself.";
+        "A copy of every lead in your own Google Sheet, with its colour. It updates by itself.";
   return (
     <div className="divide-y divide-line">
+      {configured && <LeadPath sheet={sheets.on && !reconnect} calendar={google.calendar?.available ? google.calendar.on && !reconnect : null} />}
       <Row icon={FileSpreadsheet} title="Leads in Google Sheets" text={sheetText} warn={reconnect || sheets.problem}>
         {sheets.on && !reconnect ? (
           <>
@@ -94,21 +137,12 @@ export function GoogleCards({ google, reload, back = "" }) {
             <IconButton label="Stop updating the sheet" onClick={() => confirm("Stop copying leads to the sheet? The sheet stays in your Drive as it is.") && run(async () => { await patch("/api/integrations/google/meta", { meta: { sheets_on: false } }); reload(); }, "Sheet updates stopped")}><X className="size-4" /></IconButton>
           </>
         ) : (
-          <Button size="sm" busy={busy} disabled={!configured} onClick={() => run(() => connectGoogle("sheets", back))}>
-            {reconnect ? "Connect again" : "Connect Google Sheets"}
+          <Button size="sm" busy={busy} disabled={!configured} aria-label={reconnect ? undefined : "Connect Google Sheets"} onClick={() => run(() => connectGoogle("sheets", back))}>
+            {reconnect ? "Connect again" : "Connect"}
           </Button>
         )}
       </Row>
-      {cal.available && (
-        <Row icon={CalendarDays} title="Bookings in Google Calendar"
-          text={cal.on ? `Visits and call backs appear in your Google Calendar${who}, in a calendar called Bookings.` : "Every visit AIMVA books shows up in your Google Calendar."}>
-          {cal.on ? (
-            <IconButton label="Stop adding bookings" onClick={() => run(async () => { await patch("/api/integrations/google/meta", { meta: { calendar_on: false } }); reload(); }, "Calendar updates stopped")}><X className="size-4" /></IconButton>
-          ) : (
-            <Button size="sm" variant="ghost" busy={busy} disabled={!configured} onClick={() => run(() => connectGoogle("calendar", back))}>Connect</Button>
-          )}
-        </Row>
-      )}
+      <CalendarRow google={google} reload={reload} back={back} />
       {google.connected && !google.ads_available && (
         <p className="py-3 text-xs text-muted">
           Connected to Google{who}.{" "}

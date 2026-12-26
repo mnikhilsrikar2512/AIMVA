@@ -33,6 +33,7 @@ def _mock_google(mock_http, sheet_id="S1"):
     routes = {
         "create": mock_http.post(SHEETS).respond(json={"spreadsheetId": sheet_id, "spreadsheetUrl": f"https://docs.google.com/{sheet_id}",
                                                        "sheets": [{"properties": {"sheetId": i}} for i in range(6)]}),
+        "look": mock_http.get(f"{SHEETS}/{sheet_id}").respond(json={"sheets": []}),
         "format": mock_http.post(f"{SHEETS}/{sheet_id}:batchUpdate").respond(json={}),
         "write": mock_http.post(f"{SHEETS}/{sheet_id}/values:batchUpdate").respond(json={}),
         "clear": mock_http.post(f"{SHEETS}/{sheet_id}/values:batchClear").respond(json={}),
@@ -40,14 +41,19 @@ def _mock_google(mock_http, sheet_id="S1"):
     return routes
 
 
+def _mock_paint(mock_http, titles, sheet_id="S1", rules=()):
+    return mock_http.get(f"{SHEETS}/{sheet_id}").respond(json={"sheets": [
+        {"properties": {"sheetId": i, "title": t}, **({"conditionalFormats": [{}]} if t in rules else {})} for i, t in enumerate(titles)]})
+
+
 def _leads(db, uid):
     camp = Campaign(user_id=uid, platform="meta", name="Diwali offer")
     db.add(camp)
     db.flush()
-    ad = Lead(user_id=uid, name="Ravi", phone="+919800000001", source="meta", campaign_id=camp.id, message="Price?")
-    web = Lead(user_id=uid, name="Sita", phone="+919800000002", source="website", message="=HYPERLINK(\"x\")", stage="won")
-    miss = Lead(user_id=uid, phone="+919800000003", source="voice", message="Called and nobody answered.")
-    hand = Lead(user_id=uid, name="Old friend", phone="+919800000004", source="manual")
+    ad = Lead(user_id=uid, name="Ravi", phone="+919848022001", source="meta", campaign_id=camp.id, message="Price?")
+    web = Lead(user_id=uid, name="Sita", phone="+919848022002", source="website", message="=HYPERLINK(\"x\")", stage="won")
+    miss = Lead(user_id=uid, phone="+919848022003", source="voice", message="Called and nobody answered.")
+    hand = Lead(user_id=uid, name="Old friend", phone="+919848022004", source="manual")
     db.add_all([ad, web, miss, hand])
     db.flush()
     db.add(LeadEvent(user_id=uid, lead_id=miss.id, kind="call", title=MISSED_CALL_TITLE))
@@ -94,6 +100,41 @@ def test_first_sync_makes_the_sheet_then_only_updates_it(auth_client, db, mock_h
     assert integ.meta["spreadsheet_id"] == "S1" and integ.meta["sheets_synced_at"]
     assert google_sheets.sync(db, integ.user_id)
     assert r["create"].call_count == 1 and r["write"].call_count == 2
+
+
+def test_status_carries_the_leads_colour(auth_client, db):
+    uid = _owner(db).id
+    ad, *_ = _leads(db, uid)
+    db.add(Lead(user_id=uid, name="asdf", phone="9999999999", source="meta"))
+    db.commit()
+    ws = db.get(User, uid)
+    rows = google_sheets.build(db, ws)["Ads"]
+    assert rows[1][6] == "New · Not sure yet" and rows[2][6] == "New · Fake"  # a fake keeps its row, so notes stay beside it
+    ad.synced = {"owner_says": "fake"}
+    db.commit()
+    assert google_sheets.build(db, ws)["Ads"][1][6] == "New · Fake"
+
+
+def test_status_cells_are_tinted_once_and_only_on_aimvas_tabs(auth_client, db, mock_http):
+    integ = _sheets_on(db, spreadsheet_id="S1")
+    r = _mock_google(mock_http)
+    looked = _mock_paint(mock_http, ["All leads", "Ads", "My notes"], rules=["Ads"])
+    assert google_sheets.sync(db, integ.user_id)
+    reqs = json.loads(r["format"].calls[-1].request.content)["requests"]
+    rules = [q["addConditionalFormatRule"]["rule"] for q in reqs]
+    assert {x["ranges"][0]["sheetId"] for x in rules} == {0}  # not a tab that has rules, not the owner's own tab
+    assert {x["booleanRule"]["condition"]["values"][0]["userEnteredValue"] for x in rules} == {
+        "· Ready", "· Interested", "· Not sure yet", "· Fake"}
+    assert google_sheets.sync(db, integ.user_id) and looked.call_count == 1
+
+
+def test_a_failed_tint_never_stops_the_leads(auth_client, db, mock_http):
+    integ = _sheets_on(db, spreadsheet_id="S1")
+    _mock_google(mock_http)
+    mock_http.get(f"{SHEETS}/S1").respond(500)
+    assert google_sheets.sync(db, integ.user_id)
+    db.refresh(integ)
+    assert integ.meta["sheets_synced_at"] and not integ.meta["sheets_painted"]
 
 
 def test_a_deleted_sheet_is_made_again(auth_client, db, mock_http):
@@ -199,7 +240,7 @@ def _cal_on(db, monkeypatch, **meta):
 def _booking(db, uid, **kw):
     start = utcnow() + timedelta(days=2)
     b = Booking(user_id=uid, kind="visit", starts_at=start, ends_at=start + timedelta(minutes=30), seat=0,
-                name="Ravi", phone="+919800000001", **kw)
+                name="Ravi", phone="+919848022001", **kw)
     db.add(b)
     db.commit()
     return b
@@ -223,7 +264,7 @@ def test_booking_goes_to_aimvas_own_calendar_and_cancel_removes_it(auth_client, 
     post = mock_http.post(f"{api}/calendars/cal1/events").respond(json={"id": eid})
     assert google_calendar.sync_booking(db, integ.user_id, b.id) == "saved"
     ev = json.loads(post.calls[0].request.content)
-    assert ev["id"] == eid and ev["summary"].endswith("Ravi") and "+919800000001" in ev["description"]
+    assert ev["id"] == eid and ev["summary"].endswith("Ravi") and "+919848022001" in ev["description"]
     assert made.call_count == 1 and put.called
     db.refresh(integ)
     assert integ.meta["calendar_id"] == "cal1"
@@ -232,6 +273,16 @@ def test_booking_goes_to_aimvas_own_calendar_and_cancel_removes_it(auth_client, 
     gone = mock_http.delete(f"{api}/calendars/cal1/events/{eid}").respond(204)
     assert google_calendar.sync_booking(db, integ.user_id, b.id) == "removed" and gone.called
     assert made.call_count == 1  # the calendar is made once
+
+
+def test_calendar_entry_says_what_they_asked(auth_client, db, monkeypatch):
+    integ = _cal_on(db, monkeypatch)
+    lead = Lead(user_id=integ.user_id, name="Ravi", phone="+919848022001", source="website",
+                message="Do you do root canals?\nCame from: Instagram")
+    db.add(lead)
+    db.commit()
+    text = google_calendar.body(db, _booking(db, integ.user_id, lead_id=lead.id), db.get(User, integ.user_id))["description"]
+    assert "They asked: Do you do root canals?" in text and "Came from" not in text and f"/app/leads?lead={lead.id}" in text
 
 
 def test_saving_a_booking_queues_its_calendar_copy(auth_client, db, monkeypatch):
@@ -297,7 +348,7 @@ def test_back_to_a_fresh_aimva_sheet(auth_client, db):
 def test_a_deleted_tab_is_added_back(auth_client, db, mock_http):
     integ = _sheets_on(db, spreadsheet_id="S3")
     writes = mock_http.post(f"{SHEETS}/S3/values:batchUpdate").mock(side_effect=[httpx.Response(400, json={}), httpx.Response(200, json={})])
-    mock_http.get(f"{SHEETS}/S3").respond(json={"sheets": [{"properties": {"title": "All leads"}}]})
+    mock_http.get(f"{SHEETS}/S3").respond(json={"sheets": [{"properties": {"sheetId": 0, "title": "All leads"}}]})
     add = mock_http.post(f"{SHEETS}/S3:batchUpdate").respond(json={})
     mock_http.post(f"{SHEETS}/S3/values:batchClear").respond(json={})
     assert google_sheets.sync(db, integ.user_id)
