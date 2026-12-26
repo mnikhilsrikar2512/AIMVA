@@ -439,12 +439,15 @@ class ConfirmIn(BaseModel):
     price_from: Optional[str] = Field(None, max_length=40)
 
 
+def clean_said(body: ConfirmIn) -> dict:
+    return {k: [" ".join(s.split())[:80] for s in v if s.strip()][:8] if isinstance(v, list) else " ".join(v.split())
+            for k, v in body.model_dump(exclude_none=True).items()}
+
+
 @router.post("/api/start/confirm")
 def confirm_scan(body: ConfirmIn, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
     from . import brand_source
-    said = {k: [" ".join(s.split())[:80] for s in v if s.strip()][:8] if isinstance(v, list) else " ".join(v.split())
-            for k, v in body.model_dump(exclude_none=True).items()}
-    return {"facts": brand_source.confirm(db, _writer_ws(request, user), said)}
+    return {"facts": brand_source.confirm(db, _writer_ws(request, user), clean_said(body))}
 
 
 @router.post("/api/start")

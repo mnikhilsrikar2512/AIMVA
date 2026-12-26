@@ -31,6 +31,7 @@ const Brand = lazy(() => import("./pages/app/Brand"));
 const Command = lazy(() => import("./pages/app/Command"));
 const Start = lazy(() => import("./pages/Start"));
 const Projects = lazy(() => import("./pages/app/Projects"));
+const SomethingNew = lazy(() => import("./pages/app/SomethingNew"));
 const Calendar = lazy(() => import("./pages/app/Calendar"));
 const BookPage = lazy(() => import("./pages/Book"));
 const SiteAnalytics = lazy(() => import("./components/marketing/SiteAnalytics"));
@@ -127,7 +128,7 @@ export default function App() {
         {[
           ["brand", Brand], ["pictures", ImageGen], ["videos", VideoGen], ["posts", Posts], ["pages", Websites], ["web-address", Hosting],
           ["campaigns/:platform", Ads], ["calls", VoiceAgent], ["whatsapp", WhatsApp], ["leads", Leads],
-          ["settings", Settings], ["results", Command], ["projects", Projects], ["calendar", Calendar],
+          ["settings", Settings], ["results", Command], ["projects", Projects], ["calendar", Calendar], ["new", SomethingNew],
         ].map(([path, C]) => <Route key={path} path={path} element={<Allowed path={path}>{page(<C />)}</Allowed>} />)}
         <Route path="campaigns" element={<LastCampaigns />} />
         {Object.keys(OLD_PATHS).map((k) => <Route key={k} path={`${k}/*`} element={<Renamed />} />)}

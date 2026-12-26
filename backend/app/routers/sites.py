@@ -1257,11 +1257,13 @@ setTimeout(next,250)})();</script>"""
 
 
 @router.get("/api/sites/{site_id}/preview", response_class=HTMLResponse)
-def preview_site(site_id: int, build: bool = False, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def preview_site(site_id: int, build: bool = False, version: Optional[int] = None, user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Owner-only render for thumbnails: works for drafts and doesn't count as a visit. build=1: the page assembles
-    itself block by block (the "watch it being built" view while a new page is being made)."""
+    itself block by block (the "watch it being built" view while a new page is being made). version: an earlier or
+    proposed copy of the main page, shown without changing the page."""
     s = _own(db, user, site_id)
-    html = site_looks.add_look(add_style(s.html or "", style_of(s), settings.public_url), site_looks.look_of(s))
+    shown = _version(db, s, version).html if version else s.html
+    html = site_looks.add_look(add_style(shown or "", style_of(s), settings.public_url), site_looks.look_of(s))
     if build:
         out, n = re.subn(r"</body\s*>", lambda m: _BUILD_REVEAL + m.group(0), html, count=1, flags=re.I)
         html = out if n else html + _BUILD_REVEAL
@@ -1486,6 +1488,28 @@ def _page_guard(instruction: str) -> None:
 _EDIT_DOWN = "AIMVA can't make this change right now, so nothing was changed. Try again later, or tap any words on the page to change them yourself."
 
 
+def rewrite_page(write, brief: Optional[dict], current: str, instruction: str) -> str:
+    """The whole page, changed as the owner asks. Saves nothing. Raises in plain words when it didn't work."""
+    small, blobs = _shrink(current)
+    if len(small) > 120_000:
+        raise HTTPException(400, "This page is too big to change all at once. Click a section first, then ask.")
+    out = write("Here is a complete landing page:\n\n" + small + f"\n\nChange it as the owner asks: \"{instruction}\". "
+                + _edit_rules(brief) + (_picture_notes(blobs) if _ASKS_PICTURES.search(instruction) else "")
+                + " Keep the lead form (form data-aimva-lead) and all its fields. "
+                "Return ONLY the full HTML document.", max_tokens=12000)
+    if not out:
+        raise HTTPException(503, _EDIT_DOWN)
+    new = _strip_fence(out)
+    if "<html" not in new.lower() or "data-aimva-lead" not in new:
+        raise HTTPException(502, "That didn't work, so nothing was changed. Try saying it another way.")
+    # The lead-form script and tracking tags are ours, not the AI's: carry them over from the current page.
+    scripts = re.findall(r"<script\b[\s\S]*?</script\s*>", current, re.I)
+    new = drop_unasked_reviews(current, _unshrink(sanitize_html(new), blobs), instruction)
+    if scripts:
+        new = new.replace("</body>", "".join(scripts) + "</body>", 1) if "</body>" in new else new + "".join(scripts)
+    return new
+
+
 @router.post("/api/sites/{site_id}/ai-edit")
 def ai_edit(site_id: int, body: AiEditIn, req: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Change part of the page in plain words ("make this darker", "add three FAQs"). With a section, the rewritten
@@ -1533,23 +1557,7 @@ def ai_edit(site_id: int, body: AiEditIn, req: Request, user: User = Depends(cur
         return {"section": new + "".join(missing)}
     page = _page(s, body.page) if body.page else None
     current = page["html"] if page else (s.html or "")
-    small, blobs = _shrink(current)
-    if len(small) > 120_000:
-        raise HTTPException(400, "This page is too big to change all at once. Click a section first, then ask.")
-    out = write("Here is a complete landing page:\n\n" + small + f"\n\nChange it as the owner asks: \"{instruction}\". "
-                + _edit_rules(s.brief) + (_picture_notes(blobs) if _ASKS_PICTURES.search(instruction) else "")
-                + " Keep the lead form (form data-aimva-lead) and all its fields. "
-                "Return ONLY the full HTML document.", max_tokens=12000)
-    if not out:
-        raise HTTPException(503, _EDIT_DOWN)
-    new = _strip_fence(out)
-    if "<html" not in new.lower() or "data-aimva-lead" not in new:
-        raise HTTPException(502, "That didn't work, so nothing was changed. Try saying it another way.")
-    # The lead-form script and tracking tags are ours, not the AI's: carry them over from the current page.
-    scripts = re.findall(r"<script\b[\s\S]*?</script\s*>", current, re.I)
-    new = drop_unasked_reviews(current, _unshrink(sanitize_html(new), blobs), instruction)
-    if scripts:
-        new = new.replace("</body>", "".join(scripts) + "</body>", 1) if "</body>" in new else new + "".join(scripts)
+    new = rewrite_page(write, s.brief, current, instruction)
     if page:
         s.pages = [{**p, "html": new} if p["slug"] == page["slug"] else p for p in s.pages]
         add_version(db, s, "Edited with AI", "ai", person_id(req), instruction, page["slug"], new)
