@@ -29,7 +29,7 @@ from sqlalchemy.orm import Session
 
 from . import idea_sense, plain_words
 from .db import get_db
-from .models import AgentJob, Asset, BrandKit, Campaign, Lead, Membership, Site, User, utcnow
+from .models import AgentJob, Asset, BrandKit, Campaign, Lead, Membership, ReferenceFile, Site, User, utcnow
 from .security import WORKSPACE_COOKIE, current_person, current_user, rate_limit
 from .workspaces import MAX_WORKSPACES, WORKSPACE_DOMAIN, role_in
 
@@ -375,6 +375,78 @@ class StartIn(BaseModel):
     hold: bool = False
 
 
+class ScanIn(BaseModel):
+    """One thing to read per call, so each box on the sign-up scan moves only while its own thing is being read."""
+    url: str = Field("", max_length=500)
+    social: str = Field("", max_length=20)  # which social site `url` (a link or a bare name) belongs to
+    reference_ids: List[int] = Field(default_factory=list, max_length=5)
+
+
+def _writer_ws(request: Request, user: User) -> User:
+    if request.state.role not in WRITERS:
+        raise HTTPException(403, "You can view this project but not change it.")
+    return user
+
+
+@router.post("/api/start/scan")
+def scan(body: ScanIn, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Read the owner's website, one of their social pages, or their brochures, and say what was found in it."""
+    from . import brand_source, presence
+    ws, url = _writer_ws(request, user), body.url.strip()
+    if bool(url) == bool(body.reference_ids):
+        raise HTTPException(400, "Add your website or your brochure.")
+    rate_limit(f"scan:{ws.id}", 40, 3600)
+    if body.social:
+        if body.social not in presence.SOCIAL_SITES or not url:
+            raise HTTPException(400, "Add the link to that page.")
+        got = presence.learn_social(db, ws, body.social, url)
+        return {**got, "colors": [], "links": [], "gaps": [], "pictures": 0, "logo": "", "cover": f"/api/files/{got['cover']}" if got["cover"] else ""}
+    if url:
+        if re.match(r"(?:https?://)?(?:[\w-]+\.)*(?:instagram|facebook|fb)\.com(?:/|$)", url, re.I):
+            raise HTTPException(400, "That is a social page. Add it under social pages, and your own website here.")
+        got = presence.learn(db, ws, url)
+    else:
+        refs = brand_source.refs_of(db, ws, body.reference_ids)
+        if refs is None:
+            raise HTTPException(404, "That file wasn't found.")
+        got = brand_source.learn_files(db, ws, refs)
+        if not got.get("facts"):
+            raise HTTPException(422, "We couldn't read that brochure. Try a clearer photo or the PDF.")
+        first = db.get(ReferenceFile, got["pictures"][0]) if got["pictures"] else None
+        got = {**got, "cover": first.path if first else ""}  # a photo from inside it, shown in its box
+    logo = brand_source.found_logo(ws)
+    mine = logo and logo.get("from") == ("website" if url else "brochure")
+    return {"facts": got["facts"], "colors": got.get("colors") or [], "links": presence.out(got)["links"],
+            "gaps": got.get("gaps") or [], "pictures": len(got.get("pictures") or []),
+            "cover": f"/api/files/{got['cover']}" if got.get("cover") else "", "logo": f"/api/files/{logo['path']}" if mine else ""}
+
+
+@router.delete("/api/start/scan")
+def clear_scan(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    from . import brand_source
+    brand_source.forget_scan(db, _writer_ws(request, user))
+    return {"ok": True}
+
+
+class ConfirmIn(BaseModel):
+    """What the owner left, changed or took out (empty) of what the scan found. A field not sent stays as it was read."""
+    model_config = {"extra": "forbid"}
+    business: Optional[str] = Field(None, max_length=120)
+    services: Optional[List[str]] = Field(None, max_length=12)
+    offer: Optional[str] = Field(None, max_length=200)
+    location_line: Optional[str] = Field(None, max_length=200)
+    phone: Optional[str] = Field(None, max_length=20, pattern=r"^(\+?[0-9][0-9 \-]{6,18})?$")
+    price_from: Optional[str] = Field(None, max_length=40)
+
+
+@router.post("/api/start/confirm")
+def confirm_scan(body: ConfirmIn, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    from . import brand_source
+    said = {k: [" ".join(s.split())[:80] for s in v if s.strip()][:8] if isinstance(v, list) else " ".join(v.split())
+            for k, v in body.model_dump(exclude_none=True).items()}
+    return {"facts": brand_source.confirm(db, _writer_ws(request, user), said)}
+
+
 @router.post("/api/start")
 def start(body: StartIn, bg: BackgroundTasks, request: Request, user: User = Depends(current_user),
           db: Session = Depends(get_db)):
@@ -387,9 +459,9 @@ def start(body: StartIn, bg: BackgroundTasks, request: Request, user: User = Dep
         ws = user
     idea, link = body.idea.strip(), body.link.strip()
     ids = [*([body.reference_id] if body.reference_id else []), *body.reference_ids]
-    if not (idea or link or ids):
-        raise HTTPException(400, "Tell us your idea in a sentence, paste a link, or add your brochure.")
     from . import brand_source
+    if not (idea or link or ids or brand_source.seen(ws)["facts"]):  # the scan may have read their social pages already
+        raise HTTPException(400, "Tell us your idea in a sentence, paste a link, or add your brochure.")
     refs = brand_source.refs_of(db, ws, ids)
     if refs is None:
         raise HTTPException(404, "That file wasn't found.")
@@ -410,7 +482,8 @@ def start(body: StartIn, bg: BackgroundTasks, request: Request, user: User = Dep
     plain = {}
     if body.hold:  # sign-up: owners write roughly, so nothing they typed goes on a page as it is (app/plain_words.py)
         plain = plain_words.understand(write, told)
-        vague = plain.get("clear") is False and not facts  # a brochure or website already says it
+        # A brochure or website already says it; a social page may only have given the name.
+        vague = plain.get("clear") is False and not any(facts.get(k) for k in ("services", "offer", "about"))
         if vague and not body.trade:
             return {"project_id": ws.id, "profile": profile, "gaps": ["trade"], "trades": list(plain_words.TRADES.values()),
                     "modules": [], "job_id": None}
@@ -452,7 +525,8 @@ def start(body: StartIn, bg: BackgroundTasks, request: Request, user: User = Dep
     job_id = None
     running = set(db.scalars(select(AgentJob.id).where(AgentJob.user_id == ws.id, AgentJob.kind == "launch",
                                                        AgentJob.status.in_(("queued", "running")))))
-    launch = {"url": link, "description": (words or link)[:1000], "reference_ids": [r.id for r in refs if r.kind == "document"]}
+    launch = {"url": link, "description": (words or link)[:1000], "reference_ids": [r.id for r in refs if r.kind == "document"],
+              "confirmed": brand_source.CONFIRMED_KEY in answers}
     if plain.get("clear") and not facts.get("services"):
         gaps = ["services", *gaps]
     if body.hold or (modules[0] == "page" and not profile["name"]):  # sign-up makes a page for every kind of business
@@ -488,7 +562,7 @@ def _queue_launch(db: Session, ws: User, name: str, launch: dict) -> int:
     pictures = [f"brand:{i}" for i in own] or [f"ref:{i}" for i in inside]
     launch_in = LaunchIn(url=launch.get("url") or "", business=name, description=launch.get("description") or "",
                          reference_id=launch.get("reference_id"), reference_ids=launch.get("reference_ids") or [],
-                         image=pictures[0] if pictures else "", gallery=pictures[1:], publish=True)  # live at once: the owner ends with a link to share
+                         confirmed=bool(launch.get("confirmed")), image=pictures[0] if pictures else "", gallery=pictures[1:], publish=True)  # live at once: the owner ends with a link to share
     j = AgentJob(user_id=ws.id, kind="launch", title="Making your page", status="queued", input=launch_in.model_dump())
     db.add(j)
     db.flush()

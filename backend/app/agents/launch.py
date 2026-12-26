@@ -43,6 +43,7 @@ class LaunchIn(BaseModel):
     publish: bool = False  # put the page live straight away
     image: str = Field("", max_length=1000)  # optional hero photo (https:// or asset:/brand:/ref: id)
     gallery: List[str] = Field(default_factory=list, max_length=8)  # more attached photos: the page's gallery
+    confirmed: bool = False  # sign-up: the owner checked what was read, so their word beats a second reading
     motion: str = Field("", max_length=20)  # motion style for the page (app/site_motion.py), from the "/" menu or a typed "/smooth"
 
 
@@ -106,6 +107,9 @@ def _facts(db: Session, user: User, body: LaunchIn, job: Job) -> dict:
         facts.setdefault("offer", body.description[:160])
         if len(body.description) > 160:
             facts.setdefault("about", body.description)
+    if body.confirmed:
+        from ..brand_source import use_confirmed
+        facts = use_confirmed(user, facts)
     if body.business.strip():
         facts["business"] = body.business.strip()
     known = (user.onboarding_answers or {}).get("profile") or {}

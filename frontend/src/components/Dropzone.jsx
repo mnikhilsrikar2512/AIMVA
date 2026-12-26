@@ -3,7 +3,7 @@ import { UploadCloud } from "lucide-react";
 import { Spinner, cx } from "./ui";
 
 /** A drop-or-tap box for brand pictures (logo, product photos). Used by the Brand Kit and the sign-up checklist. */
-export function Dropzone({ onFiles, busy, label, hint = "PNG, JPG or WebP · up to 5 MB", compact, multiple = true }) {
+export function Dropzone({ onFiles, busy, label, hint = "PNG, JPG or WebP · up to 5 MB", compact, multiple = true, accept = "image/png,image/jpeg,image/webp" }) {
   const input = useRef(null);
   const [over, setOver] = useState(false);
   return (
@@ -22,7 +22,7 @@ export function Dropzone({ onFiles, busy, label, hint = "PNG, JPG or WebP · up 
       {busy ? <Spinner className="size-5 text-brand" /> : <UploadCloud className="size-5 text-brand" />}
       <span className="text-sm font-semibold text-strong">{label}</span>
       <span className="text-xs text-muted">{hint}</span>
-      <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" multiple={multiple} hidden
+      <input ref={input} type="file" accept={accept} multiple={multiple} hidden
         onChange={(e) => { onFiles([...e.target.files]); e.target.value = ""; }} />
     </button>
   );

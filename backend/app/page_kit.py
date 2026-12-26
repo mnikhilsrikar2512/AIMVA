@@ -232,18 +232,18 @@ def preview(db: Session, user: User) -> dict:
     from .brand import primary_logo
     from .page_setup import _website, about_text
     from .plain_words import category
-    from .presence import get as site_read
+    from .presence import instagram, socials
     from .services import get_integration
     f, logo, kit = _facts(db, user), primary_logo(db, user.id), made(db, user)
-    theirs = re.search(r"instagram\.com/([A-Za-z0-9_.]{2,30})", ((site_read(user) or {}).get("links") or {}).get("instagram", ""))
+    theirs = instagram(user)
     ad = db.scalar(select(Campaign).where(Campaign.user_id == user.id, Campaign.platform == "meta").order_by(Campaign.id.desc()))
     site = db.scalar(select(Site).where(Site.user_id == user.id).order_by(Site.id.desc()))
     meta = get_integration(db, user.id, "meta")
     face = next((a.url for a in kit if a.params.get("size") == "fb-profile"), "")
     return {"face": face, "name": f["name"], "about": about_text(user), "phone": f["phone"], "website": _website(db, user),
             "logo": f"/api/files/{logo.path}" if logo else "", "colors": f["colors"][:2], "bio": bio(f),
-            "handle": theirs.group(1) if theirs else _handle(user, f["name"]),
-            "category": category(f["trade"], f["offer"]), "has_instagram": bool(theirs), "site_id": site.id if site else None,
+            "handle": theirs or _handle(user, f["name"]),
+            "category": category(f["trade"], f["offer"]), "has_instagram": bool(theirs), "has_facebook": "facebook" in socials(user), "site_id": site.id if site else None,
             "no_photos": any(a.params.get("no_photo") for a in kit),
             "sample_photos": any(a.params.get("sample_photo") for a in kit),
             "cover": next((a.url for a in kit if a.params.get("size") == "fb-cover"), ""),
