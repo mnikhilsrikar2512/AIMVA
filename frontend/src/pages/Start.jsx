@@ -227,7 +227,7 @@ function ColourTile({ on, colors, label, onClick }) {
         {colors.map((c, i) => <span key={c} className={i ? "flex-1" : "flex-[2]"} style={{ background: c }} />)}
         {on && <span className="absolute left-2 top-2 grid size-5 place-items-center rounded-full bg-brand text-white ring-2 ring-surface"><Check className="size-3" strokeWidth={3} /></span>}
       </span>
-      {label && <span className="block px-2.5 py-2 font-medium text-strong">{label}</span>}
+      {label && <span className="block w-full px-2 py-2 font-medium text-strong [overflow-wrap:anywhere]">{label}</span>}
     </button>
   );
 }
@@ -307,6 +307,7 @@ function StartFlow() {
   ];
   const parts = SECTIONS.filter((p) => steps.some((s) => sectionOf(s) === p));
   const part = sectionOf(at);
+  useEffect(() => { window.scrollTo(0, 0); }, [at]);  // a long step must not leave the next one scrolled down
   const revealing = at === "end" && !!start && !only;
 
   // Keep the place (and the words typed so far) so a closed tab comes back to it; leaving the summary ends setup.
@@ -724,15 +725,15 @@ function StartFlow() {
                 </div>
               )}
             </div>
-            <div className={cx("sticky bottom-0 z-10 -mx-4 mt-10 flex flex-wrap items-center gap-3 border-t border-line bg-bg px-4 py-3", at === "have" || at === "scan" ? "sm:mx-0 sm:px-0" : "sm:static sm:mx-0 sm:border-0 sm:p-0")}>
+            <div className={cx("sticky bottom-0 z-10 -mx-4 mt-10 flex items-center gap-1 sm:gap-3 border-t border-line bg-bg px-4 py-3", at === "have" || at === "scan" ? "sm:mx-0 sm:px-0" : "sm:static sm:mx-0 sm:border-0 sm:p-0")}>
               {steps.indexOf(at) > 0 && (
-                <button type="button" className="btn-subtle" onClick={back}><ArrowLeft className="size-4" /> <span className="max-sm:sr-only">{t.back}</span></button>
+                <button type="button" className="btn-subtle shrink-0 max-sm:px-2.5" onClick={back}><ArrowLeft className="size-4" /> <span className="max-sm:sr-only">{t.back}</span></button>
               )}
-              <span className="ml-auto flex items-center gap-3">
+              <span className="ml-auto flex min-w-0 items-center gap-1 sm:gap-3">
                 {at === "scan" ? null : at === "lang" || at === "have" || at === "logo" || at === "colors" || at === "photos"
-                  ? <button type="button" className="btn-subtle" onClick={skipPart} disabled={saving || !!uploading}>{t.skipPart}</button>
+                  ? <button type="button" className="btn-subtle min-w-0 max-sm:px-2 max-sm:whitespace-normal max-sm:leading-tight" onClick={skipPart} disabled={saving || !!uploading}>{t.skipPart}</button>
                   : <button type="button" className="btn-subtle" onClick={() => next(true)} disabled={saving}>{t.skip}</button>}
-                {!(at === "logo" && kit?.found_logo) && <Button busy={saving} disabled={!!uploading || reading || (at === "scan" && scan.running)} onClick={() => next()}>{at === "scan" && useful ? t.rightGo : t.continue} <ArrowRight className="size-4" /></Button>}
+                {!(at === "logo" && kit?.found_logo) && <Button className="shrink-0" busy={saving} disabled={!!uploading || reading || (at === "scan" && scan.running)} onClick={() => next()}>{at === "scan" && useful ? t.rightGo : t.continue} <ArrowRight className="size-4" /></Button>}
               </span>
             </div>
             {firstOfPart && <p className="mt-4 text-right text-xs text-muted">{t.later}</p>}
