@@ -1,4 +1,5 @@
 import { createContext, forwardRef, useContext, useEffect, useRef, useState } from "react";
+import { tr } from "../lib/i18n";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "./shadcn/dialog";
 import { Tabs as RTabs, TabsList, TabsTrigger } from "./shadcn/tabs";
 import { Tooltip } from "./shadcn/tooltip";
@@ -16,9 +17,10 @@ export function Spinner({ className }) {
 }
 
 /**
- * Button with guardrails: while `busy` (or while a promise returned by onClick is pending) it is disabled, shows a
+ * Button with guardrails: while `busy` (or while a promise returned by onClick is pending) it does nothing, shows a
  * spinner and says "Still working…" after 8 seconds, so a slow server never looks like a dead button and repeated
- * clicks can't fire the action twice.
+ * clicks can't fire the action twice. While working it is aria-disabled, not disabled: a disabled button drops the
+ * keyboard focus to the top of the page (WCAG 2.4.3).
  */
 // Written out in full: Tailwind only builds classes it can read in the source, so `btn-${variant}` left
 // "btn-danger" unbuilt and every red button (Delete, End call) showed as bare text (found 2026-11-29).
@@ -35,21 +37,22 @@ export const Button = forwardRef(function Button({ variant = "primary", size, bu
     const t = setTimeout(() => setSlow(true), 8000);
     return () => clearTimeout(t);
   }, [working]);
-  const handle = onClick && ((e) => {
-    if (working) { e.preventDefault(); return; }
-    const out = onClick(e);
+  const handle = (e) => {
+    if (working) { e.preventDefault(); e.stopPropagation(); return; }  // also stops a second submit, by click or by Enter in a field
+    const out = onClick?.(e);
     if (out && typeof out.then === "function") {
       setSelf(true);
       out.finally?.(() => { if (alive.current) setSelf(false); });
     }
-  });
+  };
   return (
     <button
       ref={ref}
       className={cx(VARIANTS[variant] || VARIANTS.primary, size === "sm" && "btn-sm", className)}
       {...props}
       onClick={handle}
-      disabled={working || props.disabled}
+      disabled={!working && props.disabled}
+      aria-disabled={working || props["aria-disabled"]}
       aria-busy={working || undefined}
     >
       {working && <Spinner />}
@@ -171,7 +174,8 @@ export function Card({ className, children, ...props }) {
  */
 export const PageTitleContext = createContext(null);
 
-export function PageHeader({ icon: Icon, title, subtitle, actions, tone = "violet" }) {
+export function PageHeader({ icon: Icon, title: en, subtitle, actions, tone = "brand" }) {
+  const title = typeof en === "string" ? tr(en) : en;  // app language (lib/i18n.js)
   const setTitle = useContext(PageTitleContext);
   const { pathname } = useLocation();
   useEffect(() => {
@@ -205,14 +209,15 @@ const TONE_ATTENTION = { tile: "bg-warm-soft text-warm", chip: "border-transpare
 const TONE_NEUTRAL = { tile: "bg-surface-2 text-muted", chip: "border-transparent bg-surface-2 text-muted", dot: "bg-surface-2", text: "text-muted" };
 const TONE_DANGER = { tile: "bg-danger/10 text-danger", chip: "border-transparent bg-danger/10 text-danger", dot: "bg-danger/100", text: "text-danger" };
 
-// Semantic tones. The old colour names stay as aliases so existing callers keep working.
+// Semantic tones: brand, success, attention, neutral, danger. Every caller uses these (2026-12-22); the old colour
+// names stay only as aliases for one release, so a missed caller still renders. Remove after the pilot.
 export const TONES = {
   brand: TONE_BRAND, success: TONE_SUCCESS, attention: TONE_ATTENTION, neutral: TONE_NEUTRAL, danger: TONE_DANGER,
   violet: TONE_BRAND, cyan: TONE_BRAND, blue: TONE_BRAND, pink: TONE_BRAND,
   green: TONE_SUCCESS, amber: TONE_ATTENTION, rose: TONE_DANGER, slate: TONE_NEUTRAL,
 };
 
-export function Chip({ tone = "slate", children, className }) {
+export function Chip({ tone = "neutral", children, className }) {
   return <span className={cx("chip", TONES[tone].chip, className)}>{children}</span>;
 }
 
@@ -274,7 +279,7 @@ export function Tabs({ tabs, value, onChange }) {
   );
 }
 
-export function Stat({ label, value, sub, icon: Icon, tone = "violet" }) {
+export function Stat({ label, value, sub, icon: Icon, tone = "brand" }) {
   return (
     <div className="min-w-0 px-1 py-2 sm:px-6">
       <p className={cx("flex items-center gap-1.5 text-xs font-semibold", TONES[tone].text)}>
@@ -295,9 +300,10 @@ export function StatStrip({ children, className }) {
   );
 }
 
-export function Notice({ tone = "amber", icon: Icon, children, action }) {
+export function Notice({ tone = "attention", icon: Icon, children, action }) {
   return (
-    <div className={cx("mb-6 flex flex-col gap-3 rounded-2xl border-0 px-5 py-3.5 text-sm sm:flex-row sm:items-center sm:justify-between", TONES[tone].chip)}>
+    <div role={tone === "danger" ? "alert" : undefined}
+      className={cx("mb-6 flex flex-col gap-3 rounded-2xl border-0 px-5 py-3.5 text-sm sm:flex-row sm:items-center sm:justify-between", TONES[tone].chip)}>
       <div className="flex items-start gap-2.5">
         {Icon && <Icon className="mt-0.5 size-4 shrink-0" />}
         <div>{children}</div>

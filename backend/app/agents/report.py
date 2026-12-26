@@ -2,7 +2,7 @@
 import html as H
 from datetime import timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, false
 from sqlalchemy.orm import Session
 
 from . import Job, setting
@@ -15,8 +15,8 @@ def build(db: Session, user: User) -> dict:
     ctx = compute(db, user, 7)
     recs = recommendations(db, user, ctx)
     since = utcnow() - timedelta(days=7)
-    leads = db.scalar(select(func.count(Lead.id)).where(Lead.user_id == user.id, Lead.created_at >= since)) or 0
-    won = db.scalar(select(func.count(Lead.id)).where(Lead.user_id == user.id, Lead.created_at >= since, Lead.stage == "won")) or 0
+    leads = db.scalar(select(func.count(Lead.id)).where(Lead.user_id == user.id, Lead.is_test.is_(false()), Lead.created_at >= since)) or 0
+    won = db.scalar(select(func.count(Lead.id)).where(Lead.user_id == user.id, Lead.is_test.is_(false()), Lead.created_at >= since, Lead.stage == "won")) or 0
     k = ctx["kpis"]
     text = summary(ctx, recs)
     from ..routers.providers import writer

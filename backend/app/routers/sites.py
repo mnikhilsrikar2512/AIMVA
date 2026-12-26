@@ -18,7 +18,7 @@ from urllib.parse import urljoin
 from typing import List, Literal, Optional
 
 import httpx
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
 from PIL import Image
@@ -33,7 +33,7 @@ from ..db import get_db
 from ..brand import UPLOADS, asset_bytes, primary_logo
 from ..models import Asset, BrandAsset, ReferenceFile, Site, SiteVersion, User, utcnow
 from .. import providers as P
-from ..design_intel import fonts_query, match_design, on_color, writer_notes
+from ..design_intel import AUTOFILL, FIELD_LINE, fonts_query, match_design, on_color, readable_on, writer_notes
 from ..quality import PLAYBOOKS, audit_page, match_playbook, playbook_ai_rules, playbook_out, readiness, review_brief
 from .references import reference_text
 from ..security import client_ip, current_user, rate_limit
@@ -148,7 +148,9 @@ class Brief(BaseModel):
     finish_by: Literal["auto", "owner"] = "auto"  # an owner's own pick is never re-picked
     finish_kind: str = Field("", max_length=30)  # the kind of business the finish was counted under (for which finishes convert)
     layout: Layout = "auto"  # auto: a layout this user hasn't used much, so every page looks different
+    trade: str = Field("", max_length=20)  # the kind of business worked out at sign-up: picks the design, photos, finish and motion
     studio_shape: str = Field("", max_length=60)  # Studio design: hero/services/order picked for this page (app/site_studio.py)
+    drawn: str = Field("", max_length=60)  # the drawn page picked for it (app/site_craft.py); older pages keep the design they have
     decor: Decor = "auto"
     look: Look = "modern"
     theme: Literal["light", "dark"] = "light"
@@ -257,16 +259,33 @@ def _form_script(slug: str, thank_you: str = "Thanks! We'll be in touch shortly.
     msg = json.dumps(H.escape(thank_you))  # escaped for HTML, quoted for JS
     return f"""<script>
 document.querySelectorAll('form[data-aimva-lead]').forEach(function(f){{
-  f.addEventListener('submit',function(e){{e.preventDefault();
-    var d=new URLSearchParams(new FormData(f));new URLSearchParams(location.search).forEach(function(v,k){{if(k==='aimva_c'||k.indexOf('utm_')===0)d.set(k,v.slice(0,100))}});
-    if(window.fbq){{var eid='l'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);try{{fbq('track','Lead',{{}},{{eventID:eid}})}}catch(x){{}}
+  var tel=f.querySelector('[name=phone]'),busy=false;
+  // The thank-you shows only once the enquiry is saved: a lost one looked sent, and the customer waited for a call.
+  function say(t){{var p=f.querySelector('.aimva-error');if(!p){{p=document.createElement('p');p.className='aimva-error';p.setAttribute('role','alert');
+    p.style.cssText='margin:10px 0 0;padding:10px 12px;border-radius:8px;background:#fdecea;color:#8a1c12;font-size:15px;line-height:1.45';
+    var b=f.querySelector('[type=submit],button');b.parentNode.insertBefore(p,b)}}p.textContent=t;p.hidden=!t}}
+  f.addEventListener('submit',function(e){{e.preventDefault();if(busy)return;
+    var n=tel?tel.value.replace(/\\D/g,'').length:0;
+    if(tel&&tel.value.trim()&&(n<8||n>15)){{say('Please check your phone number, so we can reach you.');tel.focus();return}}
+    say('');busy=true;
+    var d=new URLSearchParams(new FormData(f)),eid='';new URLSearchParams(location.search).forEach(function(v,k){{if(k==='aimva_c'||k==='aimva_test'||k.indexOf('utm_')===0)d.set(k,v.slice(0,100))}});
+    if(window.fbq){{eid='l'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
       d.set('aimva_eid',eid);['_fbp','_fbc'].forEach(function(c){{var m=document.cookie.match('(?:^|; )'+c+'=([^;]*)');if(m)d.set(c.slice(1),decodeURIComponent(m[1]))}})}}
-    fetch('{_lead_url(slug)}',{{method:'POST',mode:'no-cors',body:d}})
-    .finally(function(){{var a=document.getElementById(f.getAttribute('data-after')||'');
-      if(a){{f.hidden=true;a.hidden=false;return}}f.innerHTML='<p style="font-size:18px;padding:24px 0">'+{msg}+'</p>';}});
+    fetch('{_lead_url(slug)}',{{method:'POST',body:d}}).then(function(r){{return r.json()}}).then(function(r){{
+      if(!r.ok){{busy=false;say(r.error==='phone'?'Please check your phone number, so we can reach you.':'That didn\\u2019t go through. Please try again.');return}}
+      if(eid)try{{fbq('track','Lead',{{}},{{eventID:eid}})}}catch(x){{}}
+      var a=document.getElementById(f.getAttribute('data-after')||'');
+      // Move focus to the thank-you, so keyboard and screen-reader visitors hear that it went through (WCAG 4.1.3).
+      if(a){{f.hidden=true;a.hidden=false;a.setAttribute('role','status');a.tabIndex=-1;a.focus();return}}
+      f.innerHTML='<p role="status" tabindex="-1" style="font-size:18px;padding:24px 0">'+{msg}+'</p>';f.firstChild.focus();
+    }}).catch(function(){{busy=false;say('That didn\\u2019t go through. Check your internet and try again, or call or message us.')}});
   }});
 }});
 </script>"""
+
+
+# The form script saved inside a page. Swapped for the current one when the page is served, so older pages get fixes too.
+_BAKED_FORM_SCRIPT = re.compile(r"<script>\s*document\.querySelectorAll\('form\[data-aimva-lead\]'\)[\s\S]*?</script>")
 
 
 def _tracking(b: Brief) -> str:
@@ -378,7 +397,7 @@ def _media(db: Session, user_id: int, b: Brief) -> dict:
                 b.sections = [*b.sections, "gallery"]
     if b.stock_images and not b.hero_image and not b.gallery:  # no photos of their own: AIMVA's default photos for the trade
         from ..site_stock import default_media
-        stock = default_media(b.industry, b.business, b.page_type, f"{b.offer} {b.audience}")
+        stock = default_media(b.industry, b.business, b.page_type, f"{b.offer} {b.audience}", b.trade)
         if stock["hero"]:
             if "gallery" not in b.sections:
                 b.sections = [*b.sections, "gallery"]
@@ -565,6 +584,9 @@ def template_html(b: Brief, slug: str, media: Optional[dict] = None, playbook: s
     dark = b.theme == "dark"
     bg, fg, muted, card, line = (("#0b1020", "#e8ecf8", "#9aa3c0", "#121a33", "#1f2a4a") if dark
                                  else ("#f8fafc", "#0f172a", "#475569", "#ffffff", "#e2e8f0"))
+    # The big headline in the owner's colours, nudged where one is too pale to read (3:1 for large text, WCAG 1.4.3).
+    # A little over 3, for the soft tints behind the hero.
+    head_p, head_a = (readable_on(x, bg, 3.6) for x in (b.primary, b.accent))
     colours = {"bg": bg, "fg": fg, "muted": muted, "card": card, "line": line, "shadow": shadow}
     raw_headline = b.headline or (f"{b.business}: {b.offer}" if b.offer else b.business)
     headline = e(raw_headline)
@@ -584,7 +606,8 @@ def template_html(b: Brief, slug: str, media: Optional[dict] = None, playbook: s
             fields.append(f'<textarea name="message" rows="3" placeholder="{FIELD_LABELS[f]}" aria-label="{FIELD_LABELS[f]}"></textarea>')
         else:
             typ = {"phone": "tel", "email": "email", "preferred_date": "date"}.get(f, "text")
-            fields.append(f'<input name="{f}" type="{typ}" placeholder="{FIELD_LABELS[f]}" aria-label="{FIELD_LABELS[f]}"{req}>')
+            fill = f' autocomplete="{AUTOFILL[f]}"' if f in AUTOFILL else ""
+            fields.append(f'<input name="{f}" type="{typ}" placeholder="{FIELD_LABELS[f]}" aria-label="{FIELD_LABELS[f]}"{req}{fill}>')
     if callback:  # the AIMVA voice agent rings the visitor back within a minute
         fields.append('<label class="cb"><input type="checkbox" name="callback" value="yes"> '
                       'Call me now: our assistant will ring you within a minute</label>')
@@ -665,11 +688,11 @@ nav{{display:flex;justify-content:space-between;align-items:center;padding:20px 
 .btn{{background:var(--p);color:var(--on-p);border:0;cursor:pointer;font-size:16px;width:100%}}.btn-inline{{background:var(--p);color:var(--on-p)}}
 .wa{{background:#25d366;color:#fff}}.ghost{{border:1.5px solid {line};color:{fg}}}
 h1{{font-size:clamp(34px,5vw,56px);line-height:1.1;letter-spacing:-.02em}}
-{"h1 span{background:linear-gradient(90deg,var(--p),var(--a));-webkit-background-clip:text;color:transparent}" if grad else "h1 span{color:var(--p)}"}
+{f"h1 span{{background:linear-gradient(90deg,{head_p},{head_a});-webkit-background-clip:text;color:transparent}}" if grad else f"h1 span{{color:{head_p}}}"}
 .sub{{font-size:19px;color:{muted};margin:20px 0 28px}}.row{{display:flex;gap:12px;flex-wrap:wrap}}
 .card{{background:{card};border-radius:var(--r);padding:28px;box-shadow:{shadow}}}
 .card h2{{font-size:22px;margin-bottom:16px}}
-input,textarea{{width:100%;font-size:16px;padding:13px 14px;border:1.5px solid {line};border-radius:calc(var(--r)/2);font:inherit;margin-bottom:12px;background:{bg};color:{fg}}}
+input,textarea{{width:100%;font-size:16px;padding:13px 14px;border:1.5px solid {FIELD_LINE};border-radius:calc(var(--r)/2);font:inherit;margin-bottom:12px;background:{bg};color:{fg}}}
 input:focus,textarea:focus{{outline:2px solid var(--p);border-color:transparent}}
 a:focus-visible,button:focus-visible,summary:focus-visible{{outline:3px solid var(--p);outline-offset:3px}}
 .cb{{display:flex;gap:10px;align-items:center;font-size:14px;color:{muted};margin:2px 0 14px;cursor:pointer}}.cb input{{width:18px;height:18px;margin:0;accent-color:var(--p)}}
@@ -866,8 +889,8 @@ def build_html(b: Brief, slug: str, write=None, media: Optional[dict] = None, re
     media = media or {"hero": "", "gallery": [], "logo": ""}
     if b.layout == "studio":
         from .. import site_studio as ST
-        preset = ST.preset_for(b.industry, b.business)
-        if not [f for f in b.features if f.strip()]:  # nothing given: the trade's claim-free defaults, as on other layouts
+        preset = ST.preset_of(b)
+        if not b.drawn and not [f for f in b.features if f.strip()]:  # nothing given: the trade's claim-free defaults, as on other layouts
             b = b.model_copy(update={"features": PLAYBOOKS.get(playbook, PLAYBOOKS["other"])["safe_features"][:4]})
         copy = ST.parse_copy(write(ST.copy_prompt(b, playbook_ai_rules(playbook), reference, preset), max_tokens=2000) or "", b) \
             if (b.use_ai and write) else {}
@@ -899,7 +922,7 @@ def site_out(s: Site, with_html: bool = False) -> dict:
     d = {"id": s.id, "name": s.name, "slug": s.slug, "brief": s.brief, "published": s.published,
          "custom_domain": s.custom_domain, "domain_verified": bool(s.custom_domain and s.domain_verified_at),
          "deploy_target": s.deploy_target, "deploy_url": s.deploy_url,
-         "visits": s.visits, "url": f"{settings.public_url}/s/{s.slug}",
+         "visits": s.visits, "url": f"{settings.public_url}/s/{s.slug}", "test_token": page_token(s.slug),
          "published_at": s.published_at.isoformat() if s.published_at else None,
          "created_at": s.created_at.isoformat(), "updated_at": s.updated_at.isoformat(),
          "pages": [{"slug": p["slug"], "title": p["title"], **({"html": p["html"]} if with_html else {})} for p in (s.pages or [])]}
@@ -1007,10 +1030,10 @@ def ranked_layouts(db: Session, user: User, b: Brief, playbook: str) -> list:
         photo = ("immersive", "showcase")  # a full-bleed hero needs a real photo
         prefs = [p for p in prefs if p not in photo] + [p for p in prefs if p in photo]
     # Studio pages lead (owner feedback 2026-11-27: the free-form layouts weren't good enough); real-estate projects
-    # keep the Showcase microsite first.
+    # keep the Showcase microsite first, unless sign-up gave no brochure: it would promise a cost sheet nobody has.
     if os.environ.get("SITE_DEFAULT_DESIGN", "studio").lower() != "studio":  # "classic": the free-form layouts only
         return sorted(prefs, key=lambda l: (used[l], prefs.index(l)))
-    first = ["showcase", "studio"] if playbook == "real_estate" and (b.hero_image or b.gallery) else ["studio"]
+    first = ["showcase", "studio"] if playbook == "real_estate" and (b.hero_image or b.gallery) and (b.references or not b.trade) else ["studio"]
     rest = sorted([p for p in prefs if p not in first], key=lambda l: (used[l], prefs.index(l)))
     return first + rest
 
@@ -1027,7 +1050,13 @@ def resolve_design(db: Session, user: User, b: Brief, playbook: str) -> None:
         briefs = [x or {} for x in db.scalars(select(Site.brief).where(Site.user_id == user.id).order_by(Site.id.desc()).limit(6))]
         # pages made before shapes were saved had their trade's own shape
         recent = [x.get("studio_shape") or ST.shape_of(ST.preset_for(x.get("industry", ""), x.get("business", ""))) for x in briefs]
-        b.studio_shape = ST.pick_shape(ST.preset_for(b.industry, b.business), recent)
+        from .. import site_craft
+        from ..site_stock import default_media
+        trade = ST.preset_of(b)
+        if site_craft.can(trade, LANG_CODES.get(b.language.lower(), "en")):
+            recent = db.scalars(select(Site.brief["drawn"].as_string()).where(Site.brief["drawn"].as_string().like(f"{trade}:%")).order_by(Site.id.desc()).limit(60)).all()
+            b.drawn = site_craft.pick(trade, recent, bool(b.hero_image or default_media(b.industry, b.business, "", b.offer, trade)["hero"]))
+        b.studio_shape = ST.pick_shape(ST.preset_of(b), recent, seed=user.id if b.trade else 0)  # sign-up: two shops of one trade start different
 
 
 def _generate(db: Session, user: User, b: Brief, slug: str) -> tuple:
@@ -1126,10 +1155,13 @@ def create_site(b: Brief, req: Request, user: User = Depends(current_user), db: 
 
 def pick_finish(db: Session, user: User, b: "Brief") -> None:
     """Fill in the page finish: the owner's pick stays; otherwise the backend picks one (app/site_looks.py pick())."""
-    kind = match_playbook(b.industry, user.industry)
+    from .. import site_craft, site_studio
+    kind = site_studio.LOOK_KIND.get(b.trade, b.trade) if b.trade else match_playbook(b.industry, user.industry)
     kind = kind if kind in site_looks.FIT else "default"
     if site_looks.clean(b.finish) and (b.finish_by == "owner" or b.finish_kind):
         b.finish = site_looks.clean(b.finish)
+    elif b.layout in ("studio", "auto") and (b.drawn or not b.studio_shape) and site_craft.can(site_studio.preset_of(b), LANG_CODES.get(b.language.lower(), "en")):
+        b.finish, b.finish_by = "clean", "auto"  # drawn as a whole: a glossy or glass finish on top would undo it
     else:
         b.finish, b.finish_by = site_looks.pick(db, kind), "auto"
     b.finish_kind = b.finish_kind or kind
@@ -1450,6 +1482,10 @@ def _page_guard(instruction: str) -> None:
         raise HTTPException(400, EDIT_NUDGE[ask].replace("remove the cup", "add our timings"))
 
 
+# No answer at all: rewording won't help, and the owner can still make the change by hand.
+_EDIT_DOWN = "AIMVA can't make this change right now, so nothing was changed. Try again later, or tap any words on the page to change them yourself."
+
+
 @router.post("/api/sites/{site_id}/ai-edit")
 def ai_edit(site_id: int, body: AiEditIn, req: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Change part of the page in plain words ("make this darker", "add three FAQs"). With a section, the rewritten
@@ -1474,7 +1510,9 @@ def ai_edit(site_id: int, body: AiEditIn, req: Request, user: User = Depends(cur
                         + " Keep the outer element's tag and its data-aimva-section attribute if it has one."
                         + " If the section contains the lead form (form data-aimva-lead), keep that form and all its fields working."
                         + " Return ONLY the new HTML for this section, nothing else.", max_tokens=6000)
-            new = _strip_fence(out or "")
+            if not out:
+                raise HTTPException(503, _EDIT_DOWN)
+            new = _strip_fence(out)
             if src.startswith("<span") and new and not new.startswith("<") and len(new) < 2000:
                 new = f"<span>{H.escape(new)}</span>"  # selected words often come back as plain text
             if not re.match(r"^<[a-zA-Z]", new):
@@ -1502,7 +1540,9 @@ def ai_edit(site_id: int, body: AiEditIn, req: Request, user: User = Depends(cur
                 + _edit_rules(s.brief) + (_picture_notes(blobs) if _ASKS_PICTURES.search(instruction) else "")
                 + " Keep the lead form (form data-aimva-lead) and all its fields. "
                 "Return ONLY the full HTML document.", max_tokens=12000)
-    new = _strip_fence(out or "")
+    if not out:
+        raise HTTPException(503, _EDIT_DOWN)
+    new = _strip_fence(out)
     if "<html" not in new.lower() or "data-aimva-lead" not in new:
         raise HTTPException(502, "That didn't work, so nothing was changed. Try saying it another way.")
     # The lead-form script and tracking tags are ours, not the AI's: carry them over from the current page.
@@ -1591,6 +1631,8 @@ def _notice_script(s: Site) -> str:
 def _with_notice(html: str, s: Site) -> str:
     if "data-aimva-lead" not in html:
         return html
+    thanks = (s.brief or {}).get("thank_you") or "Thanks! We'll be in touch shortly."
+    html = _BAKED_FORM_SCRIPT.sub(lambda m: _form_script(s.slug, thanks), html)
     script = _notice_script(s)
     out, n = re.subn(r"</body\s*>", lambda m: script + m.group(0), html, count=1, flags=re.I)
     return out if n else html + script
@@ -1713,6 +1755,28 @@ def regenerate(site_id: int, b: Brief, req: Request, user: User = Depends(curren
     add_version(db, s, "Regenerated", source, person_id(req))
     db.commit()
     return {**site_out(s, True), "generator": source, "auto_fixed": fixed, "page_score": page_score}
+
+
+def show_owner_photos(db: Session, user: User, s: Site) -> bool:
+    """Photos added at the end of sign-up go on the page made a moment ago. A page that already shows the owner's own
+    photos, or that anyone has changed since, is left alone."""
+    b = Brief(**(s.brief or {}))
+    versions = list(db.scalars(select(SiteVersion).where(SiteVersion.site_id == s.id).order_by(SiteVersion.number.desc())))
+    if b.hero_image or b.gallery or s.pages or any(v.by_id or v.note.startswith("Edited") for v in versions) or (versions and versions[0].html != s.html):
+        return False
+    photos = [f"brand:{i}" for i in db.scalars(select(BrandAsset.id).where(BrandAsset.user_id == user.id, BrandAsset.kind == "image")
+                                               .order_by(BrandAsset.id.desc()).limit(9))]
+    if not photos:
+        return False
+    b.hero_image, b.gallery = photos[0], photos[1:]
+    if b.gallery and "gallery" not in b.sections:
+        b.sections = [*b.sections, "gallery"]
+    html, source = _generate(db, user, b, s.slug)
+    s.html, _, _ = _auto_fix(db, user, html, b, source)
+    s.brief = b.model_dump()
+    add_version(db, s, "Added your photos", source)
+    db.commit()
+    return True
 
 
 def _page_now(s: Site, slug: str) -> Optional[str]:
@@ -1966,7 +2030,7 @@ def read_site(db: Session, user_id: int, url: str) -> tuple:
     if not re.match(r"^https?://", url, re.I):
         url = "https://" + url
     try:
-        raw = P.download(url, 3 * 1024 * 1024, "that website")
+        raw = P.download(url, 3 * 1024 * 1024, "that website", timeout=20)
     except P.ProviderError as e:
         msg = e.message if "allowed" not in e.message else "That address can't be imported."
         raise HTTPException(400, msg.replace("the result from that website", "that website"))
@@ -2283,7 +2347,8 @@ def serve_page(slug: str, page: str, db: Session = Depends(get_db)):
 
 
 @router.post("/api/public/sites/{slug}/lead")
-async def public_lead(slug: str, request: Request, bg: BackgroundTasks, db: Session = Depends(get_db)):
+async def public_lead(slug: str, request: Request, response: Response, bg: BackgroundTasks, db: Session = Depends(get_db)):
+    response.headers["Access-Control-Allow-Origin"] = "*"  # pages on the owner's own web address read whether it was saved
     # Limits are per visitor, never per page: a page-wide cap let one script lock every real customer out.
     ip = client_ip(request)
     rate_limit(f"publead:{slug}:{ip}", 10, 600)    # one visitor on one page
@@ -2299,6 +2364,8 @@ async def public_lead(slug: str, request: Request, bg: BackgroundTasks, db: Sess
     if shown.isdigit() and int(shown) < 1500:  # sent within 1.5 s of the page opening: a script, not a person
         return {"ok": True}
     name, email, phone, message = get("name", 160), get("email", 255), get("phone", 40), get("message", 2000)
+    if phone and not email and not 8 <= len(re.sub(r"\D", "", phone)) <= 15:
+        return {"ok": False, "error": "phone"}  # nobody could be called back on it
     # One phone number or email can't be submitted over and over, so the form can't be used to make the
     # Concierge keep messaging someone's WhatsApp.
     contact = re.sub(r"\D", "", phone)[-10:] or email.lower()
@@ -2334,7 +2401,8 @@ async def public_lead(slug: str, request: Request, bg: BackgroundTasks, db: Sess
     lead = create_lead(db, s.user_id, bg, name=name, email=email, phone=phone, message=message[:2400], consent=agreed,
                        source="website", source_ref=s.slug, event={"title": f"{action or 'Submitted the form'} on {s.name}"},
                        product_id=s.product_id or (campaign.product_id if campaign else None),
-                       campaign_id=campaign.id if campaign else None)
+                       campaign_id=campaign.id if campaign else None,
+                       is_test=page_token_ok(s.slug, get("aimva_test", 40)))
     if get("aimva_eid", 64) or get("fbp", 200) or get("fbc", 300):  # the page's Meta pixel: send the server copy too
         from .. import jobs, lead_quality
         lead_quality.remember_web(lead, get("aimva_eid", 64), get("fbp", 200), get("fbc", 300), ip,
@@ -2346,6 +2414,9 @@ async def public_lead(slug: str, request: Request, bg: BackgroundTasks, db: Sess
     if wants_call and phone and (s.brief or {}).get("contact_mode", "own_phone") != "own_phone":
         request_callback(db, s, lead, phone, bg)
     return {"ok": True}
+
+
+from ..test_leads import page_token, page_token_ok  # noqa: E402
 
 
 def _e164(phone: str, country_code: str = "+91") -> str:

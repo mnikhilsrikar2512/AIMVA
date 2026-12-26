@@ -31,12 +31,27 @@ def button_html(s: Site) -> str:
     url = f"{settings.public_url}/talk/{H.escape(s.slug)}"
     # Phones: a round icon-only button, so it doesn't sit over the headline when the page opens (QA 2026-12-19).
     return ('<style>@media (max-width:640px){#am-ask{padding:0!important;width:48px;justify-content:center}#am-ask span{display:none}}</style>'
-            f'<a id="am-ask" href="{url}" target="_blank" rel="noopener" aria-label="Talk to us: ask a question by voice or text" '
+            f'<a id="am-ask" href="{url}" target="_blank" rel="noopener" aria-label="Ask us a question by voice or text" '
             'style="position:fixed;left:16px;bottom:16px;z-index:2147483000;display:inline-flex;align-items:center;gap:8px;'
             'min-height:48px;padding:0 18px;border-radius:999px;background:#0F282F;color:#fff;font:600 15px/1 system-ui,sans-serif;'
             'text-decoration:none;box-shadow:0 6px 20px rgba(0,0,0,.25)">'
             '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">'
-            '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg><span>Ask us</span></a>')
+            '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg><span>Ask us</span></a>'
+            + _STEP_ASIDE)
+
+
+# The button steps aside while it would sit on words, a control or the phone's bottom bar (it covered one on a third of
+# screens, 2026-12-24); the same link stays in the footer, so it can always be reached.
+_STEP_ASIDE = """<script>(function(){var a=document.getElementById('am-ask'),t;if(!a)return;a.style.transition='opacity .2s,visibility .2s';
+var foot=document.querySelector('footer .wrap')||document.querySelector('footer');if(foot){var l=document.createElement('a');l.id='am-ask-foot';l.href=a.href;l.target='_blank';l.rel='noopener';l.textContent='Ask us a question';
+l.style.cssText='color:inherit;text-decoration:underline;display:inline-flex;align-items:center;min-height:44px';foot.appendChild(l)}
+function check(){var q=a.getBoundingClientRect(),hit=false,E=document.querySelectorAll('h1,h2,h3,h4,p,li,legend,label,a,button,input:not([type=hidden]),textarea,select,#am-dock');
+for(var i=0;i<E.length&&!hit;i++){var e=E[i];if(e===a||e.offsetParent===null&&e.id!=='am-dock')continue;var z=e.getBoundingClientRect();if(z.bottom<q.top-60||z.top>q.bottom+60||!z.width)continue;
+if(/^(H\d|P|LI|LEGEND)$/.test(e.tagName)){var r=document.createRange();r.selectNodeContents(e);z=r.getBoundingClientRect()}
+hit=z.left<q.right+4&&z.right>q.left-4&&z.top<q.bottom+4&&z.bottom>q.top-4}
+var off=hit&&document.activeElement!==a;a.style.opacity=off?0:1;a.style.visibility=off?'hidden':'visible'}
+function soon(){clearTimeout(t);t=setTimeout(check,120)}
+addEventListener('scroll',soon,{passive:true});addEventListener('resize',soon);addEventListener('load',soon);if(document.fonts)document.fonts.ready.then(soon);soon()})()</script>"""
 
 
 def _site(db: Session, slug: str) -> Site:

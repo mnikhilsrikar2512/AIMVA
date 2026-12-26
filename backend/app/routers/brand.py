@@ -49,7 +49,36 @@ def get_brand(user: User = Depends(current_user), db: Session = Depends(get_db))
         from .. import brand_book as bb
         book = bb.build(db, user)
         out = {**out, "name": out["name"] or book.get("name", ""), "colors": out["colors"] or list(book.get("colors") or [])[:8]}
-    return out
+    from ..brand_source import found_logo
+    found = None if out["logos"] else found_logo(user)
+    return {**out, "found_logo": {"url": f"/api/files/{found['path']}", "from": found["from"]} if found else None}
+
+
+class FoundLogoIn(BaseModel):
+    use: bool
+
+
+@router.post("/api/brand/found-logo")
+def answer_found_logo(body: FoundLogoIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The owner's yes or no to the logo read from their website or brochure. Nothing wears it before the yes."""
+    from ..brand import asset_bytes
+    from ..brand_source import LOGO_KEY, found_logo, logo_colours
+    found = found_logo(user)
+    if not found:
+        raise HTTPException(404, "That logo isn't there any more. Please add it again.")
+    answers = dict(user.onboarding_answers or {})
+    answers.pop(LOGO_KEY)
+    user.onboarding_answers = answers
+    if not body.use:
+        db.commit()
+        (UPLOADS / found["path"]).unlink(missing_ok=True)
+        return {"asset": None, "suggested_colors": []}
+    a = BrandAsset(user_id=user.id, kind="logo", filename=f"Logo from your {found['from']}", path=found["path"],
+                   content_type=found["content_type"], width=found["width"], height=found["height"],
+                   is_primary=not any(x.kind == "logo" for x in _assets(db, user.id)))
+    db.add(a)
+    db.commit()
+    return {"asset": asset_out(a), "suggested_colors": logo_colours(asset_bytes(a))}
 
 
 class BrandIn(BaseModel):
@@ -155,7 +184,8 @@ async def upload_asset(file: UploadFile = File(...), kind: Literal["logo", "imag
     db.commit()
     out = {"asset": asset_out(a)}
     if kind == "logo":
-        out["suggested_colors"] = suggest_palette(data)
+        from ..brand_source import logo_colours
+        out["suggested_colors"] = logo_colours(data)
     return out
 
 

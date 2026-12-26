@@ -499,6 +499,10 @@ def _record(agent: VoiceAgent, call: Call, user_text: str) -> Optional[str]:
     """Save their words as the answer to the current question; the question, or None (a question back isn't one)."""
     asked = [t for t in call.transcript if t["role"] == "agent"]
     left = _unanswered(agent, call)
+    # Their first words answer "is now a good time?", not the first question: counting them as that answer shifted every
+    # later answer onto the wrong question (found 2026-12-21; the notes were right, the saved answers were not).
+    if asked and asked[0].get("permission") and sum(1 for t in call.transcript if t["role"] == "user") == 1:
+        return None
     if left and asked and not _asks(user_text):
         q = left[0]
         call.answers = {**call.answers, q: user_text}
@@ -529,6 +533,11 @@ def _next_reply(agent: VoiceAgent, call: Call, user_text: str, write=None, facts
             when = f" Read back the time they agreed, exactly: {B.label(datetime.fromisoformat(agreed['at']))}."
         task = ("All questions are answered. Thank them, briefly read back what was agreed (their name and the next step)"
                 f" in one sentence, and say goodbye.{when} Do not ask any question: the call ends after this.")
+    # Only a time the calendar found free is agreed. Otherwise the assistant must not tell the caller a visit is booked or confirmed
+    # (found 2026-12-21: with the booking calendar off it said "your booking is confirmed" and nothing was booked).
+    if not ((call.transcript[0].get("agreed") or {}).get("at") if call.transcript else None):
+        task += (" Never say a visit or time is booked or confirmed: say you've noted what they want and the team will confirm "
+                 "the time with them.")
     said = [t["text"] for t in call.transcript if t["role"] == "agent"][-1:]
     name = next((a.split()[0] for q, a in (call.answers or {}).items() if re.search(r"\bname\b", q, re.I) and a.strip()), "")
     if name and said and re.search(rf"\b{re.escape(name)}\b", said[0], re.I):
@@ -767,8 +776,12 @@ def _finish(db: Session, user_id: int, call: Call, bg: Optional[BackgroundTasks]
         bg.add_task(call_notes.write_later, call.id)  # after the lead and booking below, so the lead gets the notes
     if call.channel == "browser":  # a practice call only shows how the assistant talks: never a lead or a booking
         return
-    if call.answers and call.lead_id is None and call_notes._talked(call):  # pre-filled answers alone aren't a lead
+    wants_person = call.status == "handoff"
+    if (call.answers or wants_person) and call.lead_id is None and call_notes._talked(call):  # pre-filled answers alone aren't a lead
         _make_lead(db, user_id, call, bg)
+    if wants_person and call.lead_id:  # a job, so the caller doesn't wait on the line while the email goes out
+        from .. import jobs
+        jobs.start(bg, db, "call_handoff", {"call_id": call.id}, user_id=user_id, key=f"call_handoff:{call.id}", max_attempts=2)
     if call.answers and call.status == "completed":
         try:
             _book_from_call(db, user_id, call)

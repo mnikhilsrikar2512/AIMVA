@@ -6,14 +6,16 @@ Recommendations are plain rules over those numbers, so every suggestion says exa
 the user accepts (safe actions run in one click), snoozes or dismisses each, and every decision is logged.
 """
 import calendar
+import re
 from collections import defaultdict
 from datetime import datetime, timedelta
 from statistics import median
 from typing import Literal, Optional
+from urllib.parse import urlencode, urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import select, false
 from sqlalchemy.orm import Session
 
 from ..config import settings
@@ -200,7 +202,7 @@ def compute(db: Session, user: User, days: int) -> dict:
     products = list(db.scalars(select(Product).where(Product.user_id == user.id, Product.status != "archived").order_by(Product.created_at)))
     campaigns = list(db.scalars(select(Campaign).where(Campaign.user_id == user.id).order_by(Campaign.created_at)))
     sites = list(db.scalars(select(Site).where(Site.user_id == user.id)))
-    leads = list(db.scalars(select(Lead).where(Lead.user_id == user.id)))
+    leads = list(db.scalars(select(Lead).where(Lead.user_id == user.id, Lead.is_test.is_(false()))))
     stats = defaultdict(list)
     if campaigns:
         for s in db.scalars(select(CampaignStat).where(CampaignStat.campaign_id.in_([c.id for c in campaigns])).order_by(CampaignStat.day)):
@@ -267,6 +269,7 @@ def compute(db: Session, user: User, days: int) -> dict:
         x["health_why"] = _health_why(x)
         x["verdict"] = judge(x["period_spend"], x["leads"], x["period_clicks"], x["target_cpl"])["verdict"]  # Home: scale / fix / pause
         x["product_name"] = names.get(x["product_id"])
+        x["fix"] = fix_for(x, sites) if x["status"] == "active" and (x["verdict"] in ("fix", "pause") or x["health"] == "attention") else None
 
     out_products = []
     for p in products:
@@ -340,6 +343,58 @@ def _health(x: dict) -> str:
 
 def _rs(v: float) -> str:
     return f"₹{v:,.0f}"
+
+
+def _in(n: float) -> str:
+    """Indian digit grouping (1,99,970), as the screen around these sentences writes its numbers."""
+    s = f"{n:.0f}"
+    head, tail = s[:-3], s[-3:]
+    return (re.sub(r"(?<=\d)(?=(\d\d)+$)", ",", head) + "," if head else "") + tail
+
+
+def _landing_site(link: str, sites: list) -> Optional[Site]:
+    """The owner's page an ad sends people to, or None (a page made elsewhere, or no link)."""
+    u = urlsplit(link or "")
+    host, path = (u.hostname or "").lower(), u.path.rstrip("/")
+    for s in sites:
+        d = urlsplit(s.deploy_url or "")
+        if (path == f"/s/{s.slug}" or (s.custom_domain and host == s.custom_domain.lower())
+                or (d.hostname and host == d.hostname.lower() and path == d.path.rstrip("/"))):
+            return s
+    return None
+
+
+def fix_for(x: dict, sites: list) -> dict:
+    """The likeliest reason an ad's leads cost too much, and one change ready to look at (Home's "Fix it").
+
+    Follows a lead's own path: saw the ad -> clicked -> left their details. The first step that loses too many people
+    is the cause. `to` opens the place that fixes it with the request already written; nothing runs until the owner
+    presses the button there. A live ad's words can't be edited, so an ad fix is a new version of it."""
+    cr = x.get("creative") or {}
+    imp, clicks, leads, name = x["period_impressions"], x["period_clicks"], x["leads"], x["name"]
+    ad = lambda ask: f"/app/campaigns/{x['platform'] if x['platform'] in ('meta', 'google', 'linkedin') else 'meta'}?" + urlencode(
+        {"view": "prompt", "prompt": f"A new version of the ad “{name}”{ask}"})
+    offer = f" for the offer “{cr['headline']}”" if cr.get("headline") else ""
+    if imp >= 2000 and x["ctr"] is not None and x["ctr"] < 0.8:
+        return {"cause": "Few people click the ad", "why": f"{_in(imp)} people saw it and {_in(clicks)} clicked ({x['ctr']}%). Above 1% is good.",
+                "change": "A new version with a stronger picture and first line.", "label": "Make a new version",
+                "to": ad(f"{offer}, with a stronger picture and a first line that says why to click.")}
+    if clicks >= 50 and (x["conv"] or 0) < 2:
+        why = f"{_in(clicks)} people clicked and {leads or 'none'} left their details."
+        # On Meta, a lead ad opens Meta's own form and a WhatsApp ad opens a chat: the page never sees those people.
+        to_page = cr.get("destination") != "whatsapp" and not (x["platform"] == "meta" and x["objective"] == "leads")
+        site = _landing_site(cr.get("link", ""), sites) if to_page else None
+        if site:
+            return {"cause": "People click, then leave the page", "why": why,
+                    "change": f"A shorter form and a clearer offer at the top of “{site.name}”.", "label": "Improve the page",
+                    "to": f"/app/pages?{urlencode({'site': site.id, 'ask': 'Make the enquiry form shorter (name and phone only) and put the offer and one clear button at the top.'})}"}
+        return {"cause": "People click, but don't get in touch", "why": why,
+                "change": "A new version with a clearer offer, so the people who click are ready to ask.", "label": "Make a new version",
+                "to": ad(f"{offer}, saying clearly what people get and what happens after they get in touch.")}
+    seen = f"{_in(clicks)} clicks for ₹{_in(x['period_spend'])}, or ₹{_in(x['period_spend'] / clicks)} each." if clicks else f"₹{_in(x['period_spend'])} spent and nobody has clicked yet."
+    return {"cause": "Each click costs too much" if clicks else "Nobody clicks the ad", "why": seen,
+            "change": "A new version aimed at people closer to buying.", "label": "Make a new version",
+            "to": ad(f"{offer}, aimed at people near us who are ready to buy.")}
 
 
 def _health_why(x: dict) -> str:
@@ -600,6 +655,7 @@ def funnel(db: Session, user: User, ctx: dict) -> dict:
     paid = lambda ls: [l for l in ls if l.campaign_id and l.id not in ctx["junk_ids"]]  # noqa: E731
     booked_paid = _journey(db, user, paid(rows))["booked"] if spend else 0
     prev_booked_paid = _journey(db, user, paid(prev))["booked"] if prev_spend else 0
+    steps = reading(ctx, seen, clicked, len(rows), now_j)
     return {
         "days": d, "since": since.date().isoformat(), "until": now.date().isoformat(),
         "has_ads": bool(camps), "spend_tracked": bool(tracked), "any_leads": bool(ctx["leads"]),
@@ -611,34 +667,38 @@ def funnel(db: Session, user: User, ctx: dict) -> dict:
         "prev": {"leads": len(prev), "booked": prev_j["booked"], "won": prev_j["won"], "spend": prev_spend,
                  "per_lead": k["prev_cpl"] if prev_spend else None,
                  "per_booking": _rate(prev_spend, prev_booked_paid) if prev_spend else None},
-        "reading": reading(ctx, seen, clicked, len(rows), now_j),
+        "reading": [t for t, *_ in steps],
+        # The first sentence is the one thing to do next; the button opens the place where it is done.
+        "next": {"text": steps[0][0], "label": steps[0][1], "to": steps[0][2]},
     }
 
 
 def reading(ctx: dict, seen, clicked, leads: int, j: dict) -> list:
     """Up to three plain sentences on what the numbers mean and what to do, biggest leak first. Rules only, so each
-    sentence can be checked against the numbers right above it."""
+    sentence can be checked against the numbers right above it. Each is (sentence, button, where the button goes)."""
     d, spend = ctx["days"], ctx["kpis"]["spend"]
     out = []
     if not leads:
         if spend:
-            out.append(f"You spent {money(spend)} in these {d} days but got no leads. Check that the ad's form or page still works.")
+            out.append((f"You spent {money(spend)} in these {d} days but got no leads. Check that the ad's form or page still works.", "Check the ad", "/app/campaigns"))
+        elif ctx["raw_campaigns"] and all(c.status == "draft" for c in ctx["raw_campaigns"]):
+            out.append((f"No leads in these {d} days. Your ad isn't running yet: post it, or share your page.", "Open your ad", "/app/campaigns"))
         elif ctx["raw_campaigns"]:
-            out.append(f"No leads in these {d} days. Your campaigns may be paused or not tracked yet.")
+            out.append((f"No leads in these {d} days. Your campaigns may be paused or not tracked yet.", "Open your ads", "/app/campaigns"))
         else:
-            out.append(f"No leads in these {d} days. Launch an ad or share your page to start getting enquiries.")
+            out.append((f"No leads in these {d} days. Launch an ad or share your page to start getting enquiries.", "Make an ad", "/app/campaigns?view=prompt"))
         return out
     unreplied = leads - j["replied"]
     if unreplied:
-        out.append(f"{unreplied} of {leads} lead{'s' if leads != 1 else ''} never got a reply. Reply to them today, newest first.")
+        out.append((f"{unreplied} of {leads} lead{'s' if leads != 1 else ''} never got a reply. Reply to them today, newest first.", "Reply now", "/app/leads"))
     if j["replied"] and not j["booked"] and not j["won"]:
-        out.append(f"{j['replied']} {'person' if j['replied'] == 1 else 'people'} got a reply but nobody booked yet. Offer a time in your reply, or call them.")
+        out.append((f"{j['replied']} {'person' if j['replied'] == 1 else 'people'} got a reply but nobody booked yet. Offer a time in your reply, or call them.", "Open these leads", "/app/leads?stage=contacted"))
     if clicked and clicked >= 20 and leads / clicked < 0.05:
-        out.append(f"{clicked:,} people clicked your ads but only {leads} left their details. Try a shorter form or a clearer offer.")
+        out.append((f"{clicked:,} people clicked your ads but only {leads} left their details. Try a shorter form or a clearer offer.", "Open your ads", "/app/campaigns"))
     elif seen and seen >= 1000 and clicked is not None and clicked / seen < 0.005:
-        out.append(f"{seen:,} people saw your ads but few clicked. Try a new picture or headline.")
+        out.append((f"{seen:,} people saw your ads but few clicked. Try a new picture or headline.", "Change the ad", "/app/campaigns"))
     if not out:
-        out.append("Nothing is leaking right now: leads are getting replies and booking. Keep the same pace.")
+        out.append(("Nothing is leaking right now: leads are getting replies and booking. Keep the same pace.", "", ""))
     return out[:3]
 
 
@@ -786,7 +846,7 @@ def execute(db: Session, user: User, r: dict) -> str:
         if not agent:
             raise HTTPException(400, "Create a voice agent first (Voice Agent page), then try again.")
         now = utcnow()
-        hot = [l for l in db.scalars(select(Lead).where(Lead.user_id == user.id, Lead.stage == "new", Lead.score >= HOT,
+        hot = [l for l in db.scalars(select(Lead).where(Lead.user_id == user.id, Lead.is_test.is_(false()), Lead.stage == "new", Lead.score >= HOT,
                                                               Lead.opted_out_at.is_(None))
                                      .order_by(Lead.score.desc())) if l.phone and now - l.created_at > timedelta(minutes=30)][:5]
         if not hot:

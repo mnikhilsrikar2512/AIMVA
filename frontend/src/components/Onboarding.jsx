@@ -137,7 +137,7 @@ function ShareStep({ sites }) {
           </div>
           <div className="flex flex-wrap gap-2">
             <a className="btn-primary" href={`https://wa.me/?text=${encodeURIComponent(url)}`} target="_blank" rel="noreferrer">Share on WhatsApp</a>
-            <a className="btn-ghost" href={url} target="_blank" rel="noreferrer">Send yourself a test lead</a>
+            <a className="btn-ghost" href={`${url}${url.includes("?") ? "&" : "?"}aimva_test=${live.test_token || ""}`} target="_blank" rel="noreferrer">Send yourself a test lead</a>
           </div>
         </>
       ) : <Link to="/app/pages" className="btn-primary">Publish your page first</Link>}

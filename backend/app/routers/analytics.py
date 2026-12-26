@@ -2,7 +2,7 @@ from collections import Counter
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select
+from sqlalchemy import select, false
 from sqlalchemy.orm import Session
 
 from ..db import get_db
@@ -17,7 +17,7 @@ router = APIRouter(prefix="/api/analytics", tags=["analytics"])
 def overview(days: int = Query(30, ge=1, le=365), user: User = Depends(current_user), db: Session = Depends(get_db)):
     since = utcnow() - timedelta(days=days)
     uid = user.id
-    leads = list(db.scalars(select(Lead).where(Lead.user_id == uid)))
+    leads = list(db.scalars(select(Lead).where(Lead.user_id == uid, Lead.is_test.is_(false()))))
     recent = [l for l in leads if l.created_at >= since]
     prev = [l for l in leads if since - timedelta(days=days) <= l.created_at < since]
     campaigns = list(db.scalars(select(Campaign).where(Campaign.user_id == uid)))
@@ -27,6 +27,10 @@ def overview(days: int = Query(30, ge=1, le=365), user: User = Depends(current_u
     per_day = Counter(l.created_at.date().isoformat() for l in recent)
     series = [{"date": (since + timedelta(days=i + 1)).date().isoformat(),
                "leads": per_day.get((since + timedelta(days=i + 1)).date().isoformat(), 0)} for i in range(days)]
+    # The same number of days just before, day by day, for the dashed line the chart compares with.
+    prev_day = Counter(l.created_at.date().isoformat() for l in prev)
+    before = since - timedelta(days=days)
+    prev_series = [prev_day.get((before + timedelta(days=i + 1)).date().isoformat(), 0) for i in range(days)]
     spend = sum(c.spend for c in campaigns)
     won_value = sum(l.value for l in leads if l.stage == "won")
     by_source = Counter(l.source for l in recent)  # same days as the leads count beside it
@@ -51,6 +55,7 @@ def overview(days: int = Query(30, ge=1, le=365), user: User = Depends(current_u
             "conversion": min(100.0, round(sum(1 for l in leads if l.source == "website") / max(1, sum(s.visits for s in sites)) * 100, 1)),
         },
         "series": series,
+        "prev_series": prev_series,
         "by_source": [{"source": k, "count": v} for k, v in by_source.most_common()],
         "funnel": [{"stage": s, "count": stage_counts.get(s, 0)} for s in stages],
         "campaigns": [{"name": c.name, "platform": c.platform, "spend": c.spend, "clicks": c.clicks,
@@ -90,7 +95,7 @@ def insights(user: User = Depends(current_user), db: Session = Depends(get_db)):
     if ai:
         return {"source": "ai", "items": [plain_money(l.strip("-•* ").strip()) for l in ai.splitlines() if l.strip()][:3]}
     items = []
-    leads = list(db.scalars(select(Lead).where(Lead.user_id == user.id)))
+    leads = list(db.scalars(select(Lead).where(Lead.user_id == user.id, Lead.is_test.is_(false()))))
     if not leads:
         items.append("No leads yet. Publish a landing page or run a test call to start collecting them.")
     else:

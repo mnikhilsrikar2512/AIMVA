@@ -25,7 +25,7 @@ from ..db import get_db
 from ..models import Integration, User, utcnow
 from ..security import current_user, encrypt_json
 from ..services import get_integration
-from .. import wa_connect
+from .. import meta_setup, wa_connect
 
 log = logging.getLogger("aimva.integrations")
 router = APIRouter(prefix="/api/integrations", tags=["integrations"])
@@ -129,9 +129,10 @@ def list_integrations(request: Request, user: User = Depends(current_user), db: 
             "provider": key, "label": p["label"], "type": "oauth" if key in OAUTH else "api_key", "platform": key in PLATFORM,
             "fields": p.get("fields", []), "hints": p.get("hints", {}), "docs": p["docs"],
             "app_configured": bool(p["client_id"]()) if key in OAUTH else True,
-            "connected": bool(i), "account_name": i.account_name if i else "", "meta": i.meta if i else {},
+            "connected": bool(i and i.secret), "account_name": i.account_name if i else "", "meta": i.meta if i else {},
             "connected_at": i.connected_at.isoformat() if i else None,
             **({"one_tap": wa_connect.available()} if key == "whatsapp" else {}),
+            **({"one_popup": meta_setup.on()} if key == "meta" else {}),
             **(_google_extra(i) if key == "google" else {}),
         })
     return out
@@ -314,6 +315,11 @@ def oauth_start(provider: str, want: str = "", back: str = "", user: User = Depe
                         "b": back, "exp": int(time.time()) + OAUTH_TTL_S}, settings.secret_key, "HS256")
     params = {"client_id": p["client_id"](), "redirect_uri": _redirect_uri(provider), "response_type": "code",
               "scope": scope, "state": state, **p.get("extra", {})}
+    if provider == "meta" and meta_setup.on():
+        # Facebook Login for Business: the configuration in the Meta app holds the permissions and the token type,
+        # and the one pop-up lets the owner pick or create their business, Page and Instagram.
+        params.pop("scope")
+        params.update({"config_id": settings.meta_login_config_id, "override_default_response_type": "true"})
     # The same nonce goes into a cookie on this browser. The callback only accepts a state whose nonce matches,
     # so a connect link someone else started can't link their ad account into your login (or yours into theirs).
     resp = JSONResponse({"url": f"{p['auth_url']}?{urlencode(params)}"})
@@ -323,8 +329,8 @@ def oauth_start(provider: str, want: str = "", back: str = "", user: User = Depe
 
 
 @router.get("/{provider}/callback")
-def oauth_callback(request: Request, provider: str, code: str = "", state: str = "", error: str = "",
-                   db: Session = Depends(get_db)):
+def oauth_callback(request: Request, provider: str, bg: BackgroundTasks, code: str = "", state: str = "",
+                   error: str = "", db: Session = Depends(get_db)):
     back = f"{settings.frontend_url}/app/settings?tab=integrations"
     p = OAUTH.get(provider)
     if error or not p:
@@ -342,7 +348,8 @@ def oauth_callback(request: Request, provider: str, code: str = "", state: str =
     if r.status_code >= 400:
         return _oauth_done(f"{back}&error=token_exchange_failed")
     tokens = r.json()
-    if provider == "meta":
+    business_key = provider == "meta" and meta_setup.on() and meta_setup.is_system_token(tokens)
+    if provider == "meta" and not business_key:
         tokens = _meta_long_lived(tokens)
     integ = get_integration(db, st["uid"], provider) or Integration(user_id=st["uid"], provider=provider)
     if provider == "google":
@@ -350,15 +357,23 @@ def oauth_callback(request: Request, provider: str, code: str = "", state: str =
     integ.secret = encrypt_json(tokens)
     integ.account_name = p["label"]
     integ.connected_at = utcnow()
+    if provider == "meta":  # a new login starts clean of an earlier blocked or failed setup
+        integ.meta = {k: v for k, v in (integ.meta or {}).items()
+                      if k not in ("blocked_business", "setup_problem", "needs_reconnect", "expiry_reminded")}
+        if business_key:
+            integ.meta = {**integ.meta, "token_kind": "system_user"}
     db.add(integ)
     db.commit()
-    if provider == "meta" and not (integ.meta or {}).get("ad_account_id"):
+    if business_key:
+        # The business key doesn't expire. The ad account, pixel and Page are finished in the background.
+        meta_setup.queue(db, integ.user_id, bg)
+    elif provider == "meta" and not (integ.meta or {}).get("ad_account_id"):
         from ..meta_ads import only_ad_account  # one usable ad account: picked now, so Launch asks nothing
         only = only_ad_account(tokens.get("access_token") or "")
         if only:
             integ.meta = {**(integ.meta or {}), "ad_account_id": str(only["id"]), "currency": str(only.get("currency") or "INR").upper()}
             db.commit()
-    if provider == "meta" and not (integ.meta or {}).get("page_id"):
+    if provider == "meta" and not business_key and not (integ.meta or {}).get("page_id"):
         # With one Facebook Page, it is picked in the background (no question later) and its About and pictures
         # are finished; with several, the owner picks one and that fills it instead.
         from ..page_setup import queue
@@ -366,6 +381,9 @@ def oauth_callback(request: Request, provider: str, code: str = "", state: str =
     if provider == "meta":  # learn from the ads they ran before AIMVA, quietly (app/ad_history.py)
         from ..ad_history import queue as learn_history
         learn_history(db, integ.user_id, (integ.meta or {}).get("ad_account_id") or "auto")
+    dest = st.get("b")  # "Connect Meta" inside Launch comes back to the same ad, not to Settings
+    if dest:
+        return _oauth_done(f"{settings.frontend_url}{dest}{'&' if '?' in dest else '?'}connected={provider}")
     return _oauth_done(f"{back}&connected={provider}")
 
 
@@ -470,6 +488,8 @@ def update_meta(provider: str, body: MetaIn, bg: BackgroundTasks, user: User = D
     integ = get_integration(db, user.id, provider)
     if not integ:
         raise HTTPException(400, "Connect this account first.")
+    if provider == "meta" and meta_setup.LOCKED & set(body.meta):
+        raise HTTPException(400, "These Meta settings are set by AIMVA.")
     if provider == "whatsapp" and LOCKED_WA_META & set(body.meta):
         # The number decides whose webhook messages land where: it changes only by connecting again.
         raise HTTPException(400, "To use a different number, disconnect WhatsApp and connect again.")

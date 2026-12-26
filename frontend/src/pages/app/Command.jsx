@@ -8,6 +8,7 @@ import {
   Megaphone, MoreHorizontal, Package, Pause, Pencil, Play, Plus, Search, Trash2,
 } from "lucide-react";
 import { AnalyticsCharts } from "./Analytics";
+import { LeadsChart } from "../../components/LeadsChart";
 import { Facebook, Linkedin } from "../../lib/brandIcons";
 import { toast } from "sonner";
 import { Button, Card, Chip, Empty, Field, Modal, PageHeader, Spinner, Tabs, cx, IconButton } from "../../components/ui";
@@ -20,7 +21,7 @@ import { del, patch, post, put } from "../../lib/api";
 import { timeAgo, useAction, useApi, useFit, useMedia } from "../../lib/hooks";
 import { CountUp, Meter, Sparkline, rise, stagger } from "../../components/Motion";
 import { TONE, deltaTone, productTarget, targetTone } from "../../lib/tone";
-import { Delta as RDelta, Detail, Headline, Journey, KeyNumbers, Reading, useDetails } from "../../components/ResultsSummary";
+import { Delta as RDelta, Detail, Headline, Journey, KeyNumbers, NextStep, Reading, useDetails } from "../../components/ResultsSummary";
 
 /* ---- formatting & vocabulary --------------------------------------------------------------------------- */
 const inr = (v, d = 0) => (v === null || v === undefined ? "—" : `₹${Number(v).toLocaleString("en-IN", { maximumFractionDigits: d })}`);
@@ -171,7 +172,7 @@ function ProductCard({ p, selected, onSelect, onEdit }) {
       </div>
       <div className="mt-3"><Sparkline points={trend} height={30} /></div>
       <div className="mt-auto flex items-center justify-between gap-2 pt-3">
-        {attention > 0 ? <Chip tone="rose">{attention} need{attention === 1 ? "s" : ""} attention</Chip> : <Chip tone="green">All on track</Chip>}
+        {attention > 0 ? <Chip tone="danger">{attention} need{attention === 1 ? "s" : ""} attention</Chip> : <Chip tone="success">All on track</Chip>}
         <button className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline" onClick={() => onSelect(p.id)}>
           {selected ? "Show all campaigns" : "View campaigns"} <ChevronDown className="size-3.5" />
         </button>
@@ -496,20 +497,36 @@ const sumBy = (campaigns, key) => {
   return [...Array(n)].map((_, i) => campaigns.reduce((s, c) => s + (c.trend?.[i]?.[key] || 0), 0));
 };
 
-function Tile({ label, value, delta, spark, tip, tone, stroke }) {
+function Tile({ label, value, delta, tip, tone }) {
   return (
-    <div className="flex min-w-0 items-end justify-between gap-3 rounded-xl bg-surface px-4 py-3 ring-1 ring-line" title={tip}>
-      <div className="min-w-0">
-        <p className="text-xs font-semibold text-muted">{label}</p>
-        <p className={cx("mt-0.5 truncate font-display text-h2 font-semibold leading-tight tabular-nums", tone || "text-strong")}>{value}</p>
-        <div className="mt-0.5 min-h-4 truncate">{delta}</div>
-      </div>
-      {spark && spark.some(Boolean) && <div className="w-24 shrink-0"><Sparkline points={spark} height={28} fill={false} color={stroke} /></div>}
+    <div className="min-w-0 rounded-xl bg-surface px-4 py-3 ring-1 ring-line" title={tip}>
+      <p className="text-xs font-semibold text-muted">{label}</p>
+      <p className={cx("mt-0.5 truncate font-display text-h2 font-semibold leading-tight", tone || "text-strong")}>{value}</p>
+      <div className="mt-1 flex h-5 items-center truncate">{delta}</div>
     </div>
   );
 }
 
-function Board({ f, data, days, actions, business, campaigns, onDetail, details }) {
+/** Each ad on one line: its verdict, what it spent and the leads it brought. */
+const byActivity = (list) => [...list].sort((a, b) => (a.status === "active") === (b.status === "active") ? (b.period_spend || 0) - (a.period_spend || 0) : a.status === "active" ? -1 : 1);
+function AdRow({ c }) {
+  const [P, plabel] = PLATFORM[c.platform] || PLATFORM.other;
+  const [tone, hlabel] = HEALTH[c.health] || HEALTH.no_data;
+  return (
+    <li>
+      <Link to={`/app/results?campaign=${c.id}`} className="group flex items-center gap-2.5 py-2" title={c.health_why || undefined}>
+        <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-surface-2 text-ink" title={plabel}><P className="size-3.5" /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-semibold text-strong group-hover:underline">{c.name}</span>
+          <span className="flex items-center gap-1.5 text-xs text-muted"><Chip tone={tone} className="shrink-0 !px-2 !py-0 text-xs">{hlabel}</Chip><span className="truncate">{inr(c.period_spend)} spent</span></span>
+        </span>
+        <span className="shrink-0 text-right text-xs tabular-nums text-muted"><b className="block text-sm font-semibold text-strong">{c.leads} lead{c.leads === 1 ? "" : "s"}</b>{c.cpl ? `${inr(c.cpl)} each` : "—"}</span>
+      </Link>
+    </li>
+  );
+}
+
+function Board({ onShort, f, data, days, actions, business, campaigns, onDetail, details }) {
   const charts = useApi(`/api/analytics/overview?days=${days}`);
   const [campRef, campFit] = useFit(52);
   const [readRef, readFit] = useFit(54);
@@ -520,31 +537,33 @@ function Board({ f, data, days, actions, business, campaigns, onDetail, details 
   const tgt = targetTone(f.per_lead, productTarget(data.products));
   const tiles = [
     { label: "Spent on ads", value: f.has_ads ? (f.spend_tracked ? inr(f.spend) : "Not tracked") : "—", tip: "Ad money spent in these days.",
-      delta: f.spend_tracked ? <RDelta now={f.spend} before={p.spend} invert days={f.days} /> : <span className="text-xs text-muted">{f.has_ads ? "connect ads" : "no ads yet"}</span>, spark: sumBy(campaigns, "spend"), stroke: TONE[deltaTone(pc(f.spend, p.spend), "down")].stroke, tone: f.spend_tracked ? TONE[deltaTone(pc(f.spend, p.spend), "down")].text : null },
+      delta: f.spend_tracked ? <RDelta now={f.spend} before={p.spend} invert days={f.days} /> : <span className="text-xs text-muted">{f.has_ads ? "connect ads" : "no ads yet"}</span>, tone: f.spend_tracked ? TONE[deltaTone(pc(f.spend, p.spend), "down")].text : null },
     { label: "Cost per lead", value: f.per_lead ? inr(f.per_lead) : "—", tip: "Ad spend divided by the real leads your ads brought. Junk numbers and leads that came on their own don't count. Green at or under your target, yellow up to 10% over, red beyond.", tone: tgt ? TONE[tgt].text : f.per_lead ? TONE[deltaTone(pc(f.per_lead, prevPerLead), "down")].text : null,
       delta: f.per_lead && prevPerLead ? <RDelta now={f.per_lead} before={prevPerLead} invert days={f.days} /> : <span className="text-xs text-muted">{f.leads ? "none before" : "no leads yet"}</span> },
     { label: "Cost per customer", value: f.per_booking ? inr(f.per_booking) : "—", tip: "Ad spend divided by the people from your ads who booked or bought.", tone: f.per_booking ? TONE[deltaTone(pc(f.per_booking, p.per_booking), "down")].text : null,
       delta: f.per_booking && p.per_booking ? <RDelta now={f.per_booking} before={p.per_booking} invert days={f.days} /> : <span className="text-xs text-muted">{f.booked ? "none before" : "no bookings yet"}</span> },
     { label: "Leads", value: f.leads.toLocaleString("en-IN"), tip: "Everyone who sent their details in these days.",
-      delta: <RDelta now={f.leads} before={p.leads} days={f.days} />, spark: sumBy(campaigns, "leads"), stroke: TONE[deltaTone(pc(f.leads, p.leads), "up")].stroke, tone: TONE[deltaTone(pc(f.leads, p.leads), "up")].text },
+      delta: <RDelta now={f.leads} before={p.leads} days={f.days} />, tone: TONE[deltaTone(pc(f.leads, p.leads), "up")].text },
   ];
-  const rows = [...campaigns].sort((a, b) => (a.status === "active") === (b.status === "active") ? (b.period_spend || 0) - (a.period_spend || 0) : a.status === "active" ? -1 : 1);
+  const rows = byActivity(campaigns);
   const shown = rows.slice(0, Math.min(campFit, 12));
   const series = charts.data?.series || [];
-  const maxS = Math.max(1, ...series.map((x) => x.leads));
   const src = charts.data?.by_source || [];
   const maxSrc = Math.max(1, ...src.map((x) => x.count));
   const card = "flex min-h-0 flex-col overflow-hidden rounded-xl bg-surface p-4 ring-1 ring-line";
 
   return (
-    <div className="flex h-[calc(100dvh-8.5rem)] min-h-[34rem] flex-col gap-4">
+    <div className="flex flex-col gap-4">
       <div className="flex shrink-0 items-end justify-between gap-4">
-        <Headline f={f} project={business} />
+        <div className="min-w-0">
+          <button type="button" onClick={onShort} className="mb-1 text-sm font-medium text-brand hover:underline">← Short view</button>
+          <Headline f={f} project={business} />
+        </div>
         {actions}
       </div>
       <div className="grid shrink-0 grid-cols-4 gap-3">{tiles.map((t) => <Tile key={t.label} {...t} />)}</div>
 
-      <div className="grid min-h-0 flex-1 grid-cols-3 gap-3">
+      <div className="grid h-[27rem] grid-cols-3 gap-3">
         <div className={cx(card, "gap-5")}>
           {f.leads > 0 ? <Journey f={f} /> : <p className="text-sm text-muted">No leads in these {f.days} days.</p>}
           <div ref={readRef} className="min-h-0 flex-1 overflow-hidden">
@@ -569,54 +588,29 @@ function Board({ f, data, days, actions, business, campaigns, onDetail, details 
           </div>
           {rows.length ? (
             <ul ref={campRef} className="min-h-0 flex-1 divide-y divide-line overflow-hidden">
-              {shown.map((c) => {
-                const [P, plabel] = PLATFORM[c.platform] || PLATFORM.other;
-                const [tone, hlabel] = HEALTH[c.health] || HEALTH.no_data;
-                return (
-                  <li key={c.id}>
-                    <Link to={`/app/results?campaign=${c.id}`} className="group flex items-center gap-2.5 py-2" title={c.health_why || undefined}>
-                      <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-surface-2 text-ink" title={plabel}><P className="size-3.5" /></span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-semibold text-strong group-hover:underline">{c.name}</span>
-                        <span className="flex items-center gap-1.5 text-xs text-muted"><Chip tone={tone} className="shrink-0 !px-2 !py-0 text-xs">{hlabel}</Chip><span className="truncate">{inr(c.period_spend)} spent</span></span>
-                      </span>
-                      <span className="shrink-0 text-right text-xs tabular-nums text-muted"><b className="block text-sm font-semibold text-strong">{c.leads} lead{c.leads === 1 ? "" : "s"}</b>{c.cpl ? `${inr(c.cpl)} each` : "—"}</span>
-                    </Link>
-                  </li>
-                );
-              })}
+              {shown.map((c) => <AdRow key={c.id} c={c} />)}
             </ul>
           ) : <p className="py-2 text-sm text-muted">No campaigns yet.</p>}
           {rows.length > shown.length && <button type="button" onClick={() => onDetail("campaigns")} className="mt-1 shrink-0 text-left text-sm font-medium text-brand hover:underline">See all {rows.length} campaigns</button>}
+          {charts.data && (<>
+            <h4 className="mt-3 shrink-0 border-t border-line pt-3 text-xs font-semibold text-muted">Where the leads came from</h4>
+            <ul className="mt-1.5 shrink-0 space-y-1.5">
+              {src.slice(0, 4).map((s) => (
+                <li key={s.source} className="grid grid-cols-[6.5rem_minmax(0,1fr)_2.5rem] items-center gap-2.5 text-sm">
+                  <span className="truncate text-ink">{SRC_NAME[s.source] || s.source}</span>
+                  <span className="h-2 overflow-hidden rounded-full bg-surface-2"><span className="block h-full rounded-full bg-brand" style={{ width: `${(s.count / maxSrc) * 100}%` }} /></span>
+                  <span className="text-right text-xs font-semibold tabular-nums text-strong">{s.count}</span>
+                </li>
+              ))}
+              {!src.length && <li className="text-sm text-muted">No leads in these days.</li>}
+            </ul>
+          </>)}
         </section>
 
-        <section aria-labelledby="bd-h" className={card}>
-          <div className="mb-1 flex items-baseline justify-between gap-3">
-            <h3 id="bd-h" className="text-sm font-semibold text-strong">Leads per day</h3>
-            <button type="button" onClick={() => onDetail("charts")} className="text-xs font-medium text-brand hover:underline">All charts</button>
-          </div>
+        <section aria-label="Leads over time" className={card}>
           {!charts.data ? <div className="flex-1 animate-pulse rounded-lg bg-surface-2" /> : (
-            <>
-              <div className="mt-2 flex min-h-16 flex-1 items-end gap-px" role="img" aria-label={`Leads per day, last ${days} days`}>
-                {series.map((x) => (
-                  <div key={x.date} className="flex h-full min-w-0 flex-1 flex-col justify-end" title={`${x.date}: ${x.leads} lead${x.leads === 1 ? "" : "s"}`}>
-                    <div className="rounded-t-sm bg-brand" style={{ height: `${Math.max(x.leads ? 4 : 1, (x.leads / maxS) * 100)}%` }} />
-                  </div>
-                ))}
-              </div>
-              <div className="mt-1 flex justify-between text-xs text-muted"><span>{series[0]?.date.slice(5)}</span><span>{series.at(-1)?.date.slice(5)}</span></div>
-              <h4 className="mt-4 text-xs font-semibold text-muted">Where they came from</h4>
-              <ul className="mt-1.5 shrink-0 space-y-1.5">
-                {src.slice(0, 4).map((s) => (
-                  <li key={s.source} className="grid grid-cols-[6.5rem_minmax(0,1fr)_2.5rem] items-center gap-2.5 text-sm">
-                    <span className="truncate text-ink">{SRC_NAME[s.source] || s.source}</span>
-                    <span className="h-2 overflow-hidden rounded-full bg-surface-2"><span className="block h-full rounded-full bg-brand" style={{ width: `${(s.count / maxSrc) * 100}%` }} /></span>
-                    <span className="text-right text-xs font-semibold tabular-nums text-strong">{s.count}</span>
-                  </li>
-                ))}
-                {!src.length && <li className="text-sm text-muted">No leads in these days.</li>}
-              </ul>
-            </>
+              <LeadsChart points={series} before={charts.data.prev_series} className="min-h-0 flex-1" plotClassName="min-h-24 flex-1"
+                action={<button type="button" onClick={() => onDetail("charts")} className="text-xs font-medium text-brand hover:underline">All charts</button>} />
           )}
         </section>
       </div>
@@ -633,6 +627,12 @@ function Board({ f, data, days, actions, business, campaigns, onDetail, details 
   );
 }
 
+/** The trend beside the ads and the leads on wide screens; phones find it under Charts. */
+function LeadsOverTime({ days }) {
+  const { data } = useApi(`/api/analytics/overview?days=${days}`);
+  return data ? <LeadsChart points={data.series} before={data.prev_series} plotClassName="h-44" /> : <div className="h-56 animate-pulse rounded-lg bg-surface-2" aria-hidden />;
+}
+
 /* ---- page -------------------------------------------------------------------------------------------- */
 const CAMP_COLS = [
   { key: "name", label: "Campaign" }, { key: "platform", label: "Platform" }, { key: "product_name", label: "Product" }, { key: "status", label: "Status" },
@@ -645,7 +645,8 @@ const PROD_COLS = [{ key: "name", label: "Product" }, { key: "campaigns", label:
 export default function Command() {
   const { user } = useAuth();
   const business = user?.workspace?.name || user?.company || user?.name || "";
-  const [days, setDays] = useState("30");
+  // Home counts 7 days and links here with &days=7, so the numbers it showed are the numbers that open.
+  const [days, setDays] = useState(() => { const d = new URLSearchParams(window.location.search).get("days"); return ["7", "90"].includes(d) ? d : "30"; });
   const { data, loading, reload, error } = useApi(`/api/command/overview?days=${days}`);
   const [productModal, setProductModal] = useState({ open: false, product: null });
   const [results, setResults] = useState(null);
@@ -715,7 +716,7 @@ export default function Command() {
           <WeekAhead plan={data.plan} typical={data.account_cpl} />
           <Pacing products={products} />
         </div>) },
-    { id: "charts", title: "Charts", summary: "Leads per day, where they came from, spend per campaign", body: <AnalyticsCharts days={days} campaigns={campaigns} /> },
+    { id: "charts", title: "Charts", summary: "Leads over time, where they came from, spend per campaign", body: <AnalyticsCharts days={days} campaigns={campaigns} /> },
     ...(pages.length ? [{ id: "pages", title: "Landing pages", summary: `${live} live of ${pages.length}`, body: <Pages pages={pages} products={products} onChanged={reload} /> }] : []),
   ];
   const actions = (
@@ -730,12 +731,15 @@ export default function Command() {
       <Tabs value={days} onChange={setDays} tabs={[{ value: "7", label: "7 days" }, { value: "30", label: "30 days" }, { value: "90", label: "90 days" }]} />
     </div>
   );
-  const board = wide && data && !empty && !quiet && !focus;
+  // The page opens on one message (owner, 2026-12-23). Every number on one board is one tap away (?view=all), and links to
+  // a part of the details (#campaigns, #charts) open there too.
+  const canBoard = wide && data && !empty && !quiet && !focus;
+  const board = canBoard && (urlParams.get("view") === "all" || !!sheet);
   const open = parts.find((d) => d.id === sheet);
 
   if (board) return (
     <>
-      <Board f={f} data={data} days={days} actions={actions} business={business} campaigns={campaigns} onDetail={setSheet} details={parts} />
+      <Board onShort={() => { setSheet(null); setUrl({ view: null }); }} f={f} data={data} days={days} actions={actions} business={business} campaigns={campaigns} onDetail={setSheet} details={parts} />
       <Modal open={!!open} onClose={() => setSheet(null)} title={open?.title || ""} wide="xl">{open?.body}</Modal>
       <ProductModal open={productModal.open} product={productModal.product} onClose={() => setProductModal({ open: false, product: null })} onSaved={reload} />
       <ResultsModal campaign={results} onClose={() => setResults(null)} onSaved={reload} />
@@ -744,8 +748,8 @@ export default function Command() {
   );
 
   return (
-    <div className="mx-auto max-w-5xl">
-      <PageHeader title="Results" actions={actions} />
+    <div className="max-w-[96rem]">
+      <PageHeader title="Results" actions={canBoard ? null : actions} />
       {focus && <div className="mb-10"><CampaignFocus c={focus} days={days} onAll={() => setUrl({ campaign: null })} /></div>}
 
       {!data && error ? <LoadError error={error} what="your results" onRetry={reload} />
@@ -762,21 +766,36 @@ export default function Command() {
               action={days !== "90" ? <Button variant="ghost" onClick={() => setDays("90")}>Show the last 90 days</Button> : null} />
           ) : (
             <>
-              <Headline f={f} project={business} />
+              {canBoard ? <div className="flex items-start justify-between gap-6"><Headline f={f} project={business} /><div className="shrink-0">{actions}</div></div> : <Headline f={f} project={business} />}
+              <NextStep next={f.next} />
               <KeyNumbers f={f} />
-              <div className="grid gap-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-                {f.leads > 0 ? <Journey f={f} /> : <div className="hidden lg:block" />}
-                <Reading items={f.reading} recs={data.recommendations.length} onForYou={() => window.dispatchEvent(new CustomEvent("aimva:foryou"))} />
+              <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-2 lg:gap-12">
+                {campaigns.length > 0 && (
+                  <section aria-labelledby="ads-h">
+                    <h3 id="ads-h" className="text-sm font-semibold text-strong">What your ads did</h3>
+                    <ul className="mt-1 divide-y divide-line">{byActivity(campaigns).slice(0, 3).map((c) => <AdRow key={c.id} c={c} />)}</ul>
+                  </section>
+                )}
+                {f.leads > 0 && <Journey f={f} />}
+                {canBoard && f.leads > 0 && <LeadsOverTime days={days} />}
+                <Reading title="Also worth knowing" items={f.reading.slice(1)} recs={data.recommendations.length} onForYou={() => window.dispatchEvent(new CustomEvent("aimva:foryou"))} />
               </div>
             </>
           )}
 
-          <div>
-            <h2 className="border-b border-line pb-2 text-xs font-semibold uppercase tracking-wider text-muted">Details</h2>
+          {canBoard ? (
+            <button type="button" onClick={() => { setUrl({ view: "all" }); document.getElementById("app-scroll")?.scrollTo(0, 0); }}
+              className="flex w-full items-center gap-3 border-y border-line py-3.5 text-left hover:bg-surface-2/60">
+              <span className="font-semibold text-strong">See all the numbers</span>
+              <span className="flex-1 truncate text-sm text-muted">Every campaign, where leads came from, budgets, what you sell and your pages</span>
+              <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
+            </button>
+          ) : <div>
+            <h2 className="border-b border-line pb-2 text-sm font-semibold text-strong">All the numbers</h2>
             {parts.map((d) => (
               <Detail key={d.id} id={d.id} title={d.title} summary={d.summary} open={details.open.has(d.id)} onToggle={() => details.toggle(d.id)}>{d.body}</Detail>
             ))}
-          </div>
+          </div>}
         </div>
       )}
 

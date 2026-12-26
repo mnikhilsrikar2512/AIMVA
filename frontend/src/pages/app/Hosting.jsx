@@ -34,7 +34,7 @@ export default function Hosting() {
 
   return (
     <div>
-      <PageHeader icon={Server} tone="blue" title="Web address" subtitle="Your page's own web address" />
+      <PageHeader icon={Server} tone="brand" title="Web address" subtitle="Your page's own web address" />
       <div className="card mb-6 p-4 text-sm text-muted sm:p-5">
         <p className="font-semibold text-strong">Use your own web address</p>
         <ol className="mt-2 list-decimal space-y-1 pl-5">
@@ -61,7 +61,7 @@ export default function Hosting() {
                   ) : <p className="text-sm text-muted">Not online yet. <Link to="/app/pages" className="text-brand hover:underline">Publish it from Pages</Link></p>}
                   {s.custom_domain && (
                     <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">{s.custom_domain}
-                      {s.domain_verified ? <Chip tone="green">Working</Chip> : <Chip tone="amber">Not working yet</Chip>}</p>
+                      {s.domain_verified ? <Chip tone="success">Working</Chip> : <Chip tone="attention">Not working yet</Chip>}</p>
                   )}
                 </div>
                 <Button variant="ghost" size="sm" onClick={() => setDomainSite(s)}>
@@ -87,7 +87,7 @@ export default function Hosting() {
                     <p className="font-semibold text-strong">{t.label}</p>
                     <p className="text-xs text-muted">{t.note}</p>
                   </div>
-                  {t.id === "aimva" || connected.has(t.id) ? <Chip tone="green">Ready</Chip> :
+                  {t.id === "aimva" || connected.has(t.id) ? <Chip tone="success">Ready</Chip> :
                     <Link to={`/app/settings?tab=integrations&connect=${t.id}&back=/app/web-address`} className="btn-ghost btn-sm">Connect</Link>}
                 </div>
               ))}

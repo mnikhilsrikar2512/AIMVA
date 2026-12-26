@@ -397,10 +397,10 @@ def seed_business(db, rng, owner_id: int, ws: dict, now: datetime, person_ids: d
                                meta={"value": value}, created_at=created + timedelta(days=2)))
         if i % 3 == 0:  # a WhatsApp thread on every third lead
             t = created + timedelta(minutes=1)
-            db.add(M.WaMessage(user_id=owner_id, contact=phone, contact_name=lead.name, direction="out", status="simulated",
+            db.add(M.WaMessage(user_id=owner_id, contact=phone.lstrip("+"), contact_name=lead.name, direction="out", status="simulated",
                                body=f"Hi {first}, thanks for your interest in {company}! When is a good time to talk?",
                                created_at=t))
-            db.add(M.WaMessage(user_id=owner_id, contact=phone, contact_name=lead.name, direction="in", status="delivered",
+            db.add(M.WaMessage(user_id=owner_id, contact=phone.lstrip("+"), contact_name=lead.name, direction="in", status="delivered",
                                body="Tomorrow 11 am works", created_at=t + timedelta(minutes=rng.randint(3, 90))))
         if source == "voice" or i % 5 == 0:
             lang = _call_language(lead.message) or rng.choice(["en-IN", "en-IN", "hi-IN", "te-IN", "ta-IN"])
@@ -412,7 +412,7 @@ def seed_business(db, rng, owner_id: int, ws: dict, now: datetime, person_ids: d
         leads.append(lead)
 
     for j, lead in enumerate([l for l in leads if l.stage in ("new", "contacted")][:3]):  # follow-ups waiting to go out
-        db.add(M.WaScheduled(user_id=owner_id, contact=lead.phone, contact_name=lead.name,
+        db.add(M.WaScheduled(user_id=owner_id, contact=lead.phone.lstrip("+"), contact_name=lead.name,
                              body=f"Hi {lead.name.split()[0]}, just checking in about {company}. Any questions?",
                              send_at=now + timedelta(days=j + 1, hours=3), status="scheduled", created_at=now - timedelta(hours=j + 1)))
     for j, (prompt, style) in enumerate(_picture_prompts(ws)):

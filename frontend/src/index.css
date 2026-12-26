@@ -81,7 +81,7 @@
 @utility card-pad { @apply p-4 sm:p-5; }
 @utility btn {
   @apply inline-flex items-center justify-center gap-2 rounded-md px-4 h-9 text-sm font-medium
-    transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap cursor-pointer;
+    transition-colors disabled:opacity-50 disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:cursor-not-allowed whitespace-nowrap cursor-pointer;
 }
 @utility btn-primary {
   @apply btn text-white bg-strong font-semibold;
@@ -128,10 +128,13 @@ html.app-locked, html.app-locked body { height: 100%; overflow: hidden; overscro
 /* clip, not hidden: hidden makes body a scroll container and breaks position: sticky (top bars, sticky columns) */
 html, body { overflow-x: clip; }
 
-/* Thin scrollbars */
-* { scrollbar-width: thin; scrollbar-color: rgb(15 40 47 / 0.2) transparent; }
+/* Hidden scrollbars (owner rule): everything still scrolls by wheel, trackpad, touch and keyboard. */
+* { scrollbar-width: none; }
+*::-webkit-scrollbar { display: none; }
 
 @keyframes slidein { from { transform: translateX(100%); } to { transform: translateX(0); } }
+/* Sign-up scan: a line runs down the box while its website or brochure is being read, and fades at the end. */
+@keyframes scan { 0% { top: 0; opacity: 0; } 12%, 88% { opacity: 1; } 100% { top: 100%; opacity: 0; } }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {

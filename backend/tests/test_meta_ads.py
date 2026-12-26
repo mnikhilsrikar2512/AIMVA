@@ -150,6 +150,24 @@ def test_a_failed_publish_carries_on_without_duplicates(auth_client, db, mock_ht
     assert r["adset"].call_count == 2
 
 
+def test_call_backs_turned_on_after_a_half_finished_launch_reach_the_form(auth_client, db, mock_http):
+    setup_owner(db)
+    c = new_campaign(auth_client)
+    r = mock_chain(mock_http)
+    r["adset"].respond(400, json={"error": {"message": "Invalid"}})
+    assert auth_client.post(f"/api/campaigns/{c['id']}/publish").status_code == 502
+    lf = auth_client.get("/api/campaigns").json()[0]["lead_form"]
+    assert auth_client.patch(f"/api/campaigns/{c['id']}", json={"lead_form": {**lf, "call_back": True}}).status_code == 200
+
+    r["adset"].respond(json={"id": "AS5"})
+    r["form"].respond(json={"id": "FORM10"})
+    out = auth_client.post(f"/api/campaigns/{c['id']}/publish")
+    assert out.status_code == 200, out.text
+    # without the question on the form nobody can say yes, so nobody would ever be called
+    assert "call_me" in [q.get("key") for q in form(r["form"].calls[-1])["questions"]]
+    assert out.json()["lead_form"]["form_id"] == "FORM10"
+
+
 def test_changed_picture_is_uploaded_again(auth_client, db, mock_http):
     """A new picture makes a new image and creative, never a second campaign."""
     setup_owner(db)

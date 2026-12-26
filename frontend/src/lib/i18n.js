@@ -1,0 +1,84 @@
+// App screens in the owner's language (design.md 13.2 / 14). The owner picks it in /start ("Read AIMVA in") or in
+// Settings → Profile; it is kept on this device (aimva_ui_lang). Strings are keyed by their English text, so anything
+// not translated yet simply stays English. Hindi is a Claude translation: it needs a native speaker's check before
+// launch. Telugu and Tamil cover /start only for now. The landing page never names languages (owner rule).
+import { useSyncExternalStore } from "react";
+import { readUiLang } from "./setupCopy";
+
+const HI = {
+  // Menu and frame
+  Home: "होम", Leads: "लीड्स", Create: "बनाएँ", Ads: "विज्ञापन", Results: "नतीजे", Settings: "सेटिंग्स", Projects: "प्रोजेक्ट",
+  "Search (Ctrl/Cmd+K)": "खोजें (Ctrl/Cmd+K)", Search: "खोजें", Calendar: "कैलेंडर", Calls: "कॉल", Pages: "पेज", Pictures: "तस्वीरें",
+  Videos: "वीडियो", Posts: "पोस्ट", "Web address": "वेब पता", Campaigns: "कैंपेन", Charts: "चार्ट", "Brand kit": "ब्रांड किट", Brand: "ब्रांड",
+  Account: "अकाउंट", "Menu and account": "मेनू और अकाउंट", "All pages": "सभी पेज", "Plan and usage": "प्लान और इस्तेमाल", "Sign out": "साइन आउट", "Keep the menu open": "मेनू खुला रखें", "Let the menu close": "मेनू बंद होने दें",
+  // Home
+  "Good morning": "सुप्रभात", "Good afternoon": "नमस्ते", "Good evening": "शुभ संध्या", "Welcome, {name}": "स्वागत है, {name}",
+  "1 thing needs you today": "आज 1 काम आपका इंतज़ार कर रहा है", "{n} things need you today": "आज {n} काम आपका इंतज़ार कर रहे हैं",
+  "You're all caught up": "सब काम पूरे हैं", "To do": "करने को", "See the numbers": "आँकड़े देखें",
+  "Nothing needs you right now. New leads and ads that need a look show up here first.": "अभी आपके लिए कोई काम नहीं है। नई लीड और जिन विज्ञापनों को देखना हो, वे पहले यहाँ दिखेंगे।",
+  "Your ad is ready to post": "आपका विज्ञापन पोस्ट के लिए तैयार है", "Post my ad": "मेरा विज्ञापन पोस्ट करें",
+  "{budget} a day plus GST, on {where}.": "रोज़ {budget} + GST, {where} पर।",
+  "Nothing is spent until you press Spend.": "जब तक आप \"खर्च करें\" नहीं दबाते, कुछ खर्च नहीं होगा।",
+  "{n} person is waiting": "{n} व्यक्ति इंतज़ार कर रहा है", "{n} people are waiting": "{n} लोग इंतज़ार कर रहे हैं",
+  "Reply now": "अभी जवाब दें", "See all": "सब देखें", "Fix it": "ठीक करें", "Pause it": "रोकें", "Make the ad": "विज्ञापन बनाएँ",
+  "Connect WhatsApp": "WhatsApp जोड़ें", "Send it yourself": "खुद भेजें",
+  "An ad is spending without leads": "एक विज्ञापन बिना लीड के खर्च कर रहा है", "An ad's leads cost too much": "एक विज्ञापन की लीड बहुत महँगी पड़ रही है",
+  "An ad needs a look": "एक विज्ञापन को देखना ज़रूरी है",
+  "A festival offer brings more enquiries. AIMVA writes the ad and you check it before it goes live.": "त्योहार का ऑफ़र ज़्यादा पूछताछ लाता है। AIMVA विज्ञापन लिखता है, और लाइव होने से पहले आप उसे देखते हैं।",
+  "What's running": "क्या चल रहा है", "Nothing is live yet. Pages and ads show here the moment they go live.": "अभी कुछ लाइव नहीं है। पेज और विज्ञापन लाइव होते ही यहाँ दिखेंगे।",
+  "Nothing scheduled for later today.": "आज बाद के लिए कुछ तय नहीं है।",
+  // Leads
+  Filters: "फ़िल्टर", on: "चालू", "All sources": "सभी स्रोत", "Any status": "कोई भी स्थिति", "Waiting first": "इंतज़ार वाले पहले", "Newest first": "नए पहले",
+  Source: "स्रोत", Language: "भाषा", Status: "स्थिति", "Last message": "आख़िरी मैसेज", Name: "नाम", "No message": "कोई मैसेज नहीं",
+  Test: "टेस्ट", "Opted out": "मना कर दिया", "Clear filters": "फ़िल्टर हटाएँ", "Add lead": "लीड जोड़ें",
+  "Make a page with a lead form": "लीड फ़ॉर्म वाला पेज बनाएँ", "Mark as test": "टेस्ट के रूप में चिह्नित करें", "Not a test": "टेस्ट नहीं है",
+  "Search name, email, phone": "नाम, ईमेल, फ़ोन से खोजें", Cards: "कार्ड", List: "सूची", "Done!": "हो गया!", Off: "बंद", On: "चालू",
+  New: "नई", Contacted: "संपर्क हुआ", Qualified: "पक्की", Won: "बिक गया", Lost: "हाथ से गया",
+  "lead is": "लीड", "leads are": "लीड",
+  "{n} waiting for a reply. They're at the top.": "{n} जवाब का इंतज़ार कर रही हैं। वे सबसे ऊपर हैं।",
+  "{n} waiting on you. They're at the top.": "{n} आपका इंतज़ार कर रही हैं। वे सबसे ऊपर हैं।",
+  "Everyone who asked, from every channel, scored and in one list.": "हर जगह से पूछने वाले सभी लोग, एक ही सूची में।",
+  Make: "बनाएँ", Reach: "पहुँचें", Sales: "बिक्री",
+  "Everyone who asks, from your pages, ads, WhatsApp or calls, lands here. Reply fast: the first business to answer usually wins.": "आपके पेज, विज्ञापन, WhatsApp या कॉल से पूछने वाला हर व्यक्ति यहाँ आता है। जल्दी जवाब दें: जो बिज़नेस पहले जवाब देता है, अक्सर वही जीतता है।",
+  "Reply to new leads for me": "नई लीड को मेरी तरफ़ से जवाब दें",
+  "Welcomes every new lead on WhatsApp within seconds, then follows up on day 2 and day 7 until they reply.": "हर नई लीड को कुछ ही सेकंड में WhatsApp पर नमस्ते, फिर जवाब आने तक दूसरे और सातवें दिन याद दिलाना।",
+  "Waiting for your WhatsApp number. Until then AIMVA writes each message and you send it from your phone.": "आपके WhatsApp नंबर का इंतज़ार है। तब तक AIMVA हर मैसेज लिखता है और आप उसे अपने फ़ोन से भेजते हैं।",
+  "Waiting for an approved first message. WhatsApp needs one before a business can write first.": "पहले मैसेज की मंज़ूरी का इंतज़ार है। WhatsApp पर बिज़नेस तभी पहले लिख सकता है जब मैसेज मंज़ूर हो।",
+  "Add your template": "अपना टेम्पलेट जोड़ें",
+  // Launch on Meta
+  "Launch on Meta?": "Meta पर लॉन्च करें?", "Resume on Meta?": "Meta पर फिर से चलाएँ?", Launch: "लॉन्च", Resume: "फिर से चलाएँ",
+  "Ad spend": "विज्ञापन खर्च", "AIMVA fee": "AIMVA फ़ीस", "Included in your plan": "आपके प्लान में शामिल", "Charged by Meta": "Meta लेगा",
+  "{amount}/day": "{amount}/दिन", "Spend {amount} a day": "रोज़ {amount} खर्च करें", "Not now": "अभी नहीं",
+  "Meta bills your own card or UPI, about {month} a month. Pause anytime.": "Meta आपके अपने कार्ड या UPI से पैसे लेता है, महीने में लगभग {month}। कभी भी रोक सकते हैं।",
+  "It shows on {where}, and you'll find it in your own Meta Ads Manager.": "यह {where} पर दिखेगा, और आप इसे अपने Meta Ads Manager में देख सकते हैं।",
+  "Checking your Meta account…": "आपका Meta अकाउंट जाँच रहे हैं…", "Connect your Meta account so the ad runs from it.": "अपना Meta अकाउंट जोड़ें ताकि विज्ञापन उसी से चले।",
+  "Connect Meta": "Meta जोड़ें", "Choose the ad account it runs from.": "वह ऐड अकाउंट चुनें जिससे यह चलेगा।",
+  "Choose the Facebook page it shows as.": "वह Facebook पेज चुनें जिसके नाम से यह दिखेगा।", Choose: "चुनें",
+  "Meta shows no card or UPI on this account yet. Add one there, or go ahead if you use prepaid balance.": "इस अकाउंट पर Meta में अभी कोई कार्ड या UPI नहीं दिख रहा। वहाँ जोड़ें, या प्रीपेड बैलेंस हो तो आगे बढ़ें।",
+  "Add in Meta": "Meta में जोड़ें", "Setting up your ad account on Meta…": "Meta पर आपका ऐड अकाउंट तैयार हो रहा है…",
+  "Check again": "फिर से देखें", "Accept in Meta": "Meta में स्वीकार करें",
+  "Accept Meta's lead ads terms for your page. It's one tap.": "अपने पेज के लिए Meta की लीड ऐड शर्तें स्वीकार करें। बस एक टैप।", Done: "हो गया", "Facebook and Instagram": "Facebook और Instagram", and: "और",
+  "Connect {name} to launch": "लॉन्च के लिए {name} जोड़ें", "See results": "नतीजे देखें",
+  // Settings
+  "App screens in": "ऐप की भाषा", "Menus, Home, Leads and Launch follow this. Other screens are still English.": "मेनू, होम, लीड्स और लॉन्च इस भाषा में दिखेंगे। बाकी स्क्रीन अभी अंग्रेज़ी में हैं।",
+};
+
+const DICT = { hi: HI };
+const EVENT = "aimva:lang";
+
+/** The words of `text` in the app language, with {name} slots filled from `vars`. Untranslated text stays English. */
+export function tr(text, vars) {
+  const s = DICT[readUiLang()]?.[text] ?? text;
+  return vars ? s.replace(/\{(\w+)\}/g, (_, k) => (vars[k] ?? "")) : s;
+}
+
+const subscribe = (cb) => { window.addEventListener(EVENT, cb); window.addEventListener("storage", cb); return () => { window.removeEventListener(EVENT, cb); window.removeEventListener("storage", cb); }; };
+
+/** Re-render when the language changes; returns tr and the current code. */
+export function useT() {
+  const lang = useSyncExternalStore(subscribe, readUiLang, () => "en");
+  return { t: tr, lang, locale: lang === "en" ? undefined : `${lang}-IN` };
+}
+
+export const APP_LANGS = [["en", "English"], ["hi", "हिन्दी"]];
+export const announceLang = () => window.dispatchEvent(new Event(EVENT));

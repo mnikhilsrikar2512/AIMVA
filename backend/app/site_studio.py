@@ -41,6 +41,22 @@ PRESETS = {
                    "text": "#1A2620", "muted": "#5A6660", "card": "#FFFFFF",
                    "fonts": "DM+Serif+Display&family=Inter:wght@400;500;600",
                    "display": "'DM Serif Display'", "body": "'Inter'", "radius": "14px", "texture": "dots"},
+    "fashion": {"paper": "#FAF1F3", "ink": "#6B1F4F", "ink2": "#36102A", "mark": "#D4A017", "pop": "#C8553D",
+                "text": "#2A1622", "muted": "#6E5866", "card": "#FFFFFF",
+                "fonts": "Marcellus&family=Figtree:wght@400;500;700",
+                "display": "'Marcellus'", "body": "'Figtree'", "radius": "4px", "texture": "arcs"},
+    "bakery": {"paper": "#FFF3EC", "ink": "#8A3B52", "ink2": "#4A1D2B", "mark": "#F4B6A6", "pop": "#5B8C7B",
+               "text": "#3A1F27", "muted": "#7A5C64", "card": "#FFFFFF",
+               "fonts": "DynaPuff:wght@500;600&family=Nunito:wght@400;600;800",
+               "display": "'DynaPuff'", "body": "'Nunito'", "radius": "26px", "texture": "dots"},
+    "repairs": {"paper": "#EEF3F8", "ink": "#123C69", "ink2": "#0A2240", "mark": "#FF9F1C", "pop": "#2E8B8B",
+                "text": "#14243A", "muted": "#53647A", "card": "#FFFFFF",
+                "fonts": "Archivo:wght@600;700;800&family=IBM+Plex+Sans:wght@400;500;600",
+                "display": "'Archivo'", "body": "'IBM Plex Sans'", "radius": "8px", "texture": "stripes"},
+    "shop": {"paper": "#F1F6EA", "ink": "#2F5D2A", "ink2": "#183415", "mark": "#FFC83D", "pop": "#D9482B",
+             "text": "#1D2B1A", "muted": "#586653", "card": "#FFFFFF",
+             "fonts": "Baloo+2:wght@600;800&family=Mukta:wght@400;500;600",
+             "display": "'Baloo 2'", "body": "'Mukta'", "radius": "12px", "texture": "graph"},
     "general": {"paper": "#EAEFF7", "ink": "#22356B", "ink2": "#141F40", "mark": "#F6B93B", "pop": "#2BB3A3",
                 "text": "#1A2236", "muted": "#566079", "card": "#FFFFFF",
                 "fonts": "Sora:wght@500;600;700&family=DM+Sans:wght@400;500;700",
@@ -62,6 +78,14 @@ STRUCTURE = {
                 "order": ["hero", "features", "moment", "gallery", "prices", "quotes", "steps", "faq", "band"]},
     "realestate": {"hero": "fullbleed", "features": "cards",
                    "order": ["hero", "features", "gallery", "moment", "steps", "quotes", "prices", "faq", "book"]},
+    "fashion": {"hero": "portrait", "features": "cards",
+                "order": ["hero", "gallery", "features", "moment", "quotes", "prices", "steps", "faq", "book"]},
+    "bakery": {"hero": "arch", "features": "menu",
+               "order": ["hero", "gallery", "features", "steps", "moment", "quotes", "prices", "faq", "book"]},
+    "repairs": {"hero": "split", "features": "tiles",
+                "order": ["hero", "features", "steps", "moment", "gallery", "prices", "quotes", "faq", "book"]},
+    "shop": {"hero": "poster", "features": "tiles",
+             "order": ["hero", "features", "moment", "steps", "gallery", "prices", "quotes", "faq", "band"]},
     "general": {"hero": "sheet", "features": "rows",
                 "order": ["hero", "moment", "features", "gallery", "quotes", "prices", "steps", "faq", "band"]},
 }
@@ -79,12 +103,44 @@ def shape_of(preset: str) -> str:
     return f"{s['hero']}/{s['features']}/0"
 
 
-def pick_shape(preset: str, recent: list, rng=None) -> str:
-    """A shape for a new page: the trade's own first, then one unlike the recent pages (different hero and services)."""
+# Other shapes that suit the trade, so the first pages of two salons don't look alike. Every hero here leads with a photo.
+ALSO = {
+    "education": ["arch/cards/2", "portrait/tiles/0"], "clinic": ["split/rows/2", "portrait/service-menu/0"],
+    "food": ["split/menu/1", "portrait/menu/1"], "beauty": ["arch/service-menu/1", "fullbleed/cards/0"],
+    "fitness": ["fullbleed/tiles/2", "split/rows/0"], "realestate": ["split/cards/1", "arch/rows/0"],
+    "fashion": ["fullbleed/tiles/1", "split/cards/1"], "bakery": ["split/cards/1", "portrait/menu/0"],
+    "repairs": ["fullbleed/cards/2", "poster/rows/0"],
+}
+# Motion that suits the trade (app/site_motion.py): things to look at glide or turn; a page people open in a hurry stays calm.
+MOTION = {
+    "beauty": ("smooth", "carousel"), "food": ("carousel", "smooth"), "bakery": ("flip", "smooth"), "fashion": ("flip", "smooth"),
+    "shop": ("flip", "calm"), "fitness": ("smooth", "flip"), "realestate": ("smooth", "carousel"), "education": ("calm", "smooth"),
+}
+# The kind of business the page finishes are grouped by (app/site_looks.py FIT).
+LOOK_KIND = {"clinic": "healthcare", "food": "restaurant", "bakery": "restaurant", "fashion": "retail", "shop": "retail",
+             "repairs": "services", "fitness": "fitness", "realestate": "real_estate"}
+
+
+def preset_of(b) -> str:
+    """The page design for a brief: the trade worked out at sign-up, else its words. "Laxmi & Sons" says nothing, so then what they sell."""
+    if getattr(b, "trade", "") in PRESETS:
+        return b.trade
+    found = preset_for(b.industry, b.business)
+    return found if found != "general" else preset_for(b.offer)
+
+
+def motion_for(preset: str, seed: int, photos: int) -> str:
+    fits = [m for m in MOTION.get(preset, ("calm",)) if m != "carousel" or photos >= 4]  # the ring needs four pictures
+    return fits[seed % len(fits)]
+
+
+def pick_shape(preset: str, recent: list, rng=None, seed: int = 0) -> str:
+    """A shape for a new page: one of the trade's own first (by `seed`), then one unlike the recent pages (different hero and services)."""
     import random
     rng = rng or random.Random()
     used = {r for r in recent if r}
-    first = shape_of(preset)
+    own = [shape_of(preset), *ALSO.get(preset, [])]
+    first = own[seed % len(own)]
     if first not in used:
         return first
     heroes_used = {r.split("/")[0] for r in used}
@@ -117,11 +173,15 @@ def layout_for(preset: str, shape: str = "") -> dict:
 
 
 _PRESET_WORDS = [
-    ("realestate", r"real estate|realty|apartment|villa|plots?\b|property|properties|builder|homes?\b|flats?\b|bhk"),
+    ("realestate", r"real estate|realty|apartment|villa|plots?\b|property|properties|builder|homes\b|flats?\b|bhk"),
     ("education", r"coach|tuition|school|class|academy|institute|tutor|exam|jee|neet|learning|course|training centre"),
     ("clinic", r"dent|clinic|doctor|health|physio|hospital|skin|derma|eye|care|pharma|diagnostic|ayur|wellness"),
-    ("food", r"cafe|café|restaurant|tiffin|food|bakery|kitchen|sweets|catering|cloud kitchen|biryani|dhaba|tea|coffee"),
-    ("beauty", r"salon|spa|beauty|makeup|bridal|parlour|parlor|nail|hair|boutique|fashion"),
+    ("food", r"cafe|café|restaurant|tiffin|food|kitchen|sweets|catering|cloud kitchen|biryani|dhaba|tea|coffee"),
+    ("beauty", r"salon|spa|beauty|makeup|bridal|parlour|parlor|nail|hair"),
+    ("fashion", r"saree|sari\b|boutique|fashion|cloth|garment|textile|tailor|kurti|lehenga|dress"),
+    ("bakery", r"cakes?\b|baker|cupcake|pastr"),
+    ("repairs", r"repair|plumb|electric|appliance|mechanic|pest control|carpent|service cent|\bac service|air condition"),
+    ("shop", r"kirana|grocer|super ?market|general store|provision|daily needs"),
     ("fitness", r"gym|fitness|yoga|crossfit|sport|dance|martial|zumba|pilates|studio fit"),
 ]
 
@@ -155,6 +215,14 @@ TRADE_PATTERNS = {
                "Never promise body results.",
     "realestate": "Lead with the project or homes and the locality. Make approvals, location advantages and how to book "
                   "a site visit easy to find, using only the facts given. Never promise returns or prices not given.",
+    "fashion": "Lead with what they sell and the occasion it is for. Make the area, timings and how to see the collection easy "
+               "to find. Describe fabrics and styles only when the facts name them.",
+    "bakery": "Lead with what is made to order and for which celebration. Make how to order, how early to order and pickup or "
+              "delivery easy to find, using only the facts given.",
+    "repairs": "Lead with the problem solved and the area covered. Make calling, what gets repaired and what happens after "
+               "calling obvious. Never promise a time, price or guarantee not given.",
+    "shop": "Lead with what people can buy and the neighbourhood. Make timings, delivery and how to order easy to find, using "
+            "only the facts given.",
     "general": "Lead with what the customer gets and where. Make how to get started, timings and contact easy to find.",
 }
 
@@ -203,16 +271,19 @@ def parse_copy(out: str, b) -> dict:
     return c
 
 
+_KEEP_CAPITAL = re.compile(r"[A-Z]{2}|(?:English|Hindi|Telugu|Tamil|Kannada|Urdu|South|North|Indian|Chinese)\b")  # "AC repair", "English"
+
+
 def default_copy(b) -> dict:
     """Words built from the brief alone, used when there's no writer or a field is missing."""
     feats = [x for x in b.features if x.strip()][:6]
-    counts = [(re.search(r"\d[\d,]*\+?", f), f) for f in feats if not re.search(r"\d\s*(?:am|pm|a\.m|p\.m|:\d)|₹|rs\.?\s*\d|%", f, re.I)]
+    counts = [(re.search(r"\d[\d,]*\+?", f), f) for f in feats if not re.search(r"\d\s*(?:am|pm|a\.m|p\.m|:\d)|₹|rs\.?\s*\d|%|\d\s*(?:-\s*)?(?:&\s*\d\s*)?(?:bhk|bed|kg|ton|lit|ml|gm)|(?:class|std|grade|sem)\w*\s*\d", f, re.I)]  # "2 BHK flats" names a size, it isn't a figure to boast about
     num, num_fact = next(((m.group(0), f) for m, f in counts if m), ("", ""))
     headline = b.headline or (b.offer and f"{b.offer} at {b.business}") or b.business
     where = getattr(b, "location_line", "") or ""
     # Say what they do, for whom and where ("Haircuts, facials and bridal makeup for women in Kondapur"), not
     # "Glow Salon, Salon / beauty" (owner, 2026-12-17: the output must make sense to a customer).
-    items = [f if i == 0 else f[0].lower() + f[1:] for i, f in enumerate(feats[:3]) if len(f) <= 40]
+    items = [f if i == 0 or _KEEP_CAPITAL.match(f) else f[0].lower() + f[1:] for i, f in enumerate(feats[:3]) if len(f) <= 40]
     what = ", ".join(items[:-1]) + f" and {items[-1]}" if len(items) >= 2 else ""
     sub = " ".join(x for x in [what or b.business, f"for {b.audience}" if b.audience else "", f"in {where}" if where else ""] if x)
     return {
@@ -241,6 +312,7 @@ TEXTURES = {
 
 
 def _fields(b, labels: dict) -> str:
+    from .design_intel import AUTOFILL
     out = []
     for f in b.form_fields:
         req = " required" if f in ("name", "phone") or (f == "email" and "phone" not in b.form_fields) else ""
@@ -249,19 +321,76 @@ def _fields(b, labels: dict) -> str:
             out.append(f'<label class="fld"><span>{E(label)}</span><textarea name="message" rows="3"></textarea></label>')
         else:
             typ = {"phone": "tel", "email": "email", "preferred_date": "date"}.get(f, "text")
-            out.append(f'<label class="fld"><span>{E(label)}</span><input name="{f}" type="{typ}"{req}></label>')
+            fill = f' autocomplete="{AUTOFILL[f]}"' if f in AUTOFILL else ""
+            out.append(f'<label class="fld"><span>{E(label)}</span><input name="{f}" type="{typ}"{req}{fill}></label>')
     if b.contact_mode != "own_phone":
         out.append('<label class="cb"><input type="checkbox" name="callback" value="yes"> '
                    'Call me now: our assistant will ring you within a minute</label>')
     return "".join(out)
 
 
+def _readable_ink(colour: str) -> str:
+    """The owner's main colour, darkened just enough to carry white button text and to be read as text on the
+    near-white page (WCAG 1.4.3, 4.5:1). A light logo colour (yellow, mint) as given made buttons unreadable."""
+    import colorsys
+
+    from .design_intel import HEX, contrast
+    if not HEX.match(colour or ""):
+        return PRESETS["general"]["ink"]
+    h, light, s = colorsys.rgb_to_hls(*(int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)))
+    while contrast(colour, "#ffffff") < 5 and light > 0:  # a little over 4.5, for the tinted page and lighter mixes of it
+        light -= 0.02  # only darker, same hue and strength: mixing in black turned a pale pink into grey-brown
+        colour = "#" + "".join(f"{round(max(0, x) * 255):02x}" for x in colorsys.hls_to_rgb(h, max(0, light), s))
+    return colour
+
+
+def _accent(ink: str, mark: str, own: str, text: str) -> str:
+    """The accent, lightened in its own hue until it shows on the main colour (3:1) and carries button text (4.5:1).
+    A logo with one colour has no second one, so the trade's own accent stands in."""
+    import colorsys
+
+    from .design_intel import HEX, contrast
+    if not HEX.match(mark or ""):
+        return own
+    hls = lambda c: colorsys.rgb_to_hls(*(int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)))  # noqa: E731
+    gap = abs(hls(ink)[0] - hls(mark)[0])
+    if contrast(ink, mark) < 2 and (min(gap, 1 - gap) < 0.07 or hls(mark)[2] < 0.25):
+        mark = own
+    h, light, sat = hls(mark)
+    while light < 0.95 and (contrast(ink, mark) < 3 or max(contrast(mark, text), contrast(mark, "#ffffff")) < 4.5):
+        light += 0.02
+        mark = "#" + "".join(f"{round(min(1, x) * 255):02x}" for x in colorsys.hls_to_rgb(h, min(1, light), sat))
+    return mark
+
+
+def _on(bg: str, dark: str) -> str:
+    """White or the page's dark text on a coloured block, whichever reads (4.5:1)."""
+    from .design_intel import HEX, contrast
+    if not HEX.match(bg or ""):
+        return "#ffffff"
+    return "#ffffff" if contrast(bg, "#ffffff") >= 4.5 else dark
+
+
+def _sign(p: dict) -> str:
+    """Large lettering on the accent colour: the main colour when it reads there (3:1), else plain dark or white."""
+    from .design_intel import HEX, contrast
+    return p["ink"] if HEX.match(p["ink"]) and HEX.match(p["mark"]) and contrast(p["ink"], p["mark"]) >= 3 else p["on_mark"]
+
+
 def render(b, slug: str, copy: dict, media: dict, preset: str, form_script: str, tracking: str, labels: dict,
            lang: str = "en", shape: str = "") -> str:
     p = PRESETS.get(preset, PRESETS["general"])
     if getattr(b, "palette", "auto") == "brand":
-        p = {**p, "ink": b.primary, "mark": b.accent, "ink2": f"color-mix(in srgb,{b.primary} 62%,#000)",
-             "paper": f"color-mix(in srgb,{b.primary} 4%,#fff)"}
+        main, second_colour = b.primary, b.accent
+        if _on(main, "") != "#ffffff" and _on(second_colour, "") == "#ffffff":
+            main, second_colour = second_colour, main  # a yellow and maroon logo: the maroon carries the text, the yellow stays yellow
+        ink = _readable_ink(main)
+        p = {**p, "ink": ink, "mark": _accent(ink, second_colour, p["mark"], p["text"]), "ink2": f"color-mix(in srgb,{ink} 62%,#000)",
+             "paper": f"color-mix(in srgb,{ink} 4%,#fff)"}
+    from . import site_craft, site_light
+    drawn = site_craft.fits(b, preset, lang)  # a page drawn for this kind of shop
+    p = {**p, **(site_craft.fonts(b, preset) if drawn else {}), "on_mark": _on(p["mark"], p["text"])}
+    brand = f'<img class="logo" src="{E(media["logo"])}" alt="{E(b.business)}">' if media.get("logo") else f'<p class="brand">{E(b.business)}</p>'
     c = {**default_copy(b), **{k: v for k, v in copy.items() if v}}
     wa = re.sub(r"\D", "", b.whatsapp)
     second = (f'<a class="btn ghost" href="tel:{E(b.phone)}">Call {E(b.phone)}</a>' if b.shows_phone
@@ -337,6 +466,8 @@ def render(b, slug: str, copy: dict, media: dict, preset: str, form_script: str,
     elif c.get("statement"):
         moment = f'<section class="moment" data-aimva-section="statement"><div class="wrap"><p class="statement">{E(c["statement"])}</p></div></section>'
     gallery = ""
+    if getattr(b, "motion", "") == "carousel" and hero_img and 0 < len(media.get("gallery") or []) < 4:
+        media = {**media, "gallery": [hero_img, *media["gallery"]]}  # the turning gallery needs four pictures
     if media.get("gallery"):
         gallery = ('<section class="gallery" data-aimva-section="gallery"><div class="wrap"><h2>A look inside</h2><div class="pics">'
                    + "".join(f'<img src="{E(g)}" alt="{E(b.business)}" loading="lazy">' for g in media["gallery"][:6]) + "</div></div></section>")
@@ -369,6 +500,14 @@ def render(b, slug: str, copy: dict, media: dict, preset: str, form_script: str,
               f'<p class="contact">{"".join(f"<span>{x}</span>" for x in contact)}</p></div></footer>')
     parts = {"hero": hero, "moment": moment, "features": features, "gallery": gallery, "quotes": quotes, "prices": prices,
              "steps": steps, "faq": faq, "band": band, "book": book}
+    from .design_intel import FIELD_LINE
+    main, craft_css, top = "".join(parts[k] for k in layout["order"]), "", b.cta
+    if drawn:
+        main, craft_css = site_craft.render(b, preset, c, media, _fields(b, labels), second, moment + quotes + prices + faq,
+                                            bool(copy.get("subheadline") or b.subheadline), brand)
+        top = site_craft.top_label(b, preset)
+        craft_css = f":root{{--kd:{p['display']},Georgia,serif;--kb:{p['body']};--onmark:{p['on_mark']};--sign:{_sign(p)}}}" + craft_css
+    light = site_light.css(preset, int(b.drawn[-1]) if drawn else 0, p["ink"], p["mark"], p["on_mark"])
     tex = TEXTURES[p["texture"]]
     css = f""":root{{--paper:{p['paper']};--ink:{p['ink']};--ink2:{p['ink2']};--mark:{p['mark']};--pop:{p['pop']};--text:{p['text']};
 --muted:{p['muted']};--card:{p['card']};--r:{p['radius']};--line:color-mix(in srgb,var(--ink) 9%,transparent);--p:var(--ink);--a:var(--mark)}}
@@ -399,9 +538,9 @@ box-shadow:0 40px 80px -40px color-mix(in srgb,var(--ink2) 55%,transparent);anim
 box-shadow:0 1px 0 color-mix(in srgb,var(--ink) 12%,transparent),0 30px 60px -30px color-mix(in srgb,var(--ink2) 45%,transparent)}}
 .sheet h2{{font-size:1.6rem;line-height:1.15;margin-bottom:20px}}
 .fld{{display:block;margin-bottom:14px}}.fld span{{display:block;font-size:.85rem;font-weight:600;color:var(--muted);margin-bottom:6px}}
-.fld input,.fld textarea{{width:100%;font:inherit;font-size:1rem;padding:13px 14px;border:1.5px solid color-mix(in srgb,var(--ink) 18%,transparent);
+.fld input,.fld textarea{{width:100%;font:inherit;font-size:1rem;padding:13px 14px;border:1.5px solid {FIELD_LINE};
 border-radius:12px;background:var(--paper);color:var(--text)}}
-.fld input:focus,.fld textarea:focus{{outline:none;border-color:var(--ink)}}
+.fld input:focus,.fld textarea:focus{{outline:2px solid var(--ink);border-color:var(--ink)}}
 .cb{{display:flex;gap:10px;align-items:flex-start;font-size:.9rem;color:var(--muted);margin:4px 0 16px}}.cb input{{margin-top:4px;accent-color:var(--ink)}}
 .small{{font-size:.8rem;color:var(--muted);margin-top:12px;text-align:center}}
 .moment{{background:var(--ink2);color:#fff;padding:88px 0;position:relative;overflow:hidden}}
@@ -413,13 +552,14 @@ border-radius:12px;background:var(--paper);color:var(--text)}}
 .statement{{font-size:clamp(1.9rem,4vw,3.2rem);line-height:1.12;color:#fff;max-width:24ch}}
 .feats{{padding:112px 0}}.feats-grid{{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:64px;align-items:start}}
 .feats-head{{position:sticky;top:96px}}.feats-head h2,.steps h2,.quotes h2,.prices h2,.faq h2{{font-size:clamp(2rem,3.6vw,3rem);line-height:1.05}}
-.feats-head p{{color:var(--muted);margin:18px 0 28px;max-width:40ch}}
+.feats-head p{{color:var(--muted);margin:18px 0 28px;max-width:40ch}}.feats-head h2+.btn{{margin-top:24px}}
 .rows{{list-style:none}}.rows li{{display:grid;grid-template-columns:52px 1fr;gap:20px;padding:28px 0;border-top:1px solid color-mix(in srgb,var(--ink) 14%,transparent)}}
 .rows li:last-child{{border-bottom:1px solid color-mix(in srgb,var(--ink) 14%,transparent)}}
 .ic{{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--mark) 55%,#fff);color:var(--ink2)}}
 .rows h3{{font-size:1.45rem;line-height:1.2;margin-bottom:6px}}.rows p{{color:var(--muted);max-width:56ch}}
 .gallery{{padding:0 0 112px}}.gallery h2{{font-size:clamp(2rem,3.6vw,3rem);line-height:1.05;margin-bottom:32px}}.pics{{display:grid;grid-template-columns:1.5fr 1fr;grid-auto-rows:clamp(180px,22vw,290px);gap:14px}}.pics img{{width:100%;height:100%;object-fit:cover;border-radius:min(var(--r),20px)}}
-.pics img:first-child{{grid-row:span 2}}
+.pics img:first-child{{grid-row:span 2}}.pics img:only-child{{grid-column:1/-1;object-position:50% 35%}}
+.pics:has(>:is(img:nth-child(2),img:nth-child(4)):last-child){{grid-template-columns:1fr 1fr}}.pics:has(>:is(img:nth-child(2),img:nth-child(4)):last-child) img{{grid-area:auto}}
 .quotes,.prices{{padding:0 0 112px}}.qgrid,.pgrid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;margin-top:36px}}
 .qgrid figure{{background:var(--card);padding:30px;border-radius:min(var(--r),20px)}}blockquote{{font-size:1.15rem;color:var(--ink2)}}figcaption{{margin-top:14px;color:var(--muted)}}
 .plan{{background:var(--card);padding:30px;border-radius:min(var(--r),20px);border:1.5px solid color-mix(in srgb,var(--ink) 12%,transparent)}}.plan.hl{{border-color:var(--ink)}}
@@ -431,7 +571,7 @@ border-radius:12px;background:var(--paper);color:var(--text)}}
 .band{{padding:0 0 96px}}.band-in{{background:var(--ink);color:#fff;border-radius:min(var(--r),32px);padding:56px clamp(28px,5vw,64px);display:flex;justify-content:space-between;
 align-items:center;gap:32px;position:relative;overflow:hidden;isolation:isolate}}.band-in::before{{content:"";position:absolute;inset:0;{tex};--line:rgba(255,255,255,.08);z-index:-1}}
 .band h2{{color:#fff;font-size:clamp(1.9rem,3.4vw,2.8rem);line-height:1.08;max-width:20ch}}.band p{{color:rgba(255,255,255,.8);margin-top:12px;max-width:50ch}}
-footer{{border-top:1px solid color-mix(in srgb,var(--ink) 12%,transparent)}}.foot{{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px 32px;padding:32px 0;color:var(--muted)}}
+footer{{border-top:1px solid color-mix(in srgb,var(--ink) 12%,transparent)}}.foot{{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px 32px;padding:32px 0}}
 .foot .brand{{font-size:1.1rem}}.contact{{display:flex;flex-wrap:wrap;gap:6px 22px}}
 .center{{text-align:center}}.center .lede,.center .intro{{margin-inline:auto}}.center .actions,.center .facts{{justify-content:center}}
 .intro{{color:var(--muted);max-width:56ch;margin-top:14px}}
@@ -445,7 +585,7 @@ box-shadow:0 30px 60px -30px color-mix(in srgb,var(--ink2) 50%,transparent)}}.fl
 .s-clinic .moment{{background:color-mix(in srgb,var(--mark) 30%,var(--paper));color:var(--ink2)}}.s-clinic .moment::before{{--line:color-mix(in srgb,var(--ink) 10%,transparent)}}
 .s-clinic .statement{{color:var(--ink2);margin-inline:auto;text-align:center}}
 .hero-full{{min-height:min(88vh,760px);display:flex;align-items:flex-end;padding:0 0 72px;color:#fff;background:var(--ink2)}}
-.hero-full.has-pic{{background:linear-gradient(180deg,rgba(0,0,0,.05) 20%,color-mix(in srgb,var(--ink2) 92%,transparent) 88%),var(--hero-img) center/cover}}
+.hero-full.has-pic{{background:linear-gradient(90deg,color-mix(in srgb,var(--ink2) 72%,transparent),transparent 68%),linear-gradient(180deg,rgba(0,0,0,.05) 15%,color-mix(in srgb,var(--ink2) 92%,transparent) 82%),var(--hero-img) center/cover}}
 .hero-full::before{{opacity:.5;--line:rgba(255,255,255,.08)}}.hero-full.has-pic::before{{display:none}}
 .hero-full h1,.hero-full .lede,.hero-full .note,.hero-full .facts{{color:#fff}}.hero-full .lede{{color:rgba(255,255,255,.85)}}.hero-full .facts svg{{color:var(--mark)}}
 .hero-full .btn{{background:var(--mark);border-color:var(--mark);color:var(--ink2)}}.hero-full .btn.ghost{{background:transparent;color:#fff;border-color:rgba(255,255,255,.6)}}
@@ -464,7 +604,7 @@ background:linear-gradient(160deg,var(--ink),var(--ink2))}}.portrait-copy h1{{fo
 .hero-poster{{padding:20px 0 0}}.hero-poster h1{{font-size:clamp(3.6rem,10.5vw,9.5rem);line-height:.86;max-width:none;text-transform:uppercase;letter-spacing:-.01em;margin-bottom:36px}}
 .poster-grid{{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(320px,.75fr);gap:40px;align-items:start;padding-bottom:72px}}
 .poster-pic img{{width:100%;aspect-ratio:16/10;object-fit:cover;clip-path:polygon(0 0,100% 0,100% 86%,88% 100%,0 100%);border-radius:4px}}
-.hero-poster .lede{{margin:24px 0 26px}}.s-fitness .btn{{background:var(--mark);border-color:var(--mark);color:#fff;text-transform:uppercase;letter-spacing:.04em}}
+.hero-poster .lede{{margin:24px 0 26px}}.s-fitness .btn{{background:var(--mark);border-color:var(--mark);color:{p['on_mark']};text-transform:uppercase;letter-spacing:.04em}}
 .s-fitness .btn.ghost{{background:transparent;color:var(--ink2);border-color:var(--ink2)}}
 .marquee{{background:var(--ink2);color:#fff;overflow:hidden;padding:18px 0;white-space:nowrap}}.marquee div{{display:inline-flex;gap:56px;animation:slide 30s linear infinite}}
 .marquee span{{font-family:{p['display']},sans-serif;font-size:1.8rem;text-transform:uppercase}}.marquee span::after{{content:"";display:inline-block;width:12px;height:12px;background:var(--mark);margin-left:56px;transform:rotate(45deg) translateY(-4px)}}
@@ -472,7 +612,8 @@ background:linear-gradient(160deg,var(--ink),var(--ink2))}}.portrait-copy h1{{fo
 .feats-tiles{{padding:104px 0}}.feats-tiles h2{{font-size:clamp(2.4rem,5vw,4rem);text-transform:uppercase}}
 .tiles{{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;margin-top:40px}}
 .tile{{background:var(--ink2);color:#fff;padding:32px 28px;border-radius:6px;min-height:220px;display:flex;flex-direction:column;justify-content:flex-end}}
-.tile:nth-child(3n+2){{background:var(--mark)}}.tile h3{{color:#fff;font-size:1.9rem;text-transform:uppercase;margin:16px 0 6px}}.tile p{{color:rgba(255,255,255,.82)}}.tile .ic{{background:rgba(255,255,255,.14);color:#fff}}
+.tile h3{{color:#fff;font-size:1.9rem;text-transform:uppercase;margin:16px 0 6px}}.tile p{{color:rgba(255,255,255,.82)}}.tile .ic{{background:rgba(255,255,255,.14);color:#fff}}
+.tile:nth-child(3n+2){{background:var(--mark);color:{p['on_mark']}}}.tile:nth-child(3n+2) h3,.tile:nth-child(3n+2) p,.tile:nth-child(3n+2) .ic{{color:{p['on_mark']}}}
 .book{{padding:0 0 112px}}.book-grid{{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,440px);gap:64px;align-items:center;
 background:color-mix(in srgb,var(--ink) 7%,var(--paper));border-radius:min(var(--r),36px);padding:clamp(28px,5vw,64px)}}
 .book-copy h2{{font-size:clamp(2rem,3.6vw,3rem);line-height:1.05}}.book-copy p{{color:var(--muted);margin-top:14px;max-width:46ch}}
@@ -490,7 +631,7 @@ radial-gradient(45% 60% at 0% 100%,color-mix(in srgb,var(--ink) 16%,transparent)
 .faq{{background:color-mix(in srgb,var(--mark) 14%,var(--paper))}}
 .band,.book{{background:#fff;padding:0 0 104px}}.steps+.band,.steps+.book{{padding-top:0}}
 footer{{background:var(--ink2);color:rgba(255,255,255,.75);border:0}}footer .brand{{color:#fff}}footer a{{color:#fff}}
-.s-fitness .feats{{background:var(--paper)}}.s-fitness .gallery{{background:var(--mark)}}
+.s-fitness .feats{{background:var(--paper)}}.s-fitness .gallery{{background:var(--mark)}}.s-fitness .gallery h2{{color:{p['on_mark']}}}
 .s-clinic .feats{{background:color-mix(in srgb,var(--mark) 34%,var(--paper))}}.s-clinic .card{{background:#fff}}.s-clinic .card:nth-child(even){{background:color-mix(in srgb,var(--mark) 18%,#fff)}}
 .s-beauty .feats{{background:color-mix(in srgb,var(--pop) 38%,var(--paper))}}
 .s-food .feats{{background:color-mix(in srgb,var(--mark) 26%,var(--paper))}}
@@ -513,6 +654,6 @@ footer{{background:var(--ink2);color:rgba(255,255,255,.75);border:0}}footer .bra
 <meta property="og:title" content="{E(b.seo_title or b.business)}"><meta property="og:description" content="{E(c['subheadline'])}">
 <meta name="aimva:layout" content="studio"><meta name="aimva:preset" content="{preset}">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family={p['fonts']}&display=swap" rel="stylesheet">{tracking}
-<style>{css}</style></head><body class="s-{preset}">
-<header class="top"><div class="wrap">{f'<img class="logo" src="{E(media["logo"])}" alt="{E(b.business)}">' if media.get("logo") else f'<p class="brand">{E(b.business)}</p>'}<a class="btn ghost" href="#contact">{E(b.cta)}</a></div></header>
-<main>{"".join(parts[k] for k in layout["order"])}</main>{footer}{form_script}</body></html>"""
+<style>{css}{craft_css}{light}</style></head><body class="s-{preset}">
+<header class="top"><div class="wrap">{brand}<a class="btn ghost" href="#contact">{E(top)}</a></div></header>
+<main>{main}</main>{footer}{form_script}</body></html>"""

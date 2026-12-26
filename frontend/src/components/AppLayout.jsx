@@ -1,7 +1,7 @@
 import { Component, createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, matchPath, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { ForYou } from "./ForYou";
-import { ArrowLeft, Check, ChevronsUpDown, Compass, Gauge, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, SquareStack, Users, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronsUpDown, Compass, Gauge, LayoutDashboard, LogOut, Megaphone, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, SquareStack, Users, X } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "./shadcn/dialog";
 import { Sheet, SheetContent, SheetTitle } from "./shadcn/sheet";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "./shadcn/dropdown-menu";
@@ -16,9 +16,10 @@ import { UsageDot } from "./Usage";
 import { openProject, useProjectGuards, useProjects } from "../lib/projects";
 import { post } from "../lib/api";
 import { PageTitleContext, cx } from "./ui";
+import { APP_LANGS, tr, useT } from "../lib/i18n";
 import { useApi, useVideoOn } from "../lib/hooks";
 import { recordOrigin, useGoToOrigin } from "../lib/nav";
-import { LiveProvider, useLeadEvents, useLive } from "../lib/live";
+import { LiveProvider, useLeadEvents, useLive, usePageTitle } from "../lib/live";
 
 const OnboardingContext = createContext(null);
 export const useOnboarding = () => useContext(OnboardingContext);
@@ -51,19 +52,20 @@ export function railPlaces(user) {
 function SectionTabs() {
   const { user } = useAuth();
   const { pathname } = useLocation();
+  const { lang } = useT();
   const videoOn = useVideoOn();
   const g = railGroups(user).find((x) => x.group && x.items.some((it) => pathname.startsWith(it.match || it.to)));
   // A tab that only says "coming soon" is a dead end: Videos shows once video making is switched on.
   const items = (g?.items || []).filter((it) => it.to !== "/app/videos" || videoOn === true || pathname.startsWith("/app/videos"));
   if (!g || items.length < 2) return null;
   return (
-    <nav aria-label={g.group} className="-mt-1 mb-5 flex gap-1 overflow-x-auto border-b border-line [scrollbar-width:none]">
+    <nav aria-label={g.group} lang={screenLang(lang)} className="-mt-1 mb-5 flex gap-1 overflow-x-auto border-b border-line [scrollbar-width:none]">
       {items.map((it) => {
         const on = pathname.startsWith(it.match || it.to);
         return (
           <Link key={it.to} to={it.to} state={{ rail: true }} aria-current={on ? "page" : undefined}
             className={cx("-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium", on ? "border-brand text-strong" : "border-transparent text-muted hover:text-strong")}>
-            <it.icon className="size-4" />{it.label}
+            <it.icon className="size-4" />{tr(it.label)}
           </Link>
         );
       })}
@@ -100,7 +102,7 @@ function RailLink({ it, expanded, onNavigate, badge }) {
         {badge > 0 && !expanded && <span className="absolute -right-1 -top-1 size-2 rounded-full bg-brand-on-dark ring-2 ring-strong" aria-hidden />}
       </span>
       {/* The word is always shown (2026-12-18): first-time owners can't guess what an icon means. */}
-      {expanded ? <span className="flex-1 truncate">{it.label}</span> : <span className="max-w-full truncate text-xs leading-none">{it.short || it.label}</span>}
+      {expanded ? <span className="flex-1 truncate">{tr(it.label)}</span> : <span className="max-w-full truncate text-xs leading-none">{tr(it.short || it.label)}</span>}
       {badge > 0 && expanded && <span className="min-w-5 rounded-full bg-brand-on-dark px-1.5 text-center text-xs font-bold leading-5 text-strong" aria-label={`${badge} new`}>{badge > 99 ? "99+" : badge}</span>}
       {badge > 0 && !expanded && <span className="sr-only">, {badge} new</span>}
     </Link>
@@ -108,7 +110,8 @@ function RailLink({ it, expanded, onNavigate, badge }) {
   return link;
 }
 
-function RailButton({ icon: Icon, label, expanded, onClick, pressed }) {
+function RailButton({ icon: Icon, label: en, expanded, onClick, pressed }) {
+  const label = tr(en);
   const btn = (
     <button type="button" onClick={onClick} aria-label={expanded ? undefined : label} aria-pressed={pressed}
       className={cx("flex w-full items-center whitespace-nowrap rounded-md text-sm font-medium text-bg/70 hover:bg-white/[0.06] hover:text-bg", expanded ? "h-9 gap-3 px-3.5" : "h-12 flex-col justify-center gap-0.5 [@media(max-height:780px)]:h-11")}>
@@ -120,7 +123,7 @@ function RailButton({ icon: Icon, label, expanded, onClick, pressed }) {
 
 /**
  * Navigation on pine. Desktop: a 64px icon rail that a pin button opens to 240px with labels (remembered); it never
- * opens on hover. Phones: the same content in a drawer from the "More" tab.
+ * opens on hover. Phones have their own full menu behind the account button (PhoneMenu).
  */
 function Sidebar({ onNavigate, expanded = true, pinned, onPin }) {
   const { user } = useAuth();
@@ -137,14 +140,14 @@ function Sidebar({ onNavigate, expanded = true, pinned, onPin }) {
         </Link>
         {onPin && expanded && (
           <Tooltip content={pinned ? "Let the menu close" : "Keep the menu open"} side="right">
-            <button type="button" onClick={onPin} aria-pressed={pinned} aria-label={pinned ? "Let the menu close" : "Keep the menu open"}
+            <button type="button" onClick={onPin} aria-pressed={pinned} aria-label={tr(pinned ? "Let the menu close" : "Keep the menu open")}
               className="ml-auto grid size-8 place-items-center rounded-md text-bg/60 hover:bg-white/[0.06] hover:text-bg">
               {pinned ? <PanelLeftClose className="size-[18px]" /> : <PanelLeftOpen className="size-[18px]" />}
             </button>
           </Tooltip>
         )}
       </div>
-      <nav className="flex-1 overflow-y-auto overflow-x-hidden pb-2 [scrollbar-width:thin]" aria-label="Main navigation">
+      <nav className="flex-1 overflow-y-auto overflow-x-hidden pb-2 [scrollbar-width:none]" aria-label="Main navigation">
         {list.length >= 2 && (
           <div className="mb-1 border-b border-white/10 pb-1 [@media(max-height:780px)]:mb-0 [@media(max-height:780px)]:pb-0">
             <RailLink it={{ to: "/app/projects", label: "Projects", icon: SquareStack }} expanded={expanded} onNavigate={onNavigate} />
@@ -243,19 +246,60 @@ class ModuleBoundary extends Component {
 }
 
 /**
- * Phones: a bottom tab bar within thumb reach. Home, Leads and Results are one tap; "Create" opens a short sheet
- * with everything you make or send; "More" opens the full navigation drawer. The active tab is still: no gliding pill.
+ * Phones: the full menu, from the account button at the top right (owner, 2026-12-23: Ads took "More"'s place in the
+ * bottom bar). Every page under its place, then the account.
  */
-function MobileTabBar({ onMore }) {
+function PhoneMenu({ onNavigate }) {
+  const { user, logout } = useAuth();
+  const isClient = useIsClient();
+  const { list } = useProjectsContext();
+  const navigate = useNavigate();
+  const videoOn = useVideoOn();
+  const groups = railGroups(user).map((g) => ({ ...g, items: g.items.filter((it) => it.to !== "/app/videos" || videoOn === true) }));
+  const row = "flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm font-medium text-strong active:bg-surface-2";
+  const Row = ({ to, icon: Icon, label }) => (
+    <li><NavLink to={to} end={to === "/app"} state={{ rail: true }} onClick={onNavigate} className={({ isActive }) => cx(row, isActive && "bg-accent-soft")}>
+      <Icon className="size-[18px] shrink-0 text-muted" strokeWidth={1.8} />{tr(label)}</NavLink></li>
+  );
+  return (
+    <div className="flex h-full flex-col">
+      <div className="shrink-0 border-b border-line px-5 pb-3 pr-12 pt-4">
+        <p className="truncate text-sm font-semibold text-strong">{user?.name}</p>
+        <p className="truncate text-xs text-muted">{user?.email}</p>
+      </div>
+      <nav aria-label={tr("All pages")} className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+        {list.length >= 2 && <ul><Row to="/app/projects" icon={SquareStack} label="Projects" /></ul>}
+        {groups.map((g) => (
+          <div key={g.group || "home"}>
+            {g.items.length > 1 && <p className="px-3 pb-1 pt-3 text-xs font-semibold text-muted">{tr(g.group)}</p>}
+            <ul>{g.items.map((it) => <Row key={it.to} to={it.to} icon={it.icon} label={it.label} />)}</ul>
+          </div>
+        ))}
+        <ul className="mt-2 border-t border-line pt-2">
+          {!isClient && <li><button type="button" className={row} onClick={() => { onNavigate(); navigate("/app/settings?tab=usage"); }}><Gauge className="size-[18px] shrink-0 text-muted" strokeWidth={1.8} />{tr("Plan and usage")}</button></li>}
+          <li><button type="button" className={row} onClick={async () => { await logout(); navigate("/"); }}><LogOut className="size-[18px] shrink-0 text-muted" strokeWidth={1.8} />{tr("Sign out")}</button></li>
+        </ul>
+      </nav>
+    </div>
+  );
+}
+
+/**
+ * Phones: a bottom tab bar within thumb reach, the same five places in the same order as the desktop rail. "Create"
+ * opens a short sheet with everything you make; the rest is one tap. The active tab is still: no gliding pill.
+ */
+function MobileTabBar() {
   const { user } = useAuth();
   const { unseen } = useLive();
   const { pathname } = useLocation();
+  const videoOn = useVideoOn();
   const [creating, setCreating] = useState(false);
   useEffect(() => { setCreating(false); }, [pathname]);
   const nav = visibleNav(user);
   const has = (to) => nav.some((g) => g.items.some((it) => it.to === to));
   const groups = railGroups(user);
-  const create = groups.filter((g) => g.group === "Create" || g.group === "Ads").flatMap((g) => g.items);
+  // Same rule as the tabs: Videos shows once video making is switched on.
+  const create = groups.filter((g) => g.group === "Create").flatMap((g) => g.items).filter((it) => it.to !== "/app/videos" || videoOn === true);
   const createActive = create.some((it) => pathname.startsWith(it.match || it.to));
   const tab = "relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 pt-1.5 pb-1 text-xs font-medium leading-none";
   const Item = ({ to, end, icon: Icon, label, badge }) => (
@@ -265,7 +309,7 @@ function MobileTabBar({ onMore }) {
           <Icon className={cx("relative size-[19px]", isActive && "text-brand")} strokeWidth={isActive ? 2.2 : 1.8} />
           {badge > 0 && <span className="absolute right-1.5 top-0 min-w-[18px] rounded-full bg-accent px-1 text-center text-xs font-bold leading-[18px] text-accent-ink" aria-label={`${badge} new`}>{badge > 9 ? "9+" : badge}</span>}
         </span>
-        <span className="truncate">{label}</span>
+        <span className="truncate">{tr(label)}</span>
       </>)}
     </NavLink>
   );
@@ -278,26 +322,23 @@ function MobileTabBar({ onMore }) {
         {create.length > 0 && (
           <button type="button" onClick={() => setCreating(true)} className={cx(tab, createActive ? "text-strong" : "text-muted")} aria-haspopup="dialog">
             <span className="grid h-7 w-12 place-items-center"><span className="grid size-7 place-items-center rounded-full bg-strong text-white"><Plus className="size-4" strokeWidth={2.4} /></span></span>
-            <span>Create</span>
+            <span>{tr("Create")}</span>
           </button>
         )}
+        {has("/app/campaigns") && <Item to="/app/campaigns" icon={Megaphone} label="Ads" />}
         {has("/app/results") && <Item to="/app/results" icon={Compass} label="Results" />}
-        <button type="button" onClick={onMore} className={cx(tab, "text-muted")} aria-label="More: all sections, projects and account">
-          <span className="grid h-7 w-12 place-items-center"><Menu className="size-[19px]" strokeWidth={1.8} /></span>
-          <span>More</span>
-        </button>
       </nav>
       <Dialog open={creating} onOpenChange={setCreating}>
         <DialogContent aria-describedby={undefined} className="md:hidden">
           <div className="mx-auto mt-2 h-1 w-9 rounded-full bg-line-strong" aria-hidden="true" />
-          <DialogTitle className="px-5 pt-3 pb-1 text-sm text-muted">Create or send</DialogTitle>
+          <DialogTitle className="px-5 pt-3 pb-1 text-sm text-muted">{tr("Create")}</DialogTitle>
           <ul className="px-2 pb-3">
             {create.map((it) => (
               <li key={it.to}>
                 <Link to={it.to} state={{ rail: true }} onClick={() => setCreating(false)} className="flex items-center gap-3.5 rounded-md px-3 py-2.5 active:bg-ink/[0.05]">
                   <it.icon className="size-5 shrink-0 text-muted" strokeWidth={1.8} />
                   <span className="min-w-0 flex-1">
-                    <span className="block text-body-lg font-medium text-strong">{it.label}</span>
+                    <span className="block text-body-lg font-medium text-strong">{tr(it.label)}</span>
                     {it.desc && <span className="block truncate text-xs text-muted">{it.desc}</span>}
                   </span>
                 </Link>
@@ -435,7 +476,7 @@ export function ProjectSwitcher({ compact = false }) {
 function HeaderTitle({ title }) {
   const { list, active } = useProjectsContext();
   const { pathname } = useLocation();
-  const page = title || sectionTitle(pathname);
+  const page = tr(title || sectionTitle(pathname));
   const showProject = active && list.length >= 2 && pathname !== "/app/projects";
   return (
     <div className="flex min-w-0 items-center gap-2">
@@ -445,7 +486,13 @@ function HeaderTitle({ title }) {
   );
 }
 
+// Screens that follow the app language so far (lib/i18n.js). The rest are still English, and say so to screen readers.
+// A sign-up language the app has no words for yet (Telugu, Tamil) shows English here.
+const screenLang = (code) => (APP_LANGS.some(([c]) => c === code) ? code : "en");
+const TRANSLATED = /^\/app\/?$|^\/app\/(leads|campaigns)(\/|$)/;
+
 export default function AppLayout() {
+  const lang = screenLang(useT().lang);  // menus and titles redraw when the app language changes
   const [open, setOpen] = useState(false);
   const { user } = useAuth();
   const [focus, toggleFocus] = useFocusMode();
@@ -461,6 +508,11 @@ export default function AppLayout() {
     document.documentElement.classList.add("app-locked");
     return () => document.documentElement.classList.remove("app-locked");
   }, []);
+  // Tells screen readers which language to read in (WCAG 3.1.1). Back to English on the way out: the public site is English.
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    return () => { document.documentElement.lang = "en"; };
+  }, [lang]);
   // Re-check progress whenever the user moves between modules.
   useEffect(() => { reloadOnboarding(); }, [location.pathname, reloadOnboarding]);
   // A brand-new account opens on the start screen with no side bar; it appears once they start something
@@ -470,6 +522,7 @@ export default function AppLayout() {
     || (onboarding.data?.started === false && location.pathname === "/app" && user?.workspace?.role !== "client");
   const railW = focus || fresh ? "" : pinned ? "md:pl-[264px]" : "md:pl-[92px]";
   const [pageTitle, setPageTitle] = useState(null);
+  usePageTitle(tr(pageTitle || sectionTitle(location.pathname)));
 
   return (
     <MotionConfig reducedMotion="always">
@@ -491,23 +544,29 @@ export default function AppLayout() {
       )}
 
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="left" className="w-[min(18rem,85vw)] border-0 bg-strong md:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
-          <SheetTitle className="sr-only">Menu</SheetTitle>
-          <Sidebar onNavigate={() => setOpen(false)} />
+        <SheetContent side="right" className="w-[min(20rem,88vw)] border-0 bg-bg md:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
+          <SheetTitle className="sr-only">{tr("Menu and account")}</SheetTitle>
+          <PhoneMenu onNavigate={() => setOpen(false)} />
         </SheetContent>
       </Sheet>
 
       <div className={cx("relative flex min-w-0 flex-1 flex-col", railW)}>
-        {/* Phones: slim top bar (logo, search, bell); navigation lives in the bottom tab bar. */}
+        {/* Phones: slim top bar (logo, search, bell, account with the full menu); navigation lives in the bottom tab bar. */}
         <header className="z-20 flex h-12 shrink-0 items-center gap-2 border-b border-line bg-bg px-4 md:hidden">
           {origin ? <BackTo origin={origin} className="-ml-1.5" /> : <img src="/logo.svg" alt="" className="size-7 shrink-0" />}
           {location.pathname !== "/app/projects" && <ProjectSwitcher compact />}
-          <span className="min-w-0 truncate text-base font-semibold text-strong">{pageTitle || sectionTitle(location.pathname)}</span>
+          <h1 className="min-w-0 truncate text-base font-semibold text-strong">{tr(pageTitle || sectionTitle(location.pathname))}</h1>
           <button type="button" className="btn-subtle ml-auto size-10 shrink-0 p-0" aria-label="Search" title="Search"
             onClick={() => window.dispatchEvent(new CustomEvent("aimva:palette"))}>
             <Search className="size-[18px]" />
           </button>
           <ForYou />
+          {!fresh && (
+            <button type="button" onClick={() => setOpen(true)} aria-label={tr("Menu and account")} aria-haspopup="dialog" className="relative -mr-1.5 grid size-10 shrink-0 place-items-center rounded-md">
+              <span className="grid size-7 place-items-center rounded-full bg-surface-2 text-xs font-semibold text-strong ring-1 ring-line">{user?.name?.[0]?.toUpperCase() || "?"}</span>
+              <UsageDot />
+            </button>
+          )}
         </header>
         {/* Desktop: 56px header, no border. Project name left; search, bell and account right. */}
         {!focus && (
@@ -527,7 +586,7 @@ export default function AppLayout() {
         )}
         <ConnectionBar />
         <div id="app-scroll" className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain [scrollbar-gutter:stable]">
-          <main id="main" tabIndex={-1} className={cx("relative outline-none px-4 pt-5 pb-8 sm:px-6 sm:py-6 lg:px-8 lg:pb-12 lg:pt-8", focus && "mx-auto max-w-[96rem]")}>
+          <main id="main" tabIndex={-1} lang={TRANSLATED.test(location.pathname) ? undefined : "en"} className={cx("relative outline-none px-4 pt-5 pb-8 sm:px-6 sm:py-6 lg:px-8 lg:pb-12 lg:pt-8", focus && "mx-auto max-w-[96rem]")}>
             <PageTitleContext.Provider value={setPageTitle}>
             <StoryProvider>
               <ModuleBoundary path={location.pathname}>
@@ -539,7 +598,7 @@ export default function AppLayout() {
             </PageTitleContext.Provider>
           </main>
         </div>
-        {!fresh && <MobileTabBar onMore={() => setOpen(true)} />}
+        {!fresh && <MobileTabBar />}
       </div>
     </div>
       </OnboardingContext.Provider>

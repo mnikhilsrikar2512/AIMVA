@@ -56,6 +56,24 @@ def _shift(hex_color: str, amount: float) -> str:
     return "#" + "".join(f"{max(0, min(255, c)):02x}" for c in rgb)
 
 
+# The outline of a form field on a customer's page: 3:1 or more on white, tinted and near-black cards alike (WCAG 1.4.11).
+FIELD_LINE = "#767f89"
+# What a visitor's phone can fill in by itself (WCAG 1.3.5), by our field names.
+AUTOFILL = {"name": "name", "phone": "tel", "email": "email"}
+
+
+def readable_on(color: str, bg: str, need: float) -> str:
+    """``color`` as text on ``bg``: as given where it reads, else darkened (or lightened on a dark page) just enough."""
+    if not (HEX.match(color or "") and HEX.match(bg or "")):
+        return color
+    step = -0.1 if contrast(bg, "#000000") >= contrast(bg, "#ffffff") else 0.1
+    for _ in range(30):
+        if contrast(color, bg) >= need:
+            break
+        color = _shift(color, step)
+    return color
+
+
 def _hue_gap(a: str, b: str) -> float:
     import colorsys
     ha, sa, _ = colorsys.rgb_to_hsv(*(int(a[i:i + 2], 16) / 255 for i in (1, 3, 5)))

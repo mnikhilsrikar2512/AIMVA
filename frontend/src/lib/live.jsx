@@ -15,6 +15,21 @@ export const useLive = () => useContext(LiveContext);
 const SOURCE_LABEL = { website: "landing page", meta: "Meta ads", google: "Google ads", linkedin: "LinkedIn ads",
   whatsapp: "WhatsApp", voice: "voice call", manual: "manual entry", booking: "booking page" };
 const BASE_TITLE = document.title;
+// The tab title names the screen ("Leads · AIMVA", WCAG 2.4.2), with the unread count in front when there is one.
+let pageName = "";
+let unseenNow = 0;
+function applyTitle() {
+  const base = pageName ? `${pageName} · AIMVA` : BASE_TITLE;
+  document.title = unseenNow ? `(${unseenNow}) ${base}` : base;
+}
+/** Names the screen in the browser tab while it is open. */
+export function usePageTitle(name) {
+  useEffect(() => {
+    pageName = name || "";
+    applyTitle();
+    return () => { pageName = ""; applyTitle(); };
+  }, [name]);
+}
 
 // Subscribe a component to live lead events (refresh lists, counts, timelines).
 export function useLeadEvents(handler) {
@@ -86,6 +101,7 @@ export function LiveProvider({ children }) {
         } else {
           setUnseen(d.unseen);
         }
+        if (d.source === "manual" && onLeadsPage.current) return;  // they just typed it in, and it already says "Lead added"
         toast.success(`New lead: ${name}`, {
           description: `From ${SOURCE_LABEL[d.source] || d.source} · score ${d.lead.score}`,
           action: { label: "View", onClick: open },
@@ -122,8 +138,9 @@ export function LiveProvider({ children }) {
 
   // Show the count in the browser tab too, so it's visible from other tabs.
   useEffect(() => {
-    document.title = unseen ? `(${unseen}) ${BASE_TITLE}` : BASE_TITLE;
-    return () => { document.title = BASE_TITLE; };
+    unseenNow = unseen;
+    applyTitle();
+    return () => { unseenNow = 0; applyTitle(); };
   }, [unseen]);
 
   return <LiveContext.Provider value={{ unseen, connected }}>{children}</LiveContext.Provider>;

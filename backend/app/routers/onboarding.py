@@ -116,7 +116,7 @@ def status(db: Session, user: User) -> dict:
         {"key": "alerts", "title": "Hear about every lead", "desc": "Alerts on your phone, or WhatsApp connected so welcomes go out.",
          "done": _alerts_ready(db, user.id), "to": "/app/settings"},
         {"key": "lead", "title": "Capture your first lead", "desc": "From your page, a test call or WhatsApp.",
-         "done": _count(db, Lead, user.id) > 0, "to": "/app/leads"},
+         "done": _count(db, Lead, user.id, Lead.is_test.is_(False)) > 0, "to": "/app/leads"},  # a test lead is not a first lead
         {"key": "connect", "title": "Connect an account", "desc": "Facebook, Google, WhatsApp or hosting.",
          "done": _count(db, Integration, user.id) > 0, "to": "/app/settings?tab=integrations"},
     ]
@@ -181,6 +181,7 @@ class AnswersIn(BaseModel):
     customer_languages: Optional[List[Literal["en", "hi-IN", "hi-Latn", "bn-IN", "ta-IN", "te-IN", "gu-IN", "kn-IN",
                                               "ml-IN", "mr-IN", "pa-IN", "od-IN", "ur-IN", "te-Latn", "ta-Latn"]]] = Field(None, max_length=5)
     customer_area: Optional[str] = Short
+    services: Optional[List[str]] = Field(None, max_length=12)  # ticked at sign-up; the page, bio and posts list them
     reply_owner: Optional[Literal["me", "someone", "aimva"]] = None
     ads_today: Optional[Literal["none", "self", "someone"]] = None
     # The sign-up checklist (owner, 2026-12-21): which sections are done or skipped, merged section by section, and
@@ -205,11 +206,20 @@ def save_answers(body: AnswersBody, user: User = Depends(current_user), db: Sess
         new["presence"] = sorted(set(new["presence"]))
     old = user.onboarding_answers or {}
     if "checklist" in new:
+        # When each part was first finished or skipped, so the team can see where owners stop (design.md 13.8).
+        from ..models import utcnow
+        at = dict(old.get("checklist_at") or {})
+        for part in new["checklist"]:
+            at.setdefault(part, utcnow().isoformat(timespec="seconds"))
+        new["checklist_at"] = at
         new["checklist"] = {**(old.get("checklist") or {}), **new["checklist"]}
     phone = new.pop("business_phone", None)
+    services = [" ".join(s.split())[:40] for s in new.pop("services", None) or [] if s.strip()][:8]
     merged = {**old, **new}
     if phone:
         merged["profile"] = {**(merged.get("profile") or {}), "phone": " ".join(phone.split())}  # a new dict, so the JSON column is saved
+    if services:
+        merged["profile"] = {**(merged.get("profile") or {}), "services": services}
     if merged.get("profile") and ("customer_languages" in new or "customer_area" in new):
         # Gap answers given after /api/start must reach the profile, which the module prompts and reveal lines read.
         profile = dict(merged["profile"])

@@ -541,7 +541,7 @@ def draft_campaign(db: Session, user: User, prompt: str, platform: str, asset_id
                 facts[k] = got[k]
         if got.get("offer") and not offer_in(prompt):
             facts["offer"] = got["offer"]
-    copy = _ad_copy(db, user, facts, playbook)
+    copy = _ad_copy(db, user, facts, playbook, ask=prompt)
     whatsapp = bool(re.search(r"whats\s?app", prompt, re.I))
     if whatsapp:
         copy["cta"] = "Send message"
@@ -654,12 +654,18 @@ def change_campaign(db: Session, user: User, c: Campaign, request: str) -> list:
     elif quoted and re.search(r"\btext\b|copy|body|description", req, re.I):
         creative["text"], done = quoted.group(1)[:500], True
     if not done and not not_done:
+        from . import think
+        from .brand_book import build, copy_rules
         write = _writer(db, user)
-        ai = _json(write("Here is an ad as JSON {\"headline\": max 40 chars, \"text\": max 300 chars}. Apply the owner's "
-                         "change and return the same JSON. No invented numbers, awards or claims; no exclamation marks.\n"
-                         f"Ad: {json.dumps({'headline': creative.get('headline', ''), 'text': creative.get('text', '')}, ensure_ascii=False)}\n"
-                         f"Change: {req}", max_tokens=400)) if write else {}
-        if isinstance(ai.get("headline"), str) and ai["headline"].strip() and isinstance(ai.get("text"), str):
+        now = json.dumps({"headline": creative.get("headline", ""), "text": creative.get("text", "")}, ensure_ascii=False)
+        profile = _profile(user)
+        facts = json.dumps({k: profile[k] for k in ("name", "offer", "area", "city", "services", "audience") if profile.get(k)}, ensure_ascii=False)
+        ai = _json(write("Here is an ad as JSON {\"headline\": max 40 chars, \"text\": max 300 chars}. Work out what the owner means "
+                         "(they type fast, with typos), make that change so a customer would notice it, keep the rest, and return "
+                         f"the same JSON. No invented numbers, awards or claims; no exclamation marks. {copy_rules(build(db, user))}\n"
+                         f"Facts you may use: {facts}\nAd: {now}\nChange: {req}", max_tokens=400)) if write else {}
+        if isinstance(ai.get("headline"), str) and ai["headline"].strip() and isinstance(ai.get("text"), str) \
+                and not think.serious({"headline": ai["headline"], "text": ai["text"]}, f"{now} {facts} {req}"):
             creative.update(headline=clip(ai["headline"].strip(), 40), text=ai["text"].strip()[:500])
             done = True
         elif re.search(r"\bshort(?:er)?\b", req, re.I):

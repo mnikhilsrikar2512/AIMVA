@@ -14,12 +14,14 @@ import { LoadError } from "../../components/LoadError";
 import { ModulePrompt } from "../../components/ModulePrompt";
 import { ChangesPanel, CompareText, ModuleFrame, ToolbarTitle, usePanelOpen } from "../../components/ModuleChanges";
 import AdPlacements from "../../components/AdPlacements";
+import { Outcome } from "../../components/Story";
 import AdInsights from "../../components/AdInsights";
 import { del, get, patch, post } from "../../lib/api";
 import { useAction, useApi } from "../../lib/hooks";
 import { useAuth } from "../../lib/auth";
 import { adPlatformOn } from "../../lib/modules";
 import { claimWarnings } from "../../lib/claims";
+import { tr, useT } from "../../lib/i18n";
 
 const PLATFORMS = { meta: "Meta", google: "Google", linkedin: "LinkedIn" };
 const STATUS = { draft: "Draft", paused: "Paused", active: "Running" };
@@ -81,6 +83,17 @@ export default function Ads() {
   const [langCopy, setLangCopy] = useState(false);
   const [fbPages, setFbPages] = useState(null);
   const [acting, act] = useAction();
+  useT();  // Launch, Resume and the Launch step follow the app language
+  // What Launch still needs on Meta (login, ad account, page, payment), finished inside the Launch step (design.md 12.1).
+  const { data: ready, reload: reloadReady, loading: readyLoading } = useApi(launching && platform === "meta" ? "/api/campaigns/meta/ready" : null, null);
+  useEffect(() => {  // back from "Connect Meta" inside Launch: open Launch again on the same ad
+    if (params.get("launch") && sel && !launching) { setLaunching(true); reloadInteg(); }
+  }, [sel?.id]);  // eslint-disable-line react-hooks/exhaustive-deps
+  const connectMeta = () => act(async () => {
+    const here = new URL(window.location.href);
+    here.searchParams.set("launch", "1"); here.searchParams.delete("connected");
+    window.location.href = (await get(`/api/integrations/meta/connect?back=${encodeURIComponent(here.pathname + here.search)}`)).url;
+  });
   const integ = integrations.find((i) => i.provider === platform);
   const live = sites.find((s) => s.published);
   const logo = kit?.logos?.find((l) => l.is_primary) || kit?.logos?.[0];
@@ -171,10 +184,12 @@ export default function Ads() {
     toast("Draft deleted.", { duration: 5000, action: { label: "Undo", onClick: () => { undone = true; clearTimeout(t); setData(keep); setSelId(gone.id); setView("work"); } } });
   };
 
-  // Platforms not yet tested live (hidden on this install) show, disabled, with "Coming soon".
-  const tabs = (
+  // V1 is Meta only (owner, 2026-12-22): platforms not switched on aren't shown at all, not even as "Coming soon",
+  // and with only Meta on there are no tabs.
+  const onPlatforms = Object.keys(PLATFORMS).filter((k) => adPlatformOn(user, k));
+  const tabs = onPlatforms.length > 1 && (
     <nav aria-label="Platform" className="flex shrink-0 gap-1">
-      {Object.entries(PLATFORMS).map(([k, l]) => adPlatformOn(user, k) ? (
+      {Object.entries(PLATFORMS).filter(([k]) => onPlatforms.includes(k)).map(([k, l]) => adPlatformOn(user, k) ? (
         <NavLink key={k} to={`/app/campaigns/${k}`} state={{ rail: true }} className={({ isActive }) => cx("rounded-md px-2.5 py-1 text-sm font-medium", isActive ? "bg-accent-soft text-strong" : "text-muted hover:bg-surface-2 hover:text-strong")}>{l}</NavLink>
       ) : (
         <span key={k} aria-disabled="true" className="flex cursor-not-allowed items-center gap-1.5 rounded-md px-2.5 py-1 text-sm font-medium text-muted">{l}<Chip>Coming soon</Chip></span>
@@ -249,17 +264,18 @@ export default function Ads() {
       <DropdownMenu>
         <Tooltip content="More"><DropdownMenuTrigger asChild><button type="button" className="btn-subtle btn-sm w-8 px-0" aria-label="More"><MoreHorizontal className="size-4" /></button></DropdownMenuTrigger></Tooltip>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => setView("all")}>All campaigns</DropdownMenuItem>
+          {campaigns.length < 2 && <DropdownMenuItem onSelect={() => setView("all")}>All campaigns</DropdownMenuItem>}
           {sel && <DropdownMenuItem onSelect={() => setLangCopy(true)}>Make a language version</DropdownMenuItem>}
           {connected && platform === "meta" && <DropdownMenuItem onSelect={() => act(async () => setAccounts(await get("/api/campaigns/meta/ad-accounts")))}>Choose the ad account</DropdownMenuItem>}
           {connected && platform === "meta" && <DropdownMenuItem onSelect={() => act(async () => setFbPages(await get("/api/campaigns/meta/pages")))}>Choose the Facebook page</DropdownMenuItem>}
         </DropdownMenuContent>
       </DropdownMenu>
+      {campaigns.length > 1 && <Button variant="ghost" size="sm" onClick={() => setView("all")}>All {campaigns.length} ads</Button>}
       <Button variant="ghost" size="sm" onClick={() => setView("prompt")}><Plus className="size-3.5" /> New</Button>
       {sel && sel.status !== "draft" && <Link to={`/app/results?campaign=${sel.id}`} className="btn-ghost btn-sm"><BarChart3 className="size-3.5" /> See results</Link>}
-      {sel && sel.status !== "active" && (connected
-        ? <Button variant="accent" size="sm" onClick={() => setLaunching(true)}>{sel.status === "paused" ? <><Play className="size-3.5" /> Resume</> : "Launch"}</Button>
-        : <Link to={`/app/settings?tab=integrations&connect=${platform}`} className="btn-ghost btn-sm">Connect {PLATFORMS[platform]} to launch</Link>)}
+      {sel && sel.status !== "active" && (connected || platform === "meta"
+        ? <Button variant="accent" size="sm" onClick={() => setLaunching(true)}>{sel.status === "paused" ? <><Play className="size-3.5" /> {tr("Resume")}</> : tr("Launch")}</Button>
+        : <Link to={`/app/settings?tab=integrations&connect=${platform}`} className="btn-ghost btn-sm">{tr("Connect {name} to launch", { name: PLATFORMS[platform] })}</Link>)}
     </>
   );
 
@@ -270,10 +286,13 @@ export default function Ads() {
         <ChangesPanel kind="campaign" open={panelOpen} onToggle={togglePanel} versions={versions} loading={vLoading} onSend={sel ? change : null} sending={busy}
           placeholder="Change anything: “₹800 a day”, “within 5 km”, “shorter headline”" onRestore={restore} onCompare={compare} />
       }>
+        {sel?.spend > 0 && (
+          <p className="mb-5 text-sm text-ink"><b className="font-semibold text-strong">{rupees(sel.spend)}</b> spent so far · <Outcome kind="campaign" id={sel.id} className="!text-sm font-medium" /></p>
+        )}
         {sel && (
-          <div className="grid gap-8 xl:grid-cols-[300px_minmax(0,1fr)]">
-            <div className="order-2 xl:order-1"><AdPlacements creative={shownCr} platform={platform} places={platform === "meta" ? t.placements : undefined} still {...preview} /></div>
-            <div className="order-1 max-w-2xl border-t border-line xl:order-2"><dl>
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-8 xl:grid-cols-[300px_minmax(0,1fr)]">
+            <div className="min-w-0"><AdPlacements creative={shownCr} platform={platform} places={platform === "meta" ? t.placements : undefined} still {...preview} /></div>
+            <div className="min-w-0 max-w-2xl border-t border-line"><dl>
               <Setting label="Budget" type="number" value={sel.daily_budget} shown={`${rupees(sel.daily_budget)} a day · about ${rupees(sel.daily_budget * 30)} a month`}
                 onSave={(v) => { const n = Number(v); if (n >= 0) save({ daily_budget: n }); }} />
               <Setting locked={locked} label="Where" value={t.locations ? `${t.radius_km ? `${t.radius_km} km around ` : ""}${placeNames(t.locations)}` : ""} placeholder="A city or area, like “8 km around Kukatpally”"
@@ -293,14 +312,14 @@ export default function Ads() {
                 return (
                   <div className="grid grid-cols-[9rem_1fr] items-center gap-3 border-b border-line py-2.5 text-sm">
                     <dt className="text-muted">Shows on</dt>
-                    <dd className="flex gap-1.5" role="group" aria-label="Shows on">
+                    <dd><div className="flex gap-1.5" role="group" aria-label="Shows on">
                       {[["facebook", "Facebook"], ["instagram", "Instagram"]].map(([k, l]) => {
                         const on = places.includes(k), only = on && places.length === 1;
                         return <button key={k} type="button" aria-pressed={on} disabled={locked || only} title={only ? "The ad needs at least one place to show" : undefined}
                           onClick={() => setTarget({ placements: on ? places.filter((p) => p !== k) : ["facebook", "instagram"].filter((p) => p === k || places.includes(p)) })}
                           className={cx("h-7 rounded-full px-3 text-sm", on ? "bg-accent-soft font-medium text-brand ring-1 ring-brand" : "text-ink ring-1 ring-line hover:ring-line-strong")}>{l}</button>;
                       })}
-                    </dd>
+                    </div></dd>
                   </div>
                 );
               })()}
@@ -405,12 +424,17 @@ export default function Ads() {
         before={plain(comparing?.before)} after={plain(sel)} />
       {sel && <LanguageVersion open={langCopy} onClose={() => setLangCopy(false)} endpoint={`/api/campaigns/${sel.id}/translate`} what="ad"
         onDone={(c) => replace(c)} />}
-      <Modal open={launching} onClose={() => setLaunching(false)} title={`${sel?.status === "paused" ? "Resume" : "Launch"} on ${PLATFORMS[platform]}?`}>
+      <Modal open={launching} onClose={() => setLaunching(false)} title={platform === "meta" ? tr(sel?.status === "paused" ? "Resume on Meta?" : "Launch on Meta?") : `${sel?.status === "paused" ? "Resume" : "Launch"} on ${PLATFORMS[platform]}?`}>
         {sel && (
           <>
-            <p className="text-sm text-ink">This starts spending up to <b className="tabular-nums text-strong">{rupees(sel.daily_budget)} a day</b> (about <span className="tabular-nums">{rupees(sel.daily_budget * 30)}</span> a month) from your {PLATFORMS[platform]} account. You can pause it any time.</p>
+            {platform !== "meta" && <p className="text-sm text-ink">This starts spending up to <b className="tabular-nums text-strong">{rupees(sel.daily_budget)} a day</b> (about <span className="tabular-nums">{rupees(sel.daily_budget * 30)}</span> a month) from your {PLATFORMS[platform]} account. You can pause it any time.</p>}
+            {platform === "meta" && <MetaSteps ready={ready} loading={readyLoading} busy={acting} onConnect={connectMeta} onRecheck={reloadReady}
+              onAccount={() => act(async () => setAccounts(await get("/api/campaigns/meta/ad-accounts")))}
+              onPage={() => act(async () => setFbPages(await get("/api/campaigns/meta/pages")))} />}
+            {/* Pilot rule (owner, 2026-12-22, design.md 12.1): what Meta really charges, line by line, before approving. */}
+            {platform === "meta" && <Charges daily={sel.daily_budget} />}
             {platform === "meta" && (
-              <p className="mt-3 text-sm text-muted">It shows on {(t.placements?.length ? t.placements : ["facebook", "instagram"]).map((p) => p === "facebook" ? "Facebook" : "Instagram").join(" and ")}, and you'll find it in your own Meta Ads Manager.</p>
+              <p className="mt-3 text-sm text-muted">{tr("It shows on {where}, and you'll find it in your own Meta Ads Manager.", { where: (t.placements?.length ? t.placements : ["facebook", "instagram"]).map((p) => p === "facebook" ? "Facebook" : "Instagram").join(` ${tr("and")} `) })}</p>
             )}
             {(() => {
               const warn = claimWarnings(sel.creative?.headline, sel.creative?.text, sel.creative?.description);
@@ -423,8 +447,8 @@ export default function Ads() {
               );
             })()}
             <div className="mt-5 flex justify-end gap-2">
-              <Button variant="subtle" onClick={() => setLaunching(false)}>Not now</Button>
-              <Button variant="accent" busy={acting} onClick={launch}>Spend {rupees(sel.daily_budget)} a day</Button>
+              <Button variant="subtle" onClick={() => setLaunching(false)}>{tr("Not now")}</Button>
+              <Button variant="accent" busy={acting} disabled={platform === "meta" && !metaReady(ready)} onClick={launch}>{tr("Spend {amount} a day", { amount: rupees(platform === "meta" ? Math.round(sel.daily_budget * 1.18) : sel.daily_budget) })}</Button>
             </div>
           </>
         )}
@@ -442,7 +466,7 @@ export default function Ads() {
         <ul className="divide-y divide-line">
           {(accounts || []).map((a) => (
             <li key={a.id}><button type="button" className="flex w-full items-center justify-between py-2.5 text-left text-sm hover:bg-surface-2" onClick={() => act(async () => {
-              await patch("/api/integrations/meta/meta", { meta: { ad_account_id: a.id } }); setAccounts(null); reloadInteg();
+              await patch("/api/integrations/meta/meta", { meta: { ad_account_id: a.id } }); setAccounts(null); reloadInteg(); if (launching) reloadReady();
             }, "Ad account chosen.")}><span className="text-strong">{a.name}</span><span className="text-xs text-muted">{a.id} · {a.currency}</span></button></li>
           ))}
           {accounts?.length === 0 && <li className="py-2 text-sm text-muted">No ad accounts on this Meta login.</li>}
@@ -453,12 +477,69 @@ export default function Ads() {
         <ul className="divide-y divide-line">
           {(fbPages || []).map((pg) => (
             <li key={pg.id}><button type="button" className="flex w-full items-center justify-between py-2.5 text-left text-sm hover:bg-surface-2" onClick={() => act(async () => {
-              await patch("/api/integrations/meta/meta", { meta: { page_id: pg.id, page_name: pg.name } }); setFbPages(null); reloadInteg();
+              await patch("/api/integrations/meta/meta", { meta: { page_id: pg.id, page_name: pg.name } }); setFbPages(null); reloadInteg(); if (launching) reloadReady();
             }, "Page chosen.")}><span className="text-strong">{pg.name}</span>{integ?.meta?.page_id === pg.id && <span className="text-xs text-muted">In use</span>}</button></li>
           ))}
           {fbPages?.length === 0 && <li className="py-2 text-sm text-muted">This Meta login has no Facebook pages. Make one for your business on Facebook first.</li>}
         </ul>
       </Modal>
     </>
+  );
+}
+
+const GST = 0.18;
+
+/** Launch can go ahead on Meta: logged in, an ad account and a page chosen. A missing card only nudges: prepaid UPI
+ *  balances can look unfunded to Meta's API, and Meta's own refusal is explained in plain words if it really is. */
+const metaReady = (r) => Boolean(r?.connected && r.ad_account && r.page);
+
+/** Ad spend, GST, AIMVA's fee and Meta's total, each on its own line (design.md 12.1, 13.8). */
+function Charges({ daily }) {
+  const gst = Math.round(daily * GST), total = daily + gst;
+  const row = (label, value, strong) => (
+    <div className={cx("flex justify-between gap-4 py-1.5", strong && "border-t border-line pt-2 font-semibold text-strong")}>
+      <dt>{label}</dt><dd className="tabular-nums">{value}</dd>
+    </div>
+  );
+  return (
+    <>
+      <dl className="mt-1 text-sm text-ink">
+        {row(tr("Ad spend"), tr("{amount}/day", { amount: rupees(daily) }))}
+        {row("GST (18%)", tr("{amount}/day", { amount: rupees(gst) }))}
+        {row(tr("AIMVA fee"), tr("Included in your plan"))}
+        {row(tr("Charged by Meta"), tr("{amount}/day", { amount: rupees(total) }), true)}
+      </dl>
+      <p className="mt-2 text-sm text-muted">{tr("Meta bills your own card or UPI, about {month} a month. Pause anytime.", { month: rupees(total * 30) })}</p>
+    </>
+  );
+}
+
+/** Only what's still missing before Launch, each with the one button that fixes it. Nothing shows once all is set. */
+function MetaSteps({ ready, loading, busy, onConnect, onRecheck, onAccount, onPage }) {
+  if (loading && !ready) return <p className="mb-3 text-sm text-muted">{tr("Checking your Meta account…")}</p>;
+  if (!ready) return null;
+  if (ready.connected && ready.setting_up) return (
+    <p className="mb-3 flex items-center justify-between gap-3 text-sm text-muted">
+      <span>{tr("Setting up your ad account on Meta…")}</span>
+      <Button size="sm" variant="subtle" onClick={onRecheck}>{tr("Check again")}</Button>
+    </p>
+  );
+  const steps = !ready.connected
+    ? [[ready.problem ? tr(ready.problem) : tr("Connect your Meta account so the ad runs from it."), <Button key="c" size="sm" variant="accent" busy={busy} onClick={onConnect}>{tr("Connect Meta")}</Button>]]
+    : [
+        !ready.ad_account && [ready.problem ? tr(ready.problem) : tr("Choose the ad account it runs from."), <Button key="a" size="sm" variant="subtle" onClick={onAccount}>{tr("Choose")}</Button>],
+        !ready.page && [tr("Choose the Facebook page it shows as."), <Button key="p" size="sm" variant="subtle" onClick={onPage}>{tr("Choose")}</Button>],
+        ready.payment === false && [tr("Meta shows no card or UPI on this account yet. Add one there, or go ahead if you use prepaid balance."), <span key="b" className="flex gap-2">
+          <a href={ready.billing_url} target="_blank" rel="noreferrer" className="btn-accent btn-sm">{tr("Add in Meta")}</a>
+          <Button size="sm" variant="subtle" onClick={onRecheck}>{tr("Done")}</Button></span>],
+        ready.lead_terms === false && [tr("Accept Meta's lead ads terms for your page. It's one tap."), <span key="t" className="flex gap-2">
+          <a href={ready.lead_terms_url} target="_blank" rel="noreferrer" className="btn-accent btn-sm">{tr("Accept in Meta")}</a>
+          <Button size="sm" variant="subtle" onClick={onRecheck}>{tr("Done")}</Button></span>],
+      ].filter(Boolean);
+  if (!steps.length) return null;
+  return (
+    <ul className="mb-4 space-y-2 rounded-lg bg-surface-2 p-3 text-sm text-ink">
+      {steps.map(([text, action]) => <li key={text} className="flex items-center justify-between gap-3"><span>{text}</span>{action}</li>)}
+    </ul>
   );
 }

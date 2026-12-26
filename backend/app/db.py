@@ -1,5 +1,6 @@
 import logging
 
+from fastapi import BackgroundTasks
 from sqlalchemy import String, create_engine, event, inspect as sa_inspect
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
@@ -131,8 +132,11 @@ def check_database() -> None:
         conn.execute(text("SELECT 1"))
 
 
-def get_db():
+def get_db(after: BackgroundTasks):
     db = SessionLocal()
+    # FastAPI closes this only once the work queued for after the response is done (an AI answer, an email). Dependencies
+    # run before the endpoint queues anything, so this goes first: a few slow ones must not use up every connection.
+    after.add_task(db.close)
     try:
         yield db
     finally:

@@ -51,7 +51,7 @@ function TemplateCard({ t, module, onUse, onKeep, onDismiss, onDelete, compact }
       compact && "w-64 shrink-0")}>
       <div className="flex items-start justify-between gap-2">
         <p className="font-semibold leading-snug text-strong">{t.name}</p>
-        {t.recommended && t.source !== "suggested" ? <Chip tone="violet" className="shrink-0">For you</Chip> : <Chip tone={tone} className="shrink-0">{label}</Chip>}
+        {t.recommended && t.source !== "suggested" ? <Chip tone="brand" className="shrink-0">For you</Chip> : <Chip tone={tone} className="shrink-0">{label}</Chip>}
       </div>
       {t.description && <p className="mt-1 text-xs text-muted">{t.description}</p>}
       {t.reason && <p className="mt-2 rounded-xl bg-warm-soft px-2.5 py-1.5 text-xs text-warm"><Sparkles className="mr-1 inline size-3" />{t.reason}</p>}

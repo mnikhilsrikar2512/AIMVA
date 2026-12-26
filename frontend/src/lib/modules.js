@@ -1,5 +1,5 @@
 import {
-  AudioLines, BarChart3, CalendarDays, Compass, Globe, Image, LayoutDashboard, MessageCircle, Megaphone,
+  AudioLines, BarChart3, CalendarClock, CalendarDays, Compass, Globe, Image, LayoutDashboard, MessageCircle, Megaphone,
   Palette, Search, Server, Settings, Sparkles, Users, Video,
 } from "lucide-react";
 import { Facebook, Linkedin } from "./brandIcons";
@@ -29,6 +29,7 @@ export const NAV = [
     { to: "/app/pages", label: "Pages", icon: Globe, client: true, desc: "Landing pages with lead forms", keywords: "website builder landing" },
     { to: "/app/pictures", label: "Pictures", icon: Image, desc: "Ad pictures from a sentence", keywords: "image generation creative" },
     { to: "/app/videos", label: "Videos", icon: Video, desc: "Short promo videos", keywords: "video generation" },
+    { to: "/app/posts", label: "Posts", icon: CalendarClock, desc: "Planned Instagram and Facebook posts", keywords: "instagram facebook schedule social planned" },
     { to: "/app/web-address", label: "Web address", icon: Server, desc: "Your page's own web address", keywords: "domain hosting deploy netlify vercel dns" },
   ]},
   { group: "Ads", icon: Megaphone, items: [
@@ -39,7 +40,7 @@ export const NAV = [
   { group: "Results", icon: Compass, items: [
     { to: "/app/results", label: "Results", icon: Compass, client: true, desc: "Spend, leads and sales per campaign", keywords: "command center roi" },
     // Analytics is a section of Results now (2026-11-29); the palette still finds the charts by their old words.
-    { to: "/app/results#charts", label: "Charts", icon: BarChart3, rail: false, client: true, desc: "Leads per day, sources and spend", keywords: "analytics charts kpi insights" },
+    { to: "/app/results#charts", label: "Charts", icon: BarChart3, rail: false, client: true, desc: "Leads over time, sources and spend", keywords: "analytics charts kpi insights" },
   ]},
   { group: "Account", items: [
     { to: "/app/settings", label: "Settings", icon: Settings, desc: "Accounts, brand, team", keywords: "integrations connect" },
@@ -71,22 +72,22 @@ export function visibleNav(user) {
 }
 
 export const FEATURES = [
-  { title: "AI Voice Agent", icon: AudioLines, tone: "cyan", to: "/app/calls",
+  { title: "AI Voice Agent", icon: AudioLines, tone: "brand", to: "/app/calls",
     text: "Multi-lingual voice calls that qualify leads, read sentiment in real time and hand off to a human when it matters.",
     tags: ["Multi-lingual", "Sentiment AI", "Human handoff"] },
-  { title: "Content Creation", icon: Image, tone: "violet", to: "/app/pictures",
+  { title: "Content Creation", icon: Image, tone: "brand", to: "/app/pictures",
     text: "Generate on-brand marketing images and videos in seconds with state-of-the-art open models.",
     tags: ["Image gen", "Video gen", "Brand kit"] },
-  { title: "Campaign Management", icon: Megaphone, tone: "green", to: "/app/campaigns",
+  { title: "Campaign Management", icon: Megaphone, tone: "success", to: "/app/campaigns",
     text: "Build Meta, Google and LinkedIn campaigns with lead forms and AI ad copy from one place.",
     tags: ["Meta", "Google", "LinkedIn"] },
-  { title: "Web Dev & Hosting", icon: Globe, tone: "pink", to: "/app/pages",
+  { title: "Web Dev & Hosting", icon: Globe, tone: "brand", to: "/app/pages",
     text: "Generate a landing page from a brief and publish it instantly, or put it on your own hosting.",
     tags: ["AI builder", "1-click deploy", "Custom domains"] },
-  { title: "Lead Syncing", icon: Users, tone: "amber", to: "/app/leads",
+  { title: "Lead Syncing", icon: Users, tone: "attention", to: "/app/leads",
     text: "Every lead lands in one CRM, deduplicated and scored, then syncs to Google Sheets or OneDrive.",
     tags: ["Google Sheets", "OneDrive", "Dedupe"] },
-  { title: "AI Analytics", icon: BarChart3, tone: "blue", to: "/app/results",
+  { title: "AI Analytics", icon: BarChart3, tone: "brand", to: "/app/results",
     text: "Live dashboards, predictive lead scores and AI insights that tell you where to put your budget.",
     tags: ["Lead score", "ROI", "Insights"] },
 ];

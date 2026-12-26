@@ -138,6 +138,17 @@ class Settings:
     # One-tap WhatsApp connect (Meta Embedded Signup, app/wa_connect.py): the "Facebook Login for Business"
     # configuration id made for WhatsApp Embedded Signup in the Meta app. Empty = owners connect the manual way.
     meta_wa_config_id = _env("META_WA_CONFIG_ID")
+    # One pop-up Meta setup (app/meta_setup.py): the "Facebook Login for Business" configuration id for ads, made in
+    # the Meta app with token type "System-user access token". Set = owners pick their business, Page and Instagram
+    # in one Meta pop-up, AIMVA gets a business key that doesn't expire, and makes the ad account and pixel when
+    # missing. Empty = the ordinary Facebook login (60-day token), unchanged.
+    meta_login_config_id = _env("META_LOGIN_CONFIG_ID")
+    # Meta's numeric time zone for ad accounts AIMVA makes (71 = Asia/Kolkata in Meta's time zone list; the new
+    # account's timezone_name is read back and logged if it differs).
+    meta_timezone_id = int(_env("META_TIMEZONE_ID", "71") or 71)
+    # Business portfolios AIMVA must never change, by name or id, comma-separated (case doesn't matter).
+    # "planorahub" is always on the list, whatever the setting says (owner rule 2026-12-21).
+    meta_blocked_businesses = sorted({"planorahub", *(b.strip().lower() for b in _env("META_BLOCKED_BUSINESSES").split(",") if b.strip())})
     # "" = the standard flow (a number not on WhatsApp yet). "whatsapp_business_app_onboarding" = also let owners keep
     # the number they already use in the WhatsApp Business app on their phone (Meta "coexistence"; check it's offered
     # for your app first, docs/WHATSAPP_CONNECT.md).
@@ -153,6 +164,8 @@ class Settings:
     meta_ad_library_token = _env("META_AD_LIBRARY_TOKEN")
     meta_sandbox_ad_account = _env("META_SANDBOX_AD_ACCOUNT_ID")
     meta_sandbox_page = _env("META_SANDBOX_PAGE_ID")
+    # The AIMVA team's own phone numbers for test leads (comma separated): leads from them are marked "Test".
+    test_lead_phones = _env("TEST_LEAD_PHONES")
     # Developer-only: scripts/google_ads_sandbox.py reads these to publish on a Google Ads test account. The app itself
     # always uses each owner's own connected Google account.
     google_ads_sandbox_developer_token = _env("GOOGLE_ADS_SANDBOX_DEVELOPER_TOKEN")

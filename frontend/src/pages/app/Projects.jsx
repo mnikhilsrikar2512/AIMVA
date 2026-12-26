@@ -135,7 +135,6 @@ export default function Projects() {
   const [renaming, setRenaming] = useState(null);
   const [deleting, setDeleting] = useState(null);
   const [creating, setCreating] = useState(false);
-  useEffect(() => { document.title = "Projects · AIMVA"; return () => { document.title = "AIMVA"; }; }, []);
   const refresh = () => { open.reload(); archived.reload(); };
 
   const create = async () => {

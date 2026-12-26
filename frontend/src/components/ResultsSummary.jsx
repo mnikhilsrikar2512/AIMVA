@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowDownRight, ArrowUpRight, ChevronDown, Lightbulb } from "lucide-react";
 import { cx } from "./ui";
@@ -7,11 +8,11 @@ import { TONE, deltaTone } from "../lib/tone";
 
 /**
  * Results, read top to bottom (owner 2026-11-29: "it is not systematic and is not showing itself as a result"):
- *   1. one sentence that answers "how did it go?",
- *   2. four numbers, each with the same time range and a change against the days before,
- *   3. the journey in one fixed order (ad seen, clicked, lead, got a reply, called, booked or bought),
- *   4. what that means and what to do, in plain words,
- * and everything else (campaigns, products, budgets, charts, pages) folded away under Details.
+ *   1. one message that answers "how did it go?", with the change against the days before,
+ *   2. the one thing to do next, with its button,
+ *   3. the money: spent, sales, cost per customer,
+ *   4. each ad with its leads and verdict, and what happened to the leads, in one fixed order,
+ * and everything else (every number on one board, or products, budgets, charts, pages) one tap away (owner 2026-12-23).
  * Numbers come from /api/command/overview's `funnel`, so they all cover the same days.
  */
 
@@ -33,14 +34,33 @@ export function rangeLabel(f) {
 }
 
 export function Headline({ f, project }) {
-  // One short verdict. The amounts (spend, cost per customer) live once, in the numbers right below (owner 2026-11-29: "too much").
+  // One message. The amounts (spend, sales, cost per customer) live once, in the numbers below (owner 2026-11-29: "too much").
+  const v = change(f.leads, f.prev.leads);
   return (
     <div>
       <p className="text-xs font-semibold uppercase tracking-wider text-muted">{project && <span>{project} · </span>}{rangeLabel(f)}<span className="hidden sm:inline"> · {day(f.since)} to {day(f.until)}</span></p>
       <h2 className="mt-1.5 font-display text-xl font-bold leading-snug text-strong sm:text-3xl">
-        {f.leads ? <>{num(f.booked)} of {plural(f.leads, "lead")} booked or bought.</> : <>No leads in these {f.days} days.</>}
+        {f.leads ? <>{plural(f.leads, "person", "people")} asked, {num(f.booked)} booked or bought.</> : <>No leads in these {f.days} days.</>}
       </h2>
+      {f.leads > 0 && v !== null && (
+        <p className="mt-1.5 text-sm text-ink">{v === 0 ? <>The same as the {f.days} days before.</>
+          : <><b className={cx("font-semibold", TONE[deltaTone(v, "up")].text)}>{Math.abs(v)}% {v > 0 ? "more" : "fewer"} people</b> than the {f.days} days before, when {num(f.prev.leads)} asked.</>}</p>
+      )}
     </div>
+  );
+}
+
+/** The one thing to do next, with the button that opens the place where it is done. */
+export function NextStep({ next }) {
+  if (!next?.text) return null;
+  return (
+    <section aria-labelledby="next-h" className="flex flex-col gap-3 rounded-2xl border border-line border-l-4 border-l-brand bg-surface p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+      <div className="min-w-0">
+        <h3 id="next-h" className="text-xs font-semibold text-muted">{next.to ? "Do this next" : "All good"}</h3>
+        <p className="mt-0.5 text-body-lg font-medium text-strong">{next.text}</p>
+      </div>
+      {next.to && <Link to={next.to} className="btn-accent shrink-0 self-start sm:self-center">{next.label}</Link>}
+    </section>
   );
 }
 
@@ -62,20 +82,23 @@ export function KeyNumbers({ f }) {
   const p = f.prev;
   // Only the money. Leads and bookings are already in the headline and in the journey below (owner: "too much").
   const items = [];
+  const sales = f.revenue > 0 && { label: "Sales", value: inr(f.revenue), d: <span className="text-xs text-muted">from {plural(f.won, "customer")}</span>, tip: "What the people who asked in these days bought." };
+  if (!f.has_ads && sales) items.push(sales);
   if (f.has_ads) {
     items.push({ label: "Spent on ads", value: f.spend_tracked ? inr(f.spend) : "Not tracked", d: f.spend_tracked ? <Delta now={f.spend} before={p.spend} invert days={f.days} /> : <span className="text-xs text-muted">connect ads</span>, tip: "Ad money spent in these days." });
+    if (sales) items.push(sales);
     items.push(f.per_booking
       ? { label: "Cost per customer", value: inr(f.per_booking), d: p.per_booking ? <Delta now={f.per_booking} before={p.per_booking} invert days={f.days} /> : <span className="text-xs text-muted">none before</span>, tip: "Ad spend divided by leads who booked or bought." }
       : { label: "Cost per lead", value: inr(f.per_lead), d: <span className="text-xs text-muted">{f.leads ? "no bookings yet" : "no leads yet"}</span>, tip: "Ad spend divided by leads. Shows cost per customer once someone books or buys." });
   }
   if (!items.length) return null;
   return (
-    <dl className="grid grid-cols-2 gap-y-4 border-y border-line py-4 sm:max-w-xl sm:divide-x sm:divide-line">
+    <dl className={cx("grid items-end gap-x-3 border-y border-line py-4 sm:divide-x sm:divide-line", items.length > 2 ? "grid-cols-3" : "grid-cols-2")}>
       {items.map((it) => (
         <div key={it.label} className="min-w-0 px-1 sm:px-5 first:sm:pl-0">
           <Tooltip content={it.tip}><dt tabIndex={0} className="inline-block cursor-help text-xs font-semibold text-muted">{it.label}</dt></Tooltip>
-          <dd className="mt-1 truncate font-display text-2xl font-semibold leading-none tracking-tight text-strong tabular-nums">{it.value}</dd>
-          <dd className="mt-1.5 min-h-4">{it.d}</dd>
+          <dd className="mt-1 truncate font-display text-title font-semibold leading-none sm:text-2xl tracking-tight text-strong tabular-nums">{it.value}</dd>
+          <dd className="mt-1.5 flex min-h-5 items-center">{it.d}</dd>
         </div>
       ))}
     </dl>
@@ -92,7 +115,7 @@ export function Journey({ f }) {
   const ctr = f.seen && f.clicked !== null ? (f.clicked / f.seen) * 100 : null;
   return (
     <section aria-labelledby="journey-h">
-      <h3 id="journey-h" className="text-sm font-semibold text-strong">What happened to them</h3>
+      <h3 id="journey-h" className="text-sm font-semibold text-strong">What happened to the leads</h3>
       {f.has_ads && (
         <p className="mt-2 text-sm text-muted">
           {f.seen !== null ? <><b className="font-semibold text-strong">{num(f.seen)}</b> saw your ads</> : "Ad views not tracked"}
@@ -103,15 +126,14 @@ export function Journey({ f }) {
         </p>
       )}
       <ol className="mt-3 space-y-2.5">
-        <Step label="Leads" n={f.leads} of={f.leads} tip="Everyone who sent their details in these days." first
-          extra={<Delta now={f.leads} before={f.prev.leads} days={f.days} />} />
+        <Step label="Leads" n={f.leads} of={f.leads} tip="Everyone who sent their details in these days." first />
         {steps.map((s) => <Step key={s.label} {...s} of={f.leads} />)}
       </ol>
     </section>
   );
 }
 
-function Step({ label, n, of, tip, first, extra }) {
+function Step({ label, n, of, tip, first }) {
   const w = of ? Math.max(n ? 3 : 0, Math.round((n / of) * 100)) : 0;
   return (
     <li className="grid grid-cols-[7.5rem_minmax(0,1fr)_4.5rem] items-center gap-3 text-sm sm:grid-cols-[9rem_minmax(0,1fr)_6rem]">
@@ -121,16 +143,15 @@ function Step({ label, n, of, tip, first, extra }) {
           transition={{ type: "spring", stiffness: 140, damping: 24 }} />
       </span>
       <span className="text-right tabular-nums"><b className="font-semibold text-strong">{num(n)}</b>{!first && of ? <span className="text-muted"> of {num(of)}</span> : null}</span>
-      {extra && <span className="col-span-3 -mt-2">{extra}</span>}
     </li>
   );
 }
 
-export function Reading({ items, recs, onForYou }) {
+export function Reading({ title = "What this means", items, recs, onForYou }) {
   if (!items?.length) return null;
   return (
     <section aria-labelledby="reading-h">
-      <h3 id="reading-h" className="flex items-center gap-2 text-sm font-semibold text-strong"><Lightbulb className="size-4 text-warm" aria-hidden />What this means</h3>
+      <h3 id="reading-h" className="flex items-center gap-2 text-sm font-semibold text-strong"><Lightbulb className="size-4 text-warm" aria-hidden />{title}</h3>
       <ol className="mt-2.5 space-y-2">
         {items.map((t, i) => (
           <li key={i} className="flex gap-2.5 text-sm text-ink"><span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-warm/15 text-xs font-bold text-warm">{i + 1}</span>{t}</li>

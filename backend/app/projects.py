@@ -27,7 +27,7 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from . import idea_sense
+from . import idea_sense, plain_words
 from .db import get_db
 from .models import AgentJob, Asset, BrandKit, Campaign, Lead, Membership, ReferenceFile, Site, User, utcnow
 from .security import WORKSPACE_COOKIE, current_person, current_user, rate_limit
@@ -367,10 +367,84 @@ class StartIn(BaseModel):
     idea: str = Field("", max_length=1000)
     link: str = Field("", max_length=500)
     reference_id: Optional[int] = None
+    reference_ids: List[int] = Field(default_factory=list, max_length=5)  # brochures, price lists, photos of them
+    trade: str = Field("", max_length=60)  # the kind of business they tapped, when the message didn't say
     project_id: Optional[int] = None
     # The sign-up checklist asks for the brand (logo, colours, photos) before the page is made, so the first page
     # wears it: hold the page until /api/start/name is sent with launch=true.
     hold: bool = False
+
+
+class ScanIn(BaseModel):
+    """One thing to read per call, so each box on the sign-up scan moves only while its own thing is being read."""
+    url: str = Field("", max_length=500)
+    social: str = Field("", max_length=20)  # which social site `url` (a link or a bare name) belongs to
+    reference_ids: List[int] = Field(default_factory=list, max_length=5)
+
+
+def _writer_ws(request: Request, user: User) -> User:
+    if request.state.role not in WRITERS:
+        raise HTTPException(403, "You can view this project but not change it.")
+    return user
+
+
+@router.post("/api/start/scan")
+def scan(body: ScanIn, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Read the owner's website, one of their social pages, or their brochures, and say what was found in it."""
+    from . import brand_source, presence
+    ws, url = _writer_ws(request, user), body.url.strip()
+    if bool(url) == bool(body.reference_ids):
+        raise HTTPException(400, "Add your website or your brochure.")
+    rate_limit(f"scan:{ws.id}", 40, 3600)
+    if body.social:
+        if body.social not in presence.SOCIAL_SITES or not url:
+            raise HTTPException(400, "Add the link to that page.")
+        got = presence.learn_social(db, ws, body.social, url)
+        return {**got, "colors": [], "links": [], "gaps": [], "pictures": 0, "logo": "", "cover": f"/api/files/{got['cover']}" if got["cover"] else ""}
+    if url:
+        if re.match(r"(?:https?://)?(?:[\w-]+\.)*(?:instagram|facebook|fb)\.com(?:/|$)", url, re.I):
+            raise HTTPException(400, "That is a social page. Add it under social pages, and your own website here.")
+        got = presence.learn(db, ws, url)
+    else:
+        refs = brand_source.refs_of(db, ws, body.reference_ids)
+        if refs is None:
+            raise HTTPException(404, "That file wasn't found.")
+        got = brand_source.learn_files(db, ws, refs)
+        if not got.get("facts"):
+            raise HTTPException(422, "We couldn't read that brochure. Try a clearer photo or the PDF.")
+        first = db.get(ReferenceFile, got["pictures"][0]) if got["pictures"] else None
+        got = {**got, "cover": first.path if first else ""}  # a photo from inside it, shown in its box
+    logo = brand_source.found_logo(ws)
+    mine = logo and logo.get("from") == ("website" if url else "brochure")
+    return {"facts": got["facts"], "colors": got.get("colors") or [], "links": presence.out(got)["links"],
+            "gaps": got.get("gaps") or [], "pictures": len(got.get("pictures") or []),
+            "cover": f"/api/files/{got['cover']}" if got.get("cover") else "", "logo": f"/api/files/{logo['path']}" if mine else ""}
+
+
+@router.delete("/api/start/scan")
+def clear_scan(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    from . import brand_source
+    brand_source.forget_scan(db, _writer_ws(request, user))
+    return {"ok": True}
+
+
+class ConfirmIn(BaseModel):
+    """What the owner left, changed or took out (empty) of what the scan found. A field not sent stays as it was read."""
+    model_config = {"extra": "forbid"}
+    business: Optional[str] = Field(None, max_length=120)
+    services: Optional[List[str]] = Field(None, max_length=12)
+    offer: Optional[str] = Field(None, max_length=200)
+    location_line: Optional[str] = Field(None, max_length=200)
+    phone: Optional[str] = Field(None, max_length=20, pattern=r"^(\+?[0-9][0-9 \-]{6,18})?$")
+    price_from: Optional[str] = Field(None, max_length=40)
+
+
+@router.post("/api/start/confirm")
+def confirm_scan(body: ConfirmIn, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    from . import brand_source
+    said = {k: [" ".join(s.split())[:80] for s in v if s.strip()][:8] if isinstance(v, list) else " ".join(v.split())
+            for k, v in body.model_dump(exclude_none=True).items()}
+    return {"facts": brand_source.confirm(db, _writer_ws(request, user), said)}
 
 
 @router.post("/api/start")
@@ -384,16 +458,53 @@ def start(body: StartIn, bg: BackgroundTasks, request: Request, user: User = Dep
             raise HTTPException(403, "You can view this project but not change it.")
         ws = user
     idea, link = body.idea.strip(), body.link.strip()
-    if not (idea or link or body.reference_id):
-        raise HTTPException(400, "Tell us your idea in a sentence, or paste a link.")
-    if body.reference_id:
-        r = db.get(ReferenceFile, body.reference_id)
-        if not r or r.user_id != ws.id or r.kind != "document":
-            raise HTTPException(404, "That file wasn't found.")
+    ids = [*([body.reference_id] if body.reference_id else []), *body.reference_ids]
+    from . import brand_source
+    if not (idea or link or ids or brand_source.seen(ws)["facts"]):  # the scan may have read their social pages already
+        raise HTTPException(400, "Tell us your idea in a sentence, paste a link, or add your brochure.")
+    refs = brand_source.refs_of(db, ws, ids)
+    if refs is None:
+        raise HTTPException(404, "That file wasn't found.")
     rate_limit(f"start:{person.id}", 10, 3600)
     from .ai_engine import agent_writer
-    read = idea_sense.read_idea(idea, link, write=agent_writer(db, ws.id, "site_reader"))  # AI first, rules as backup
+    # Read what they already have first, so setup asks only for what is missing and Brand opens with their own logo.
+    facts = brand_source.read_all(db, ws, link, refs)["facts"]
+    if not (idea or facts):  # nothing to build from: say so now, not with a page called "https"
+        raise HTTPException(422, "We couldn't read that brochure. Try a clearer photo or the PDF, or tell us your idea in a sentence." if refs else
+                            "We couldn't read that website. Check the address, add your brochure, or tell us your idea in a sentence.")
+    offer = facts.get("offer") or " · ".join((facts.get("services") or [])[:3]) or facts.get("about") or ""
+    # With no idea typed, their own brochure or website says it.
+    words = idea or ". ".join(x for x in (facts.get("business"), offer, facts.get("location_line") or facts.get("address")) if x)
+    write = agent_writer(db, ws.id, "site_reader")
+    told = f"{body.trade}. {words}" if body.trade else words
+    read = idea_sense.read_idea(told, link, write=write)  # AI first, rules as backup
     profile, modules = read["profile"], read["modules"]
+    plain = {}
+    if body.hold:  # sign-up: owners write roughly, so nothing they typed goes on a page as it is (app/plain_words.py)
+        plain = plain_words.understand(write, told)
+        # A brochure or website already says it; a social page may only have given the name.
+        vague = plain.get("clear") is False and not any(facts.get(k) for k in ("services", "offer", "about"))
+        if vague and not body.trade:
+            return {"project_id": ws.id, "profile": profile, "gaps": ["trade"], "trades": list(plain_words.TRADES.values()),
+                    "modules": [], "job_id": None}
+        if plain.get("clear"):
+            profile.update(plain=True, offer=plain["offer"], trade=plain["trade"], label=plain["label"], hooks=plain["hooks"], handle=plain["handle"],
+                           services=facts.get("services") or plain["said"])
+            if plain["trade"] in plain_words.INDUSTRY:
+                profile["industry"] = plain_words.INDUSTRY[plain["trade"]]
+    if not idea and facts:
+        profile["name"] = facts.get("business") or ""
+        if offer and (plain.get("rules") or not plain.get("clear")):
+            profile["offer"] = offer[:200]
+        if facts.get("location_line"):
+            profile["area"] = facts["location_line"]
+            read["gaps"] = [g for g in read["gaps"] if g != "customer_area"]
+    profile["name"] = profile["name"] or facts.get("business") or ""
+    typed = brand_source.PHONE.search(idea)
+    printed = " ".join(re.sub(r"[().]", " ", facts.get("phone") or (typed.group(0) if typed else "")).split())
+    phone = ((ws.onboarding_answers or {}).get("profile") or {}).get("phone") or printed
+    if re.fullmatch(r"\+?[0-9][0-9 \-]{6,18}", phone):
+        profile["phone"] = phone
     if not profile["name"]:
         profile["name"] = ws.company if ws.company and ws.company != "New project" else ""
     answers = ws.onboarding_answers or {}
@@ -411,14 +522,14 @@ def start(body: StartIn, bg: BackgroundTasks, request: Request, user: User = Dep
         ws.industry = profile["industry"]
     from .routers.onboarding import starter_voice_agent
     starter_voice_agent(db, ws)
-    from .presence import SITE_KEY, learn_quietly
-    if link and not isinstance(answers.get(SITE_KEY), dict):
-        bg.add_task(learn_quietly, ws.id, link)  # an already-running business: read their site so everything matches it
     job_id = None
     running = set(db.scalars(select(AgentJob.id).where(AgentJob.user_id == ws.id, AgentJob.kind == "launch",
                                                        AgentJob.status.in_(("queued", "running")))))
-    launch = {"url": link, "description": (idea or link)[:1000], "reference_id": body.reference_id}
-    if modules[0] == "page" and (body.hold or not profile["name"]):
+    launch = {"url": link, "description": (words or link)[:1000], "reference_ids": [r.id for r in refs if r.kind == "document"],
+              "confirmed": brand_source.CONFIRMED_KEY in answers}
+    if plain.get("clear") and not facts.get("services"):
+        gaps = ["services", *gaps]
+    if body.hold or (modules[0] == "page" and not profile["name"]):  # sign-up makes a page for every kind of business
         # No business name in the idea: ask it first (one short question), then make the page with it. Otherwise the
         # page, its title and the ads carry a made-up name ("Hair salon in Madhapur") or the owner's own name.
         if not profile["name"]:
@@ -431,6 +542,7 @@ def start(body: StartIn, bg: BackgroundTasks, request: Request, user: User = Dep
         from .routers.agents import _run_launch
         bg.add_task(_run_launch, job_id)
     return {"project_id": ws.id, "profile": profile, "gaps": gaps,
+            "names": plain.get("names") or [], "services": plain.get("suggested") or [],
             "modules": [module_out(k, i, profile) for i, k in enumerate(modules)], "job_id": job_id}
 
 
@@ -442,8 +554,15 @@ def _queue_launch(db: Session, ws: User, name: str, launch: dict) -> int:
                                                AgentJob.status.in_(("queued", "running"))).order_by(AgentJob.id.desc()))
     if busy:
         return busy
+    from .brand_source import FILES_KEY
+    from .models import BrandAsset
+    # Photos from their brochure go on the page, unless they added photos of their own at the Brand step.
+    inside = ((ws.onboarding_answers or {}).get(FILES_KEY) or {}).get("pictures") or []
+    own = db.scalars(select(BrandAsset.id).where(BrandAsset.user_id == ws.id, BrandAsset.kind == "image").order_by(BrandAsset.id).limit(9)).all()
+    pictures = [f"brand:{i}" for i in own] or [f"ref:{i}" for i in inside]
     launch_in = LaunchIn(url=launch.get("url") or "", business=name, description=launch.get("description") or "",
-                         reference_id=launch.get("reference_id"), publish=True)  # live at once: the owner ends with a link to share
+                         reference_id=launch.get("reference_id"), reference_ids=launch.get("reference_ids") or [],
+                         confirmed=bool(launch.get("confirmed")), image=pictures[0] if pictures else "", gallery=pictures[1:], publish=True)  # live at once: the owner ends with a link to share
     j = AgentJob(user_id=ws.id, kind="launch", title="Making your page", status="queued", input=launch_in.model_dump())
     db.add(j)
     db.flush()
@@ -469,13 +588,21 @@ def start_name(body: NameIn, bg: BackgroundTasks, request: Request, user: User =
         ws = user
     answers = dict(ws.onboarding_answers or {})
     profile = dict(answers.get("profile") or {})
-    name = " ".join(body.name.split())
+    name = plain_words.tidy_name(" ".join(body.name.split()))
     if name:
         profile["name"] = name
         ws.company = name
         if ws.kind == "workspace":
             ws.name = name
     launch = answers.pop("pending_launch", None) if body.launch else None
+    if isinstance(launch, dict) and not profile.get("name") and profile.get("label"):
+        # No name given: a plain description ("Ladies Home Parlour, KPHB") instead of "our business" or a made-up brand.
+        place = profile.get("area") or profile.get("city") or ""
+        profile["name"] = profile["label"] if place.lower() in profile["label"].lower() else f"{profile['label']}, {place}"
+        ws.company = ws.company if ws.company and ws.company != "New project" else profile["name"]
+    if isinstance(launch, dict) and profile.get("plain"):
+        launch = {**launch, "description": ". ".join(x for x in (profile["offer"], ", ".join(profile.get("services") or []),
+                                                                  profile.get("area") or profile.get("city")) if x)}
     ws.onboarding_answers = {**answers, "profile": profile}
     running = set(db.scalars(select(AgentJob.id).where(AgentJob.user_id == ws.id, AgentJob.kind == "launch",
                                                        AgentJob.status.in_(("queued", "running")))))
@@ -485,6 +612,28 @@ def start_name(body: NameIn, bg: BackgroundTasks, request: Request, user: User =
         from .routers.agents import _run_launch
         bg.add_task(_run_launch, job_id)
     return {"profile": profile, "job_id": job_id}
+
+
+@router.get("/api/start/preview")
+def start_preview(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The end of sign-up: their Facebook Page, Instagram profile and first ad, before anything is connected."""
+    from . import page_kit
+    return page_kit.preview(db, user)
+
+
+@router.post("/api/start/preview")
+def redo_preview(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The posts, cover and draft ad's picture again, after the owner changed their details or added photos. New photos
+    go on the website too."""
+    from . import page_kit
+    from .routers.sites import show_owner_photos
+    rate_limit(f"redo:{user.id}", 20, 3600)
+    page_kit.make(db, user, again=True)
+    seen = page_kit.preview(db, user)
+    site = db.get(Site, seen["site_id"]) if seen["site_id"] else None
+    if site:
+        show_owner_photos(db, user, site)
+    return seen
 
 
 # ---- Home prompt routing ----------------------------------------------------------------------------------

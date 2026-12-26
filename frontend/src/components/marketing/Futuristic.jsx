@@ -4,7 +4,7 @@
 // - AuroraHero: big headline that sharpens in word by word, glowing proof cards that drift apart as you scroll.
 // - SignalStory: ~34k light particles that take the shape of each step (message, thinking, call, rupee) as you scroll.
 // Scroll is always native; WebGL only reads scroll position.
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, AudioLines, BarChart3, Globe, Image, Megaphone, MessageCircle } from "lucide-react";
 import * as THREE from "three";
@@ -13,16 +13,24 @@ import { MascotDissolve } from "./MascotDissolve";
 
 const small = () => typeof window !== "undefined" && window.innerWidth < 640;
 import { signupHref } from "./Site";
-import { useGL, useScrollProgress } from "./gl";
+import { prefersReduced, useGL, useScrollProgress } from "./gl";
 
 /* ---------------- Aurora light-field ---------------- */
 const AURORA_FS = `
-precision highp float; uniform float t; uniform vec2 res; uniform float page; varying vec2 vUv;
+precision highp float; uniform float t; uniform vec2 res; uniform float page; uniform float shore; uniform float wet; varying vec2 vUv;
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<4;i++){v+=a*n(p);p*=2.02;a*=.5;}return v;}
+// Film-style tone curve (a common fit of ACES): bright light rolls off softly and keeps its colour instead of clipping.
+vec3 film(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
 void main(){
   vec2 uv=vUv; vec2 p=(uv-.5)*vec2(res.x/res.y,1.);
+  // Still water under the hero: below the shore line the same light is read again upside down, bent by ripples that
+  // tighten with distance. It costs almost nothing extra, because each pixel is either sky or water.
+  float far=shore-.5, deep=max(0.,far-p.y), water=wet*smoothstep(0.,.004,far-p.y), z=.16/(deep+.035);
+  vec2 rp=vec2(p.x*z*5.,z*7.+t*.35);
+  float rip=(n(rp)+.5*n(rp*2.3-t*.4)-.75)*water;
+  p=mix(p,vec2(p.x+rip*.05,far+deep*1.5+rip*(.03+deep*.55)),water);
   vec3 col=vec3(.012,.02,.038);
   float top=1.-smoothstep(.05,.5,page);           // full aurora in the hero, a quiet glow lower down
   float warm=smoothstep(.75,1.,page);             // marigold creeps in near the finale
@@ -33,12 +41,21 @@ void main(){
     float rays=.6+.4*fbm(vec2(p.x*22.+fi*9.,t*.4));
     vec3 c=mix(vec3(.05,.9,.95),vec3(.06,.6,.55),fi*.5); if(i==2)c=mix(c,vec3(.96,.63,.11),.55);
     c=mix(c,vec3(.96,.6,.15),warm*.6);
-    col+=c*band*rays*(.55-fi*.12)*(.35+.65*top);
+    col+=c*band*rays*(.62-fi*.12)*(.35+.65*top);
   }
   // A slow drifting glow keeps the lower page alive without competing with the text.
   vec2 g=vec2(sin(t*.07)*.5,-.15+cos(t*.05)*.2);
   col+=mix(vec3(.04,.4,.45),vec3(.5,.3,.05),warm)*.22*exp(-pow(length(p-g)*1.8,2.))*(1.-top*.5);
-  col+=vec3(.06,.55,.6)*.3*exp(-pow(length(p-vec2(0.,-.65))*2.2,2.))*top;
+  col+=vec3(.06,.55,.6)*.3*exp(-pow(length(p-vec2(0.,-.65))*2.2,2.))*top*(1.-wet);
+  // On the water: mirrors best at a low angle, the mascot's light runs down it, and the ripples catch bright lines.
+  float low=exp(-deep*3.2);
+  col*=mix(1.,.35+.75*low,water);
+  float x0=(uv.x-.5)*res.x/res.y+rip*.09;
+  float trail=exp(-pow(x0/(.05+deep*.22),2.));
+  float lines=pow(1.-abs(2.*n(vec2(rp.x*1.3+rip*2.,rp.y*.8))-1.),9.);
+  col+=water*(vec3(.12,.62,.68)*trail*(.12+.75*low)*exp(-deep*1.6)+vec3(.96,.6,.15)*trail*exp(-pow((deep-.17)*9.,2.))*.3+vec3(.3,.85,.9)*lines*(.07+.3*trail)*smoothstep(.0,.06,deep)*(1.-smoothstep(.35,.8,deep)));
+  col+=wet*vec3(.05,.34,.38)*exp(-pow((uv.y-shore)*15.,2.))*(.35+.65*fbm(vec2(uv.x*4.+t*.06,t*.05))); // mist on the shore line
+  col=film(col*.74);
   col+=h(uv*res+fract(t))*.03-.015;
   col*=1.-.5*pow(length(uv-.5)*1.25,2.);
   gl_FragColor=vec4(col,1.);
@@ -48,15 +65,23 @@ export function AuroraBackdrop() {
   const ref = useRef(null);
   const ok = useGL(ref, (renderer) => {
     const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-    const u = { t: { value: 0 }, res: { value: new THREE.Vector2(1, 1) }, page: { value: 0 } };
+    const u = { t: { value: 0 }, res: { value: new THREE.Vector2(1, 1) }, page: { value: 0 }, shore: { value: 0 }, wet: { value: 0 } };
+    const still = prefersReduced();
+    const stands = document.querySelectorAll("#hero .fx-mascot, #finale [data-mascot-spot]");
     const mat = new THREE.ShaderMaterial({ uniforms: u, fragmentShader: AURORA_FS, vertexShader: "varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position,1.);}" });
     scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat));
     return {
+      follow: true,
       resize: (w, h) => u.res.value.set(w, h),
       frame: (t) => {
         const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
         const target = Math.min(1, window.scrollY / max);
-        u.page.value += (target - u.page.value) * 0.08;
+        u.page.value += (target - u.page.value) * (still ? 1 : 0.08);
+        // The far edge of the water sits behind the mascot at chest height and scrolls away with him. In the hero
+        // it clears before the story starts; at the end of the page it stays under the last words.
+        const vh = window.innerHeight, at = [...stands].findIndex((e) => { const b = e.getBoundingClientRect(); return b.bottom > -vh && b.top < vh; }), r = stands[at]?.getBoundingClientRect();
+        u.shore.value = r ? 1 - (r.top + r.height * 0.42) / vh : 0;
+        u.wet.value = r ? Math.min(1, Math.max(0, ((at ? 1.7 : 0.95) - u.shore.value) * 3)) : 0;
         u.t.value = t;
         renderer.render(scene, cam);
       },
@@ -106,13 +131,14 @@ export function AuroraHero({ user }) {
             Free during early access<span className="hidden sm:inline"> · 10 Indian languages</span>
           </p>
           <h1 className="mt-6 max-w-5xl text-[clamp(40px,6.4vw,88px)] font-semibold leading-[0.95] tracking-[-0.045em] text-white">
+            {/* Real spaces between the words (not padding), so screen readers and copy-paste don't run them together. */}
             {WORDS.map((w, i) => (
-              <span key={i} className="fx-word inline-block pr-[0.22em]" style={{ animationDelay: `${160 + i * 100}ms` }}>
+              <Fragment key={i}>{i > 0 && " "}<span className="fx-word inline-block" style={{ animationDelay: `${160 + i * 100}ms` }}>
                 {i >= GRAD_FROM ? <span className="fx-grad">{w}</span> : w}
-              </span>
+              </span></Fragment>
             ))}
           </h1>
-          <p className="fx-in mt-6 max-w-xl text-base leading-relaxed text-white/65 sm:text-title" style={{ animationDelay: "850ms" }}>
+          <p className="fx-in mt-6 max-w-xl text-base leading-relaxed text-white/80 sm:text-title" style={{ animationDelay: "850ms" }}>
             AIMVA replies to every lead on WhatsApp within seconds, in the language they wrote in, then calls them back. Describe your business in one line and it builds your page and ads too. You close the sale.
           </p>
           <div className="fx-in mt-8 flex flex-col gap-3 sm:flex-row" style={{ animationDelay: "1000ms" }}>
@@ -166,29 +192,32 @@ function sampleShape(draw, count, size = 512) {
 const STREAM_VS = `
 uniform float t; uniform float m; uniform float px; uniform float calm; uniform vec3 hand; uniform float pop; uniform float aspect;
 attribute vec3 a0; attribute vec3 a1; attribute vec3 a2; attribute vec3 a3; attribute float seed;
-varying float vSeed; varying float vM;
+varying float vSeed; varying float vM; varying float vNear;
 vec3 pick(float k){ if(k<1.) return mix(a0,a1,smoothstep(0.,1.,k)); if(k<2.) return mix(a1,a2,smoothstep(0.,1.,k-1.)); return mix(a2,a3,smoothstep(0.,1.,k-2.)); }
 void main(){
   float k=m; float f=fract(k); float turb=sin(f*3.14159)*(k<3.?1.:0.)*calm;
   vec3 p=pick(k);
-  p+=turb*vec3(sin(seed*40.+t),cos(seed*31.+t*1.3),sin(seed*17.+t*.7))*.35;
+  // Between shapes the dots drift along one swirling current (an ABC flow), so they move like smoke and not like static.
+  vec3 q=p*3.2+t*.35+seed*.9; p+=turb*vec3(sin(q.z)+cos(q.y),sin(q.x)+cos(q.z),sin(q.y)+cos(q.x))*.2;
   p.xy+=vec2(sin(t*.8+seed*20.),cos(t*.6+seed*13.))*.006*calm;
   vSeed=seed; vM=k;
   vec4 mv=modelViewMatrix*vec4(p*2.2,1.);
   gl_Position=projectionMatrix*mv;
+  vNear=smoothstep(8.6,5.6,-mv.z); // haze: dots at the back are dimmer and smaller, so round shapes look round
   // Play (owner 2026-11-30): dots near the cursor or finger are pushed away; a click or tap sends a bigger ripple.
   vec2 ndc=gl_Position.xy/gl_Position.w; vec2 dv=(ndc-hand.xy)*vec2(aspect,1.); float dd=length(dv);
   float r=.22+pop*.35; float push=hand.z*calm*exp(-dd*dd/(r*r))*(.10+pop*.32)*(.6+seed*.8);
   ndc+=dd>1e-4?(dv/dd)*vec2(1./aspect,1.)*push:vec2(0.);
   gl_Position.xy=ndc*gl_Position.w;
-  gl_PointSize=px*(1.4+seed*1.8)*(1.+turb*.8+push*3.)/-mv.z*6.;
+  gl_PointSize=px*(1.4+seed*1.8)*(1.+turb*.8+push*3.)*(.75+vNear*.6)/-mv.z*6.6;
 }`;
 const STREAM_FS = `
-precision mediump float; varying float vSeed; varying float vM;
+precision mediump float; varying float vSeed; varying float vM; varying float vNear;
 void main(){ float d=length(gl_PointCoord-.5); if(d>.5)discard;
   vec3 cyan=vec3(.37,.89,.94), teal=vec3(.06,.71,.68), mari=vec3(.96,.63,.11);
   vec3 c=mix(cyan,teal,vSeed); c=mix(c,mari,smoothstep(2.,3.,vM)*(.4+vSeed*.6)); if(vSeed>.93)c=mari;
-  gl_FragColor=vec4(c,(1.-d*2.)*.9); }`;
+  float core=exp(-d*d*34.), halo=(1.-d*2.)*.42; // a bright grain with its own soft glow
+  gl_FragColor=vec4(mix(c,vec3(1.),core*.35*vNear),(core+halo)*(.45+.75*vNear)); }`;
 
 function StreamCanvas({ kRef }) {
   const ref = useRef(null);
@@ -314,7 +343,7 @@ export function SignalStory({ user }) {
                 <li key={i} className="fx-beat absolute inset-x-0 top-0" data-on={i === beat} style={{ "--o": i - beat }} aria-current={i === beat ? "step" : undefined}>
                   <p className="font-mono text-xs uppercase tracking-[0.2em] text-cyan-300/80">{b.k}</p>
                   <h2 className="mt-3 text-[clamp(36px,5.6vw,76px)] font-semibold leading-[0.98] tracking-[-0.045em] text-white">{b.h}</h2>
-                  <p className="mt-4 text-base leading-relaxed text-white/65 sm:text-title">{b.s}</p>
+                  <p className="mt-4 text-base leading-relaxed text-white/75 sm:text-title">{b.s}</p>
                   {i === 3 && (
                     <Link to={user ? "/app" : signupHref("home")} tabIndex={i === beat ? 0 : -1} className="mk-go mt-6 inline-flex h-12 items-center gap-2 rounded-full bg-[#F4A21C] px-6 text-body-lg font-semibold text-[#1d1100] shadow-[0_0_40px_-6px_rgba(244,162,28,.75)]">
                       {user ? "Open app" : "Start free"} <ArrowRight className="size-4" />
@@ -388,7 +417,7 @@ export function FeatureHub() {
       <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:py-20">
         <div className="mx-auto max-w-2xl text-center">
           <p className="font-mono text-xs uppercase tracking-[0.2em] text-cyan-300/80">What's inside</p>
-          <h2 className="mt-3 text-[clamp(32px,4.6vw,56px)] font-semibold leading-[1.02] tracking-[-0.04em] text-white">Seven tools. <span className="fx-grad">One lead list.</span></h2>
+          <h2 className="mt-3 text-[clamp(32px,4.6vw,56px)] font-semibold leading-[1.02] tracking-[-0.04em] text-white">Six tools. <span className="fx-grad">One lead list.</span></h2>
           <p className="mt-4 text-base leading-relaxed text-white/60 sm:text-title">Whether a lead came from an ad, your page, WhatsApp or a call, it is one person with one history.</p>
         </div>
         <div className="relative mt-10 grid items-center gap-2 md:mt-14 md:grid-cols-[1fr_minmax(280px,340px)_1fr] md:gap-0">

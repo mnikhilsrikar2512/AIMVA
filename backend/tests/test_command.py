@@ -3,7 +3,7 @@ from datetime import timedelta
 
 from app.config import settings
 from app.db import SessionLocal
-from app.models import CampaignStat, Lead, User, utcnow
+from app.models import CampaignStat, Lead, Site, User, utcnow
 
 
 def _uid(email="owner@example.com"):
@@ -281,9 +281,59 @@ def test_results_funnel_counts_one_period_in_order(auth_client, db):
     assert f["seen"] is None and f["clicked"] is None  # no ads: not tracked, never a fake 0
     assert f["per_booking"] is None and f["spend"] == 0
     assert any("1 of 3 leads never got a reply" in t for t in f["reading"])
+    assert f["next"] == {"text": f["reading"][0], "label": "Reply now", "to": "/app/leads"}  # the one thing to do next, with its button
 
 
 def test_results_funnel_empty_is_honest(auth_client):
     f = auth_client.get("/api/command/overview?days=30").json()["funnel"]
     assert f["leads"] == 0 and not f["any_leads"] and not f["has_ads"]
     assert f["reading"] == ["No leads in these 30 days. Launch an ad or share your page to start getting enquiries."]
+    assert f["next"]["to"] == "/app/campaigns?view=prompt"
+
+
+def _fix(c, name):
+    o = c.get("/api/command/overview?days=30").json()
+    return next(x for x in o["products"][0]["campaigns"] + o["unassigned"]["campaigns"] if x["name"] == name)["fix"]
+
+
+def test_fix_it_names_the_step_that_loses_people(auth_client):
+    p, good, bad = _setup(auth_client)
+    # Bad: 150 of 30,000 clicked (0.5%): the ad itself is the weak step. Good is cheap, so there is nothing to fix.
+    f = _fix(auth_client, "Bad")
+    assert f["cause"] == "Few people click the ad" and "150 clicked" in f["why"]
+    assert f["to"].startswith("/app/campaigns/google?view=prompt&prompt=")
+    assert _fix(auth_client, "Good") is None
+    auth_client.patch(f"/api/campaigns/{bad['id']}", json={"status": "paused"})
+    assert _fix(auth_client, "Bad") is None  # already stopped
+
+
+def test_fix_it_opens_the_page_only_when_the_ad_sends_people_there(auth_client):
+    p, good, bad = _setup(auth_client)
+    site = _site()
+    link = f"https://aimva.example/s/{site[1]}?aimva_c={bad['id']}"
+    auth_client.patch(f"/api/campaigns/{bad['id']}", json={"creative": {"headline": "Flats", "link": link}})
+    auth_client.post(f"/api/campaigns/{bad['id']}/results", json={"spend": 8000, "impressions": 30000, "clicks": 900, "mode": "total"})
+    f = _fix(auth_client, "Bad")
+    assert f["cause"] == "People click, then leave the page" and f["to"].startswith(f"/app/pages?site={site[0]}&ask=")
+    # A Meta lead ad opens Meta's own form: the page never sees those people, so changing it would fix nothing.
+    from app.routers.command import fix_for
+    x = {"platform": "meta", "objective": "leads", "name": "M", "period_impressions": 30000, "period_clicks": 900, "period_spend": 8000,
+         "leads": 2, "ctr": 3.0, "conv": 0.2, "creative": {"link": link}}
+    db = SessionLocal()
+    sites = list(db.query(Site).all())
+    assert fix_for(x, sites)["to"].startswith("/app/campaigns/meta?")
+    assert fix_for({**x, "objective": "traffic"}, sites)["to"].startswith("/app/pages?")
+    # Good click rate, good form rate, still too dear: the clicks themselves cost too much. No clicks at all is said plainly.
+    assert fix_for({**x, "leads": 40, "conv": 4.4}, sites)["cause"] == "Each click costs too much"
+    assert fix_for({**x, "period_clicks": 0, "period_impressions": 500, "ctr": 0, "leads": 0, "conv": None}, sites)["cause"] == "Nobody clicks the ad"
+    db.close()
+
+
+def _site():
+    db = SessionLocal()
+    s = Site(user_id=_uid(), name="Skyline page", slug="skyline-fix", html="<p>x</p>", published=True)
+    db.add(s)
+    db.commit()
+    out = (s.id, s.slug)
+    db.close()
+    return out

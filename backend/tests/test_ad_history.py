@@ -79,6 +79,22 @@ def test_lesson_reaches_copy_pictures_and_new_ad_drafts(auth_client):
         db.close()
 
 
+def test_launch_keeps_the_area_and_adds_the_learned_audience_on_meta_only(auth_client):
+    db = SessionLocal()
+    try:
+        u = _owner(db)
+        u.onboarding_answers = {**(u.onboarding_answers or {}), "profile": {"city": "Hyderabad"}}
+        ad_history.save(db, u, "act_1", ad_history.learn(ADS, PEOPLE))
+    finally:
+        db.close()
+    auth_client.post("/api/agents/launch", json={"business": "Glow Salon", "description": "Haircuts and facials",
+                                                 "platforms": ["meta", "google"]})
+    got = {c["platform"]: c["targeting"] for c in auth_client.get("/api/campaigns").json()}
+    assert got["meta"]["locations"] == got["google"]["locations"] == "Hyderabad"
+    assert (got["meta"]["age_min"], got["meta"]["age_max"], got["meta"]["genders"]) == (25, 44, [2])
+    assert (got["google"]["age_min"], got["google"]["age_max"]) == (18, 65) and "genders" not in got["google"]
+
+
 def test_no_lesson_changes_nothing(auth_client):
     db = SessionLocal()
     try:

@@ -121,7 +121,7 @@ export default function Brand() {
 
   return (
     <div>
-      <PageHeader icon={Palette} tone="pink" title="Brand kit"
+      <PageHeader icon={Palette} tone="brand" title="Brand kit"
         subtitle="Your brand's memory. AIMVA uses it in every image, video, ad and landing page you create."
         actions={<Button onClick={save} busy={saving} disabled={!dirty}>{dirty ? "Save changes" : <><Check className="size-4" /> Saved</>}</Button>} />
 

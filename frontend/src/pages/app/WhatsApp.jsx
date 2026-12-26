@@ -11,6 +11,7 @@ import { timeAgo, useAction, useApi } from "../../lib/hooks";
 import { useAuth } from "../../lib/auth";
 import { LoadError, LoadErrorBar } from "../../components/LoadError";
 import { useModulePrompt } from "../../components/ModulePrompt";
+import { WAITING, waitingLink } from "../../components/Agents";
 import { put } from "../../lib/api";
 
 /**
@@ -22,6 +23,7 @@ function RepliesPanel({ open, onToggle }) {
   const { data: agents, setData, error, reload } = useApi("/api/agents", []);
   const [{ prompt: suggested, line, loading }] = useModulePrompt("whatsapp");
   const a = Array.isArray(agents) ? agents.find((x) => x.kind === "concierge") : null;
+  const wait = a?.enabled ? WAITING[a.waiting_for] : null;  // on, but nothing can go out yet
   const saved = a?.config?.brief || "";
   const [brief, setBrief] = useState(null);  // null = untouched, shows what's saved (or the suggestion)
   const [busy, setBusy] = useState("");
@@ -72,9 +74,10 @@ function RepliesPanel({ open, onToggle }) {
             <textarea id="reply-brief" rows={7} maxLength={1000} value={value} onChange={(e) => setBrief(e.target.value)}
               className="mt-2 block w-full resize-y rounded-md bg-surface-2/60 px-3 py-2.5 text-sm leading-relaxed text-strong focus:bg-surface focus:outline-none focus:ring-2 focus:ring-brand/40"
               placeholder="Reply within a minute in their language, share our prices, and book a visit." />
-            <p className="mt-2 text-xs text-muted">
+            {wait ? <p className="mt-2 text-xs text-warm">{wait.text}{" "}
+              <Link to={waitingLink(wait)} className="font-semibold text-brand underline">{wait.label}</Link></p> : <p className="mt-2 text-xs text-muted">
               {a.enabled ? "On. New enquiries get a reply in their own language within a minute, then follow-ups on day 2 and day 7." : line || "Nothing is sent until you turn it on."}
-            </p>
+            </p>}
             {!kept && <p role="status" className="mt-2 text-xs text-warm">Saved here, but this server doesn't keep reply instructions yet. Replies use the standard wording until it's updated.</p>}
             {a.last_run_at && <p className="mt-4 text-xs text-muted">Last sent {timeAgo(a.last_run_at)}</p>}
           </>
@@ -168,7 +171,9 @@ export default function WhatsApp() {
         </p>
       )}
       {/* Edge to edge, no card: chats, the open chat, and the replies panel. */}
-      <div className="-mx-4 flex flex-col border-y border-line sm:-mx-6 lg:-mx-8 lg:h-[calc(100dvh-13rem)] lg:min-h-[520px] lg:flex-row">
+      <div className={cx("-mx-4 flex flex-col border-y border-line sm:-mx-6 lg:-mx-8 lg:min-h-[520px] lg:flex-row",
+        // The line above takes a row of its own: leave room for it, or Save drops off the bottom of the screen.
+        integLoading || (connected && !integError) ? "lg:h-[calc(100dvh-13rem)]" : "lg:h-[calc(100dvh-15.5rem)]")}>
         <div className="flex min-h-[520px] min-w-0 flex-1 lg:min-h-0">
           <div className={cx("w-full shrink-0 overflow-y-auto border-line md:w-[300px] md:border-r", active && "hidden md:block")}>
             {loading ? <div className="grid h-40 place-items-center"><Spinner /></div> : convosError && convos.length === 0 ? (

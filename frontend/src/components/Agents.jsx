@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { tr } from "../lib/i18n";
 import { Link } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, Bot, Check, CircleDashed, Clock, Globe, Minus, Rocket, X } from "lucide-react";
@@ -176,6 +177,15 @@ function LiveLink({ url }) {
 
 const KIND_TONE = { launch: "bg-brand", concierge: "bg-brand", autopilot: "bg-brand", weekly_report: "bg-warm", page_fixer: "bg-brand", lead_alerts: "bg-danger/100" };
 
+/** What a switched-on agent still needs before it can send (server: agents.waiting_for). Used by every place that says "On". */
+export const WAITING = {
+  whatsapp: { text: "Waiting for your WhatsApp number. Until then AIMVA writes each message and you send it from your phone.", label: "Connect WhatsApp",
+    to: "/app/settings?tab=integrations&connect=whatsapp&back=" },
+  template: { text: "Waiting for an approved first message. WhatsApp needs one before a business can write first.", label: "Add your template",
+    to: "/app/whatsapp?templates=1" },
+};
+export const waitingLink = (w) => (w.to.endsWith("back=") ? w.to + encodeURIComponent(window.location.pathname) : w.to);
+
 /** On/off (and suggest/auto) for one agent, shown on the page whose work it does. */
 export function AgentSwitch({ kind, title, text, modes }) {
   const { data: agents, setData, error, reload } = useApi("/api/agents", []);
@@ -191,16 +201,20 @@ export function AgentSwitch({ kind, title, text, modes }) {
     } catch (e) { toast.error(e.message); } finally { setSaving(false); }
   };
   const state = !a.enabled ? "off" : modes ? a.mode : "on";
-  const options = modes ? [["off", "Off"], ["suggest", modes.suggest], ["auto", modes.auto]] : [["off", "Off"], ["on", "On"]];
+  const options = modes ? [["off", "Off"], ["suggest", modes.suggest], ["auto", modes.auto]] : [["off", tr("Off")], ["on", tr("On")]];
+  const wait = a.enabled ? WAITING[a.waiting_for] : null;
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-surface px-4 py-3 shadow-[var(--shadow-soft)] max-sm:-mx-4 max-sm:rounded-none max-sm:shadow-[0_-1px_0_var(--color-line),0_1px_0_var(--color-line)]">
       <div className="flex min-w-0 items-center gap-3">
-        <span className={cx("grid size-9 shrink-0 place-items-center rounded-xl", a.enabled ? "bg-brand/15 text-brand" : "bg-surface-2 text-muted")}>
+        <span className={cx("grid size-9 shrink-0 place-items-center rounded-xl", wait ? "bg-warm-soft text-warm" : a.enabled ? "bg-brand/15 text-brand" : "bg-surface-2 text-muted")}>
           <Bot className="size-4" />
         </span>
         <span className="min-w-0">
           <span className="block text-sm font-semibold text-strong">{title}</span>
-          <span className="block text-xs text-muted">{text}{a.last_run_at && <> · <Clock className="inline size-3" /> last ran {timeAgo(a.last_run_at)}</>}</span>
+          {wait ? (
+            <span className="block text-xs text-warm">{tr(wait.text)}{" "}
+              <Link to={waitingLink(wait)} className="font-semibold text-brand underline">{tr(wait.label)}</Link></span>
+          ) : <span className="block text-xs text-muted">{text}{a.last_run_at && <> · <Clock className="inline size-3" /> last ran {timeAgo(a.last_run_at)}</>}</span>}
         </span>
       </div>
       <div role="radiogroup" aria-label={title} className={cx("flex rounded-full bg-surface-2 p-0.5", saving && "opacity-60")}>

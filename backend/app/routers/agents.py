@@ -19,17 +19,34 @@ Kind = Literal["launch", "concierge", "autopilot", "weekly_report", "page_fixer"
                "missed_call_text"]
 
 
-def setting_out(s) -> dict:
+WHATSAPP_KINDS = {"concierge", "review_ask", "missed_call_text"}  # switched on, these still can't send without a number
+
+
+def waiting_for(db: Session, s) -> str:
+    """What a switched-on agent still needs before it can really send: "whatsapp" (no number connected), "template"
+    (no approved first message; Meta blocks the welcome without one) or "". Until then messages are only drafted, so
+    the switch must not say it is replying."""
+    if s.kind not in WHATSAPP_KINDS:
+        return ""
+    from .. import lead_reply
+    from ..services import get_integration
+    integ = get_integration(db, s.user_id, "whatsapp")
+    if not integ:
+        return "whatsapp"
+    return "template" if s.kind == "concierge" and not lead_reply.template_for(integ, "first", "en") else ""
+
+
+def setting_out(db: Session, s) -> dict:
     cfg = dict(s.config or {})
     if "push" in cfg:  # device addresses stay on the server; the page only needs to know how many
         cfg["push_devices"] = len(cfg.pop("push") or [])
     return {"kind": s.kind, "label": KINDS[s.kind]["label"], "enabled": s.enabled, "mode": s.mode, "config": cfg,
-            "last_run_at": s.last_run_at.isoformat() if s.last_run_at else None}
+            "waiting_for": waiting_for(db, s), "last_run_at": s.last_run_at.isoformat() if s.last_run_at else None}
 
 
 @router.get("")
 def list_agents(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    out = [setting_out(setting(db, user.id, k)) for k in KINDS]
+    out = [setting_out(db, setting(db, user.id, k)) for k in KINDS]
     db.commit()
     return out
 
@@ -84,7 +101,7 @@ def update_agent(kind: Kind, body: SettingIn, user: User = Depends(current_user)
         except (TypeError, ValueError):
             raise HTTPException(422, "Those settings aren't valid.")
     db.commit()
-    return setting_out(s)
+    return setting_out(db, s)
 
 
 def _run_launch(job_id: int) -> None:

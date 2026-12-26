@@ -113,7 +113,7 @@ def test_leads_list_shows_translated_previews(auth_client, db, monkeypatch):
 def test_call_conversation_lines_translated_in_one_go(auth_client, db, monkeypatch):
     calls = []
 
-    def many(db_, user, texts, lang):
+    def many(db_, user, texts, lang, release=False):
         calls.append(list(texts))
         return {t: f"EN: {i}" for i, t in enumerate(texts)}
     monkeypatch.setattr(owner_lang, "translate_many", many)

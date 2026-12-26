@@ -567,7 +567,8 @@ def publish(c: Campaign, acct: Account, load: Optional[Callable] = None, video_w
             save()
     if dest == "form":
         lf = c.lead_form or {}
-        step("form_id", _sig(lf.get("fields"), lf.get("privacy_url"), lf.get("thank_you"), lf.get("higher_intent"), link),
+        step("form_id", _sig(lf.get("fields"), lf.get("privacy_url"), lf.get("thank_you"), lf.get("higher_intent"),
+                             lf.get("call_back"), link),
              lambda: {"form_id": _form(c, acct, link)})
 
     objective = {"form": "OUTCOME_LEADS", "whatsapp": "OUTCOME_ENGAGEMENT", "page": "OUTCOME_TRAFFIC"}[dest]
@@ -694,6 +695,22 @@ def ad_accounts(token: str) -> list:
     """The ad accounts this Meta login can run ads from: [{id, name, currency, account_status}]."""
     return _call("GET", "me/adaccounts", token, "list of ad accounts",
                  params={"fields": "id,name,currency,account_status", "limit": 100}).get("data", [])
+
+
+def has_payment(token: str, account: str) -> Optional[bool]:
+    """Whether Meta shows a card or UPI on this ad account, so Launch can point to Meta's billing page first.
+    Only a nudge, never a block: prepaid balances can look unfunded here. None when Meta doesn't say."""
+    try:
+        a = _call("GET", _act(account), token, "ad account", params={"fields": "funding_source,funding_source_details"})
+    except MetaError:
+        return None
+    return bool(a.get("funding_source") or (a.get("funding_source_details") or {}).get("type"))
+
+
+def billing_url(account: str, business_id: str = "") -> str:
+    """Meta's own page for adding a payment method to this ad account (opened in the right business when known)."""
+    biz = f"&business_id={business_id}" if str(business_id or "").isdigit() else ""
+    return f"https://business.facebook.com/billing_hub/payment_settings/?asset_id={_act(account)[4:]}{biz}"
 
 
 def only_ad_account(token: str) -> Optional[dict]:

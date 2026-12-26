@@ -17,6 +17,7 @@ import { Captcha } from "../components/Captcha";
  * on laptops the one place outside marketing that carries the brand gradient, as a side panel with a single line.
  */
 function Shell({ title, subtitle, children, footer }) {
+  useEffect(() => { const prev = document.title; document.title = `${title} · AIMVA`; return () => { document.title = prev; }; }, [title]);
   return (
     <main className="grid min-h-dvh bg-bg lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
       <div className="flex flex-col px-4 py-8 sm:px-10">
@@ -196,13 +197,17 @@ export function LoginPage() {
     >
       <GoogleButton label="Continue with Google" />
       <form onSubmit={submit} className="space-y-4">
-        {error && <Notice tone="rose">{error}</Notice>}
+        {error && <Notice tone="danger">{error}</Notice>}
         <Field label="Email">
           <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required autoFocus />
         </Field>
-        <Field label={<span className="flex justify-between">Password <Link to="/forgot" className="text-brand hover:underline">Forgot?</Link></span>}>
-          <PasswordInput value={password} onChange={setPassword} />
-        </Field>
+        {/* The link sits beside the label, outside it: inside, the field was read out as "Password Forgot?". */}
+        <div className="relative">
+          <Field label="Password">
+            <PasswordInput value={password} onChange={setPassword} />
+          </Field>
+          <Link to="/forgot" className="absolute -top-1 right-0 inline-flex min-h-6 items-center text-xs font-semibold text-brand hover:underline">Forgot?</Link>
+        </div>
         <Button type="submit" busy={busy} className="h-11 w-full">Sign in</Button>
       </form>
     </Shell>
@@ -247,7 +252,7 @@ export function SignupPage() {
     >
       <GoogleButton label="Sign up with Google" />
       <form onSubmit={submit} className="space-y-4">
-        {error && <Notice tone="rose">{error}</Notice>}
+        {error && <Notice tone="danger">{error}</Notice>}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Full name">
             <input className="input" value={form.name} onChange={set("name")} autoComplete="name" required autoFocus />
@@ -388,7 +393,7 @@ export function VerifyPage() {
           <MailCheck className="size-7" />
         </div>
       </div>
-      {error && <Notice tone="rose">{error}</Notice>}
+      {error && <Notice tone="danger">{error}</Notice>}
       <CodeInput value={code} onChange={setCode} onComplete={verify} />
       <Button className="mt-6 h-11 w-full" busy={busy} onClick={() => verify()}>Verify email</Button>
       <p className="mt-5 text-center text-sm text-muted">
@@ -452,7 +457,7 @@ export function ForgotPage() {
       subtitle={step === "email" ? "We'll email you a reset code." : <>If an account exists for <b className="text-ink">{email}</b>, a code is on its way.</>}
       footer={<Link to="/login" className="font-semibold text-brand hover:underline">Back to sign in</Link>}
     >
-      {error && <Notice tone="rose">{error}</Notice>}
+      {error && <Notice tone="danger">{error}</Notice>}
       {step === "email" ? (
         <form onSubmit={request} className="space-y-4">
           <Field label="Email">

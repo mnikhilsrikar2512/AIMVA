@@ -24,7 +24,7 @@ PLAYBOOKS = {
         "guidance": "Hero: project name, location and starting price with the site-visit form beside it. Then highlights "
                     "(configurations, amenities, connectivity), gallery, a price/configuration table, FAQ (possession, loans, "
                     "approvals) and the address. Quote approval or registration numbers only if given.",
-        "image_hint": "architectural photography, bright natural light, wide angle, clean sky, inviting interiors",
+        "image_hint": "architectural photography, wide angle, clean sky, inviting interiors; low side sun that shows the grain of plaster, stone and wood, window light falling across the floor, soft reflections on polished tiles",
     },
     "healthcare": {
         "label": "Clinic / healthcare",
@@ -38,7 +38,7 @@ PLAYBOOKS = {
         "guidance": "Hero: the main treatment or specialty and a calm, reassuring promise with the booking form. Then services, "
                     "the doctor/team (only names and qualifications given), FAQ (timings, cost, what to expect) and address with "
                     "timings. No cure or outcome guarantees, no before/after claims.",
-        "image_hint": "bright modern clinic, soft daylight, calm and clean, friendly staff, reassuring mood",
+        "image_hint": "bright modern clinic, calm and clean, friendly staff, reassuring mood; soft daylight through frosted glass, gentle shadows with no hard edges, natural skin with real pores and warmth",
     },
     "education": {
         "label": "Education / coaching",
@@ -52,7 +52,7 @@ PLAYBOOKS = {
         "guidance": "Hero: the course/exam and the outcome students want, with the demo-class form. Then what's covered, "
                     "format (online/offline, batch size, schedule), fees if given, FAQ and contact. Quote results or ranks only "
                     "if given.",
-        "image_hint": "students learning in a bright classroom, focused and engaged, natural light, candid",
+        "image_hint": "students learning in a bright classroom, focused and engaged, candid; window light from one side, real paper, pencil and chalk texture, the background softly out of focus",
     },
     "saas": {
         "label": "SaaS / software",
@@ -83,7 +83,7 @@ PLAYBOOKS = {
                     "menu (services with prices and how long each takes, only as given), the stylists (only names given), "
                     "gallery, timings and address. Say appointment, never meeting or quote. No before/after or "
                     "skin/hair result promises.",
-        "image_hint": "bright modern salon interior, stylist at work, soft flattering light, clean and inviting",
+        "image_hint": "bright modern salon interior, stylist at work, clean and inviting; large soft light from the front, a thin bright edge of light along the hair, individual strands and natural skin texture",
     },
     "retail": {
         "label": "Retail / e-commerce",
@@ -96,7 +96,7 @@ PLAYBOOKS = {
         "safe_features": ["Ask us anything before you buy", "Updates on new arrivals", "Order help on WhatsApp"],
         "guidance": "Hero: the product and the offer with clear terms, plus the form. Then product highlights, gallery, delivery "
                     "and returns (only as given), FAQ. Show prices only as given.",
-        "image_hint": "studio product photography, seamless background, soft shadows, premium and minimal",
+        "image_hint": "studio product photography, seamless background, premium and minimal; one soft light from the side, a small dark contact shadow where the product touches the surface, the true material in close detail (weave of cloth, grain of leather, brushed or polished metal, light glowing through glass)",
     },
     "restaurant": {
         "label": "Restaurant / café",
@@ -108,7 +108,7 @@ PLAYBOOKS = {
         "safe_features": ["Table bookings for groups", "Call ahead for special requests", "Find us easily"],
         "guidance": "Hero: cuisine and atmosphere with the reservation form. Then signature dishes (only as given), gallery, "
                     "opening hours and address.",
-        "image_hint": "appetising food photography, warm ambient light, shallow depth of field, rustic table",
+        "image_hint": "appetising food photography, shallow depth of field, rustic table; warm light from behind so steam glows and gravy, ghee or syrup glistens, crisp and charred edges in sharp detail",
     },
     "services": {
         "label": "Local services",
@@ -121,7 +121,7 @@ PLAYBOOKS = {
         "safe_features": ["Tell us the job, we'll call you back", "Clear quote before we start", "Book a time that suits you"],
         "guidance": "Hero: the service, the area served and the main promise with the quote form. Then services list, how it "
                     "works in 3 steps, about the team, FAQ (pricing, timing, area) and contact.",
-        "image_hint": "professional at work, friendly and trustworthy, natural light, real environment",
+        "image_hint": "professional at work, friendly and trustworthy, real environment; daylight from one side, worn tools and real surfaces, a clear clean result in focus",
     },
     "other": {
         "label": "General business",

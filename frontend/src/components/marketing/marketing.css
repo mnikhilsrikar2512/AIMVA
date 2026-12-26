@@ -47,6 +47,7 @@
 
 @keyframes mk-timer { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes mk-tick { from { stroke-dashoffset: 16; } to { stroke-dashoffset: 0; } }
+@keyframes mk-strip { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 @keyframes mk-ring { 0% { transform: scale(1); opacity: 0.55; } 100% { transform: scale(1.9); opacity: 0; } }
 @keyframes mk-type { 0%, 80%, 100% { opacity: 0.25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-2px); } }
 
@@ -138,3 +139,10 @@
   .fx-wire::after { display: block; left: 18px; width: 14px; top: 30px; background: rgb(95 227 240 / .35); }
 }
 @media (prefers-reduced-motion: reduce) { .fx-wire::before { animation: none; display: none; } }
+
+/* Who it's for: a page they could have, seen through mist, with one light along the top edge. */
+.mk-who { background: rgb(8 17 28); box-shadow: inset 0 1px 0 rgb(159 245 232 / .28), inset 0 0 0 1px rgb(255 255 255 / .08), 0 30px 60px -34px rgb(0 0 0 / .9); }
+.mk-who-pic { position: absolute; inset: 0 0 auto; width: 100%; margin-top: -8.4%; transition: transform 1.2s cubic-bezier(.2,.8,.2,1); -webkit-mask: linear-gradient(#000 20%, transparent 78%) 0 0 / 100% 340px no-repeat; mask: linear-gradient(#000 20%, transparent 78%) 0 0 / 100% 340px no-repeat; }
+.mk-who:hover .mk-who-pic, .mk-who:focus-visible .mk-who-pic { transform: translateY(-14px); }
+@media (max-width: 767px) { .mk-who-pic { -webkit-mask-size: 100% 62vw; mask-size: 100% 62vw; } }
+@media (prefers-reduced-motion: reduce) { .mk-who-pic { transition: none; } .mk-who:hover .mk-who-pic { transform: none; } }

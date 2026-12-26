@@ -5,8 +5,8 @@ with the first result", then "add different rules for different business ... rem
 users use the product". Three layers, joined by mediator.enrich (app/mediator.py):
   1. BASE: what every good result needs, any business.
   2. TRADES: what works for that kind of business (matched from the request, else the account's industry).
-  3. learned(): what owners keep asking to change (video change requests, thumbs-down reasons), per trade and per
-     owner, read from data AIMVA already stores, so it grows with use and needs no new table.
+  3. learned(): what owners keep asking to change (pictures, videos, ads), thumbs-down reasons, ad words they rewrote by
+     hand and their ad with the cheapest leads, read from data AIMVA already stores, so it needs no new table.
 """
 import re
 import time
@@ -97,31 +97,99 @@ def _norm(text: str) -> str:
     return re.sub(r"[^a-z ]", "", (text or "").lower()).strip()[:60]
 
 
-def learned(db, user, kind: str, idea: str = "") -> str:
-    """What owners asked to change (video versions) or marked down (thumbs-down reasons), as a short note.
+# Owners ask for the same thing in many words ("too dark", "brighter pls"): each wish is counted once under one name.
+WISHES = [(label, re.compile(rx, re.I)) for label, rx in (
+    ("make it brighter", r"\bbright|\blighter\b|too dark|lighten"),
+    ("make the words bigger and easier to read", r"\b(?:bigger|larger|readable|clearer)\b.{0,20}\b(?:text|words?|fonts?|letters?|headline)\b|"
+                                                 r"\b(?:text|words?|fonts?|letters?|headline)\b.{0,20}\b(?:bigger|larger|small|readable|clearer)\b"),
+    ("use fewer words", r"\bshort(?:er|en)?\b|\b(?:less|fewer) (?:text|words)\b|too long|too much text|\bcrisp\b"),
+    ("make it feel more premium", r"premium|luxur|classy|elegant|\brich look"),
+    ("keep it simple and uncluttered", r"\bsimpl|\bclean(?:er)?\b|clutter|minimal|too (?:busy|crowded)"),
+    ("show Indian people and places", r"\bindian?\b.{0,20}\b(?:people|faces?|models?|look|family|girl|woman|women|man|men)\b|foreign(?:er)?\b|\bdesi\b"),
+    ("make it look real, not made by a computer", r"realistic|more real|looks? (?:fake|ai)\b|natural"),
+    ("show the product closer", r"\bclose(?:r|[- ]?up)\b|zoom in"),
+    ("show the price when there is one", r"\b(?:add|show|mention|put|include|write)\b.{0,20}\b(?:price|rate|cost|fees?)\b"),
+    ("name the area", r"\b(?:add|show|mention|put|include|write)\b.{0,20}\b(?:area|location|address|city)\b"),
+    ("sound warmer and friendlier", r"\bwarm|friendl|casual|less formal"),
+    ("sound more professional", r"professional|(?<!less )\bformal"))]
 
-    Two scopes: this owner's own repeats (2+), and the same trade across owners (3+ from 2+ owners). Cached 10 min."""
-    if db is None or user is None or kind not in ("image", "video"):
+
+def wishes(ask: str) -> list:
+    """The named wishes in a change request, else its own words."""
+    found = [label for label, rx in WISHES if rx.search(ask or "")]
+    return found or [w for w in [_norm(ask)] if w]
+
+
+def _asks(db, kind: str) -> list:
+    """(owner, what they typed, their industry) for the latest change requests of this kind."""
+    from .models import Asset, MadeVersion, User
+    if kind == "copy":
+        rows = (db.query(MadeVersion.user_id, MadeVersion.request, User.industry).join(User, User.id == MadeVersion.user_id)
+                .filter(MadeVersion.kind == "campaign", MadeVersion.request != "", MadeVersion.number > 1)  # 1 is the first ask, not a change
+                .order_by(MadeVersion.id.desc()).limit(500).all())
+        return [tuple(r) for r in rows]
+    rows = (db.query(Asset.user_id, Asset.params, User.industry).join(User, User.id == Asset.user_id)
+            .filter(Asset.kind == kind).order_by(Asset.id.desc()).limit(500).all())
+    # videos keep the change request as "request", pictures as "instruction"
+    return [(uid, (p or {}).get("request") or (p or {}).get("instruction") or "", ind) for uid, p, ind in rows]
+
+
+def _own_words(db, user) -> str:
+    """How this owner writes: their latest hand edits to AIMVA's ad words, and their ad with the cheapest leads."""
+    from sqlalchemy import false, func, select
+    from .ad_insights import BETTER
+    from .models import Campaign, Lead, MadeVersion
+    def said(creative):
+        c = creative or {}
+        return " / ".join(re.sub(r"\s+", " ", str(c.get(k) or ""))[:90].strip() for k in ("headline", "text") if c.get(k))
+    out, last = [], {}
+    rows = (db.query(MadeVersion).filter(MadeVersion.user_id == user.id, MadeVersion.kind == "campaign")
+            .order_by(MadeVersion.id.desc()).limit(100).all())
+    edits = []
+    for v in reversed(rows):
+        now = said((v.data or {}).get("creative"))
+        if v.note == "Edited by hand" and now and last.get(v.ref_id) and now != last[v.ref_id]:
+            edits.append(f"“{last[v.ref_id]}” became “{now}”")
+        last[v.ref_id] = now
+    if edits:
+        out.append("The owner rewrote AIMVA's ad words by hand; write the way they do, but don't reuse the facts: " + "; ".join(edits[-2:]) + ".")
+    ads = db.execute(select(Campaign.creative, Campaign.spend, func.count(Lead.id)).join(Lead, Lead.campaign_id == Campaign.id)
+                     .where(Campaign.user_id == user.id, Campaign.spend > 0, Lead.is_test.is_(false()))
+                     .group_by(Campaign.id)).all()
+    ads = [(said(c), float(spend), n) for c, spend, n in ads if said(c)]
+    if len(ads) > 1:
+        best = min(ads, key=lambda a: a[1] / a[2])
+        rest = [a for a in ads if a is not best]
+        usual = sum(a[1] for a in rest) / sum(a[2] for a in rest)
+        if best[2] >= 5 and best[1] / best[2] <= BETTER * usual:  # a few lucky leads prove nothing
+            out.append(f"Their ad that brought the cheapest leads said: “{best[0]}”. Learn from its angle and tone; its prices and offers may be over.")
+    return " ".join(out)
+
+
+def learned(db, user, kind: str, idea: str = "") -> str:
+    """What owners asked to change (pictures, videos and ads), marked down (thumbs-down reasons) or rewrote, as a short note.
+
+    Two scopes: this owner's own repeats (2+), and the same trade across owners (3+ from 2+ owners; for ads only the named
+    WISHES cross over, never an owner's own words). Cached 10 min."""
+    if db is None or user is None or kind not in ("image", "video", "copy"):
         return ""
     trade = trade_for(idea, getattr(user, "industry", "")) or "any"
     key = (user.id, kind, trade)
     hit = _cache.get(key)
     if hit and time.time() - hit[0] < 600:
         return hit[1]
-    from .models import Asset, Feedback, User
+    from .models import Feedback
     from .routers.feedback import REASON_LABELS
+    named = {label for label, _ in WISHES}
     mine, theirs, owners = Counter(), Counter(), {}
-    rows = (db.query(Asset.user_id, Asset.params, User.industry).join(User, User.id == Asset.user_id)
-            .filter(Asset.kind == kind).order_by(Asset.id.desc()).limit(500).all())
-    for uid, params, industry in rows:
-        ask = _norm((params or {}).get("request", ""))
-        if not ask:
-            continue
-        if uid == user.id:
-            mine[ask] += 1
-        if (trade_for("", industry or "") or "any") == trade:
-            theirs[ask] += 1
-            owners.setdefault(ask, set()).add(uid)
+    for uid, typed, industry in _asks(db, kind):
+        same_trade = (trade_for("", industry or "") or "any") == trade
+        for ask in wishes(typed):
+            if uid == user.id:
+                mine[ask] += 1
+            if same_trade and (kind != "copy" or ask in named):
+                theirs[ask] += 1
+                owners.setdefault(ask, set()).add(uid)
     downs = Counter(r for (r,) in db.query(Feedback.reason).filter(
         Feedback.user_id == user.id, Feedback.target_kind == kind, Feedback.rating < 0, Feedback.reason != "").limit(200))
     bits = [a for a, n in mine.most_common(3) if n >= 2]
@@ -132,6 +200,8 @@ def learned(db, user, kind: str, idea: str = "") -> str:
     worst = [REASON_LABELS.get(r, r).lower() for r, n in downs.most_common(2) if n >= 2]
     if worst:
         note += f" Past results were marked down for: {', '.join(worst)}. Avoid that."
+    if kind == "copy":
+        note += " " + _own_words(db, user)
     _cache[key] = (time.time(), note.strip())
     return note.strip()
 

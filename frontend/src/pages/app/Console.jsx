@@ -160,7 +160,7 @@ function CustomerPane({ id, me, onBack, onOpen }) {
   const [dialog, setDialog] = useState(null);
   const can = (perm) => me.permissions.includes(perm);
   if (!id) return <p className="py-24 text-center text-sm text-muted">Pick someone on the left.</p>;
-  if (error) return <Notice tone="rose" icon={AlertTriangle} action={<Button size="sm" variant="ghost" onClick={reload}>Retry</Button>}>{error.message}</Notice>;
+  if (error) return <Notice tone="danger" icon={AlertTriangle} action={<Button size="sm" variant="ghost" onClick={reload}>Retry</Button>}>{error.message}</Notice>;
   if (loading || !c) return <ListSkeleton rows={6} />;
 
   const p = c.profile, b = c.billing, u = c.usage;
@@ -196,7 +196,7 @@ function CustomerPane({ id, me, onBack, onOpen }) {
       <button type="button" onClick={onBack} className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted hover:text-strong lg:hidden"><ArrowLeft className="size-4" /> All customers</button>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="flex flex-wrap items-center gap-2 text-h2 font-bold leading-tight">{p.name || p.email}{isTeam && <Chip tone="violet">Team · {ROLE_LABEL[p.staff_role]}</Chip>}</h2>
+          <h2 className="flex flex-wrap items-center gap-2 text-h2 font-bold leading-tight">{p.name || p.email}{isTeam && <Chip tone="brand">Team · {ROLE_LABEL[p.staff_role]}</Chip>}</h2>
           <p className="mt-1 text-body-sm text-muted">{person ? p.email : "Client workspace"}{p.company && p.company !== p.name ? ` · ${p.company}` : ""} · joined {day(p.created_at)} · #{p.id}</p>
         </div>
         <p className="text-right text-body-sm"><b className="text-strong">{b.plan_name}</b><br />
@@ -303,7 +303,7 @@ function Customers({ me }) {
           </div>
         </div>
         {error ? (
-          <div className="p-4"><Notice tone="rose" icon={AlertTriangle} action={<Button size="sm" variant="ghost" onClick={reload}>Retry</Button>}>{error.message}</Notice></div>
+          <div className="p-4"><Notice tone="danger" icon={AlertTriangle} action={<Button size="sm" variant="ghost" onClick={reload}>Retry</Button>}>{error.message}</Notice></div>
         ) : loading || !data ? <div className="p-3.5"><ListSkeleton rows={7} /></div> : data.items.length === 0 ? (
           <Empty compact filtered={filtered} icon={Search} title={filtered ? `No one matches${dq ? ` “${dq}”` : " those filters"}.` : "No customers yet."}
             action={filtered ? <Button size="sm" variant="ghost" onClick={() => { setQ(""); setKind("all"); setStatus("all"); }}>Clear</Button> : null} />
@@ -317,7 +317,7 @@ function Customers({ me }) {
                     <button type="button" onClick={() => open(r.id)} aria-current={selected === r.id ? "true" : undefined}
                       className={cx("flex w-full items-center gap-3 px-3.5 py-2.5 text-left hover:bg-surface-2/60", selected === r.id && "bg-surface-2")}>
                       <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-1.5 truncate text-sm font-semibold text-strong">{r.name || r.email}{r.staff_role && <Chip tone="violet" className="!px-1.5 !py-0">Team</Chip>}</span>
+                        <span className="flex items-center gap-1.5 truncate text-sm font-semibold text-strong">{r.name || r.email}{r.staff_role && <Chip tone="brand" className="!px-1.5 !py-0">Team</Chip>}</span>
                         <span className="block truncate text-xs text-muted">{r.kind === "workspace" ? `Client workspace${r.agency ? ` · run by ${r.agency}` : ""}` : r.email}</span>
                       </span>
                       <span className="shrink-0 text-right">
@@ -377,7 +377,7 @@ function Activity({ me, onOpen }) {
         </label>
         <span className="text-xs text-muted">{all ? "Every change the team makes, with the reason they gave." : "What the team did on customer accounts."}</span>
       </div>
-      {error ? <Notice tone="rose" icon={AlertTriangle} action={<Button size="sm" variant="ghost" onClick={reload}>Retry</Button>}>{error.message}</Notice>
+      {error ? <Notice tone="danger" icon={AlertTriangle} action={<Button size="sm" variant="ghost" onClick={reload}>Retry</Button>}>{error.message}</Notice>
         : loading || !data ? <ListSkeleton rows={8} /> : data.items.length === 0 ? (
           <Empty compact filtered={!!(action || dActor)} icon={ShieldCheck} title={action || dActor ? "Nothing matches." : "Nothing in the log yet."}
             text={action || dActor ? null : "Every change someone on the team makes will show here."} />
@@ -407,7 +407,7 @@ function Team() {
     setBusy(key);
     try { setData(await fn()); if (msg) toast.success(msg); return true; } catch (e) { toast.error(e.message); return false; } finally { setBusy(null); }
   };
-  if (error) return <Notice tone="rose" icon={AlertTriangle} action={<Button size="sm" variant="ghost" onClick={reload}>Retry</Button>}>{error.message}</Notice>;
+  if (error) return <Notice tone="danger" icon={AlertTriangle} action={<Button size="sm" variant="ghost" onClick={reload}>Retry</Button>}>{error.message}</Notice>;
   if (loading || !data) return <ListSkeleton rows={5} />;
   const assignable = data.roles.filter((r) => r.assignable);
   const stateTone = (s) => (s === "active" ? "text-ink" : "text-warm");
@@ -471,7 +471,7 @@ function Team() {
 
       <details className="group">
         <summary className="cursor-pointer text-body-sm font-semibold text-strong">What each role can do</summary>
-        <div className="mt-3 overflow-x-auto">
+        <div className="mt-3 overflow-x-auto" tabIndex={0} role="region" aria-label="What each role can do">
           <table className="w-full min-w-[560px] text-body-sm">
             <thead><tr className="text-left text-muted"><th className="py-1.5 pr-3 font-semibold">Can do</th>{data.roles.map((r) => <th key={r.id} className="px-2 py-1.5 font-semibold">{r.label}</th>)}</tr></thead>
             <tbody className="divide-y divide-line">
@@ -691,7 +691,7 @@ function Tasks({ me, onOpen }) {
         )}
         {manager && <Button size="sm" className="ml-auto" onClick={() => setAssigning(true)}><ListPlus className="size-4" /> Assign a task</Button>}
       </div>
-      {error ? <Notice tone="rose" icon={AlertTriangle} action={<Button size="sm" variant="ghost" onClick={reload}>Retry</Button>}>{error.message}</Notice>
+      {error ? <Notice tone="danger" icon={AlertTriangle} action={<Button size="sm" variant="ghost" onClick={reload}>Retry</Button>}>{error.message}</Notice>
         : loading || !data ? <ListSkeleton rows={5} /> : data.items.length === 0 ? (
           <Empty compact icon={ListChecks} title={status === "active" ? (scope === "mine" ? "Nothing on your list." : "No open tasks.") : "Nothing here yet."}
             text={scope === "mine" && status === "active" ? (manager ? "Tasks you put yourself on show here too." : "When an owner or manager puts you on a task, it shows here.") : null} />
@@ -713,7 +713,7 @@ const ACTION_WORD = { "credits.grant": "credits", "plan.change": "plan changes",
 function Overview({ me, onTab }) {
   const [days, setDays] = useState("7");
   const { data: o, loading, error, reload } = useApi(`/api/console/overview?days=${days}`);
-  if (error) return <Notice tone="rose" icon={AlertTriangle} action={<Button size="sm" variant="ghost" onClick={reload}>Retry</Button>}>{error.message}</Notice>;
+  if (error) return <Notice tone="danger" icon={AlertTriangle} action={<Button size="sm" variant="ghost" onClick={reload}>Retry</Button>}>{error.message}</Notice>;
   if (loading || !o) return <ListSkeleton rows={6} />;
   const p = o.platform, f = p.failed;
   const needs = [
@@ -732,10 +732,10 @@ function Overview({ me, onTab }) {
         <Tabs value={days} onChange={setDays} tabs={[{ value: "7", label: "7 days" }, { value: "30", label: "30 days" }]} />
       </div>
       <StatStrip className="-mt-4">
-        <Stat label="Active accounts" value={p.active_accounts} sub={`of ${p.customers} customers and ${p.workspaces} client workspaces`} tone="violet" />
-        <Stat label="New customers" value={p.new_customers} sub={`last ${o.days} days`} tone="green" />
-        <Stat label="Leads captured" value={p.leads} sub={`for customers, last ${o.days} days`} tone="blue" />
-        <Stat label="Paying" value={p.paying} sub={`${p.past_due} past due`} tone="amber" />
+        <Stat label="Active accounts" value={p.active_accounts} sub={`of ${p.customers} customers and ${p.workspaces} client workspaces`} tone="brand" />
+        <Stat label="New customers" value={p.new_customers} sub={`last ${o.days} days`} tone="success" />
+        <Stat label="Leads captured" value={p.leads} sub={`for customers, last ${o.days} days`} tone="brand" />
+        <Stat label="Paying" value={p.paying} sub={`${p.past_due} past due`} tone="attention" />
       </StatStrip>
       {p.journey?.signed_up > 0 && <Journey j={p.journey} days={o.days} />}
       {needs.length > 0 && (
@@ -756,7 +756,8 @@ function Overview({ me, onTab }) {
           <h2 className="text-body-sm font-semibold text-strong">What the team is doing <span className="font-normal text-muted">· last {o.days} days{overdue ? ` · ${overdue} overdue` : ""}</span></h2>
           <Button size="sm" variant="ghost" onClick={() => onTab("tasks", "all")}><ListChecks className="size-4" /> All tasks</Button>
         </div>
-        <div className="card overflow-x-auto px-4 sm:px-5">
+        {/* Wide tables scroll sideways on phones: reachable by keyboard (WCAG 2.1.1). */}
+        <div className="card overflow-x-auto px-4 sm:px-5" tabIndex={0} role="region" aria-label="What the team is doing">
           <table className="w-full min-w-[640px] text-body-sm">
             <thead><tr className="text-left text-xs text-muted">
               <th className="py-2.5 pr-3 font-semibold">Person</th><th className="px-2 font-semibold">Open tasks</th><th className="px-2 font-semibold">Done</th>
@@ -787,7 +788,7 @@ function Billing({ onOpen }) {
   const [days, setDays] = useState("30");
   const [status, setStatus] = useState("");
   const { data: b, loading, error, reload } = useApi(`/api/console/billing?days=${days}`);
-  if (error) return <Notice tone="rose" icon={AlertTriangle} action={<Button size="sm" variant="ghost" onClick={reload}>Retry</Button>}>{error.message}</Notice>;
+  if (error) return <Notice tone="danger" icon={AlertTriangle} action={<Button size="sm" variant="ghost" onClick={reload}>Retry</Button>}>{error.message}</Notice>;
   if (loading || !b) return <ListSkeleton rows={6} />;
   const t = b.totals, subs = b.subscriptions.filter((s) => !status || s.status === status);
   const download = () => {
@@ -807,17 +808,17 @@ function Billing({ onOpen }) {
   return (
     <div className="max-w-5xl space-y-6">
       {!b.live_payments && (
-        <Notice tone="amber" icon={AlertTriangle}>Payments aren't live yet. These are list prices from each account's plan, not money received. There are no GST invoices in AIMVA yet.</Notice>
+        <Notice tone="attention" icon={AlertTriangle}>Payments aren't live yet. These are list prices from each account's plan, not money received. There are no GST invoices in AIMVA yet.</Notice>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-body-sm font-semibold text-strong">Plans and revenue</h2>
         <Button size="sm" variant="ghost" onClick={download} disabled={!b.subscriptions.length}><Download className="size-4" /> Excel</Button>
       </div>
       <StatStrip className="-mt-3">
-        <Stat label="Monthly revenue" value={inr(t.mrr_inr)} sub="active paid plans, list price" tone="green" />
-        <Stat label="Past due" value={inr(t.past_due_inr)} sub={`${t.by_status.past_due || 0} account${t.by_status.past_due === 1 ? "" : "s"}`} tone="amber" />
-        <Stat label="On trial" value={t.by_status.trialing || 0} sub={`${t.by_status.expired || 0} expired`} tone="violet" />
-        <Stat label="Invoiced by you" value={t.invoiced} sub="active plans with no card" tone="blue" />
+        <Stat label="Monthly revenue" value={inr(t.mrr_inr)} sub="active paid plans, list price" tone="success" />
+        <Stat label="Past due" value={inr(t.past_due_inr)} sub={`${t.by_status.past_due || 0} account${t.by_status.past_due === 1 ? "" : "s"}`} tone="attention" />
+        <Stat label="On trial" value={t.by_status.trialing || 0} sub={`${t.by_status.expired || 0} expired`} tone="brand" />
+        <Stat label="Invoiced by you" value={t.invoiced} sub="active plans with no card" tone="brand" />
       </StatStrip>
       <div>
         <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -830,7 +831,7 @@ function Billing({ onOpen }) {
           <span className="text-xs text-muted">{subs.length} account{subs.length === 1 ? "" : "s"}</span>
         </div>
         {subs.length === 0 ? <p className="text-sm text-muted">No accounts with that status.</p> : (
-          <div className="card overflow-x-auto px-4 sm:px-5">
+          <div className="card overflow-x-auto px-4 sm:px-5" tabIndex={0} role="region" aria-label="Accounts">
             <table className="w-full min-w-[640px] text-body-sm">
               <thead><tr className="text-left text-xs text-muted">
                 <th className="py-2.5 pr-3 font-semibold">Customer</th><th className="px-2 font-semibold">Plan</th><th className="px-2 text-right font-semibold">Monthly</th>
@@ -915,8 +916,8 @@ export default function Console() {
   return (
     <div>
       <PageHeader icon={ShieldCheck} title="Team console" subtitle="See how the platform is doing, hand out the work, and fix customer problems on record."
-        actions={me && <Chip tone="violet">{me.role_label}</Chip>} />
-      {!me ? (error && error.status !== 403 ? <Notice tone="rose" icon={AlertTriangle}>{error.message}</Notice> : <div className="grid h-40 place-items-center"><Spinner className="size-5" /></div>) : (
+        actions={me && <Chip tone="brand">{me.role_label}</Chip>} />
+      {!me ? (error && error.status !== 403 ? <Notice tone="danger" icon={AlertTriangle}>{error.message}</Notice> : <div className="grid h-40 place-items-center"><Spinner className="size-5" /></div>) : (
         <>
           <div className="mb-5"><Tabs value={tab} onChange={setTab} tabs={tabs} /></div>
           {page}

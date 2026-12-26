@@ -20,6 +20,7 @@ const Dashboard = lazy(() => import("./pages/app/Dashboard"));
 const ImageGen = lazy(() => import("./pages/app/ImageGen"));
 const VideoGen = lazy(() => import("./pages/app/VideoGen"));
 const Websites = lazy(() => import("./pages/app/Websites"));
+const Posts = lazy(() => import("./pages/app/Posts"));
 const Hosting = lazy(() => import("./pages/app/Hosting"));
 const Ads = lazy(() => import("./pages/app/Ads"));
 const VoiceAgent = lazy(() => import("./pages/app/VoiceAgent"));
@@ -124,7 +125,7 @@ export default function App() {
       <Route path="/app" element={<RequireAuth>{page(<AppLayout />)}</RequireAuth>}>
         <Route index element={page(<Dashboard />)} />
         {[
-          ["brand", Brand], ["pictures", ImageGen], ["videos", VideoGen], ["pages", Websites], ["web-address", Hosting],
+          ["brand", Brand], ["pictures", ImageGen], ["videos", VideoGen], ["posts", Posts], ["pages", Websites], ["web-address", Hosting],
           ["campaigns/:platform", Ads], ["calls", VoiceAgent], ["whatsapp", WhatsApp], ["leads", Leads],
           ["settings", Settings], ["results", Command], ["projects", Projects], ["calendar", Calendar],
         ].map(([path, C]) => <Route key={path} path={path} element={<Allowed path={path}>{page(<C />)}</Allowed>} />)}

@@ -1,24 +1,16 @@
 import { createContext, useContext, useEffect, useRef } from "react";
+import { tr } from "../lib/i18n";
 import { Link, useLocation } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import { useApi } from "../lib/hooks";
 import { cx } from "./ui";
 
 /**
- * Every module's place in one journey: you make something, it reaches people, they ask, some buy.
- * The trail says where this screen sits; the sentence says what this module's work has led to so far, from real
- * links (a picture's url in an ad, a page's slug on its leads), never from copy. See backend/app/routers/story.py.
+ * One sentence of real numbers under a module's header: what this module's work has led to so far, from real links
+ * (a picture's url in an ad, a page's slug on its leads), never from copy. See backend/app/routers/story.py.
  */
-const STEPS = [
-  { key: "make", label: "Make", to: "/app/pictures" },
-  { key: "reach", label: "Reach", to: "/app/campaigns" },
-  { key: "leads", label: "Leads", to: "/app/leads" },
-  { key: "sales", label: "Sales", to: "/app/results" },
-];
-const STEP_OF = { pictures: "make", videos: "make", pages: "make", campaigns: "reach", leads: "leads", results: "sales" };
-
 const StoryCtx = createContext(null);
-/** One fetch for the whole screen: the trail and every card's "used in" line read the same answer. */
+/** One fetch for the whole screen: the sentence and every card's "used in" line read the same answer. */
 export function StoryProvider({ children }) {
   const api = useApi("/api/story");
   const { pathname } = useLocation();
@@ -77,7 +69,7 @@ const LINES = {
     };
   },
   leads: ({ leads: l }) => {
-    if (!l.leads) return { text: <>Everyone who asks, from your pages, ads, WhatsApp or calls, lands here. Reply fast: the first business to answer usually wins.</> };
+    if (!l.leads) return { text: <>{tr("Everyone who asks, from your pages, ads, WhatsApp or calls, lands here. Reply fast: the first business to answer usually wins.")}</> };
     const top = Object.entries(l.sources).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => `${n} from ${SOURCE[k] || k}`).join(", ");
     return {
       text: <><B>{plural(l.leads, "person", "people")}</B> asked ({top}). <B>{l.won}</B> became {l.won === 1 ? "a customer" : "customers"}{l.won ? <> worth <B>{inr(l.value)}</B></> : null}.</>,
@@ -94,23 +86,12 @@ const LINES = {
   },
 };
 
-/** The trail and the sentence, under a module's page header. */
+/** The sentence, under a module's page header. */
 export function StoryLine({ module, className }) {
   const d = useStory();
-  const here = STEP_OF[module];
   const line = d && LINES[module]?.(d);
   return (
-    <div className={cx("-mt-2 mb-6 sm:-mt-4", className)}>
-      <ol aria-label="Where this fits" className="mb-1.5 flex flex-wrap items-center gap-x-1.5 text-xs font-medium">
-        {STEPS.map((s, i) => (
-          <li key={s.key} className="flex items-center gap-1.5">
-            {i > 0 && <span aria-hidden className="h-px w-4 bg-line-strong" />}
-            {s.key === here
-              ? <span aria-current="step" className="rounded-full bg-strong px-2 py-0.5 text-white">{s.label}</span>
-              : <Link to={s.to} className="text-muted hover:text-strong">{s.label}</Link>}
-          </li>
-        ))}
-      </ol>
+    <div className={cx("-mt-2 mb-5 sm:-mt-4", className)}>
       {line ? (
         <p className="max-w-3xl text-sm leading-relaxed text-ink">
           {line.text}{line.next && <> <Link to={line.next.to} className="inline-flex items-center gap-0.5 whitespace-nowrap font-medium text-brand hover:underline">{line.next.label}<ArrowRight className="size-3.5" /></Link></>}

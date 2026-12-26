@@ -315,9 +315,10 @@ const RENDER = { facebook: Facebook, instagram: Instagram, story: Story, google:
  * @param creative {headline, text, image_url, cta}
  * @param connected Set of connected provider keys ("meta" | "google" | "linkedin")
  * @param platform  the campaign's own platform; its placements are shown even before connecting
+ * @param quiet     never asks to connect other accounts (the end of sign-up has its own button)
  * @param logo      the brand's logo (Brand Kit), used as the profile picture
  */
-export default function AdPlacements({ creative = {}, brand, domain, logo, connected, platform, places, still }) {
+export default function AdPlacements({ creative = {}, brand, domain, logo, connected, platform, places, still, quiet }) {
   // `still`: inside the app nothing moves on its own (design.md v3 9); the marketing pages keep the motion.
   const prefersStill = useMemo(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches, []);
   const reduceMotion = prefersStill || !!still;
@@ -327,7 +328,7 @@ export default function AdPlacements({ creative = {}, brand, domain, logo, conne
   const { user } = useAuth() || {};
   // Platforms switched off for this install ("Coming soon") don't ask to be connected. Signed out (the marketing
   // pages) there is no user, and nothing is asked anyway.
-  const missing = user ? Object.keys(PROVIDER_LABEL).filter((k) => !connected.has(k) && adPlatformOn(user, k)) : [];
+  const missing = user && !quiet ? Object.keys(PROVIDER_LABEL).filter((k) => !connected.has(k) && adPlatformOn(user, k)) : [];
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(reduceMotion);
   const [hover, setHover] = useState(false);

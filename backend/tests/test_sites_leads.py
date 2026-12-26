@@ -69,6 +69,34 @@ def test_public_form_ignores_empty_and_unknown(auth_client, client):
     assert auth_client.get("/api/leads").json() == []
 
 
+def test_page_form_thanks_the_customer_only_once_saved(auth_client, client):
+    """2026-12-24: "Thanks!" showed when offline or over the limit, and a 5-digit phone number was accepted."""
+    s = make_site(auth_client)
+    auth_client.post(f"/api/sites/{s['id']}/deploy", json={"target": "aimva"})
+    url = f"/api/public/sites/{s['slug']}/lead"
+    bad = client.post(url, data={"name": "Lakshmi", "phone": "98480"})
+    assert bad.json() == {"ok": False, "error": "phone"} and bad.headers["access-control-allow-origin"] == "*"
+    assert client.post(url, data={"name": "Lakshmi", "phone": "98480 55555"}).json() == {"ok": True}
+    page = client.get(f"/s/{s['slug']}").text
+    assert "no-cors" not in page and ".finally(" not in page and "if(!r.ok)" in page
+
+
+def test_an_older_page_gets_the_current_form_script(auth_client, client):
+    from app.db import SessionLocal
+    from app.models import Site
+    s = make_site(auth_client)
+    auth_client.post(f"/api/sites/{s['id']}/deploy", json={"target": "aimva"})
+    old = "<script>\ndocument.querySelectorAll('form[data-aimva-lead]').forEach(function(f){fetch('x',{mode:'no-cors'}).finally(function(){})});\n</script>"
+    with SessionLocal() as db:
+        row = db.get(Site, s["id"])
+        row.html = "<html><body><form data-aimva-lead></form>" + old + "</body></html>"
+        if hasattr(row, "live_html"):
+            row.live_html = row.html
+        db.commit()
+    page = client.get(f"/s/{s['slug']}").text
+    assert "no-cors" not in page and page.count("if(!r.ok)") == 1
+
+
 def test_edit_regenerate_delete(auth_client):
     s = make_site(auth_client)
     r = auth_client.patch(f"/api/sites/{s['id']}", json={"html": "<h1>Custom</h1>", "custom_domain": "offers.acme.com"})

@@ -248,18 +248,18 @@ def _pollinations(url: str) -> bytes:
     try:
         r = httpx.get(url, timeout=150, follow_redirects=True, headers=headers)
     except httpx.TimeoutException:
-        raise HTTPException(504, "The free image service took too long. Try again, or connect fal.ai in Settings for faster images.")
+        raise HTTPException(504, "The picture took too long. Try again in a minute.")
     except httpx.HTTPError:
-        raise HTTPException(502, "Couldn't reach the free image service. Try again in a moment.")
+        raise HTTPException(502, "The picture couldn't be made just now. Try again in a minute.")
     if r.status_code in (402, 429):
         wait = r.headers.get("retry-after", "")
-        raise HTTPException(429, "The free image engine is busy (it makes about one image every 45 seconds). "
-                                 f"Try again {'in ' + wait + ' seconds' if wait.isdigit() else 'in a minute'}, or use Studio images.")
+        raise HTTPException(429, "Many pictures are being made right now. "
+                                 f"Try again {'in ' + wait + ' seconds' if wait.isdigit() else 'in a minute'}.")
     if r.status_code >= 400 or not r.headers.get("content-type", "").startswith("image/"):
         log.warning("Pollinations returned %s %s: %s", r.status_code, r.headers.get("content-type"), r.text[:200] if "image" not in r.headers.get("content-type", "") else "")
         if r.status_code >= 500:
-            raise HTTPException(503, "The free image service is having trouble right now. Try again in a minute, or pick another provider.")
-        raise HTTPException(502, "The free image service didn't return an image. Try again or pick another provider.")
+            raise HTTPException(503, "The picture couldn't be made just now. Try again in a minute.")
+        raise HTTPException(502, "The picture couldn't be made just now. Try again in a minute.")
     if len(r.content) > P.MAX_IMAGE_BYTES:
         raise HTTPException(502, "The generated image is too large to keep.")
     return r.content
@@ -320,6 +320,24 @@ def _image_prompt(db: Session, user: User, body: "ImageIn", kit, product: bool =
         return prompt, brief
     from .. import house_rules  # no prompt writer: still send the house rules so the first picture is usable
     return f"{brand_prompt(body.prompt, kit)}. {house_rules.rules('image', body.prompt, user.industry)}", brief
+
+
+def _looked_over(gkey: str, pics: list, ask: str, sent: str, w: int, h: int, guides: list) -> list:
+    """AIMVA looks at its new pictures before the owner does, as it already does for edits, and draws the first faulty one
+    again, once a request (one cheap look each, and a second drawing only when something is plainly wrong)."""
+    from .. import google_media
+    for i, pic in enumerate(pics):
+        got = google_media.check_picture(gkey, pic, ask)
+        if got["ok"]:
+            continue
+        try:
+            again = google_media.generate_images(gkey, f"{sent}\n\nGet this right: {got['fix'] or ask}", w, h, 1,
+                                                 guides[0] if guides else None, references=guides)
+        except Exception:  # noqa: BLE001 - the first picture is still the owner's to use
+            log.warning("redrawing a faulty picture failed; keeping the first one", exc_info=True)
+            return pics
+        return pics[:i] + again[:1] + pics[i + 1:]
+    return pics
 
 
 def _reference_bytes(ref: str) -> bytes:
@@ -405,8 +423,8 @@ def generate_image(body: ImageIn, user: User = Depends(current_user), db: Sessio
         base, brief = _brief()
         sent = _styled(base, body.style, body.negative_prompt, inline_negative=True)
         try:
-            results = [("bytes", b) for b in google_media.generate_images(gkey, sent, w, h, body.count, reference,
-                                                                                   references=guides)]
+            drawn = google_media.generate_images(gkey, sent, w, h, body.count, reference, references=guides)
+            results = [("bytes", b) for b in _looked_over(gkey, drawn, body.prompt, sent, w, h, guides)]
             model_label = google_media.image_model() if reference else google_media.picture_model()
             served_by = "google"
         except P.ProviderError as e:
@@ -632,13 +650,24 @@ def _where(x: float, y: float) -> str:
     return "in the centre of the frame" if (v, h) == ("middle", "centre") else f"near the {v} {h} of the frame"
 
 
-def _video_prompt(db: Session, user: User, body: VideoIn) -> str:
-    prompt = brand_prompt(body.prompt, effective_kit(db, user) if body.use_brand else None)
+def _video_prompt(db: Session, user: User, body: VideoIn, scene: str = "") -> tuple:
+    """(prompt, scene): the owner's words, then a planned shot, then the house rules. A new version of a clip passes the
+    first clip's `scene` back in, so only what was asked changes."""
+    from .. import image_brief
+    kit = effective_kit(db, user) if body.use_brand else None
+    if not scene and not body.parent_id:
+        from ..quality import PLAYBOOKS, match_playbook
+        scene = image_brief.video_scene(
+            writer(db, user.id, agent="prompt_artist"), body.prompt, _seconds(body.duration),
+            hint=PLAYBOOKS[match_playbook(fallback=user.industry)]["image_hint"], brand=brand_prompt("", kit).strip(", ") if kit else "",
+            look=STYLE_PRESETS.get(body.style or "", ""), camera=CAMERA_PRESETS.get(body.camera or "", ""),
+            from_picture=bool(body.start_image_id or body.start_asset_id or body.start_ref))
+    prompt = brand_prompt(image_brief.render(body.prompt, {"prompt": scene}) if scene else body.prompt, kit)
     extra = mediator.enrich(db, user, "video", body.prompt)
     prompt = _styled(f"{prompt}, {extra}" if extra else prompt, body.style)
     if body.camera:
         prompt += f", {CAMERA_PRESETS[body.camera]}"
-    return prompt
+    return prompt, scene
 
 
 def _start_image(db: Session, user: User, body: VideoIn) -> Optional[str]:
@@ -725,17 +754,19 @@ def generate_video(body: VideoIn, user: User = Depends(current_user), db: Sessio
     plain_body = body  # words meant for the screen stay off the video model, which letters badly; they're set on later
     if body.add_words and sense and (sense.get("words") or sense.get("button")) and len(sense.get("scene") or "") >= 3:
         plain_body = body.model_copy(update={"prompt": sense["scene"][:2000]})
-    prompt = _video_prompt(db, user, plain_body)
     parent = None
     if body.parent_id is not None:
         parent = db.get(Asset, body.parent_id)
         if not parent or parent.user_id != user.id or parent.kind != "video":
             raise HTTPException(404, "That video isn't in your account.")
+    prompt, scene = _video_prompt(db, user, plain_body, ((parent.params or {}).get("scene") or "") if parent else "")
     title = parent.prompt if parent else body.prompt
     plan = (parent.params or {}).get("words_plan") if parent else _video_words(db, user, body, sense)
     asked = body.request.strip() if parent else ""
     lineage = {"parent": parent.id, "changes": [c.model_dump() for c in body.changes], "request": asked} if parent else {}
     lineage["by_id"] = _by(req)
+    if scene:
+        lineage["scene"] = scene
     if parent and (body.changes or asked):
         prompt += "\n\nKeep everything else the same, but make these changes:\n" + "\n".join(
             [f"- At {int(c.t // 60)}:{int(c.t % 60):02d}, {_where(c.x, c.y)}: {c.text.strip()}" for c in body.changes]
@@ -1118,31 +1149,19 @@ def ad_copy(body: CopyIn, user: User = Depends(current_user), db: Session = Depe
         tone += f" ({kit.voice_notes[:200]})"
     audience = body.audience or (kit.audience if kit else "")
     write = writer(db, user.id, agent="copywriter")
-    extra = mediator.enrich(db, user, "copy", body.product)
-    # JSON, not "Headline:/Text:" lines: the line format lost the body whenever the model added a blank line or bold
-    # labels, and the product comes first and last so trends or festivals never replace it (2026-12-17 live test:
-    # a bridal-makeup brief came back as a holiday line with no body).
-    text = write and mediator.checked(lambda note: write(
-        f"Write 3 different {body.platform} ads for exactly this: {body.product}. Audience: {audience or 'local customers'}. "
-        f"Tone: {tone}. " + _insight_bits(db, user, body.example) + (extra + " " if extra else "")
-        + "Use a festival or trend only if it fits this product. Every ad must be about the product above and name it. "
-        + 'Return only JSON: [{"headline": max 40 chars, "text": 1-3 short sentences, max 300 chars, ending with what to do next}]. '
-        + note), lambda t: t or "")  # mediator step 4: redo once, quietly, if the copy breaks ad rules
-    if text:
-        variants = []
-        try:
-            got = json.loads(re.search(r"\[.*\]", text, re.S).group(0))
-            variants = [{"headline": str(v["headline"]).strip()[:60], "text": str(v.get("text") or "").strip()[:500]}
-                        for v in got if isinstance(v, dict) and str(v.get("headline") or "").strip()]
-        except (AttributeError, ValueError, TypeError, KeyError):
-            pass
-        if not variants:  # older line format, tolerant of **bold** labels and blank lines
-            clean = re.sub(r"\*+", "", text)
-            for h, t in re.findall(r"Headline\s*:\s*(.+?)\s*\n\s*(?:Text|Body|Primary text)\s*:\s*(.+?)(?=\n\s*\n\s*Headline|\Z)", clean, re.S | re.I):
-                variants.append({"headline": h.strip(), "text": " ".join(t.split())})
-        variants = [v for v in variants if v["text"]]  # a headline with no body isn't an ad
-        if variants:
-            return {"variants": variants[:3], "source": "ai"}
+    extra = mediator.enrich(db, user, "copy", body.product, limit=2000)
+    from .. import think
+    from ..brand_book import build
+    book = build(db, user)
+    facts = {"product": body.product, "audience": audience or "local customers",
+             **{k: book[k] for k in ("name", "what", "area") if book.get(k)}}
+    # The product comes first and last so trends or festivals never replace it (2026-12-17 live test: a bridal-makeup
+    # brief came back as a holiday line with no body).
+    variants = think.write_ads(write, body.product, facts, (
+        f"Tone: {tone}. " + _insight_bits(db, user, body.example) + extra
+        + " Use a festival or trend only if it fits this product. Every ad must be about the product and name it."), platform=body.platform)
+    if variants:
+        return {"variants": [{"headline": v["headline"][:60], "text": v["text"][:500]} for v in variants], "source": "ai"}
     p, a = body.product, audience or "you"
     if kit and kit.tagline:
         p = f"{p}: {kit.tagline}" if kit.tagline.lower() not in p.lower() else p

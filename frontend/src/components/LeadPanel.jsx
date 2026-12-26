@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { tr } from "../lib/i18n";
 import { motion } from "framer-motion";
 import { rise, stagger } from "./Motion";
 import { Link } from "react-router-dom";
@@ -25,7 +26,7 @@ const STAGE_STYLE = {
   won: "border-success bg-success-soft text-success",
   lost: "border-danger/40 bg-danger/100/15 text-danger",
 };
-const SOURCE_TONE = { website: "pink", meta: "blue", google: "green", linkedin: "cyan", whatsapp: "green", voice: "violet", manual: "slate" };
+const SOURCE_TONE = { website: "brand", meta: "brand", google: "success", linkedin: "brand", whatsapp: "success", voice: "brand", manual: "neutral" };
 const KIND = {
   created: { icon: UserPlus, color: "text-muted bg-surface-2/15" },
   form: { icon: FileText, color: "text-brand bg-brand/15" },
@@ -111,7 +112,7 @@ function TimelineItem({ item }) {
         </div>
         {item.kind === "call" && (
           <div className="mt-1 flex flex-wrap gap-1.5">
-            <Chip tone={item.meta.sentiment > 0.2 ? "green" : item.meta.sentiment < -0.2 ? "rose" : "amber"}>
+            <Chip tone={item.meta.sentiment > 0.2 ? "success" : item.meta.sentiment < -0.2 ? "danger" : "attention"}>
               Sentiment {item.meta.sentiment > 0 ? "+" : ""}{item.meta.sentiment}
             </Chip>
             <Chip>{item.meta.turns} turns</Chip>
@@ -235,10 +236,13 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
+  // Who opened the panel, read during the first render: the effect below moves focus into the panel first, so
+  // reading it in the trap's effect got the panel itself and focus fell to the page body on close (WCAG 2.4.3).
+  const openerRef = useRef(typeof document === "undefined" ? null : document.activeElement);
   useEffect(() => { if (!typing(document.activeElement)) panelRef.current?.focus(); }, [leadId]);
   // Keep Tab inside the panel while it is open, and give focus back to whatever opened it on close.
   useEffect(() => {
-    const opener = document.activeElement;
+    const opener = openerRef.current;
     const trap = (e) => {
       const el = panelRef.current;
       if (e.key !== "Tab" || !el) return;
@@ -332,9 +336,17 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
                 <div className="min-w-0 flex-1">
                   <h2 className="truncate text-lg font-bold text-strong">{lead.name || lead.email || lead.phone}</h2>
                   <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
-                    <Chip tone={SOURCE_TONE[lead.source] || "slate"}>{lead.source}</Chip>
-                    {lead.opted_out && <Chip tone="rose">Opted out</Chip>}
-                    {!lead.opted_out && lead.quality?.grade && (
+                    <Chip tone={SOURCE_TONE[lead.source] || "neutral"}>{lead.source}</Chip>
+                    {lead.opted_out && <Chip tone="danger">Opted out</Chip>}
+                    {lead.is_test && <Chip tone="neutral">{tr("Test")}</Chip>}
+                    {!isClient && (
+                      <button type="button" disabled={busy === "test"} className="font-medium text-muted underline-offset-2 hover:text-strong hover:underline"
+                        title={lead.is_test ? "Count this lead in your numbers again" : "Sent to check leads reach you: keep it, but never count it"}
+                        onClick={() => act("test", () => patch(`/api/leads/${lead.id}`, { is_test: !lead.is_test }))}>
+                        {tr(lead.is_test ? "Not a test" : "Mark as test")}
+                      </button>
+                    )}
+                    {!lead.is_test && !lead.opted_out && lead.quality?.grade && (
                       <span className={cx("font-medium", { real: "text-brand", cold: "text-muted", junk: "text-danger" }[lead.quality.grade])}>
                         {{ real: "Real", cold: "Cold", junk: "Junk" }[lead.quality.grade]}<span className="font-normal text-muted"> · {lead.quality.why}</span>
                       </span>)}
