@@ -348,7 +348,7 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
                 </div>
                 <div className="min-w-0 flex-1">
                   <h2 className="truncate text-lg font-bold text-strong">{lead.name || lead.email || lead.phone}</h2>
-                  <LeadMark q={lead.quality} className="mt-1 max-w-full" />
+                  <LeadMark q={lead.quality} className="mt-1 max-w-full [&>span:last-child]:whitespace-normal" />
                   <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
                     <Chip tone={SOURCE_TONE[lead.source] || "neutral"}>{lead.source}</Chip>
                     {lead.opted_out && <Chip tone="danger">Opted out</Chip>}

@@ -135,7 +135,7 @@ def test_overspend_pace_trims_budgets(auth_client):
 
 
 def test_hot_leads_need_twilio_and_say_so(auth_client):
-    _leads(_uid(), 2, score=85, days_ago=1, phone="+919876543210")
+    _leads(_uid(), 2, score=85, days_ago=1, phone="+919848022010")
     r = next(r for r in auth_client.get("/api/command/overview").json()["recommendations"] if r["key"].startswith("call_hot"))
     out = auth_client.post(f"/api/command/recommendations/{r['key']}/decide", json={"decision": "accepted"})
     assert out.status_code == 400 and "voice agent" in out.json()["detail"]
