@@ -107,7 +107,7 @@ function Wave() {
 function GlowCard({ children, className = "", drift }) {
   // Drift is read from --p (hero scroll progress) in CSS, so scrolling never re-renders React.
   return (
-    <div className={`fx-card absolute hidden md:block ${className}`} style={{ "--dx": drift[0], "--dy": drift[1], "--r": drift[2] }}>
+    <div className={`fx-card absolute hidden xl:block ${className}`} style={{ "--dx": drift[0], "--dy": drift[1], "--r": drift[2] }}>
       <div className="fx-in" style={{ animationDelay: "1100ms" }}>
         <div className="fx-glow rounded-2xl p-px">
           <div className="rounded-[15px] bg-[#0a1220] px-4 py-3 text-left text-white">{children}</div>
@@ -120,17 +120,19 @@ function GlowCard({ children, className = "", drift }) {
 const WORDS = ["Your", "leads,", "answered", "while", "you", "work."];
 const GRAD_FROM = 3;
 
+const spot = (most) => Math.round(Math.min(most, Math.max(130, window.innerHeight * 0.55 - 215))); // the robot gives way on a short screen
+
 export function AuroraHero({ user }) {
   const sec = useRef(null);
   useScrollProgress(sec);
   return (
     <section id="hero" ref={sec} className="fx-hero relative isolate -mt-14 overflow-hidden sm:-mt-16" style={{ "--p": 0 }}>
-      <div className="relative mx-auto flex min-h-[100svh] max-w-6xl flex-col items-center px-4 pb-10 pt-28 text-center sm:px-6 sm:pt-36">
+      <div className="relative mx-auto flex min-h-[100svh] max-w-6xl flex-col items-center px-4 pb-4 pt-[clamp(84px,14svh,144px)] text-center sm:px-6">
         <div className="fx-lift flex flex-col items-center">
           <p className="fx-in rounded-full border border-white/10 bg-white/5 px-3 py-1 font-mono text-xs uppercase tracking-[0.2em] text-cyan-200/80" style={{ animationDelay: "60ms" }}>
             Free during early access<span className="hidden sm:inline"> · 10 Indian languages</span>
           </p>
-          <h1 className="mt-6 max-w-5xl text-[clamp(40px,6.4vw,88px)] font-semibold leading-[0.95] tracking-[-0.045em] text-white">
+          <h1 className="mt-[clamp(14px,2.6svh,24px)] max-w-5xl text-[clamp(40px,min(6.4vw,11svh),88px)] font-semibold leading-[0.95] tracking-[-0.045em] text-balance text-white">
             {/* Real spaces between the words (not padding), so screen readers and copy-paste don't run them together. */}
             {WORDS.map((w, i) => (
               <Fragment key={i}>{i > 0 && " "}<span className="fx-word inline-block" style={{ animationDelay: `${160 + i * 100}ms` }}>
@@ -138,19 +140,19 @@ export function AuroraHero({ user }) {
               </span></Fragment>
             ))}
           </h1>
-          <p className="fx-in mt-6 max-w-xl text-base leading-relaxed text-white/80 sm:text-title" style={{ animationDelay: "850ms" }}>
+          <p className="fx-in mt-[clamp(14px,2.6svh,24px)] max-w-xl text-base leading-relaxed text-white/80 sm:text-title" style={{ animationDelay: "850ms" }}>
             AIMVA replies to every lead on WhatsApp within seconds, in the language they wrote in, then calls them back. Describe your business in one line and it builds your page and ads too. You close the sale.
           </p>
-          <div className="fx-in mt-8 flex flex-col gap-3 sm:flex-row" style={{ animationDelay: "1000ms" }}>
+          <div className="fx-in mt-[clamp(18px,3.2svh,32px)] flex flex-col gap-3 sm:flex-row" style={{ animationDelay: "1000ms" }}>
             <Link to={user ? "/app" : signupHref("home")} className="mk-go inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#F4A21C] px-7 text-body-lg font-semibold text-[#1d1100] shadow-[0_0_40px_-6px_rgba(244,162,28,.75)] transition-colors hover:bg-[#ffb751]">
               {user ? "Open app" : "Start free"} <ArrowRight className="size-4" />
             </Link>
             <a href="#how" className="inline-flex h-12 items-center justify-center rounded-full border border-white/15 bg-white/[.07] px-6 text-body-lg text-white/85 transition-colors hover:bg-white/10">See it work</a>
           </div>
         </div>
-        <div className="fx-mascot relative mt-4 sm:mt-6">
+        <div className="fx-mascot relative mt-auto pt-3">
           <div aria-hidden className="absolute inset-x-[-60%] bottom-[-10%] h-24 rounded-[50%] bg-cyan-300/20 blur-3xl" />
-          <MascotSpot mood="hello" size={small() ? 170 : 250} />
+          <MascotSpot mood="hello" size={spot(small() ? 170 : 250)} />
         </div>
       </div>
       <GlowCard className="left-[4%] top-[50%] w-64 lg:left-[6%]" drift={["-220px", "-260px", "-4deg"]}>
@@ -364,10 +366,10 @@ export function SignalStory({ user }) {
 /* ---------------- Finale ---------------- */
 export function AuroraFinale({ user }) {
   return (
-    <section id="finale" aria-labelledby="finale-h" className="relative">
-      <div className="mx-auto flex max-w-3xl flex-col items-center px-4 pb-20 pt-10 text-center sm:px-6 sm:pb-28">
-        <MascotSpot mood="happy" size={small() ? 170 : 220} />
-        <h2 id="finale-h" className="mt-5 text-[clamp(36px,6vw,72px)] font-semibold leading-[1] tracking-[-0.045em] text-white">Your next customer is <span className="fx-grad">already typing.</span></h2>
+    <section id="finale" aria-labelledby="finale-h" className="mk-fit relative">
+      <div className="mx-auto mk-fit-in flex max-w-3xl flex-col items-center px-4 text-center sm:px-6">
+        <MascotSpot mood="happy" size={spot(small() ? 170 : 220)} />
+        <h2 id="finale-h" className="mt-5 text-[clamp(36px,min(6vw,10svh),72px)] font-semibold leading-[1] tracking-[-0.045em] text-white">Your next customer is <span className="fx-grad inline-block">already typing.</span></h2>
         <p className="mx-auto mt-5 max-w-lg text-base text-white/65 sm:text-lg">Create a free account, describe your business in one line, and AIMVA writes your first page.</p>
         <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
           <Link to={user ? "/app" : signupHref("home")} className="mk-go inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#F4A21C] px-7 text-body-lg font-semibold text-[#1d1100] shadow-[0_0_40px_-6px_rgba(244,162,28,.75)] transition-colors hover:bg-[#ffb751]">
@@ -413,17 +415,17 @@ function HubTool({ t, side }) {
 
 export function FeatureHub() {
   return (
-    <section id="features" className="scroll-mt-20">
-      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:py-20">
+    <section id="features" className="mk-fit">
+      <div className="mx-auto mk-fit-in max-w-6xl px-4 sm:px-6">
         <div className="mx-auto max-w-2xl text-center">
           <p className="font-mono text-xs uppercase tracking-[0.2em] text-cyan-300/80">What's inside</p>
-          <h2 className="mt-3 text-[clamp(32px,4.6vw,56px)] font-semibold leading-[1.02] tracking-[-0.04em] text-white">Six tools. <span className="fx-grad">One lead list.</span></h2>
+          <h2 className="mt-3 text-[clamp(32px,min(4.6vw,7.4svh),56px)] font-semibold leading-[1.02] tracking-[-0.04em] text-white">Six tools. <span className="fx-grad">One lead list.</span></h2>
           <p className="mt-4 text-base leading-relaxed text-white/60 sm:text-title">Whether a lead came from an ad, your page, WhatsApp or a call, it is one person with one history.</p>
         </div>
-        <div className="relative mt-10 grid items-center gap-2 md:mt-14 md:grid-cols-[1fr_minmax(280px,340px)_1fr] md:gap-0">
+        <div className="mk-gap relative grid items-center gap-2 md:grid-cols-[1fr_minmax(280px,340px)_1fr] md:gap-0">
           {/* Phones: the single wire the tools hang from. */}
           <span aria-hidden className="fx-spine absolute bottom-0 left-[18px] top-[300px] w-px md:hidden" />
-          <ul className="order-2 grid gap-1 md:order-1 md:gap-6">{HUB_LEFT.map((t) => <HubTool key={t.name} t={t} side="left" />)}</ul>
+          <ul className="order-2 grid gap-1 md:order-1 md:gap-[clamp(4px,2.6svh,24px)]">{HUB_LEFT.map((t) => <HubTool key={t.name} t={t} side="left" />)}</ul>
           <div className="order-1 mb-6 md:order-2 md:mb-0">
             {/* The mascot dissolves into particles that settle into this card (owner 2026-11-30, the one landing effect). */}
             <MascotDissolve>
@@ -452,9 +454,9 @@ export function FeatureHub() {
             </div>
             </MascotDissolve>
           </div>
-          <ul className="order-3 grid gap-1 md:gap-6">{HUB_RIGHT.map((t) => <HubTool key={t.name} t={t} side="right" />)}</ul>
+          <ul className="order-3 grid gap-1 md:gap-[clamp(4px,2.6svh,24px)]">{HUB_RIGHT.map((t) => <HubTool key={t.name} t={t} side="right" />)}</ul>
         </div>
-        <div className="mt-8 text-center md:mt-12">
+        <div className="mk-gap text-center">
           <Link to="/tour" className="mk-go inline-flex items-center gap-1.5 text-body-lg font-semibold text-[#F4B44A] hover:underline">Walk through it in the product tour <ArrowRight className="size-4" /></Link>
         </div>
       </div>

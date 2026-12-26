@@ -29,7 +29,7 @@ def default_media(industry: str = "", business: str = "", page_type: str = "", a
     s = trade if (STOCK / f"{trade}-hero.webp").is_file() else stock_set(industry, business, page_type)
     if s == "general":  # "Laxmi & Sons" says nothing: what they sell does
         s = preset_for(about)
-    if s == "realestate" or not (STOCK / f"{s}-hero.webp").is_file():  # none beats a stranger's shop, or a home the owner doesn't sell
+    if not (STOCK / f"{s}-hero.webp").is_file():  # none beats a stranger's shop
         return {"hero": "", "gallery": [], "logo": ""}
     names = _fitting(s, f"{industry} {business} {about}")
     if not names:
@@ -40,6 +40,11 @@ def default_media(industry: str = "", business: str = "", page_type: str = "", a
 def _fitting(s: str, words: str) -> list:
     """The set's photos that show what this business does. A sofa shop with a washing machine on its page looks careless,
     so none is better than a wrong one: the page and posts then use drawings and colour."""
+    if s == "realestate":  # architect's models we rendered (scripts/render), as a sample photo would pass for a home on sale
+        sold = [n for n, pat in (("m4", r"flat|bhk|apartment|tower"), ("m2", r"villa|house|duplex|bungalow"), ("m3", r"plot|land\b|layout|acre")) if re.search(pat, words, re.I)]
+        return ["m1", "m2", "m3", "m4"] if len(sold) != 1 else sold + (["m1"] if sold == ["m4"] else [])
+    if s == "shop" and not re.search(r"kirana|grocer|provision|general store|super ?market|rice|dal\b|daily needs", words, re.I):
+        return []  # they show rice, dal, oil and soap
     if s == "repairs":  # an air conditioner, and a toolbox by a washing machine
         return ["hero", "g1"] if _COOLING.search(words) else ["g1"] if re.search(r"washing machine|plumb|pipe|leak|electric|wiring", words, re.I) else []
     if s == "clinic" and not re.search(r"dent|teeth|tooth|smile|orthodon", words, re.I):

@@ -159,12 +159,12 @@ export function MarketingLayout({ from, children, dark = true }) {
 }
 
 /** Section heading: small terracotta label, big serif line, optional sub. */
-export function Heading({ label, title, sub, center = false, as: H = "h2" }) {
+export function Heading({ label, title, sub, center = false, wide = false, as: H = "h2" }) {
   return (
-    <div className={cx("max-w-2xl", center && "mx-auto text-center")}>
+    <div className={cx(wide ? "max-w-4xl lg:max-w-none" : "max-w-2xl", center && "mx-auto text-center")}>
       {label && <p className="text-sm font-semibold text-warm">{label}</p>}
-      <H className="serif-moment mt-2 text-h1 leading-[1.1] text-strong sm:text-[44px]">{title}</H>
-      {sub && <p className="mt-3 text-base leading-relaxed text-muted sm:mt-4 sm:text-lg">{sub}</p>}
+      <H className="serif-moment mt-2 text-balance text-h1 leading-[1.1] text-strong sm:text-[44px]">{title}</H>
+      {sub && <p className="mt-3 text-pretty text-base leading-relaxed text-muted sm:mt-4 sm:text-lg">{sub}</p>}
     </div>
   );
 }

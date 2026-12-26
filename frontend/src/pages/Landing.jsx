@@ -11,7 +11,6 @@ import { LanguageStrip } from "../components/marketing/SkyHero";
 import { AuroraBackdrop, AuroraFinale, AuroraHero, FeatureHub, SignalStory } from "../components/marketing/Futuristic";
 import ReplyScene from "../components/marketing/ReplyScene";
 import SampleGallery from "../components/marketing/SampleGallery";
-import { sampleImg } from "../components/marketing/samples";
 
 
 const FAQ = [
@@ -36,7 +35,7 @@ function Scene({ children }) {
 
 function Faq() {
   return (
-    <div className="mt-10 divide-y divide-line border-y border-line">
+    <div className="mk-gap divide-y divide-line border-y border-line">
       {FAQ.map(([q, a]) => (
         <details key={q} className="mk-faq group py-1">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 text-title font-medium text-strong [&::-webkit-details-marker]:hidden">
@@ -64,10 +63,10 @@ export default function Landing() {
         <SignalStory user={user} />
 
         {/* The reply: the lead's language in, the same language out */}
-        <section id="reply" className="scroll-mt-20">
+        <section id="reply" className="mk-fit">
           <Scene>
-          <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:py-20">
-            <Heading label="While you're busy" title="A WhatsApp hello in their language, within seconds."
+          <div className="mx-auto mk-fit-in max-w-6xl px-4 sm:px-6">
+            <Heading wide label="While you're busy" title="A WhatsApp hello in their language, within seconds."
               sub="Whatever Indian language a lead writes in, or a mix of it with English, the hello goes back in the same one. Then your AI assistant calls them back." />
             <ReplyScene />
           </div>
@@ -78,26 +77,26 @@ export default function Landing() {
         <FeatureHub />
 
         {/* Made with AIMVA: the sample pages, pictures included, on a rail */}
-        <section id="samples" className="scroll-mt-20">
+        <section id="samples" className="mk-fit">
           <Scene>
-          <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:py-20">
-            <Heading label="Made with AIMVA" title="Pages and pictures it made from a short brief."
-              sub="Pages AIMVA built from one short brief each, every one with a design made for its trade, shown on a laptop, tablet and phone. Open one to see the whole page." />
-            <SampleGallery />
+          <div className="mx-auto mk-fit-in max-w-6xl px-4 sm:px-6">
+            <Heading wide label="Made with AIMVA" title="Pages and pictures it made from a short brief."
+              sub="Six trades, six designs, on AIMVA's photos or your own. Open one to see the whole page." />
           </div>
+          <SampleGallery />
           </Scene>
         </section>
 
         {/* Who it's for: a teaser, the detail lives on /use-cases */}
-        <section id="who">
+        <section id="who" className="mk-fit">
           <Scene>
-          <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:py-20">
-            <Heading label="Who it's for" title="Built for people who'd rather be doing the work." />
-            <ul className="mt-8 grid gap-4 sm:mt-12 sm:gap-6 md:grid-cols-2">
+          <div className="mx-auto mk-fit-in max-w-6xl px-4 sm:px-6">
+            <Heading wide label="Who it's for" title="Built for people who'd rather be doing the work." />
+            <ul className="mk-gap grid gap-4 sm:gap-6 md:grid-cols-2">
               {USE_CASES.map((u, i) => (
                 <li key={u.slug}>
-                  <Link to={`/use-cases/${u.slug}`} className="mk-who group relative flex h-full min-h-[360px] flex-col justify-end overflow-hidden rounded-2xl p-6 sm:min-h-[420px] sm:p-8">
-                    <img src={sampleImg(["dental", "coaching"][i % 2], "wide")} alt="" loading="lazy" decoding="async" className="mk-who-pic" />
+                  <Link to={`/use-cases/${u.slug}`} className="mk-who group relative flex h-full min-h-[clamp(270px,42svh,360px)] flex-col justify-end overflow-hidden rounded-2xl p-6 md:min-h-[clamp(300px,100svh-330px,500px)] sm:p-8">
+                    <img src={`/samples/who-${["salon", "tutor"][i % 2]}.webp`} alt="" loading="lazy" decoding="async" className="mk-who-pic" />
                     <span className="relative">
                       <span className="block text-title font-semibold text-strong">{u.short}</span>
                       <span className="mt-2 block text-body-lg leading-relaxed text-white/75">{u.lede}</span>
@@ -112,9 +111,9 @@ export default function Landing() {
         </section>
 
         {/* Questions */}
-        <section id="faq" className="scroll-mt-20">
+        <section id="faq" className="mk-fit">
           <Scene>
-          <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6 sm:py-16 lg:py-20">
+          <div className="mx-auto mk-fit-in max-w-3xl px-4 sm:px-6">
             <div className="flex items-end justify-between gap-6">
               <Heading label="Questions" title="Good to know." />
             </div>
