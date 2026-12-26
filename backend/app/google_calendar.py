@@ -16,7 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .config import settings
-from .models import Booking, Integration, User, utcnow
+from .models import Booking, Integration, Lead, User, utcnow
 
 log = logging.getLogger("aimva.gcal")
 
@@ -94,7 +94,10 @@ def body(db: Session, b: Booking, ws: User) -> dict:
     from . import booking as B
     what = "Call back" if b.kind == "callback" else B.label_for(ws, B.get_settings(db, b.user_id)).capitalize()
     who = b.name or "a lead"
-    lines = [x for x in (f"Phone: {b.phone}" if b.phone else "", b.note) if x]
+    lead = db.get(Lead, b.lead_id) if b.lead_id else None
+    asked = " ".join((lead.message or "").split("\nCame from: ")[0].split())[:400] if lead else ""
+    lines = [x for x in (f"Phone: {b.phone}" if b.phone else "", f"They asked: {asked}" if asked else "", b.note,
+                         f"Open in AIMVA: {settings.frontend_url}/app/leads?lead={lead.id}" if lead else "") if x]
     return {"id": event_id(b), "summary": f"{what}: {who}", "description": "\n".join(lines),
             "start": {"dateTime": b.starts_at.isoformat() + "Z", "timeZone": _tz()},
             "end": {"dateTime": b.ends_at.isoformat() + "Z", "timeZone": _tz()},

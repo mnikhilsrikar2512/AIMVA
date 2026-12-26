@@ -54,10 +54,12 @@ leads and bookings land in **their** Drive and Calendar, never in an AIMVA accou
 
 ## What owners see
 
-- **Sheets.** Owners find *Connect Google Sheets* in Settings → Accounts, and AIMVA offers it once on the Leads page after the first lead.
+- **Sheets.** Owners find *Leads in Google Sheets* in Settings → Accounts, and AIMVA offers it once on the Leads page after the first lead.
   AIMVA then makes one spreadsheet per project, called "<business> · Leads", with these tabs: All leads, Ads, Website, WhatsApp, Missed calls and Bookings.
-  The sheet updates within about a minute of any change, and status changes update the same row. Anything the owner
+  The sheet updates within about a minute of any change, and status changes update the same row. The Status column also
+  carries the lead's colour from the Leads page ("New · Ready"), with the cell tinted to match. Fakes keep their row, marked "Fake". Anything the owner
   types in column K or further right is left alone. If the owner deletes the sheet, a new one is made on the next update.
 - **Calendar.** AIMVA makes a "<business> · Bookings" calendar in the owner's Google Calendar. Bookings appear there,
-  move when they're moved and disappear when they're cancelled. AIMVA can't see the owner's other calendars.
+  move when they're moved and disappear when they're cancelled. Each one says what the person asked for and links to the lead.
+  The Calendar page offers the connection too. AIMVA can't see the owner's other calendars.
 - **Projects.** Each project connects its own Google account, so two businesses can use two different Google accounts.
