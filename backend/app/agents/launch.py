@@ -193,6 +193,12 @@ def _headline(facts: dict, product: str = "") -> str:
     return clip(product or short_name(offer or business).rstrip("…"), 40)
 
 
+def _learned_audience(user: User) -> dict:
+    """Ages, gender and interests this owner's own past Meta ads proved (app/ad_history.py), or {}."""
+    from ..ad_history import audience
+    return audience(user)
+
+
 def _ad_copy(db: Session, user: User, facts: dict, playbook: str, product: str = "", ask: str = "") -> dict:
     """The ad for these facts. `ask`: the owner's own sentence, so its tone, audience and language reach the writer."""
     from ..routers.providers import writer
@@ -364,9 +370,11 @@ def run(db: Session, job_row: AgentJob) -> None:
         prof = (user.onboarding_answers or {}).get("profile") or {}
         area = (facts.get("location_line") or prof.get("area") or prof.get("city") or "").strip()  # same place a typed ad uses
         for platform in body.platforms:
-            c = Campaign(user_id=user.id, platform=platform, targeting=({"locations": area, "radius_km": 10, "age_min": 18, "age_max": 65} if area else {}), name=f"{name} · {platform.title() if platform != 'linkedin' else 'LinkedIn'}"[:200],
+            c = Campaign(user_id=user.id, platform=platform, name=f"{name} · {platform.title() if platform != 'linkedin' else 'LinkedIn'}"[:200],
                          daily_budget=round(body.monthly_budget / 30 / len(body.platforms), 2) if body.monthly_budget else 500.0,  # same start as a typed ad; still a draft
-                         creative={**copy, "image_url": image}, lead_form={"fields": ["full_name", "phone_number"]}, product_id=product.id)
+                         creative={**copy, "image_url": image}, lead_form={"fields": ["full_name", "phone_number"]}, product_id=product.id,
+                         targeting={**({"locations": area, "radius_km": 10, "age_min": 18, "age_max": 65} if area else {}),
+                                    **(_learned_audience(user) if platform == "meta" else {})})
             db.add(c)
             db.flush()
             c.creative = {**c.creative, "link": f"{url}?aimva_c={c.id}"}
