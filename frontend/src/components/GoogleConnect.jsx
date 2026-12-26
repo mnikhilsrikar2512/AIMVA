@@ -47,7 +47,7 @@ export async function pickSheet() {
   });
 }
 
-function Row({ icon: Icon, title, text, warn, children }) {
+export function Row({ icon: Icon, title, text, warn, children }) {
   return (
     <div className="flex items-center justify-between gap-4 py-4">
       <div className="flex min-w-0 items-start gap-3">

@@ -87,7 +87,7 @@ def create_lead(db: Session, user_id: int, bg: Optional[BackgroundTasks] = None,
     from .. import consent as C
     if is_new:
         C.on_new_lead(db, lead, source, consent)
-    elif consent and consent.get("notice"):  # they filled a form again: this submission is a fresh agreement
+    elif consent and consent.get("notice") and consent.get("contact", True):  # they filled a form again: this submission is a fresh agreement
         C.on_new_lead(db, lead, source, consent)
     if is_new:
         add_event(db, lead, "created", f"Lead created from {SOURCE_LABEL.get(source, source)}", source=source)

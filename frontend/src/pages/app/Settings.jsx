@@ -19,6 +19,7 @@ import { UsageMeters } from "../../components/Usage";
 import { refreshUsage } from "../../lib/usage";
 import { AgentSwitch } from "../../components/Agents";
 import { connectWhatsAppOneTap, prepareWhatsAppOneTap } from "../../lib/whatsappOneTap";
+import WebsiteForm from "../../components/WebsiteForm";
 import { GoogleCards, useGoogleReturn } from "../../components/GoogleConnect";
 import { currentDevice, needsInstall, pushSupported, turnOffPhoneAlerts, turnOnPhoneAlerts } from "../../lib/push";
 
@@ -281,6 +282,10 @@ function Integrations({ dev }) {
             );
           })}
         </div>
+      </section>
+      <section id="website-form">
+        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">Your website</h2>
+        <div className="card px-5 sm:px-6"><WebsiteForm /></div>
       </section>
       {google && (
         <section id="google">
