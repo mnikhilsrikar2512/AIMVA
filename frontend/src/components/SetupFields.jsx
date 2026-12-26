@@ -6,7 +6,7 @@ import { Button, cx } from "./ui";
 export function Pill({ on, children, onClick, disabled }) {
   return (
     <button type="button" aria-pressed={on} onClick={onClick} disabled={disabled}
-      className={cx("inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-sm transition-colors disabled:opacity-40",
+      className={cx("inline-flex h-10 items-center justify-center gap-1.5 sm:h-9 rounded-full px-4 text-sm transition-colors disabled:opacity-40",
         on ? "bg-accent-soft font-medium text-brand ring-1 ring-brand" : "bg-surface text-ink ring-1 ring-field hover:ring-strong/30")}>
       {on && <Check className="size-3.5" strokeWidth={2.5} />}{children}
     </button>
@@ -22,7 +22,7 @@ export function Services({ value, choices, onChange, draft, t }) {
   const has = (s) => value.some((v) => v.toLowerCase() === s.toLowerCase());
   const add = () => { const s = capFirst(more.trim()); if (s && !has(s)) onChange([...value, s].slice(0, 8)); setMore(""); };
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <div className="flex flex-wrap gap-2" role="group" aria-label={t.services}>
         {[...choices, ...value.filter((v) => !choices.some((c) => c.toLowerCase() === v.toLowerCase()))].map((s) => (
           <Pill key={s} on={has(s)} disabled={!has(s) && value.length >= 8} onClick={() => onChange(has(s) ? value.filter((v) => v.toLowerCase() !== s.toLowerCase()) : [...value, s])}>{s}</Pill>
