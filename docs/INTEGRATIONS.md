@@ -87,6 +87,16 @@ each version for about a year).
    - Subscribe to `messages`
 4. Inbound messages create leads automatically, and AIMVA answers each one in the lead's language about `WA_REPLY_WAIT_S` seconds later (default 5, so a few messages typed in a row get one reply). It stays quiet for 12 hours after someone from the business writes in the chat, and for 24 hours after the lead asks for a person (the owner gets an email and push alert). It sends at most 8 auto-replies a day to one person. Without an AI writer, only the first message of a chat gets a ready-made reply, and later ones are drafted on the lead. Owners can turn it off with the Lead Concierge setting `config.auto_reply = false`. See `backend/app/auto_reply.py`.
 
+## A form on the owner's own website
+
+For a website AIMVA didn't make. No keys to set up; `PUBLIC_URL` must be reachable from the internet. Code: `backend/app/web_form.py`.
+
+1. The owner presses **Connect** on *Form on your own website* (Leads or Settings) and pastes one line on their site.
+2. Each form entry with a phone number or email is copied to AIMVA and becomes a lead. The site's form works as before.
+3. Forms with a password or card field are skipped, and private fields (OTP, Aadhaar, PAN, bank) are left out, in the visitor's browser.
+4. Automatic messages go out only when the visitor ticked a box agreeing to be contacted. Otherwise the message waits as a draft.
+5. It can't read forms embedded from another service (Google Forms, Typeform), or sites that block outside scripts.
+
 ## Meta lead forms (leads from Meta ads)
 
 1. In the same Meta app, go to **Webhooks → Page**, set the callback URL to `{PUBLIC_URL}/api/public/meta/webhook` with the same verify token, and subscribe to `leadgen`. The app needs the `leads_retrieval` and `pages_manage_metadata` permissions, and each Facebook page has to be subscribed to the app.

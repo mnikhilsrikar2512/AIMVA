@@ -83,6 +83,8 @@ from .routers.bookings import router as bookings_router  # noqa: E402
 app.include_router(bookings_router)
 from .site_talk import router as talk_router  # noqa: E402
 app.include_router(talk_router)
+from .web_form import router as web_form_router  # noqa: E402
+app.include_router(web_form_router)
 
 
 @app.on_event("startup")

@@ -64,10 +64,10 @@ def record(db: Session, lead: Lead, purpose: str, granted: bool, source: str, no
 
 def on_new_lead(db: Session, lead: Lead, source: str, consent: Optional[dict] = None) -> None:
     """Called once when a lead first arrives. `consent` lets the caller say what was actually shown and agreed:
-    {"notice": ..., "ref": ..., "ip": ..., "user_agent": ..., "call": bool, "call_notice": ...}."""
+    {"notice": ..., "ref": ..., "ip": ..., "user_agent": ..., "call": bool, "call_notice": ...}. "contact": False when the form never asked."""
     c = consent or {}
     base = dict(source=source, ref=c.get("ref", ""), ip=c.get("ip", ""), user_agent=c.get("user_agent", ""))
-    record(db, lead, "contact", True, notice=c.get("notice", ""), **base)
+    record(db, lead, "contact", c.get("contact", True), notice=c.get("notice", ""), **base)
     if c.get("call"):
         record(db, lead, "call", True, notice=c.get("call_notice") or CALL_CHECKBOX, **base)
 
@@ -93,6 +93,13 @@ def restore(db: Session, lead: Lead, source: str) -> None:
 def history(db: Session, lead: Lead) -> list:
     rows = db.scalars(select(LeadConsent).where(LeadConsent.lead_id == lead.id).order_by(LeadConsent.id))
     return [out(r) for r in rows]
+
+
+def may_message(db: Session, lead: Lead) -> bool:
+    """May AIMVA message this lead by itself? No only when they came through a form that never asked them (web_form.py)."""
+    row = db.scalar(select(LeadConsent).where(LeadConsent.lead_id == lead.id, LeadConsent.purpose.in_(("contact", "all")))
+                    .order_by(LeadConsent.id.desc()).limit(1))
+    return row is None or row.granted
 
 
 def can_call(db: Session, lead: Lead) -> bool:

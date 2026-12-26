@@ -16,6 +16,7 @@ import { useLeadEvents } from "../../lib/live";
 import { useAuth, useIsClient } from "../../lib/auth";
 import { StoryLine } from "../../components/Story";
 import { adPlatformOn } from "../../lib/modules";
+import WebsiteForm from "../../components/WebsiteForm";
 import { GoogleCards, SheetsNudge, useGoogleReturn } from "../../components/GoogleConnect";
 
 // The source filter in plain words. Ad platforms switched off for this install ("Coming soon") aren't offered.
@@ -103,6 +104,7 @@ function SyncPanel({ integrations, reload, integError }) {
   if (integError) return <LoadErrorBar what="your connections" onRetry={reload} />;
   return (
     <div className="space-y-3">
+      <div className="rounded-2xl bg-surface-2/60 px-4"><WebsiteForm /></div>
       {google && <div className="rounded-2xl bg-surface-2/60 px-4"><GoogleCards google={google} reload={reload} back="/app/leads" /></div>}
       <Target integ={ms} icon={Cloud} title="Microsoft OneDrive" target="onedrive">
         <p className="text-xs text-muted">Writes <code className="text-ink">/AIMVA/leads.csv</code> in your OneDrive.</p>

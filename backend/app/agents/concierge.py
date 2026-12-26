@@ -77,6 +77,12 @@ def _deliver(db: Session, user: User, lead: Lead, step: str) -> tuple:
     text = message(db, user, lead, step)
     label = {"welcome": "Welcome message", "day2": "Day-2 follow-up", "day7": "Day-7 follow-up"}[step]
     integ = get_integration(db, user.id, "whatsapp")
+    from .. import consent
+    if not lead_reply.window_open(db, user.id, lead.phone) and not consent.may_message(db, lead):
+        add_event(db, lead, "note", f"{label} ready to send", text + "\n\nNot sent by itself: the form on your website didn't "
+                  "ask them if you may message them.", agent="concierge", draft=True)
+        db.commit()
+        return "drafted", "Their form didn't ask about messages"
     if integ:
         tpl = None
         if not lead_reply.window_open(db, user.id, lead.phone):
