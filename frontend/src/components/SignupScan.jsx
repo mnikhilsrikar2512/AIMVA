@@ -69,16 +69,16 @@ export function HaveList({ have, setHave, link, setLink, socials, setSocials, fi
   const flag = (k) => ({ "aria-invalid": missing === k || undefined, "aria-describedby": missing === k ? `need-${k}` : undefined });
   return (
     <div>
-      <p className="-mt-4 mb-6 text-body-lg text-muted">{t.haveHint}</p>
-      <ul className="space-y-3">
+      <p className="-mt-3 mb-4 text-sm text-muted">{t.haveHint}</p>
+      <ul className="space-y-2">
         {HAVES.map(([k, Icon]) => (
-          <li key={k} className={cx("rounded-2xl bg-surface p-4 transition-shadow", have[k] ? "ring-2 ring-brand" : "ring-1 ring-line-strong")}>
-            <div className="flex items-center justify-between gap-3">
-              <span className="flex min-w-0 items-center gap-3 text-body-lg font-medium text-strong"><span aria-hidden className={cx("grid size-10 shrink-0 place-items-center rounded-xl transition-colors", have[k] ? "bg-accent-soft text-brand" : "bg-surface-2 text-muted")}><Icon className="size-5" /></span>{t.haves[k]}</span>
+          <li key={k} className={cx("rounded-xl bg-surface p-3 transition-shadow", have[k] ? "ring-2 ring-brand" : "ring-1 ring-line-strong")}>
+            <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
+              <span className="flex grow basis-40 items-center gap-3 text-body-lg font-medium text-strong"><span aria-hidden className={cx("grid size-9 shrink-0 place-items-center rounded-lg transition-colors", have[k] ? "bg-accent-soft text-brand" : "bg-surface-2 text-muted")}><Icon className="size-5" /></span>{t.haves[k]}</span>
               <YesNo value={have[k]} onChange={(v) => setHave(k, v)} t={t} label={t.haves[k]} />
             </div>
             {have[k] && (
-              <div className="mt-4 space-y-3" style={FADE}>
+              <div className="mt-3 space-y-2" style={FADE}>
                 {k === "website" && <input className="input" value={link} onChange={(e) => setLink(e.target.value)} maxLength={500} autoFocus={!link} placeholder="yourwebsite.com" aria-label={t.haves.website} inputMode="url" autoCapitalize="none" {...flag(k)} />}
                 {k === "social" && (
                   <>
@@ -117,7 +117,7 @@ const Line = ({ w }) => <span className="block h-2 rounded-full bg-line-strong" 
 const TINT = { done: "text-success", failed: "text-danger", reading: "text-brand", wait: "text-muted", saved: "text-muted" };
 
 /** One thing they gave, as a part of the one box. The scan line crosses only the part being read, so it travels down the box. */
-function Part({ kind, name, state, got, onAgain, t }) {
+function Part({ kind, name, state, got, onAgain, brief, t }) {
   const site = kind === "website";
   const Icon = site ? Globe : kind === "brochure" ? FileText : SOCIAL_ICON[kind] || Share2;
   // Its facts are listed once, in the form below, where they can be put right.
@@ -127,9 +127,9 @@ function Part({ kind, name, state, got, onAgain, t }) {
   const picture = got?.cover || got?.logo;
   return (
     <li className={cx("relative overflow-hidden", state === "wait" && "opacity-60")} aria-busy={state === "reading"}>
-      <div className="flex items-center gap-3 px-4 py-3">
-        {!site && picture ? <img src={picture} alt="" className={cx("size-12 shrink-0 object-cover ring-1 ring-line", kind === "brochure" ? "rounded-lg" : "rounded-full")} style={FADE} />
-          : <span className={cx("grid shrink-0 place-items-center text-muted", site ? "size-5" : "size-12 rounded-full bg-surface-2")}><Icon className="size-5" aria-hidden /></span>}
+      <div className="flex items-center gap-3 px-4 py-2.5">
+        {!site && picture ? <img src={picture} alt="" className={cx("size-10 shrink-0 object-cover ring-1 ring-line", kind === "brochure" ? "rounded-lg" : "rounded-full")} style={FADE} />
+          : <span className={cx("grid shrink-0 place-items-center text-muted", site ? "size-5" : "size-10 rounded-full bg-surface-2")}><Icon className="size-5" aria-hidden /></span>}
         <span className="min-w-0 flex-1 text-sm">
           <span className="block truncate font-medium text-strong">{name}</span>
           {words ? <span className="block text-ink" style={FADE}>{words}</span> : !site && state !== "done" && <span aria-hidden className="mt-1.5 block"><Line w="55%" /></span>}
@@ -140,14 +140,14 @@ function Part({ kind, name, state, got, onAgain, t }) {
         </span>
       </div>
       {site && (picture || state === "wait" || state === "reading") && (
-        <div className="h-44 overflow-hidden sm:h-56 border-t border-line">
+        <div className={cx("overflow-hidden border-t border-line transition-[height] duration-500", brief ? "h-24" : "h-44")}>
           {got?.cover ? <img src={got.cover} alt="" className="h-full w-full object-cover object-[50%_25%]" style={FADE} />
             : got?.logo ? <span className="grid h-full place-items-center p-6" style={FADE}><img src={got.logo} alt="" className="max-h-24 max-w-[70%] object-contain" /></span>
             : <span aria-hidden className="block space-y-3 p-5"><Line w="45%" /><span className="block h-14 rounded-lg bg-surface-2" /><Line w="90%" /><Line w="75%" /><Line w="60%" /></span>}
         </div>
       )}
       {site && state === "done" && (links.length > 0 || got.colors.length > 0 || got.gaps.length > 0) && (
-        <div className="space-y-3 border-t border-line px-4 py-3 text-sm">
+        <div className="space-y-2 border-t border-line px-4 py-3 text-sm">
           {links.length > 0 && (
             <dl className="space-y-1.5">
               {links.map(([k, v]) => <div key={k} className="flex gap-3"><dt className="w-24 shrink-0 text-muted">{k}</dt><dd className="min-w-0 break-words text-ink">{v}</dd></div>)}
@@ -177,7 +177,7 @@ export function ScanBox({ scan, link, socials, files, t }) {
   const stateOf = (k, r = scan.results[k]) => (scan.now === k ? "reading" : !r ? "wait" : r.error ? "failed" : r.read === false ? "saved" : "done");
   return (
     <ul className="divide-y divide-line overflow-hidden rounded-2xl bg-surface ring-1 ring-line">
-      {parts.map(([k, name]) => <Part key={k} kind={k} name={name} state={stateOf(k)} got={scan.now === k ? null : scan.results[k]} onAgain={() => scan.again(k)} t={t} />)}
+      {parts.map(([k, name]) => <Part key={k} brief={!scan.running} kind={k} name={name} state={stateOf(k)} got={scan.now === k ? null : scan.results[k]} onAgain={() => scan.again(k)} t={t} />)}
     </ul>
   );
 }
@@ -187,10 +187,10 @@ export function Found({ facts, found, onChange, draft, t }) {
   const max = { business: 120, offer: 200, location_line: 200, phone: 20, price_from: 40 };
   return (
     <section aria-label={t.scanDone}>
-      <p className="mb-3 text-sm text-muted">{t.found.hint}</p>
+      <p className="mb-2 text-sm text-muted">{t.found.hint}</p>
       <div className="divide-y divide-line overflow-hidden rounded-2xl bg-surface ring-1 ring-line-strong" style={{ animation: "rise 300ms ease-out" }}>
         {["business", "services", "offer", "location_line", "phone", "price_from"].filter((k) => found[k]?.length).map((k) => (
-          <div key={k} className={cx("grid gap-x-3 px-4 sm:grid-cols-[7rem_1fr] sm:items-center", k === "services" ? "gap-y-2 py-4" : "py-2")}>
+          <div key={k} className={cx("grid gap-x-3 px-4 sm:grid-cols-[7rem_1fr] sm:items-center", k === "services" ? "gap-y-1.5 py-3" : "py-1")}>
             <span className="text-sm text-muted">{t.found[k]}</span>
             {k === "services" ? <Services value={facts.services || []} choices={found.services} onChange={(v) => onChange(k, v)} draft={draft} t={t} />
               : (

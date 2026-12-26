@@ -559,7 +559,7 @@ function StartFlow() {
   const beside = asking && !only;
 
   return (
-    <div className={cx("min-h-dvh bg-bg", beside && "lg:grid lg:grid-cols-[minmax(0,1fr)_26rem]")}>
+    <div className={cx("min-h-dvh bg-bg", beside && "lg:grid lg:grid-cols-[minmax(0,1fr)_23rem]")}>
       <div className="min-w-0">
       <header className="flex min-h-14 flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-2 sm:px-8">
         <Logo to="/app" />
@@ -575,12 +575,12 @@ function StartFlow() {
           </span>
         )}
       </header>
-      <main className={cx("mx-auto px-4 sm:px-8", revealing ? "max-w-5xl pt-[10vh]" : "max-w-3xl pt-4", "pb-16")}>
-        {asking && parts.length > 1 && <div className="mb-10 sm:mb-[8vh]"><Parts parts={parts} current={part} step={inPart} marks={marks} t={t} /></div>}
+      <main className={cx("mx-auto px-4 sm:px-8", revealing ? "max-w-5xl pt-8" : "max-w-2xl pt-2", "pb-10")}>
+        {asking && parts.length > 1 && <div className="mb-8 sm:mb-12"><Parts parts={parts} current={part} step={inPart} marks={marks} t={t} /></div>}
         {at === "idea" && trades && (
           <div>
             <h1 className="serif-moment text-h1 leading-tight text-strong sm:text-display">{t.trade}</h1>
-            <div className="mt-8 flex flex-wrap gap-2" role="group" aria-label={t.trade}>
+            <div className="mt-5 flex flex-wrap gap-2" role="group" aria-label={t.trade}>
               {trades.map((x) => <Pill key={x} disabled={busy} onClick={() => submit(null, x)}>{t.trades?.[x] || x}</Pill>)}
             </div>
             {busy && <p className="mt-4 text-sm text-muted" role="status">{t.settingUp}</p>}
@@ -591,8 +591,8 @@ function StartFlow() {
         {at === "idea" && !trades && (
           <form onSubmit={submit}>
             <h1 className="serif-moment text-h1 leading-tight text-strong sm:text-display">{t.idea}</h1>
-            <div className="mt-8 rounded-[10px] bg-surface ring-1 ring-field focus-within:ring-2 focus-within:ring-brand">
-              <textarea ref={field} className="block min-h-[120px] w-full resize-none rounded-t-[10px] bg-transparent px-4 py-3.5 text-base text-strong placeholder:text-muted focus:outline-none"
+            <div className="mt-5 rounded-[10px] bg-surface ring-1 ring-field focus-within:ring-2 focus-within:ring-brand">
+              <textarea ref={field} className="block min-h-[96px] w-full resize-none rounded-t-[10px] bg-transparent px-4 py-3.5 text-base text-strong placeholder:text-muted focus:outline-none"
                 value={idea} onChange={(e) => setIdea(e.target.value)} maxLength={1000} autoFocus disabled={busy} aria-label="Your idea"
                 onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) submit(e); }}
                 placeholder={t.ideaPlaceholder} />
@@ -612,7 +612,7 @@ function StartFlow() {
             ) : (
               <p className="mt-3 text-sm text-muted">{t.ideaHint}</p>
             )}
-            <div className="mt-10 flex items-center gap-3">
+            <div className="mt-6 flex items-center gap-3">
               {steps.indexOf(at) > 0 && <button type="button" className="btn-subtle" onClick={back}><ArrowLeft className="size-4" /> {t.back}</button>}
               {!isNew && <button type="button" className="btn-subtle ml-auto" onClick={skipPart} disabled={busy}>{t.skipPart}</button>}
             </div>
@@ -622,9 +622,9 @@ function StartFlow() {
         {at !== "idea" && at !== "end" && (
           <div key={at} style={{ animation: "rise 300ms ease-out" }}>
             <h1 className="serif-moment text-h1 leading-tight text-strong sm:text-display">{title}</h1>
-            <div className="mt-8">
+            <div className="mt-5">
               {at === "lang" && (
-                <div className="space-y-6">
+                <div className="space-y-4">
                   <input className="input max-w-md" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} autoFocus autoComplete="name" aria-label={t.youTitle} />
                   <div>
                     <span className="label">{t.readIn}</span>
@@ -638,7 +638,7 @@ function StartFlow() {
               {at === "have" && <HaveList have={have} setHave={(k, v) => { setMissing(""); setHave((h) => ({ ...h, [k]: v })); }} link={link} setLink={setLink} socials={socials} setSocials={(f) => { setMissing(""); setSocials(f); }}
                 files={files} addFiles={addBrochures} removeFile={(id) => setFiles((x) => x.filter((f) => f.id !== id))} reading={reading} missing={missing} t={t} />}
               {at === "scan" && (
-                <div className="space-y-8">
+                <div className="space-y-4">
                   {!scan.running && Object.keys(found).length > 0 && <Found key="found" facts={{ ...found, ...edits }} found={found} onChange={(k, v) => setEdits((e) => ({ ...e, [k]: v }))} draft={serviceDraft} t={t} />}
                   <ScanBox key="box" scan={scan} {...gave} t={t} />
                   {error && <p role="alert" className="text-sm text-danger">{error}</p>}
@@ -646,7 +646,7 @@ function StartFlow() {
               )}
               {at === "phone" && (
                 <div className="space-y-4">
-                  <YesNo big label={t.phone} value={answers.has_phone} onChange={(v) => setAnswers((a) => ({ ...a, has_phone: v }))} t={t} />
+                  <YesNo big label={t.phone} value={answers.has_phone} onChange={(v) => { setAnswers((a) => ({ ...a, has_phone: v })); if (!v) forward(); }} t={t} />
                   {answers.has_phone && (
                     <input className="input max-w-xs" type="tel" inputMode="tel" autoComplete="tel" autoFocus value={answers.phone || ""} maxLength={20}
                       onChange={(e) => setAnswers((a) => ({ ...a, phone: e.target.value }))} placeholder={t.phonePlaceholder} aria-label={t.phone} />
@@ -656,14 +656,14 @@ function StartFlow() {
               {at === "logo" && (
                 kit?.found_logo ? (
                 <div className="space-y-5">
-                  <div className="grid h-40 max-w-md place-items-center rounded-2xl bg-surface p-4 ring-1 ring-line">
-                    <img src={kit.found_logo.url} alt={t.foundLogo} className="max-h-full max-w-full object-contain" />
+                  <div className="grid h-28 max-w-md place-items-center rounded-2xl bg-surface p-4 ring-1 ring-line">
+                    <img src={kit.found_logo.url} alt={t.foundLogo} className="max-h-20 max-w-[80%] object-contain" />
                   </div>
                   <YesNo big label={t.foundLogo} onChange={(v) => !saving && answerFound(v)} t={t} />
                 </div>
                 ) : (
                 <div className="space-y-4">
-                  <YesNo big label={t.logo} value={hasLogo} onChange={setHasLogo} t={t} />
+                  <YesNo big label={t.logo} value={hasLogo} onChange={(v) => { setHasLogo(v); if (!v) forward(); }} t={t} />
                   {hasLogo && (kit?.logos?.length ? (
                     <div className="flex flex-wrap items-center gap-4">
                       {kit.logos.slice(0, 3).map((l) => (
@@ -725,7 +725,7 @@ function StartFlow() {
                 </div>
               )}
             </div>
-            <div className={cx("sticky bottom-0 z-10 -mx-4 mt-10 flex items-center gap-1 sm:gap-3 border-t border-line bg-bg px-4 py-3", at === "have" || at === "scan" ? "sm:mx-0 sm:px-0" : "sm:static sm:mx-0 sm:border-0 sm:p-0")}>
+            <div className={cx("sticky bottom-0 z-10 -mx-4 mt-6 flex items-center gap-1 sm:gap-3 border-t border-line bg-bg px-4 py-3", at === "have" || at === "scan" ? "sm:mx-0 sm:px-0" : "sm:static sm:mx-0 sm:border-0 sm:p-0")}>
               {steps.indexOf(at) > 0 && (
                 <button type="button" className="btn-subtle shrink-0 max-sm:px-2.5" onClick={back}><ArrowLeft className="size-4" /> <span className="max-sm:sr-only">{t.back}</span></button>
               )}
@@ -733,10 +733,10 @@ function StartFlow() {
                 {at === "scan" ? null : at === "lang" || at === "have" || at === "logo" || at === "colors" || at === "photos"
                   ? <button type="button" className="btn-subtle min-w-0 max-sm:px-2 max-sm:whitespace-normal max-sm:leading-tight" onClick={skipPart} disabled={saving || !!uploading}>{t.skipPart}</button>
                   : <button type="button" className="btn-subtle" onClick={() => next(true)} disabled={saving}>{t.skip}</button>}
-                {!(at === "logo" && kit?.found_logo) && <Button className="shrink-0" busy={saving} disabled={!!uploading || reading || (at === "scan" && scan.running)} onClick={() => next()}>{at === "scan" && useful ? t.rightGo : t.continue} <ArrowRight className="size-4" /></Button>}
+                {!(at === "logo" && kit?.found_logo) && <Button className="max-sm:whitespace-normal max-sm:leading-tight sm:shrink-0" busy={saving} disabled={!!uploading || reading || (at === "scan" && scan.running)} onClick={() => next()}>{at === "scan" && useful ? t.rightGo : t.continue} <ArrowRight className="size-4" /></Button>}
               </span>
             </div>
-            {firstOfPart && <p className="mt-4 text-right text-xs text-muted">{t.later}</p>}
+            {at === steps[0] && firstOfPart && <p className="mt-3 text-right text-xs text-muted">{t.later}</p>}
           </div>
         )}
 
@@ -746,8 +746,8 @@ function StartFlow() {
       </div>
       {beside && (
         // On a phone the card follows the short questions; the long ones (what they have, the scan) already fill the screen.
-        <aside className={cx("bg-surface-2 px-4 py-8 sm:px-8 lg:border-l lg:border-line", (at === "have" || at === "scan") && "max-lg:hidden")}>
-          <div className="mx-auto max-w-md lg:sticky lg:top-8"><SetupCard d={card} t={t} /></div>
+        <aside className={cx("bg-surface-2 px-4 py-6 sm:px-6 lg:border-l lg:border-line", (at === "have" || at === "scan") && "max-lg:hidden")}>
+          <div className="mx-auto max-w-md lg:sticky lg:top-6"><SetupCard d={card} t={t} /></div>
         </aside>
       )}
     </div>

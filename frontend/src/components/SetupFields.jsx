@@ -22,7 +22,7 @@ export function Services({ value, choices, onChange, draft, t }) {
   const has = (s) => value.some((v) => v.toLowerCase() === s.toLowerCase());
   const add = () => { const s = capFirst(more.trim()); if (s && !has(s)) onChange([...value, s].slice(0, 8)); setMore(""); };
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <div className="flex flex-wrap gap-2" role="group" aria-label={t.services}>
         {[...choices, ...value.filter((v) => !choices.some((c) => c.toLowerCase() === v.toLowerCase()))].map((s) => (
           <Pill key={s} on={has(s)} disabled={!has(s) && value.length >= 8} onClick={() => onChange(has(s) ? value.filter((v) => v.toLowerCase() !== s.toLowerCase()) : [...value, s])}>{s}</Pill>
@@ -43,7 +43,7 @@ export function YesNo({ value, onChange, t, label, big }) {
     <div className="grid max-w-md grid-cols-2 gap-3" role="group" aria-label={label}>
       {[[true, t.yes], [false, t.no]].map(([v, word]) => (
         <button key={word} type="button" aria-pressed={value === v} onClick={() => onChange(v)}
-          className={cx("flex h-20 items-center justify-between rounded-2xl px-5 text-title font-medium transition-colors",
+          className={cx("flex h-14 items-center justify-between rounded-xl px-4 text-body-lg font-medium transition-colors",
             value === v ? "bg-accent-soft text-brand ring-2 ring-brand" : "bg-surface text-strong ring-1 ring-field hover:bg-surface-2")}>
           {word}
           <span aria-hidden className={cx("grid size-6 place-items-center rounded-full", value === v ? "bg-brand text-white" : "ring-1 ring-inset ring-field")}>{value === v && <Check className="size-4" strokeWidth={3} />}</span>
