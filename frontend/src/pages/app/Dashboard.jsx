@@ -119,7 +119,7 @@ function Today({ t, error, onRetry, isClient, greeting, hasPage, modules }) {
       t.won.count > 0 && `${t.won.count} बिक्री${t.won.value ? `, कुल ${inr(t.won.value)}` : ""}`, t.calls > 0 && `आपके लिए ${t.calls} कॉल का जवाब दिया गया`].filter(Boolean));
   }
   const week = lang === "hi" ? [`${k.leads || 0} पूछताछ`, k.junk > 0 && `${k.junk} नकली नहीं गिनी गईं`, k.spend > 0 && `${inr(k.spend)} खर्च`,
-    k.cpl && `विज्ञापनों से हर लीड ${inr(k.cpl)}`, k.won > 0 && `${k.won} बिक्री`, k.cpw && `विज्ञापनों से हर ग्राहक ${inr(k.cpw)}`].filter(Boolean) : [plural(k.leads || 0, "enquiry", "enquiries"), k.junk > 0 && `${k.junk} junk not counted`, k.spend > 0 && `${inr(k.spend)} spent`, k.cpl && `${inr(k.cpl)} per lead from ads`, k.won > 0 && plural(k.won, "sale"), k.cpw && `${inr(k.cpw)} per customer from ads`].filter(Boolean);
+    k.cpl && `विज्ञापनों से हर लीड ${inr(k.cpl)}`, k.won > 0 && `${k.won} बिक्री`, k.cpw && `विज्ञापनों से हर ग्राहक ${inr(k.cpw)}`].filter(Boolean) : [plural(k.leads || 0, "enquiry", "enquiries"), k.junk > 0 && `${k.junk} fake not counted`, k.spend > 0 && `${inr(k.spend)} spent`, k.cpl && `${inr(k.cpl)} per lead from ads`, k.won > 0 && plural(k.won, "sale"), k.cpw && `${inr(k.cpw)} per customer from ads`].filter(Boolean);
 
   // What is running: live ads first (worst health first), then published pages.
   const pages = ov.data ? [...(ov.data.products || []).flatMap((p) => p.pages), ...(ov.data.unassigned?.pages || [])].filter((p) => p.published) : [];

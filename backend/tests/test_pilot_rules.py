@@ -87,7 +87,7 @@ def test_owner_test_link_marks_the_page_lead_and_a_forged_token_does_not(auth_cl
 
 def test_test_leads_are_listed_but_never_counted(auth_client, db):
     uid = _uid(db)
-    db.add_all([Lead(user_id=uid, name="Asha", phone="+919800000001", source="website"),
+    db.add_all([Lead(user_id=uid, name="Asha", phone="+919812345601", source="website"),
                 Lead(user_id=uid, name="Probe", phone="+919800000009", source="meta", source_ref="123", is_test=True)])
     db.commit()
     listed = {l["name"]: l["is_test"] for l in auth_client.get("/api/leads").json()}

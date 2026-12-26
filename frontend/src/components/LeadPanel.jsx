@@ -17,6 +17,19 @@ import { useIsClient } from "../lib/auth";
 import { FollowUps } from "./Agents";
 import { CallNotes } from "./CallNotes";
 import { useTranslations } from "../lib/translations";
+import { LEAD_TONE } from "../lib/tone";
+
+/** A lead's colour, its word and the reason. Nothing for lost, opted-out and test leads. */
+export function LeadMark({ q, className }) {
+  const t = LEAD_TONE[q?.colour];
+  if (!t) return null;
+  return (
+    <span className={cx("inline-flex min-w-0 items-center gap-1.5 text-xs", className)}>
+      <span aria-hidden className={cx("size-2 shrink-0 rounded-full transition-colors duration-500", t.dot)} />
+      <span className="min-w-0 truncate"><span className="font-semibold text-strong">{tr(t.word)}</span><span className="text-muted"> · {tr(q.why)}</span></span>
+    </span>
+  );
+}
 
 const STAGES = ["new", "contacted", "qualified", "won", "lost"];
 const STAGE_STYLE = {
@@ -335,6 +348,7 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
                 </div>
                 <div className="min-w-0 flex-1">
                   <h2 className="truncate text-lg font-bold text-strong">{lead.name || lead.email || lead.phone}</h2>
+                  <LeadMark q={lead.quality} className="mt-1 max-w-full" />
                   <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
                     <Chip tone={SOURCE_TONE[lead.source] || "neutral"}>{lead.source}</Chip>
                     {lead.opted_out && <Chip tone="danger">Opted out</Chip>}
@@ -346,10 +360,13 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
                         {tr(lead.is_test ? "Not a test" : "Mark as test")}
                       </button>
                     )}
-                    {!lead.is_test && !lead.opted_out && lead.quality?.grade && (
-                      <span className={cx("font-medium", { real: "text-brand", cold: "text-muted", junk: "text-danger" }[lead.quality.grade])}>
-                        {{ real: "Real", cold: "Cold", junk: "Junk" }[lead.quality.grade]}<span className="font-normal text-muted"> · {lead.quality.why}</span>
-                      </span>)}
+                    {!isClient && ["orange", "yellow", "red"].includes(lead.quality?.colour) && (
+                      <button type="button" disabled={busy === "fake"} className="font-medium text-muted underline-offset-2 hover:text-strong hover:underline"
+                        title={lead.quality.colour === "red" ? "Put this lead back in your list" : "Leave this lead out of your numbers and stop automatic messages and calls"}
+                        onClick={() => act("fake", () => patch(`/api/leads/${lead.id}`, { fake: lead.quality.colour !== "red" }))}>
+                        {tr(lead.quality.colour === "red" ? "Not fake" : "Mark as fake")}
+                      </button>
+                    )}
                     {lead.needs_reply ? <span className="font-semibold text-warm">{waitedText(lead.waiting_since)}</span> : <span>Added {timeAgo(lead.created_at)}</span>}
                     {isClient ? (lead.language_name && <span className="inline-flex items-center gap-1"><Languages className="size-3.5 text-muted" aria-hidden />{lead.language_name}</span>) : <label className="inline-flex items-center gap-1" title="The language replies are drafted in">
                       <Languages className="size-3.5 text-muted" aria-hidden />

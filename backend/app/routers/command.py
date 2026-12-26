@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from ..config import settings
 from ..db import get_db
 from ..judge import judge
-from ..lead_quality import local_today
+from ..lead_quality import local_today, looks_fake
 from ..lead_reply import _contacts
 from ..models import Booking, Call, Campaign, CampaignStat, Decision, Lead, Product, Site, User, VoiceAgent, WaMessage, utcnow
 from ..security import current_user, rate_limit
@@ -848,7 +848,7 @@ def execute(db: Session, user: User, r: dict) -> str:
         now = utcnow()
         hot = [l for l in db.scalars(select(Lead).where(Lead.user_id == user.id, Lead.is_test.is_(false()), Lead.stage == "new", Lead.score >= HOT,
                                                               Lead.opted_out_at.is_(None))
-                                     .order_by(Lead.score.desc())) if l.phone and now - l.created_at > timedelta(minutes=30)][:5]
+                                     .order_by(Lead.score.desc())) if l.phone and not looks_fake(l) and now - l.created_at > timedelta(minutes=30)][:5]
         if not hot:
             raise HTTPException(400, "None of the hot leads has a phone number. Open them in Leads to reach them another way.")
         from .. import consent

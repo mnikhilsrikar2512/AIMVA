@@ -8,7 +8,7 @@ import httpx
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from .. import call_hours, lead_quality, lead_reply, live, opt_out
@@ -191,6 +191,7 @@ class LeadPatch(BaseModel):
     value: Optional[float] = None
     name: Optional[str] = None
     language: Optional[str] = Field(None, max_length=12)
+    fake: Optional[bool] = None  # the owner's word over AIMVA's: "Mark as fake" / "Not fake" (app/lead_quality.py)
     is_test: Optional[bool] = None  # "This was a test": kept and shown, never counted (app/test_leads.py)
 
 
@@ -266,7 +267,7 @@ def list_leads(request: Request, bg: BackgroundTasks, q: str = "", source: str =
 
 @router.get("/summary")
 def day_summary(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """Last night's summary (spend, real and junk leads) in the owner's language, with a fresh link to hear it."""
+    """Last night's summary (spend, real and fake leads) in the owner's language, with a fresh link to hear it."""
     from ..agents import nightly
     return {"summary": nightly.latest(db, user.id)}
 
@@ -278,6 +279,25 @@ def add_lead(body: LeadIn, bg: BackgroundTasks, user: User = Depends(current_use
     if body.phone.strip() and not 8 <= len(_digits(body.phone)) <= 15:
         raise HTTPException(400, "Check the phone number: it looks too short or too long.")
     return lead_out(create_lead(db, user.id, bg, **body.model_dump()))
+
+
+def _say_fake(db: Session, lead: Lead, fake: bool) -> None:
+    """The owner's word on a lead. A fake one gets no more automatic follow-ups or calls; undoing it brings back the
+    follow-ups that aren't due yet."""
+    from ..models import Call, FollowUp
+    says = "fake" if fake else "real"
+    if lead_quality.owner_says(lead) == says:
+        return
+    lead.synced = {**(lead.synced or {}), "owner_says": says}
+    add_event(db, lead, "note", "Marked as fake" if fake else "Marked as not fake")
+    note = "Marked as fake"
+    mine = update(FollowUp).where(FollowUp.lead_id == lead.id)
+    if fake:
+        db.execute(mine.where(FollowUp.status == "pending").values(status="skipped", note=note))
+        db.execute(update(Call).where(Call.lead_id == lead.id, Call.status == "scheduled").values(status="cancelled"))
+    else:
+        db.execute(mine.where(FollowUp.status == "skipped", FollowUp.note == note, FollowUp.due_at > utcnow())
+                   .values(status="pending", note=""))
 
 
 @router.patch("/{lead_id}")
@@ -296,6 +316,8 @@ def patch_lead(lead_id: int, body: LeadPatch, bg: BackgroundTasks, user: User = 
         add_event(db, lead, "note", "Marked as a test lead" if changes["is_test"] else "Marked as a real lead")
     if "value" in changes and changes["value"] != lead.value:
         add_event(db, lead, "value", f"Deal value set to {changes['value']:,.0f}", value=changes["value"])
+    if "fake" in changes:
+        _say_fake(db, lead, changes.pop("fake"))
     for k, v in changes.items():
         setattr(lead, k, v)
     db.commit()

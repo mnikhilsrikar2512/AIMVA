@@ -31,3 +31,11 @@ export const productTarget = (products = []) => {
   const t = products.map((p) => p.target_cpl).filter(Boolean);
   return t.length ? t.reduce((a, b) => a + b, 0) / t.length : null;
 };
+
+/** How ready a lead is (backend lead_quality.py decides; owner, 2026-12-26). The word and the reason always sit beside the dot. */
+export const LEAD_TONE = {
+  green: { word: "Ready", dot: "bg-success", edge: "border-l-success" },
+  yellow: { word: "Interested", dot: "bg-lead-yellow", edge: "border-l-lead-yellow" },
+  orange: { word: "Not sure yet", dot: "bg-lead-orange", edge: "border-l-lead-orange" },
+  red: { word: "Fake", dot: "bg-danger", edge: "border-l-danger" },
+};

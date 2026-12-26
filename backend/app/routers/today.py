@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from .. import lead_reply
 from ..db import get_db
+from ..lead_quality import looks_fake
 from ..models import Call, FollowUp, Lead, LeadEvent, User, WaMessage, utcnow
 from ..security import current_user
 from .leads import welcomes
@@ -91,11 +92,12 @@ def today(since: Optional[str] = None, user: User = Depends(current_user), db: S
     # (layman walkthrough 2026-11-29).
     drafts = welcomes(db, uid, [l for l in open_leads if not act[l.id]["needs_reply"] and not act[l.id]["last_out_at"]])
     for l in open_leads:
-        if (drafts.get(l.id) or {}).get("status") in ("drafted", "failed"):
+        if (drafts.get(l.id) or {}).get("status") in ("drafted", "failed") and not looks_fake(l):
             act[l.id] = {**act[l.id], "waiting_since": l.created_at.isoformat(), "needs_reply": True}
             waiting.append(l)
 
     new = list(db.scalars(select(Lead).where(Lead.user_id == uid, Lead.is_test.is_(false()), Lead.created_at >= t0).order_by(Lead.created_at.desc())))
+    new = [l for l in new if not looks_fake(l)]
     wel = welcomes(db, uid, new)
     unsent = [l for l in new if (wel.get(l.id) or {}).get("status") in ("drafted", "failed")]
     won_ids = set(db.scalars(select(LeadEvent.lead_id).where(LeadEvent.user_id == uid, LeadEvent.kind == "stage",

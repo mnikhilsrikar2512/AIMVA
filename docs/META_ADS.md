@@ -87,7 +87,7 @@ never starts spending without that press.
 | --- | --- | --- |
 | `QualifiedLead` | The lead is real: they replied on WhatsApp, talked to the assistant, or the owner moved them on | Nightly |
 | `Won` | The owner marks the lead **Won**. Carries the deal value in INR when one is set | Seconds after (a retried job), nightly backup |
-| `Junk` | The number can't be real, or it isn't on WhatsApp, and the lead is over a day old | Nightly |
+| `Junk` | The number can't be real, or the owner marked the lead fake, and the lead is over a day old | Nightly |
 
 Each event is sent once per lead, and only for leads from the last 28 days. Only leads from Meta lead forms are sent, identified by Meta's lead id, so no phone
 number or email leaves AIMVA. A lead marked Lost is not sent, because a lost lead may still be a real person.

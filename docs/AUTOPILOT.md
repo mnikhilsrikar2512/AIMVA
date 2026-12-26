@@ -7,7 +7,7 @@ Design: the "AIMVA Ads Autopilot – Design" doc (owner-approved 2026-11-30). On
 - **Fresh numbers.** `agents/watch.py` pulls spend, impressions and clicks for every live Meta campaign every 3 hours
   (scheduler tick). The time of the last good pull is kept in `campaign.lead_form["meta"]["pulled_at"]`. In auto
   mode, Autopilot won't move money on a Meta campaign whose numbers are over 6 hours old; it suggests instead.
-- **Real leads only.** Cost per lead in Results and Autopilot leaves out junk leads (`lead_quality.grades`).
+- **Real leads only.** Cost per lead in Results and Autopilot leaves out fake leads (`lead_quality.grades`).
   Each campaign and product now also reports `junk`.
 - **Action log and Undo.** `autopilot_actions` (migration 0023) records every money move (pause, scale, move, trim),
   proposed or done, by Autopilot or by the owner's tap in Results, with campaign budget and status before and after.
