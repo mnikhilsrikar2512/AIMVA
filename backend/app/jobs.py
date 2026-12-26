@@ -41,6 +41,7 @@ HANDLERS = {
     "meta_setup": "app.meta_setup:run",
     "sheets_sync": "app.google_sheets:run",
     "gcal_sync": "app.google_calendar:run",
+    "meta_history": "app.ad_history:run",
 }
 LOCK = timedelta(minutes=5)  # a running job whose process died is taken over after this
 BACKOFF = (30, 120, 600, 1800)  # seconds before the 2nd, 3rd, 4th... attempt

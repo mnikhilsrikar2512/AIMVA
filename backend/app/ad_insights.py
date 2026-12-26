@@ -144,7 +144,9 @@ def reference(db: Session, user: Optional[User], industry: str) -> str:
 
 def picture_hint(db: Session, user: User) -> str:
     """For an ad picture: look and feel for the business's country, plus the reference's offer style. "" if nothing."""
-    bits = []
+    from .ad_history import picture_hint as own_pictures
+    own = own_pictures(user)
+    bits = [own] if own else []
     country = business_country(db, user)
     if country in FEEL:
         bits.append(f"the people, places and styling should feel natural to customers in {'India' if country == 'IN' else 'the United States'}")
@@ -157,8 +159,11 @@ def picture_hint(db: Session, user: User) -> str:
 
 def hint(db: Session, industry: str, today: Optional[date] = None, user: Optional[User] = None) -> str:
     """One line for an AI writer: what wins leads in this trade, and any festival coming up. "" when there's nothing.
-    AIMVA's own results come first; until there are enough, the European reference (adapted to the country) fills in."""
-    bits = []
+    This business's own past ads come first (app/ad_history.py), then AIMVA's results across the trade; until there are
+    enough, the European reference (adapted to the country) fills in."""
+    from .ad_history import copy_hint
+    own = copy_hint(user)
+    bits = [own] if own else []
     pats = winning_patterns(db, industry)[:3]
     if pats:
         bits.append("In ads for this kind of business, the ones that got the cheapest leads "

@@ -545,9 +545,15 @@ def draft_campaign(db: Session, user: User, prompt: str, platform: str, asset_id
     whatsapp = bool(re.search(r"whats\s?app", prompt, re.I))
     if whatsapp:
         copy["cta"] = "Send message"
+    # What the owner said wins; what their own past ads proved fills the rest (app/ad_history.py).
+    from .ad_history import audience
+    learned = audience(user) if platform == "meta" else {}
+    if "age_min" in where:
+        learned.pop("age_min", None), learned.pop("age_max", None)
     targeting = {"locations": area, "radius_km": where.get("radius_km", 10 if area else 0),
-                 "age_min": where.get("age_min", 18), "age_max": where.get("age_max", 65),
-                 "interests": where.get("interests", ""), "genders": where.get("genders", []),
+                 "age_min": where.get("age_min", learned.get("age_min", 18)), "age_max": where.get("age_max", learned.get("age_max", 65)),
+                 "interests": where.get("interests") or learned.get("interests", ""),
+                 "genders": where["genders"] if "genders" in where else learned.get("genders", []),
                  "placements": placements_in(prompt) or ["facebook", "instagram"]}
     budget = budget_in(prompt)
     media = {"image_url": image_url or _latest_image(db, user)}
