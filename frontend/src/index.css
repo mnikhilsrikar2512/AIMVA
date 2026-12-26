@@ -133,6 +133,8 @@ html, body { overflow-x: clip; }
 *::-webkit-scrollbar { display: none; }
 
 @keyframes slidein { from { transform: translateX(100%); } to { transform: translateX(0); } }
+/* Sign-up scan: a line runs down the box while its website or brochure is being read, and fades at the end. */
+@keyframes scan { 0% { top: 0; opacity: 0; } 12%, 88% { opacity: 1; } 100% { top: 100%; opacity: 0; } }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {

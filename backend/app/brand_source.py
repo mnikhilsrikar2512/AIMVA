@@ -25,6 +25,7 @@ from .models import ReferenceFile, User
 log = logging.getLogger("aimva.brand_source")
 
 FILES_KEY, LOGO_KEY = "files_read", "found_logo"  # in onboarding_answers
+CONFIRMED_KEY = "confirmed_facts"  # what the owner said yes to, changed or took out after the sign-up scan
 MIN_LOGO = 40
 # On these sites the icon and colour are the platform's, not the owner's.
 NOT_THEIRS = re.compile(r"(?:^|\.)(?:instagram|facebook|fb|google|goo|g|youtube|youtu|justdial|linkedin|linktr|wa|whatsapp|"
@@ -94,6 +95,23 @@ def site_logo(html: str, base_url: str) -> Optional[bytes]:
         if usable_logo(data):
             return data
     return None
+
+
+_OG_IMAGE = re.compile(r"<meta\b[^>]*\bproperty\s*=\s*[\"']og:image[\"'][^>]*>", re.I)
+
+
+def site_cover(html: str, base_url: str) -> Optional[bytes]:
+    """The picture the website itself shows when it is shared, for the sign-up scan. None when it has none."""
+    from . import providers as P
+    tag = _OG_IMAGE.search(html) if own_site(base_url) else None
+    src = _attr(tag.group(0), "content") if tag else ""
+    if not src:
+        return None
+    try:
+        data = P.download(urljoin(base_url, src), 3 * 1024 * 1024, "that website", timeout=8)
+        return data if min(read_image(data).size) >= 200 else None
+    except (P.ProviderError, BadImage):
+        return None
 
 
 def _flat(img: Image.Image) -> bool:
@@ -246,7 +264,7 @@ def learn_files(db: Session, ws: User, refs: list) -> dict:
     if phone and not found.get("phone"):
         found["phone"] = phone.group(0).strip()
     facts = clean_facts({k: found[k] for k in FACT_KEYS if found.get(k)}, found.get("features"))
-    result = {"facts": facts, "colors": colors, "files": [r.filename for r in refs], "pictures": _photos_inside(db, ws, refs)}
+    result = {"facts": facts, "colors": colors, "files": [r.filename for r in refs], "ids": [r.id for r in refs], "pictures": _photos_inside(db, ws, refs)}
     ws.onboarding_answers = {**(ws.onboarding_answers or {}), FILES_KEY: result}
     db.commit()
     return result
@@ -277,11 +295,15 @@ def _scanned_pages(data: bytes) -> list:
 
 
 def seen(ws: User) -> dict:
-    """What their website and brochures say, merged: {"facts": {...}, "colors": [...]}. The website wins a clash, as it
+    """What their website, brochures and social pages say, merged, with the owner's own corrections on top: {"facts": {...}, "colors": [...]}. The website wins a clash, as it
     does when the page is made (agents/launch._facts), because it is usually the newer of the two."""
-    from .presence import get as site_read
-    site, files = site_read(ws) or {}, (ws.onboarding_answers or {}).get(FILES_KEY) or {}
-    return {"facts": {**(files.get("facts") or {}), **(site.get("facts") or {})},
+    from .presence import get as site_read, socials
+    answers = ws.onboarding_answers or {}
+    site, files, facts = site_read(ws) or {}, answers.get(FILES_KEY) or {}, {}
+    for page in reversed(list(socials(ws).values())):  # the first one given wins; a website or brochure beats them all
+        facts.update(page.get("facts") or {})
+    facts = {**facts, **(files.get("facts") or {}), **(site.get("facts") or {}), **(answers.get(CONFIRMED_KEY) or {})}
+    return {"facts": {k: v for k, v in facts.items() if v},
             "colors": site.get("colors") or files.get("colors") or []}
 
 
@@ -290,13 +312,53 @@ def read_all(db: Session, ws: User, link: str, refs: list) -> dict:
     from . import presence
     if link and not presence.get(ws):
         presence.learn_quietly(db, ws, link)
-    if refs:
+    read = ((ws.onboarding_answers or {}).get(FILES_KEY) or {}).get("ids")
+    if refs and read != [r.id for r in refs]:  # the sign-up scan has usually read them already
         try:
             learn_files(db, ws, refs)
         except Exception:  # noqa: BLE001 - a brochure we can't read is not an error the owner needs to see here
             log.warning("brochure skipped for %s", ws.id, exc_info=True)
             db.rollback()
     return seen(ws)
+
+
+# A fact the owner changes or takes out carries its twin with it: a wrong phone is a wrong WhatsApp number too.
+TWIN = {"phone": "whatsapp", "location_line": "address"}
+
+
+def forget_scan(db: Session, ws: User) -> None:
+    """Scanning again starts clean, so nothing stays from a website or brochure the owner has taken back."""
+    from .presence import SITE_KEY, SOCIALS_KEY
+    ws.onboarding_answers = {k: v for k, v in (ws.onboarding_answers or {}).items()
+                             if k not in (SITE_KEY, SOCIALS_KEY, FILES_KEY, LOGO_KEY, CONFIRMED_KEY)}
+    db.commit()
+
+
+def confirm(db: Session, ws: User, said: dict) -> dict:
+    """The owner's word on what the scan found. An empty value takes the fact out; facts not mentioned stay as read."""
+    from .presence import SITE_KEY
+    answers = dict(ws.onboarding_answers or {})
+    before = seen(ws)["facts"]
+    for k, twin in TWIN.items():
+        if k in said and said[k] != (before.get(k) or before.get(twin)):
+            said = {**said, twin: ""}
+    for key in (SITE_KEY, FILES_KEY):
+        if isinstance(answers.get(key), dict):
+            answers[key] = {**answers[key], "facts": {k: v for k, v in {**(answers[key].get("facts") or {}), **said}.items() if v}}
+    if "phone" in said and answers.get("profile"):
+        answers["profile"] = {**answers["profile"], "phone": said["phone"]}
+    ws.onboarding_answers = {**answers, CONFIRMED_KEY: said}
+    db.commit()
+    return seen(ws)["facts"]
+
+
+def use_confirmed(ws: User, facts: dict) -> dict:
+    """The page's facts with the owner's word on top: making the page reads the website and brochure again, and that
+    read must not bring back what the owner corrected."""
+    said = dict((ws.onboarding_answers or {}).get(CONFIRMED_KEY) or {})
+    if "services" in said:
+        said["features"] = said.pop("services")[:6]
+    return {k: v for k, v in {**facts, **said}.items() if v}
 
 
 def refs_of(db: Session, ws: User, ids: list) -> Optional[list]:

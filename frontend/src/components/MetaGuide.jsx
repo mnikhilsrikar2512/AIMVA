@@ -103,7 +103,7 @@ function Stages({ now, names, skipped }) {
  *  Where the menu names come from: lib/metaGuideSteps.js. */
 export function MetaGuide({ open, onClose, p, t: all, onConnect, busy }) {
   const t = all.guide;
-  const [at, setAtRaw] = useState(read);
+  const [at, setAtRaw] = useState(() => { const v = read(); return v === "askPage" && p?.has_facebook ? "askInsta" : v; });  // said at sign-up
   const [n, setNRaw] = useState(() => { try { return Number(sessionStorage.getItem(STEP)) || 0; } catch { return 0; } });
   const [every, setEvery] = useState(false);
   const [skipped, setSkipped] = useState(false);  // Instagram skipped: no tick for it

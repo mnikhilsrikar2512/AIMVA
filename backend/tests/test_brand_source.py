@@ -186,3 +186,106 @@ def test_unreadable_website_alone_says_so(auth_client, mock_http, reader):
 
 def test_photographed_logo_colours_skip_the_paper():
     assert all(c != "#c8c8c8" for c in bs.logo_colours(logo_png(bg=(200, 200, 200)))) and bs.logo_colours(logo_png(bg=(200, 200, 200)))
+
+
+# ---- the sign-up scan: read each thing the owner gave, show what was found, and make only what they confirmed -----
+PAGE = ('<html><head><title>Lotus Dental Care</title><meta name="viewport" content="width=device-width">'
+        '<meta property="og:image" content="/front.png"></head><body><h1>Lotus Dental Care</h1>'
+        '<p>Implants, braces and root canal in Kukatpally, Hyderabad.</p><a href="tel:+919848022338">Call +91 98480 22338</a>'
+        '<a href="https://www.instagram.com/lotus.dental/">Instagram</a></body></html>')
+
+
+@pytest.fixture
+def website(monkeypatch, reader):
+    front = io.BytesIO()
+    photo().save(front, "PNG")
+    from app.routers import providers
+    monkeypatch.setattr("app.routers.sites.writer", providers.writer)  # the reader's stand-in, where sites.py holds it
+    monkeypatch.setattr("app.providers.download",
+                        lambda url, *a, **k: front.getvalue() if url.endswith("/front.png") else PAGE.encode())
+    return reader
+
+
+def test_scan_shows_what_the_website_holds(auth_client, website):
+    got = auth_client.post("/api/start/scan", json={"url": "lotusdental.example"})
+    assert got.status_code == 200, got.text
+    got = got.json()
+    assert got["facts"]["business"] == "Lotus Dental Care" and got["facts"]["services"]
+    assert [l["key"] for l in got["links"]] == ["instagram"]
+    assert auth_client.get(got["cover"]).status_code == 200  # the site's own picture, shown in its box
+    # the Instagram on their site is their handle, until they type another at sign-up
+    assert auth_client.get("/api/start/preview").json()["handle"] == "lotus.dental"
+    auth_client.post("/api/start/scan", json={"social": "instagram", "url": "@lotus_kphb"})
+    assert auth_client.get("/api/start/preview").json()["handle"] == "lotus_kphb"
+
+
+def test_scan_wants_one_thing_and_not_a_social_page(auth_client, website):
+    assert auth_client.post("/api/start/scan", json={}).status_code == 400
+    r = auth_client.post("/api/start/scan", json={"url": "https://www.instagram.com/lotus.dental"})
+    assert r.status_code == 400 and "social" in r.json()["detail"]
+    assert auth_client.post("/api/start/scan", json={"reference_ids": [99999]}).status_code == 404
+
+
+def test_what_the_owner_corrects_reaches_the_page_and_stays(auth_client, db, website):
+    from app.agents.launch import Job, LaunchIn, _facts
+    from app.models import AgentJob
+    auth_client.post("/api/start/scan", json={"url": "lotusdental.example"})
+    facts = auth_client.post("/api/start/confirm", json={"business": "Lotus Smiles", "services": ["Braces"], "phone": "", "location_line": "KPHB"}).json()["facts"]
+    assert facts["business"] == "Lotus Smiles" and "phone" not in facts and "whatsapp" not in facts
+    out = auth_client.post("/api/start", json={"link": "lotusdental.example", "hold": True}).json()
+    assert out["profile"]["name"] == "Lotus Smiles" and not out["profile"].get("phone") and out["profile"]["area"] == "KPHB"
+    auth_client.post("/api/start/name", json={"name": "", "launch": True})
+    job = db.query(AgentJob).filter_by(kind="launch").one()
+    assert job.input["confirmed"]
+    # making the page reads the website again, and it still says the old things
+    page = _facts(db, _me(db), LaunchIn(**job.input), Job(db, job.user_id, "launch", "Making your page", job=job))
+    assert page["business"] == "Lotus Smiles" and page["features"] == ["Braces"] and page["location_line"] == "KPHB"
+    assert "phone" not in page and "whatsapp" not in page
+
+
+def test_brochure_is_read_once_and_scanning_again_starts_clean(auth_client, db, reader, monkeypatch):
+    ref = _upload(auth_client, pdf(TEXT + "Call 98480 22338", [photo()]))
+    got = auth_client.post("/api/start/scan", json={"reference_ids": [ref["id"]]}).json()
+    assert got["facts"]["phone"] == "98480 22338" and got["pictures"] == 1
+    assert auth_client.get(got["cover"]).status_code == 200
+    monkeypatch.setattr(bs, "learn_files", lambda *a: pytest.fail("read twice"))
+    assert auth_client.post("/api/start", json={"reference_ids": [ref["id"]], "hold": True}).status_code == 200
+    auth_client.delete("/api/start/scan")
+    assert bs.seen(_me(db)) == {"facts": {}, "colors": []}
+
+
+INSTA = ('<meta property="og:title" content="Lotus Dental (&#064;lotus_kphb) &#x2022; Instagram photos and videos" />'
+         '<meta property="og:description" content="2,140 Followers, 16 Following, 85 Posts - See Instagram photos and videos from Lotus Dental" />'
+         '<meta property="og:image" content="https://cdn.example/face.png" />')
+FACEBOOK = ('<meta property="og:title" content="Lotus Dental" /><meta property="og:description" content="Lotus Dental. 1,560 followers &#xb7; '
+            '19 talking about this. Braces and implants for families in KPHB." />')
+
+
+def test_every_social_page_given_is_read_from_its_own_preview(auth_client, db, reader, monkeypatch):
+    from app.presence import socials
+    from app.providers import ProviderError
+
+    def download(url, *a, **k):
+        if url.endswith("face.png"):
+            return logo_png()
+        if "gone" in url:
+            raise ProviderError("Couldn't download the result from that page (404).", 502)
+        return (INSTA if "instagram" in url else FACEBOOK if "facebook" in url else '<meta property="og:title" content="Threads • Log in">').encode()
+    monkeypatch.setattr("app.providers.download", download)
+
+    def scan(kind, url):
+        return auth_client.post("/api/start/scan", json={"social": kind, "url": url})
+    got = scan("instagram", "@lotus_kphb").json()
+    assert got["read"] and got["followers"] == "2,140" and got["posts"] == "85" and got["facts"] == {"business": "Lotus Dental"}
+    assert auth_client.get(got["cover"]).status_code == 200
+    assert scan("facebook", "https://facebook.com/lotusdental").json()["facts"]["offer"] == "Braces and implants for families in KPHB."
+    wall = scan("threads", "lotus_kphb").json()  # a login screen is not their page: kept, but not called read
+    assert not wall["read"] and wall["facts"] == {} and wall["url"] == "https://www.threads.com/@lotus_kphb"
+    assert scan("youtube", "gone").status_code == 400
+    assert scan("instagram", "https://evil.example/instagram.com/x").status_code == 400
+    assert scan("google", "just a name").status_code == 400 and scan("myspace", "x").status_code == 400
+    db.expire_all()
+    assert list(socials(_me(db))) == ["instagram", "facebook", "threads"]
+    # enough to set up from: no website, brochure or typed idea
+    out = auth_client.post("/api/start", json={"hold": True})
+    assert out.status_code == 200 and out.json()["profile"]["name"] == "Lotus Dental"
