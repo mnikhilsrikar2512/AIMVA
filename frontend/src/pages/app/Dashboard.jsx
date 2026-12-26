@@ -206,6 +206,13 @@ function Today({ t, error, onRetry, isClient, greeting, hasPage, modules }) {
       </section>
 
       {!isClient && <AskBox hasPage={hasPage} waiting={w.count} modules={modules} chips={false} compact />}
+      {!isClient && (
+        <Link to="/app/new" className="flex items-center gap-3 rounded-[10px] px-4 py-3 text-sm ring-1 ring-line hover:bg-surface-2/50">
+          <Plus className="size-4 shrink-0 text-brand" aria-hidden />
+          <span className="min-w-0 flex-1"><span className="font-medium text-strong">I have something new</span> <span className="text-muted">A website, social page or brochure you didn't have before.</span></span>
+          <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
+        </Link>
+      )}
 
       {!isClient && (
         <section aria-labelledby="run-h" className={card}>

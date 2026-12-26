@@ -85,6 +85,8 @@ from .site_talk import router as talk_router  # noqa: E402
 app.include_router(talk_router)
 from .web_form import router as web_form_router  # noqa: E402
 app.include_router(web_form_router)
+from .whats_new import router as whats_new_router  # noqa: E402
+app.include_router(whats_new_router)
 
 
 @app.on_event("startup")

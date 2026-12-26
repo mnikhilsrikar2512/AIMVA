@@ -24,7 +24,8 @@ export const factsOf = (r) => {
 
 /** Reads the website, each social page, then the brochures. `results[kind]` holds what was found, or {error}; `now` is the one being read. */
 /** `socials` is {kind: link or name}. */
-export function useScan({ link, socials, files, saved }) {
+/** `clear` replaces sign-up's clean start, for a project that already knows things (pages/app/SomethingNew.jsx). */
+export function useScan({ link, socials, files, saved, clear }) {
   const key = JSON.stringify([link, socials, files.map((f) => f.id)]);
   const [state, setState] = useState(saved || { key: "", results: {} });
   const [now, setNow] = useState("");
@@ -45,7 +46,7 @@ export function useScan({ link, socials, files, saved }) {
   /** Starts over when what they gave has changed; true when it did. Waits only for the clean start, not for the reading. */
   const begin = async () => {
     if (state.key === key) return false;
-    await del("/api/start/scan");
+    await (clear ? clear() : del("/api/start/scan"));
     setState({ key, results: {} });
     run(wanted);
     return true;
