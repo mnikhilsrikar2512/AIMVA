@@ -12,8 +12,9 @@ import { toast } from "sonner";
 import { Logo } from "../components/Logo";
 import { Dropzone } from "../components/Dropzone";
 import { Pill, Services, Swatches, YesNo, capFirst } from "../components/SetupFields";
+import { SetupCard } from "../components/SetupCard";
 import { SetupPreview } from "../components/SetupPreview";
-import { Found, HaveList, ScanBox, factsOf, useScan } from "../components/SignupScan";
+import { Found, HaveList, SOCIAL_NAME, ScanBox, factsOf, useScan } from "../components/SignupScan";
 import { Button, Field, cx } from "../components/ui";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "../components/shadcn/sheet";
 import { api, del, get, patch, post, put } from "../lib/api";
@@ -217,19 +218,35 @@ function Reveal({ start, setStart, t }) {
 }
 
 
-/** The checklist in the header: each part with a tick once it's done or skipped, the current one marked. */
-function Parts({ parts, current, marks, t }) {
+/** A colour pair, large enough to judge. The card beside it wears the pair at once. */
+function ColourTile({ on, colors, label, onClick }) {
   return (
-    <ol className="flex items-center gap-3 text-sm" aria-label="Setup">
+    <button type="button" aria-pressed={on} aria-label={label || colors.join(" and ")} onClick={onClick}
+      className={cx("flex w-28 flex-col overflow-hidden rounded-2xl bg-surface text-left text-xs transition-shadow", on ? "ring-2 ring-brand" : "ring-1 ring-field hover:ring-strong")}>
+      <span aria-hidden className="relative flex h-16 w-full">
+        {colors.map((c, i) => <span key={c} className={i ? "flex-1" : "flex-[2]"} style={{ background: c }} />)}
+        {on && <span className="absolute left-2 top-2 grid size-5 place-items-center rounded-full bg-brand text-white ring-2 ring-surface"><Check className="size-3" strokeWidth={3} /></span>}
+      </span>
+      {label && <span className="block px-2.5 py-2 font-medium text-strong">{label}</span>}
+    </button>
+  );
+}
+
+/** The checklist above the question: each part's bar fills as its questions are answered, and ticks when it's done. */
+const PART_STEPS = { you: 1, business: 6, brand: 3 };  // the longest each part gets, so a bar never runs backwards much
+function Parts({ parts, current, step, marks, t }) {
+  return (
+    <ol className="flex gap-2 text-sm" aria-label="Setup">
       {parts.map((p) => {
-        const done = !!marks[p];
         const on = p === current;
+        const past = parts.indexOf(p) < parts.indexOf(current);
+        const done = !on && (past || !!marks[p]);
         return (
-          <li key={p} aria-current={on ? "step" : undefined} className={cx("flex items-center gap-1.5", on ? "font-medium text-strong" : "text-muted")}>
-            <span aria-hidden className={cx("grid size-4 place-items-center rounded-full", done ? "bg-brand text-white" : on ? "ring-2 ring-brand" : "ring-1 ring-field")}>
-              {done && <Check className="size-3" strokeWidth={3} />}
+          <li key={p} aria-current={on ? "step" : undefined} className={cx("flex-1", on ? "font-semibold text-strong" : "text-muted")}>
+            <span aria-hidden className="mb-2 block h-1.5 overflow-hidden rounded-full bg-line-strong">
+              <span className="block h-full rounded-full bg-brand transition-[width] duration-500" style={{ width: done ? "100%" : on ? `${Math.min(90, (100 * (step + 0.5)) / PART_STEPS[p])}%` : 0 }} />
             </span>
-            {t.sections[p]}
+            <span className="flex items-center gap-1.5">{done && marks[p] !== "skipped" && <Check className="size-4 text-brand" strokeWidth={3} aria-hidden />}{t.sections[p]}</span>
           </li>
         );
       })}
@@ -362,7 +379,9 @@ function StartFlow() {
       setAnswers({ ...(g.includes("customer_languages") && { customer_languages: d.profile.customer_languages || [] }),
         ...(g.includes("services") && { services: d.profile.services || [] }) });
       setUser({ ...user, industry: d.profile.industry || user.industry || "other" });  // set up: sign-ins now go to the app
-      setAt(g[0] || (d.profile?.phone ? "logo" : "phone"));
+      const to = g[0] || (d.profile?.phone ? "logo" : "phone");
+      if (sectionOf(to) !== "business") await mark("business", "done");
+      setAt(to);
     } catch (err) { setError(err.message); } finally { setBusy(false); }
   };
 
@@ -520,15 +539,31 @@ function StartFlow() {
   const suggested = (kit?.colors || []).slice(0, 2);
   const chosen = colors || suggested;
   const sameColors = (a, b) => a.length > 0 && a.join() === b.join();
-  const firstOfPart = steps.findIndex((s) => sectionOf(s) === part) === steps.indexOf(at);
+  const inPart = steps.indexOf(at) - steps.findIndex((s) => sectionOf(s) === part);
+  const firstOfPart = inPart === 0;
+  // The card beside the question: the answer being typed first, then what is saved, then what was read.
+  const p = start?.profile || {};
+  const said = { ...found, ...edits };
+  const online = [gave.link.replace(/^https?:\/\/(www\.)?/, "").split("/")[0], ...Object.keys(gave.socials).map((k) => SOCIAL_NAME[k])].filter(Boolean);
+  const pictures = (kit?.images || []).map((im) => im.url);
+  const card = {
+    name: answers.business_name || p.name || said.business, services: answers.services?.length ? answers.services : p.services?.length ? p.services : said.services,
+    offer: said.offer, area: answers.customer_area || p.area || p.city || said.location_line,
+    phone: (answers.has_phone && answers.phone) || p.phone || said.phone,
+    online: online.length || have.website !== false || have.social !== false ? online : null,  // null: they said no, so it isn't missing
+    logo: kit?.logos?.[0]?.url || (hasLogo === false ? null : ""), colours: colors || kit?.colors?.slice(0, 3) || scan.results.website?.colors,
+    photos: pictures.length || hasPhotos !== false ? pictures : null, cover: scan.results.website?.cover,
+  };
+  const asking = at !== "end";
+  const beside = asking && !only;
 
   return (
-    <div className="min-h-dvh bg-bg">
+    <div className={cx("min-h-dvh bg-bg", beside && "lg:grid lg:grid-cols-[minmax(0,1fr)_26rem]")}>
+      <div className="min-w-0">
       <header className="flex min-h-14 flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-2 sm:px-8">
         <Logo to="/app" />
         {!revealing && at !== "end" && (
           <span className="flex flex-wrap items-center gap-4 text-sm text-muted">
-            {parts.length > 1 && <Parts parts={parts} current={part} marks={marks} t={t} />}
             {at !== "lang" && (
               <select className="h-8 rounded-md bg-transparent px-1 text-sm text-ink hover:bg-surface-2 focus:bg-surface-2 focus:outline-none" aria-label={t.language}
                 value={lang} onChange={(e) => pickLang(e.target.value)}>
@@ -539,7 +574,8 @@ function StartFlow() {
           </span>
         )}
       </header>
-      <main className={cx("mx-auto px-4", revealing ? "max-w-5xl" : "max-w-3xl", "pb-16 pt-[10vh] sm:px-8")}>
+      <main className={cx("mx-auto px-4 sm:px-8", revealing ? "max-w-5xl pt-[10vh]" : "max-w-3xl pt-4", "pb-16")}>
+        {asking && parts.length > 1 && <div className="mb-10 sm:mb-[8vh]"><Parts parts={parts} current={part} step={inPart} marks={marks} t={t} /></div>}
         {at === "idea" && trades && (
           <div>
             <h1 className="serif-moment text-h1 leading-tight text-strong sm:text-display">{t.trade}</h1>
@@ -583,7 +619,7 @@ function StartFlow() {
         )}
 
         {at !== "idea" && at !== "end" && (
-          <div>
+          <div key={at} style={{ animation: "rise 300ms ease-out" }}>
             <h1 className="serif-moment text-h1 leading-tight text-strong sm:text-display">{title}</h1>
             <div className="mt-8">
               {at === "lang" && (
@@ -602,14 +638,14 @@ function StartFlow() {
                 files={files} addFiles={addBrochures} removeFile={(id) => setFiles((x) => x.filter((f) => f.id !== id))} reading={reading} missing={missing} t={t} />}
               {at === "scan" && (
                 <div className="space-y-8">
-                  <ScanBox scan={scan} {...gave} t={t} />
-                  {!scan.running && Object.keys(found).length > 0 && <Found facts={{ ...found, ...edits }} found={found} onChange={(k, v) => setEdits((e) => ({ ...e, [k]: v }))} draft={serviceDraft} t={t} />}
+                  {!scan.running && Object.keys(found).length > 0 && <Found key="found" facts={{ ...found, ...edits }} found={found} onChange={(k, v) => setEdits((e) => ({ ...e, [k]: v }))} draft={serviceDraft} t={t} />}
+                  <ScanBox key="box" scan={scan} {...gave} t={t} />
                   {error && <p role="alert" className="text-sm text-danger">{error}</p>}
                 </div>
               )}
               {at === "phone" && (
                 <div className="space-y-4">
-                  <YesNo value={answers.has_phone} onChange={(v) => setAnswers((a) => ({ ...a, has_phone: v }))} t={t} />
+                  <YesNo big label={t.phone} value={answers.has_phone} onChange={(v) => setAnswers((a) => ({ ...a, has_phone: v }))} t={t} />
                   {answers.has_phone && (
                     <input className="input max-w-xs" type="tel" inputMode="tel" autoComplete="tel" autoFocus value={answers.phone || ""} maxLength={20}
                       onChange={(e) => setAnswers((a) => ({ ...a, phone: e.target.value }))} placeholder={t.phonePlaceholder} aria-label={t.phone} />
@@ -619,17 +655,14 @@ function StartFlow() {
               {at === "logo" && (
                 kit?.found_logo ? (
                 <div className="space-y-5">
-                  <div className="grid h-32 w-56 place-items-center rounded-2xl bg-surface p-4 ring-1 ring-line">
+                  <div className="grid h-40 max-w-md place-items-center rounded-2xl bg-surface p-4 ring-1 ring-line">
                     <img src={kit.found_logo.url} alt={t.foundLogo} className="max-h-full max-w-full object-contain" />
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    <Pill onClick={() => answerFound(true)} disabled={saving}>{t.yes}</Pill>
-                    <Pill onClick={() => answerFound(false)} disabled={saving}>{t.no}</Pill>
-                  </div>
+                  <YesNo big label={t.foundLogo} onChange={(v) => !saving && answerFound(v)} t={t} />
                 </div>
                 ) : (
                 <div className="space-y-4">
-                  <YesNo value={hasLogo} onChange={setHasLogo} t={t} />
+                  <YesNo big label={t.logo} value={hasLogo} onChange={setHasLogo} t={t} />
                   {hasLogo && (kit?.logos?.length ? (
                     <div className="flex flex-wrap items-center gap-4">
                       {kit.logos.slice(0, 3).map((l) => (
@@ -649,11 +682,11 @@ function StartFlow() {
               )}
               {at === "colors" && (
                 <div className="space-y-4">
-                  <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t.colours}>
-                    {logoColors.length > 0 && <Pill on={sameColors(chosen, logoColors)} onClick={() => setColors(logoColors)}><Swatches colors={logoColors} /> {t.fromLogo}</Pill>}
-                    {suggested.length > 0 && !sameColors(suggested, logoColors) && <Pill on={sameColors(chosen, suggested)} onClick={() => setColors(suggested)}><Swatches colors={suggested} /> {t.suggested}</Pill>}
+                  <div className="flex flex-wrap items-start gap-3" role="group" aria-label={t.colours}>
+                    {logoColors.length > 0 && <ColourTile on={sameColors(chosen, logoColors)} colors={logoColors} label={t.fromLogo} onClick={() => setColors(logoColors)} />}
+                    {suggested.length > 0 && !sameColors(suggested, logoColors) && <ColourTile on={sameColors(chosen, suggested)} colors={suggested} label={t.suggested} onClick={() => setColors(suggested)} />}
                     {PALETTES.filter((p) => !sameColors(p, suggested)).map((p) => (
-                      <Pill key={p.join()} on={sameColors(chosen, p)} onClick={() => setColors(p)}><Swatches colors={p} /><span className="sr-only">{p.join(" and ")}</span></Pill>
+                      <ColourTile key={p.join()} on={sameColors(chosen, p)} colors={p} onClick={() => setColors(p)} />
                     ))}
                   </div>
                   <div className="flex items-center gap-3 text-sm text-muted">
@@ -670,7 +703,7 @@ function StartFlow() {
               )}
               {at === "photos" && (
                 <div className="space-y-4">
-                  <YesNo value={hasPhotos ?? (kit?.images?.length ? true : null)} onChange={setHasPhotos} t={t} />
+                  <YesNo big label={t.photos} value={hasPhotos ?? (kit?.images?.length ? true : null)} onChange={setHasPhotos} t={t} />
                   {(hasPhotos ?? (kit?.images?.length > 0)) && (
                     <div className="grid max-w-xl grid-cols-3 gap-3 sm:grid-cols-4">
                       {(kit?.images || []).map((im) => (
@@ -691,9 +724,9 @@ function StartFlow() {
                 </div>
               )}
             </div>
-            <div className="mt-10 flex flex-wrap items-center gap-3">
+            <div className={cx("sticky bottom-0 z-10 -mx-4 mt-10 flex flex-wrap items-center gap-3 border-t border-line bg-bg px-4 py-3", at === "have" || at === "scan" ? "sm:mx-0 sm:px-0" : "sm:static sm:mx-0 sm:border-0 sm:p-0")}>
               {steps.indexOf(at) > 0 && (
-                <button type="button" className="btn-subtle" onClick={back}><ArrowLeft className="size-4" /> {t.back}</button>
+                <button type="button" className="btn-subtle" onClick={back}><ArrowLeft className="size-4" /> <span className="max-sm:sr-only">{t.back}</span></button>
               )}
               <span className="ml-auto flex items-center gap-3">
                 {at === "scan" ? null : at === "lang" || at === "have" || at === "logo" || at === "colors" || at === "photos"
@@ -709,6 +742,13 @@ function StartFlow() {
         {revealing && <Reveal start={start} setStart={setStart} t={t} />}
         {at === "end" && !revealing && <div className="grid h-40 place-items-center" role="status" aria-label="Loading"><span className="size-6 animate-spin rounded-full border-2 border-line-strong border-t-strong" /></div>}
       </main>
+      </div>
+      {beside && (
+        // On a phone the card follows the short questions; the long ones (what they have, the scan) already fill the screen.
+        <aside className={cx("bg-surface-2 px-4 py-8 sm:px-8 lg:border-l lg:border-line", (at === "have" || at === "scan") && "max-lg:hidden")}>
+          <div className="mx-auto max-w-md lg:sticky lg:top-8"><SetupCard d={card} t={t} /></div>
+        </aside>
+      )}
     </div>
   );
 }

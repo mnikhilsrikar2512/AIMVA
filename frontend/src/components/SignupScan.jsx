@@ -1,17 +1,19 @@
 // Sign-up's "what do you already have?" and the scan that follows (owner, 2026-12-26). It is one box, scanned part by
 // part: the line crosses a part only while it is really being read, and then shows what was in it. Nothing here is a made-up progress.
 import { useEffect, useRef, useState } from "react";
-import { Check, FileText, Globe, RotateCcw, Share2, X } from "lucide-react";
+import { AtSign, Check, FileText, Globe, MapPin, Pencil, Pin, RotateCcw, Send, Share2, Store, X } from "lucide-react";
 import { Dropzone } from "./Dropzone";
 import { Pill, Services, Swatches, YesNo } from "./SetupFields";
 import { cx } from "./ui";
+import { Facebook, Instagram, Linkedin, XLogo, Youtube } from "../lib/brandIcons";
 import { del, post } from "../lib/api";
 
 // The sites an owner can add, in the order they are asked. The first ones take a bare name; the rest need the page's link.
 export const SOCIALS = [["instagram", "Instagram", "@yourpage"], ["facebook", "Facebook", "facebook.com/yourpage"], ["google", "Google Maps", "maps.app.goo.gl/..."],
   ["youtube", "YouTube", "@yourchannel"], ["linkedin", "LinkedIn", "linkedin.com/company/..."], ["x", "X", "@yourname"], ["threads", "Threads", "@yourname"],
   ["pinterest", "Pinterest", "pinterest.com/yourname"], ["telegram", "Telegram", "t.me/yourname"], ["justdial", "JustDial", "justdial.com/..."]];
-const SOCIAL_NAME = Object.fromEntries(SOCIALS.map(([k, n]) => [k, n]));
+const SOCIAL_ICON = { instagram: Instagram, facebook: Facebook, google: MapPin, youtube: Youtube, linkedin: Linkedin, x: XLogo, threads: AtSign, pinterest: Pin, telegram: Send, justdial: Store };
+export const SOCIAL_NAME = Object.fromEntries(SOCIALS.map(([k, n]) => [k, n]));
 
 /** What every read says, merged. The website wins a clash, then the brochure, then the first social page. */
 export const factsOf = (r) => {
@@ -59,6 +61,7 @@ export function useScan({ link, socials, files, saved }) {
   return { results, now, begin, running: state.key === key && wanted.some((k) => !results[k] || now === k), again: read, save: state };
 }
 
+const FADE = { animation: "fade 400ms ease-out" };
 const HAVES = [["website", Globe], ["social", Share2], ["brochure", FileText]];
 
 export function HaveList({ have, setHave, link, setLink, socials, setSocials, files, addFiles, removeFile, reading, missing, t }) {
@@ -67,20 +70,20 @@ export function HaveList({ have, setHave, link, setLink, socials, setSocials, fi
   return (
     <div>
       <p className="-mt-4 mb-6 text-body-lg text-muted">{t.haveHint}</p>
-      <ul className="divide-y divide-line border-y border-line">
+      <ul className="space-y-3">
         {HAVES.map(([k, Icon]) => (
-          <li key={k} className="py-4">
+          <li key={k} className={cx("rounded-2xl bg-surface p-4 transition-shadow", have[k] ? "ring-2 ring-brand" : "ring-1 ring-line-strong")}>
             <div className="flex items-center justify-between gap-3">
-              <span className="flex min-w-0 items-center gap-3 text-body-lg font-medium text-strong"><Icon className="size-5 shrink-0 text-muted" aria-hidden />{t.haves[k]}</span>
+              <span className="flex min-w-0 items-center gap-3 text-body-lg font-medium text-strong"><span aria-hidden className={cx("grid size-10 shrink-0 place-items-center rounded-xl transition-colors", have[k] ? "bg-accent-soft text-brand" : "bg-surface-2 text-muted")}><Icon className="size-5" /></span>{t.haves[k]}</span>
               <YesNo value={have[k]} onChange={(v) => setHave(k, v)} t={t} label={t.haves[k]} />
             </div>
             {have[k] && (
-              <div className={cx("mt-3 space-y-3 sm:ml-8", k !== "social" && "max-w-md")}>
+              <div className="mt-4 space-y-3" style={FADE}>
                 {k === "website" && <input className="input" value={link} onChange={(e) => setLink(e.target.value)} maxLength={500} autoFocus={!link} placeholder="yourwebsite.com" aria-label={t.haves.website} inputMode="url" autoCapitalize="none" {...flag(k)} />}
                 {k === "social" && (
                   <>
                     <div className="flex flex-wrap gap-2" role="group" aria-label={t.haves.social}>
-                      {SOCIALS.map(([s, name]) => <Pill key={s} on={s in socials} onClick={() => setSocials(({ [s]: had, ...rest }) => (had === undefined ? { ...rest, [s]: "" } : rest))}>{name}</Pill>)}
+                      {SOCIALS.map(([s, name]) => { const Icon = SOCIAL_ICON[s]; return <Pill key={s} on={s in socials} onClick={() => setSocials(({ [s]: had, ...rest }) => (had === undefined ? { ...rest, [s]: "" } : rest))}>{!(s in socials) && <Icon className="size-4 text-muted" aria-hidden />}{name}</Pill>; })}
                     </div>
                     {SOCIALS.filter(([s]) => s in socials).map(([s, name, hint]) => (
                       <label key={s} className="grid grid-cols-[6rem_1fr] items-center gap-3 text-sm text-muted">{name}
@@ -111,13 +114,12 @@ export function HaveList({ have, setHave, link, setLink, socials, setSocials, fi
 }
 
 const Line = ({ w }) => <span className="block h-2 rounded-full bg-line-strong" style={{ width: w }} />;
-const FADE = { animation: "fade 400ms ease-out" };
 const TINT = { done: "text-success", failed: "text-danger", reading: "text-brand", wait: "text-muted", saved: "text-muted" };
 
 /** One thing they gave, as a part of the one box. The scan line crosses only the part being read, so it travels down the box. */
 function Part({ kind, name, state, got, onAgain, t }) {
   const site = kind === "website";
-  const Icon = site ? Globe : kind === "brochure" ? FileText : Share2;
+  const Icon = site ? Globe : kind === "brochure" ? FileText : SOCIAL_ICON[kind] || Share2;
   // Its facts are listed once, in the form below, where they can be put right.
   const links = (got?.links || []).map((l) => [l.label, l.url.replace(/^https?:\/\/(www\.)?/, "")]);
   const counts = [got?.followers && `${t.scan.followers}: ${got.followers}`, got?.posts && `${t.scan.posts}: ${got.posts}`, got?.pictures > 0 && `${t.scan.photos}: ${got.pictures}`].filter(Boolean).join(" · ");
@@ -138,7 +140,7 @@ function Part({ kind, name, state, got, onAgain, t }) {
         </span>
       </div>
       {site && (picture || state === "wait" || state === "reading") && (
-        <div className="h-44 overflow-hidden border-t border-line">
+        <div className="h-44 overflow-hidden sm:h-56 border-t border-line">
           {got?.cover ? <img src={got.cover} alt="" className="h-full w-full object-cover object-[50%_25%]" style={FADE} />
             : got?.logo ? <span className="grid h-full place-items-center p-6" style={FADE}><img src={got.logo} alt="" className="max-h-24 max-w-[70%] object-contain" /></span>
             : <span aria-hidden className="block space-y-3 p-5"><Line w="45%" /><span className="block h-14 rounded-lg bg-surface-2" /><Line w="90%" /><Line w="75%" /><Line w="60%" /></span>}
@@ -153,7 +155,7 @@ function Part({ kind, name, state, got, onAgain, t }) {
           )}
           {got.colors.length > 0 && <Swatches colors={got.colors} />}
           {got.gaps.length > 0 && (
-            <div>
+            <div className="rounded-xl bg-warm-soft p-3">
               <p className="font-medium text-warm">{t.scan.miss}</p>
               <ul className="mt-1 list-disc space-y-1 pl-4 text-ink">{got.gaps.slice(0, 3).map((g) => <li key={g.key}>{g.text}</li>)}</ul>
             </div>
@@ -186,12 +188,17 @@ export function Found({ facts, found, onChange, draft, t }) {
   return (
     <section aria-label={t.scanDone}>
       <p className="mb-3 text-sm text-muted">{t.found.hint}</p>
-      <div className="divide-y divide-line border-y border-line" style={{ animation: "rise 300ms ease-out" }}>
+      <div className="divide-y divide-line overflow-hidden rounded-2xl bg-surface ring-1 ring-line-strong" style={{ animation: "rise 300ms ease-out" }}>
         {["business", "services", "offer", "location_line", "phone", "price_from"].filter((k) => found[k]?.length).map((k) => (
-          <div key={k} className="grid gap-2 py-3 sm:grid-cols-[8rem_1fr] sm:items-center">
+          <div key={k} className={cx("grid gap-x-3 px-4 sm:grid-cols-[7rem_1fr] sm:items-center", k === "services" ? "gap-y-2 py-4" : "py-2")}>
             <span className="text-sm text-muted">{t.found[k]}</span>
             {k === "services" ? <Services value={facts.services || []} choices={found.services} onChange={(v) => onChange(k, v)} draft={draft} t={t} />
-              : <input className="input" value={facts[k] || ""} maxLength={max[k]} aria-label={t.found[k]} onChange={(e) => onChange(k, e.target.value)} />}
+              : (
+                <span className="relative block">
+                  <input className="input peer !px-0 !pr-8 font-medium not-focus:!shadow-none not-focus:!ring-0 focus:!px-3" value={facts[k] || ""} maxLength={max[k]} aria-label={t.found[k]} onChange={(e) => onChange(k, e.target.value)} />
+                  <Pencil className="pointer-events-none absolute right-1 top-1/2 size-4 -translate-y-1/2 text-muted peer-focus:hidden" aria-hidden />
+                </span>
+              )}
           </div>
         ))}
       </div>
