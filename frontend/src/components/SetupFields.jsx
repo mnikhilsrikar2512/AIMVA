@@ -6,7 +6,7 @@ import { Button, cx } from "./ui";
 export function Pill({ on, children, onClick, disabled }) {
   return (
     <button type="button" aria-pressed={on} onClick={onClick} disabled={disabled}
-      className={cx("inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-sm transition-colors disabled:opacity-40",
+      className={cx("inline-flex h-10 items-center justify-center gap-1.5 sm:h-9 rounded-full px-4 text-sm transition-colors disabled:opacity-40",
         on ? "bg-accent-soft font-medium text-brand ring-1 ring-brand" : "bg-surface text-ink ring-1 ring-field hover:ring-strong/30")}>
       {on && <Check className="size-3.5" strokeWidth={2.5} />}{children}
     </button>
@@ -37,20 +37,7 @@ export function Services({ value, choices, onChange, draft, t }) {
   );
 }
 
-/** `big`: the whole question is this yes or no, so the answers are two large buttons. */
-export function YesNo({ value, onChange, t, label, big }) {
-  if (big) return (
-    <div className="grid max-w-md grid-cols-2 gap-3" role="group" aria-label={label}>
-      {[[true, t.yes], [false, t.no]].map(([v, word]) => (
-        <button key={word} type="button" aria-pressed={value === v} onClick={() => onChange(v)}
-          className={cx("flex h-14 items-center justify-between rounded-xl px-4 text-body-lg font-medium transition-colors",
-            value === v ? "bg-accent-soft text-brand ring-2 ring-brand" : "bg-surface text-strong ring-1 ring-field hover:bg-surface-2")}>
-          {word}
-          <span aria-hidden className={cx("grid size-6 place-items-center rounded-full", value === v ? "bg-brand text-white" : "ring-1 ring-inset ring-field")}>{value === v && <Check className="size-4" strokeWidth={3} />}</span>
-        </button>
-      ))}
-    </div>
-  );
+export function YesNo({ value, onChange, t, label }) {
   return (
     <div className="flex shrink-0 gap-2" role="group" aria-label={label}>
       <Pill on={value === true} onClick={() => onChange(true)}>{t.yes}</Pill>

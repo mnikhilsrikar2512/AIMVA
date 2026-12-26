@@ -652,7 +652,7 @@ function StartFlow() {
               )}
               {at === "phone" && (
                 <div className="space-y-4">
-                  <YesNo big label={t.phone} value={answers.has_phone} onChange={(v) => { setAnswers((a) => ({ ...a, has_phone: v })); if (!v) forward(); }} t={t} />
+                  <YesNo label={t.phone} value={answers.has_phone} onChange={(v) => { setAnswers((a) => ({ ...a, has_phone: v })); if (!v) forward(); }} t={t} />
                   {answers.has_phone && (
                     <input className="input max-w-xs" type="tel" inputMode="tel" autoComplete="tel" autoFocus value={answers.phone || ""} maxLength={20}
                       onChange={(e) => setAnswers((a) => ({ ...a, phone: e.target.value }))} placeholder={t.phonePlaceholder} aria-label={t.phone} />
@@ -665,11 +665,11 @@ function StartFlow() {
                   <div className="grid h-28 max-w-md place-items-center rounded-2xl bg-surface p-4 ring-1 ring-line">
                     <img src={kit.found_logo.url} alt={t.foundLogo} className="max-h-20 max-w-[80%] object-contain" />
                   </div>
-                  <YesNo big label={t.foundLogo} onChange={(v) => !saving && answerFound(v)} t={t} />
+                  <YesNo label={t.foundLogo} onChange={(v) => !saving && answerFound(v)} t={t} />
                 </div>
                 ) : (
                 <div className="space-y-4">
-                  <YesNo big label={t.logo} value={hasLogo} onChange={(v) => { setHasLogo(v); if (!v) forward(); }} t={t} />
+                  <YesNo label={t.logo} value={hasLogo} onChange={(v) => { setHasLogo(v); if (!v) forward(); }} t={t} />
                   {hasLogo && (
                     <Uploads title={t.card.logo} max={1} contain items={(kit?.logos || []).slice(0, 1)} pending={pending.filter((p) => p.kind === "logo")} label={t.logoDrop} hint={t.fileHint} removeLabel={t.remove}
                       onFiles={(f) => uploadFiles(f, "logo")} onRemove={(l) => removeAsset(l, "logo")} onDismiss={dismiss}>
@@ -702,7 +702,7 @@ function StartFlow() {
               )}
               {at === "photos" && (
                 <div className="space-y-4">
-                  <YesNo big label={t.photos} value={hasPhotos ?? (kit?.images?.length ? true : null)} onChange={setHasPhotos} t={t} />
+                  <YesNo label={t.photos} value={hasPhotos ?? (kit?.images?.length ? true : null)} onChange={setHasPhotos} t={t} />
                   {(hasPhotos ?? (kit?.images?.length > 0)) && (
                     <Uploads title={t.card.photos} max={8} items={kit?.images || []} pending={pending.filter((p) => p.kind === "image")} label={t.photosDrop} hint={t.fileHint} removeLabel={t.remove}
                       onFiles={(f) => uploadFiles(f, "image")} onRemove={(im) => removeAsset(im, "image")} onDismiss={dismiss} />
