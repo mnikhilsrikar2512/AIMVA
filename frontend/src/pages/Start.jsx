@@ -7,10 +7,10 @@
 // Motion means work: the scan line crosses a thing only while it is being read, and stops when that answer comes.
 import { useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Check, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { toast } from "sonner";
 import { Logo } from "../components/Logo";
-import { Dropzone } from "../components/Dropzone";
+import { Uploads } from "../components/Dropzone";
 import { Pill, Services, Swatches, YesNo, capFirst } from "../components/SetupFields";
 import { SetupCard } from "../components/SetupCard";
 import { SetupPreview } from "../components/SetupPreview";
@@ -286,6 +286,7 @@ function StartFlow() {
   const [logoColors, setLogoColors] = useState(saved?.logoColors || []);
   const [colors, setColors] = useState(saved?.colors || null);
   const [uploading, setUploading] = useState("");
+  const [pending, setPending] = useState([]);                    // pictures on their way, or refused
   const serviceDraft = useRef("");
   const field = useRef(null);
   useEffect(() => { document.title = "Start · AIMVA"; return () => { document.title = "AIMVA"; }; }, []);
@@ -411,17 +412,22 @@ function StartFlow() {
     setSaving(false);
   };
 
-  const uploadFiles = async (files, kind) => {
+  const dismiss = (p) => { URL.revokeObjectURL(p.url); setPending((x) => x.filter((y) => y.key !== p.key)); };
+  /** Each picture shows at once from the device, then becomes the saved one; a refused one stays with its reason. */
+  const uploadFiles = async (picked, kind) => {
+    const batch = picked.map((file, i) => ({ key: `${Date.now()}-${i}`, kind, name: file.name, url: URL.createObjectURL(file), file }));
+    setPending((x) => [...x, ...batch]);
     setUploading(kind);
-    for (const file of files) {
+    for (const p of batch) {
       const form = new FormData();
-      form.append("file", file);
+      form.append("file", p.file);
       form.append("kind", kind);
       try {
         const r = await api("/api/brand/assets", { method: "POST", form });
         setKit((k) => ({ ...k, [kind === "logo" ? "logos" : "images"]: [...((k || {})[kind === "logo" ? "logos" : "images"] || []), r.asset] }));
         if (r.suggested_colors?.length) { setLogoColors(r.suggested_colors.slice(0, 3)); setColors(r.suggested_colors.slice(0, 3)); }
-      } catch (err) { toast.error(`${file.name}: ${err.message}`); }
+        dismiss(p);
+      } catch (err) { setPending((x) => x.map((y) => (y.key === p.key ? { ...y, error: err.message } : y))); }
     }
     setUploading("");
   };
@@ -664,20 +670,12 @@ function StartFlow() {
                 ) : (
                 <div className="space-y-4">
                   <YesNo big label={t.logo} value={hasLogo} onChange={(v) => { setHasLogo(v); if (!v) forward(); }} t={t} />
-                  {hasLogo && (kit?.logos?.length ? (
-                    <div className="flex flex-wrap items-center gap-4">
-                      {kit.logos.slice(0, 3).map((l) => (
-                        <div key={l.id} className="group relative grid size-24 place-items-center rounded-2xl bg-surface p-2.5 ring-1 ring-line">
-                          <img src={l.url} alt={l.filename} className="max-h-full max-w-full object-contain" />
-                          <button type="button" aria-label="Remove" title="Remove" onClick={() => removeAsset(l, "logo")}
-                            className="absolute -right-2 -top-2 grid size-6 place-items-center rounded-full bg-surface text-muted shadow ring-1 ring-line hover:text-danger"><X className="size-3.5" /></button>
-                        </div>
-                      ))}
-                      {logoColors.length > 0 && <span className="flex items-center gap-2 text-sm text-muted">{t.logoColours} <Swatches colors={logoColors} /></span>}
-                    </div>
-                  ) : (
-                    <div className="max-w-md"><Dropzone busy={uploading === "logo"} label={t.logoDrop} hint={t.fileHint} multiple={false} onFiles={(f) => uploadFiles(f.slice(0, 1), "logo")} /></div>
-                  ))}
+                  {hasLogo && (
+                    <Uploads title={t.card.logo} max={1} contain items={(kit?.logos || []).slice(0, 1)} pending={pending.filter((p) => p.kind === "logo")} label={t.logoDrop} hint={t.fileHint} removeLabel={t.remove}
+                      onFiles={(f) => uploadFiles(f, "logo")} onRemove={(l) => removeAsset(l, "logo")} onDismiss={dismiss}>
+                      {logoColors.length > 0 && <p className="mt-3 flex items-center gap-2 text-sm text-muted">{t.logoColours} <Swatches colors={logoColors} /></p>}
+                    </Uploads>
+                  )}
                 </div>
                 )
               )}
@@ -706,20 +704,8 @@ function StartFlow() {
                 <div className="space-y-4">
                   <YesNo big label={t.photos} value={hasPhotos ?? (kit?.images?.length ? true : null)} onChange={setHasPhotos} t={t} />
                   {(hasPhotos ?? (kit?.images?.length > 0)) && (
-                    <div className="grid max-w-xl grid-cols-3 gap-3 sm:grid-cols-4">
-                      {(kit?.images || []).map((im) => (
-                        <div key={im.id} className="relative aspect-square overflow-hidden rounded-2xl bg-surface-2">
-                          <img src={im.url} alt={im.filename} className="h-full w-full object-cover" />
-                          <button type="button" aria-label="Remove" title="Remove" onClick={() => removeAsset(im, "image")}
-                            className="absolute right-1.5 top-1.5 grid size-6 place-items-center rounded-full bg-surface text-muted shadow hover:text-danger"><X className="size-3.5" /></button>
-                        </div>
-                      ))}
-                      {(kit?.images || []).length < 8 && (
-                        <div className={(kit?.images || []).length ? "aspect-square" : "col-span-3 sm:col-span-4"}>
-                          <Dropzone compact busy={uploading === "image"} label={t.photosDrop} hint={t.fileHint} onFiles={(f) => uploadFiles(f.slice(0, 8), "image")} />
-                        </div>
-                      )}
-                    </div>
+                    <Uploads title={t.card.photos} max={8} items={kit?.images || []} pending={pending.filter((p) => p.kind === "image")} label={t.photosDrop} hint={t.fileHint} removeLabel={t.remove}
+                      onFiles={(f) => uploadFiles(f, "image")} onRemove={(im) => removeAsset(im, "image")} onDismiss={dismiss} />
                   )}
                   {hasPhotos === false && <p className="text-sm text-muted">{t.photosNo}</p>}
                 </div>
