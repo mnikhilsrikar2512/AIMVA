@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { CalendarClock } from "lucide-react";
 import { toast } from "sonner";
 import { LoadError } from "../../components/LoadError";
+import { PastAdsNote } from "../../components/PastAdsNote";
 import { Button, Checkbox, Chip, Empty, Field, ListSkeleton, PageHeader } from "../../components/ui";
 import { del, get, post } from "../../lib/api";
 import { useAction, useApi } from "../../lib/hooks";
@@ -75,6 +76,7 @@ function Approve({ drafts, connected, onPlanned }) {
             </Button>
           : <Button className="sm:ml-auto" variant="accent" busy={busy} onClick={connect}>Connect Meta to post</Button>}
       </div>
+      {!connected && <PastAdsNote />}
       {error && (
         <p role="alert" className="mt-3 text-sm text-danger">
           {error}{error.includes("Settings →") && <> <Link className="font-medium text-brand hover:underline" to="/app/settings?tab=integrations">Open Settings</Link></>}

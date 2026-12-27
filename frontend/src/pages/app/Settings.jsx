@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { APP_LANGS, useT } from "../../lib/i18n";
 import { saveUiLang } from "../../lib/setupCopy";
+import { PastAdsNote } from "../../components/PastAdsNote";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { BellRing, CheckCircle2, Download, ExternalLink, KeyRound, Link2, Settings as SettingsIcon, Trash2, Unplug } from "lucide-react";
 import { toast } from "sonner";
@@ -310,6 +311,7 @@ function Integrations({ dev }) {
                         <span className="text-warm">Not available yet</span>}
                   </p>
                   {i.docs && <a href={i.docs} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs text-brand hover:underline">Setup guide <ExternalLink className="size-3" /></a>}
+                  {i.provider === "meta" && <PastAdsNote />}
                 </div>
                 {i.connected ? (
                   <Button variant="ghost" size="sm" onClick={() => confirm(`Disconnect ${i.label}? AIMVA stops using that account. Nothing is deleted there, and you can connect it again any time.`) && run(async () => { await del(`/api/integrations/${i.provider}`); reload(); }, "Disconnected")}>
