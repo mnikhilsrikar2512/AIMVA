@@ -21,10 +21,10 @@ sys.path.insert(0, str(ROOT / "backend"))
 SITES = {  # key: trade, scheme, colours, name, place, headline, what they do
     "cafe": ("food", "food:cover/1/0", ("#7a2410", "#ffc53d"), "Annapurna Tiffins", "Indiranagar, Bengaluru", "Hot tiffins from 6 in the morning", ["Idli and vada", "Ghee dosa", "Lemon rice", "Filter coffee"]),
     "salon": ("beauty", "beauty:doors/0/0", ("#8f1d5b", "#f4b8a0"), "Green Leaf Unisex Salon", "Baner, Pune", "Hair and skin, done with care", ["Haircut", "Facial", "Hair colour", "Bridal makeup"]),
-    "dental": ("clinic", "clinic:counter/0/0", ("#0f6b62", "#ffc857"), "Smile Studio Dental", "Jubilee Hills, Hyderabad", "Gentle care for your teeth", ["Teeth cleaning", "Braces", "Root canal", "Children's teeth"]),
-    "fitness": ("fitness", "fitness:poster/0/0", ("#141a2a", "#ffab00"), "Stride Fitness Studio", "Adyar, Chennai", "Train strong, close to home", ["Weight training", "Personal training", "Group classes"]),
-    "coaching": ("education", "education:fan/0/1", ("#22308f", "#ffd43b"), "Vidya Coaching Centre", "Vijayawada", "Small classes, clear teaching", ["Maths", "Physics", "Chemistry"]),
-    "homes": ("realestate", "realestate:doors/0/1", ("#123a5c", "#e3b341"), "Skyline Homes", "Whitefield, Bengaluru", "Find your next home near the metro", ["2 BHK flats", "Villas", "Plots"]),
+    "dental": ("clinic", "clinic:rail/0/0", ("#0f6b62", "#ffc857"), "Smile Studio Dental", "Jubilee Hills, Hyderabad", "Gentle care for your teeth", ["Teeth cleaning", "Braces", "Root canal", "Children's teeth"]),
+    "fitness": ("fitness", "fitness:cover/0/0", ("#141a2a", "#ffab00"), "Stride Fitness Studio", "Adyar, Chennai", "Train strong, close to home", ["Weight training", "Personal training", "Group classes"]),
+    "coaching": ("education", "education:card/1/1", ("#22308f", "#ffd43b"), "Vidya Coaching Centre", "Vijayawada", "Small classes, clear teaching", ["Maths", "Physics", "Chemistry"]),
+    "homes": ("realestate", "realestate:split/2/2", ("#123a5c", "#e3b341"), "Skyline Homes", "Whitefield, Bengaluru", "Find your next home near the metro", ["2 BHK flats", "Villas", "Plots"]),
 }
 ABOUT = {  # what these made-up owners said about themselves, as a real owner would at sign-up
     "cafe": "We grind our batter every night. Open 6 am to 9 pm, closed on Monday. Office orders are packed the same morning.",
@@ -47,7 +47,7 @@ def pages():
     from app.routers.sites import FIELD_LABELS, Brief
     from app.site_looks import add_look
     from app.site_motion import add_style
-    from app.site_stock import default_media
+    from app.site_stock import _uri, default_media
     kept = set()
 
     def photo(m):
@@ -63,7 +63,10 @@ def pages():
         b = Brief(business=name, trade=trade, industry=trade, drawn=scheme, headline=headline, features=does, offer=does[0], address=place,
                   palette="brand", primary=ink, accent=mark, motion="calm", cta=CTA.get(trade, "Book now"), form_fields=["name", "phone"],
                   sections=["features", "about"], about=ABOUT[key])
-        html = site_studio.render(b, key, {}, default_media(trade, name, "", " ".join(does), trade), trade, "", "", FIELD_LABELS)
+        media = default_media(trade, name, "", " ".join(does), trade)
+        if key == "homes":  # as with an owner who has pictures of the place: nobody gets these photos by default
+            media = {"hero": _uri("realestate-hero"), "gallery": [_uri("realestate-g1"), _uri("realestate-g2")]}
+        html = site_studio.render(b, key, {}, media, trade, "", "", FIELD_LABELS)
         html = add_look(add_style(html, "calm", ""), "clean")
         html = re.sub(r"data:image/webp;base64,([A-Za-z0-9+/=]+)", photo, html)
         html = html.replace("<head>", "<head>" + QUIET, 1).replace("</body>", NOTE + "</body>", 1)
@@ -75,6 +78,8 @@ def pages():
 
 def pictures(shots: Path):
     from PIL import Image
+    for name, photo in (("who-salon", "beauty-hero"), ("who-tutor", "education-g1")):  # "Who it's for"
+        Image.open(ROOT / "backend/app/stock" / f"{photo}.webp").convert("RGB").save(OUT / f"{name}.webp", quality=74, method=6)
     for key in SITES:
         wide, phone = (Image.open(shots / f"{key}-{x}.png").convert("RGB") for x in ("wide", "phone"))
         for name, im, size, crop in (("wide", wide, 960, None), ("full", phone, 480, None), ("d", wide, 960, 10 / 16), ("m", phone, 560, 1212 / 560)):

@@ -57,28 +57,28 @@ export default function SampleGallery() {
   };
 
   return (
-    <div className="mt-8 sm:mt-12">
+    <div className="mk-gallery">
       <div ref={rail} tabIndex={0} aria-label="Sample pages. Use the arrow keys to move between them." role="region"
         onKeyDown={(e) => { if (e.key === "ArrowRight") { e.preventDefault(); go(active + 1); } if (e.key === "ArrowLeft") { e.preventDefault(); go(active - 1); } }}
-        className={cx("mk-rail flex gap-4 overflow-x-auto py-6 focus-visible:outline-offset-[-2px] sm:gap-8", "[padding-inline:calc(50%-120px)] sm:[padding-inline:calc(50%-min(40vw,320px))]")}>
+        className={cx("mk-rail flex gap-4 overflow-x-auto py-4 focus-visible:outline-offset-[-2px] sm:gap-12", "[padding-inline:calc(50%-var(--dw)/2)]")}>
         {items.map((it, n) => {
           const on = n === active;
           return (
-            <figure key={it.key} className={cx("group shrink-0 transition-[opacity] duration-300 will-change-transform", "w-[240px] sm:w-[min(80vw,640px)]")}>
+            <div key={it.key} className={cx("group shrink-0 transition-[opacity] duration-300 will-change-transform", "w-[var(--dw)]")}>
               <button type="button" onClick={() => (on ? window.open(it.href, "_blank", "noopener") : go(n))}
                 aria-label={on ? `Open the ${it.kind} page in a new tab` : `Show the ${it.kind} page`}
                 className="block w-full cursor-pointer">
                 <DeviceGroup site={it.site} play={on && seen && !still} tablet={n % 2 === 1} />
               </button>
-              <figcaption className={cx("mt-4 text-center transition-opacity duration-300", on ? "opacity-100" : "opacity-60")}>
-                <span className="block text-sm font-semibold text-strong">{it.kind}</span>
-                <span className="block text-xs text-muted">{it.meta}</span>
-              </figcaption>
-            </figure>
+            </div>
           );
         })}
       </div>
-      <div className="mt-2 flex items-center justify-center gap-2">
+      <p className="px-4 text-center text-sm" aria-live="polite">
+        <span className="font-semibold text-strong">{items[Math.min(active, items.length - 1)].kind}</span>
+        <span className="text-muted"> · {items[Math.min(active, items.length - 1)].meta}</span>
+      </p>
+      <div className="mt-1 flex items-center justify-center gap-2">
         <button type="button" className="btn-subtle size-10 rounded-full p-0" onClick={() => go(active - 1)} disabled={active === 0} aria-label="Previous sample"><ArrowLeft className="size-4" /></button>
         <div className="flex gap-1.5" aria-hidden>
           {items.map((s, n) => <span key={s.key} className={cx("h-1.5 rounded-full transition-all duration-300", n === active ? "w-6 bg-brand-on-dark" : "w-1.5 bg-line-strong")} />)}

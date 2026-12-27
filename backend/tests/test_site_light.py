@@ -68,7 +68,6 @@ def test_other_languages_get_the_light_and_other_trades_are_left_alone():
 def test_services_without_drawings_stand_on_panels_that_lead_to_the_question():
     html = page("clinic", next(s for s in C.schemes("clinic", True) if ":ask/" in s))
     assert html.count('data-pick="Oils"') == 1 and "l-panels" in html.split("<body")[1]
-    assert "l-panels" not in page("shop", "shop:poster/0/0").split("<body")[1]  # a shop's shelf drawings stay
 
 
 @pytest.mark.parametrize("feature,shown", [("2 BHK flats", False), ("Class 10 maths", False), ("5 kg cakes", False), ("12 trained doctors", True)])

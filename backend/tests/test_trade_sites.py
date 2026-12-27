@@ -207,11 +207,20 @@ def test_questions_and_photos_follow_what_the_business_does():
 
 def test_property_pages_never_show_a_sample_building(auth_client):
     from app.site_stock import default_media, sample_names
-    assert default_media("real estate", "Sri Homes", trade="realestate")["hero"] == "" and sample_names("realestate", "real estate", "flats") == []
+    from app.site_stock import name_of
+    media = default_media("real estate", "Sri Homes", about="plots", trade="realestate")
+    assert name_of(media["hero"]) == "realestate-m3" and media["gallery"] == [] and sample_names("realestate", "real estate", "flats") == []
     s = sign_up(auth_client, "flats and plots selling shamshabad", "Sri Homes")
     main = s["html"].split("<body")[1]
-    assert s["brief"]["drawn"].startswith("realestate:") and "data:image/webp" not in main and "<svg viewBox" in main
-    assert C._drawing("Plots", "realestate") != C._drawing("Flats", "realestate")
+    assert s["brief"]["drawn"].startswith("realestate:") and "not a property on sale" in main and "An architect&#x27;s model" in main
+    used = {name_of(x) for x in re.findall(r'src="(data:image/webp[^"]+)"', main)}
+    assert used and all(x.startswith("realestate-m") for x in used)
+
+
+def test_a_grocery_gets_groceries_and_a_phone_shop_does_not():
+    from app.site_stock import default_media, name_of
+    assert name_of(default_media("", "Sri Rama", about="kirana", trade="shop")["hero"]) == "shop-hero"
+    assert default_media("", "Raj Mobiles", about="mobile phones and covers", trade="shop")["hero"] == ""
 
 
 def test_ask_us_steps_aside_and_stays_in_the_footer():
@@ -281,10 +290,27 @@ def test_each_trade_asks_one_more_thing_that_is_not_a_form_field(trade):
     assert ('class="k-qty"' in html) == (trade == "food") and ('class="k-much"' in html) == (trade == "shop")
 
 
-def test_a_photo_stands_only_with_the_service_it_shows():
+def test_photos_stand_with_every_service_or_with_none():
     from app.site_stock import default_media
-    b = S.Brief(business="Annapurna Tiffins", trade="food", features=["Lemon rice", "Filter coffee"], drawn="food:cover/0/0", offer="idli dosa")
-    m = default_media("food", b.business, "", b.offer, "food")
-    rows = ST.render(b, "v", {}, m, "food", "", "", S.FIELD_LABELS).split('id="offer"')[1].split("</ul>")[0]
-    assert rows.count("<img") == 1 and rows.index("<img") > rows.index("Lemon rice")
+    for feats, n in ((["Filter coffee"], 1), (["Lemon rice", "Filter coffee"], 0)):
+        b = S.Brief(business="Annapurna Tiffins", trade="food", features=feats, drawn="food:cover/0/0", offer="idli dosa")
+        m = default_media("food", b.business, "", b.offer, "food")
+        rows = ST.render(b, "v", {}, m, "food", "", "", S.FIELD_LABELS).split('id="offer"')[1].split("</ul>")[0]
+        assert rows.count("<img") == n
     assert "<img" not in ST.render(b, "v", {}, {"hero": "own1.webp", "gallery": ["own2.webp", "own3.webp"]}, "food", "", "", S.FIELD_LABELS).split('id="offer"')[1].split("</ul>")[0]
+
+
+@pytest.mark.parametrize("structure", C.STRUCTURES)
+@pytest.mark.parametrize("n", [1, 2, 3, 4])
+def test_two_photos_never_touch(structure, n):
+    """Owner, 2026-12-25: "the side by side images are not good"."""
+    for about in ("", "We cook at home. Open 7 am to 9 pm."):
+        b = S.Brief(business="Test", trade="food", features=["Meals", "Rice"], drawn=f"food:{structure}/0/0", about=about, sections=["features", "about"])
+        main = ST.render(b, "v", {}, {"hero": "0.webp", "gallery": [f"{i}.webp" for i in range(1, n)]}, "food", "", "", S.FIELD_LABELS).split("<main>")[1].split("</main>")[0]
+        assert not re.search(r"<img[^>]*k-img[^>]*><img", main) and "k-band" not in main
+        assert not re.search(r'k-wide[^>]*><img[^>]*></div>(?:<div class="k-orn[^>]*></div>)?<div class="k-wide', main)
+        assert structure != "doors" or not main.split('class="k-doors"')[1].split("</section>", 1)[1].startswith('<div class="k-wide')
+        if structure == "fan":
+            assert len(re.findall("<img", main.split('class="k-fan"')[1].split("</section>")[0])) == 1
+        shown = re.findall(r'src="(\d)\.webp"', main)
+        assert len(shown) == len(set(shown))

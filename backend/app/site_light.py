@@ -98,7 +98,6 @@ body:not(.s-clinic) :is(.moment,.tile),.band-in{background-image:var(--lamp),var
 .k .k-orn:not(.o-awning,.o-bunting,.o-drip){box-shadow:0 2px 6px rgba(0,0,0,.22);z-index:1}.k .k-orn:is(.o-awning,.o-bunting,.o-drip){filter:drop-shadow(1px 4px 4px rgba(0,0,0,.24));overflow:visible;z-index:1}
 .k .k-orn.flip:not(.o-awning,.o-bunting,.o-drip){box-shadow:0 -2px 6px rgba(0,0,0,.22)}
 .k .btn:not(.ghost){box-shadow:inset 0 1px 0 rgba(255,255,255,.34),inset 0 -2px 0 rgba(0,0,0,.14),1px 3px 8px -2px rgba(0,0,0,.4)!important}
-.k .drawn .front,.k .k-stock .front{filter:drop-shadow(3px 2px 3px rgba(0,0,0,.34))}
 @media(max-width:900px){.k .k-door{box-shadow:inset 0 14px 18px -16px rgba(0,0,0,.55)}.k .k-fan .k-card{border-width:4px!important}}
 @media(forced-colors:active){.k :is(.on-ink,.on-deep,.on-mark),footer,.moment,.band-in,.tile{background-image:none!important}}
 """

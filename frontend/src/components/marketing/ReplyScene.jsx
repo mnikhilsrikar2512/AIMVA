@@ -68,14 +68,14 @@ function CallCard({ on, still, who }) {
   const [secs, setSecs] = useState(14);
   useEffect(() => { if (!on || still) return undefined; const t = setInterval(() => setSecs((s) => s + 1), 1000); return () => clearInterval(t); }, [on, still]);
   return (
-    <div className="relative overflow-hidden rounded-3xl bg-[#0f2a30] px-5 pb-5 pt-6 text-white shadow-[0_30px_70px_-30px_rgba(15,40,47,0.7)]">
+    <div className="relative overflow-hidden rounded-3xl bg-[#0f2a30] px-5 pb-4 pt-4 text-white sm:pb-5 sm:pt-6 shadow-[0_30px_70px_-30px_rgba(15,40,47,0.7)]">
       <div aria-hidden className="pointer-events-none absolute -top-24 left-1/2 size-72 -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(94,230,240,0.28),transparent)]" />
       <div className="relative flex justify-center">
         {/* soft rings while he speaks, like sound leaving */}
         {!still && talking && [0, 1].map((k) => (
           <span key={k} aria-hidden className="absolute left-1/2 top-[44%] size-40 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#5EE6F0]/30" style={{ animation: `mk-ring 2.4s ${k * 1.2}s ease-out infinite` }} />
         ))}
-        <MascotSpot mood={talking ? "calling" : "hello"} size={150} label="AIMVA's assistant on a call" />
+        <MascotSpot mood={talking ? "calling" : "hello"} size={window.innerWidth < 640 ? 100 : 150} label="AIMVA's assistant on a call" />
       </div>
       <div className="relative mt-3 flex items-center justify-between gap-3">
         <span className="flex items-center gap-2 text-sm"><span className="grid size-7 place-items-center rounded-full bg-[#5EE6F0]/15 text-[#5EE6F0]"><Phone className="size-3.5" /></span>
@@ -113,7 +113,7 @@ export default function ReplyScene() {
   }, [i, visible, held, picked, still]);
 
   return (
-    <div ref={ref} className="mt-8 grid items-center gap-8 sm:mt-12 md:grid-cols-[0.9fr_1.1fr] md:gap-12"
+    <div ref={ref} className="mk-gap grid items-center gap-4 sm:gap-8 md:grid-cols-[0.9fr_1.1fr] md:gap-12"
       onPointerEnter={(e) => e.pointerType === "mouse" && setHeld(true)} onPointerLeave={() => setHeld(false)}
       onFocus={() => setHeld(true)} onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setHeld(false)}>
       {/* The mascot on the call */}
