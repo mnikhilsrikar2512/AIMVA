@@ -157,7 +157,7 @@ export function Hero({ user }) {
 
 /* ---------------- Three steps, beside four shapes made of particles ---------------- */
 // One enquiry in four shapes (owner 2026-12-27): a message, AIMVA's orb, a phone call, a rupee, and round again. Each
-// holds still, then its dots flow into the next. Under a mouse the dots drift apart, and they come back once it is out.
+// holds still, then its dots flow into the next. A mouse smears the dots the way it moves, with no swirl, and they come back once it is out.
 // Mouse only ("no touching just hovering"). Between changes nothing is drawn, so it costs next to nothing.
 const SHAPES = [
   ["A customer writes to you.", (g) => {
@@ -196,37 +196,34 @@ const shade = (g, x0, y0, x1, y1, colours) => { const f = g.createLinearGradient
 const HOLD = 2.6, CHANGE = 1.7; // seconds
 
 const DOTS_VS = `
-uniform vec2 view; uniform float dotSize, t, change; uniform sampler2D stir;
+uniform vec2 view; uniform float dotSize, change; uniform sampler2D stir;
 attribute vec3 from, to; attribute float seed; varying vec3 vCol;
 vec3 colour(float n){ return vec3(floor(n/65536.),floor(mod(n,65536.)/256.),mod(n,256.))/255.; }
 void main(){
-  // The change sweeps across from the left, and on the way the dots ride a smoky current.
+  // The change sweeps across from the left; on the way each dot strays a little to its own side.
   float late=clamp(from.x/view.x+.5,0.,1.)*.3+seed*.15, e=smoothstep(late,late+.55,change), fly=sin(e*3.14159);
-  vec2 p=mix(from.xy,to.xy,e), q=p*.018;
-  float a=sin(q.x+1.7*sin(q.y*1.3+t*.5))*3.+cos(q.y*1.1-t*.4)*2.+seed*1.6; vec2 drift=vec2(cos(a),sin(a));
-  p+=drift*fly*(14.+46.*seed);
-  vec4 s=texture2D(stir,p/view+.5);
-  float h=s.z*(.72+.28*sin(q.x*2.3+t*.7)*cos(q.y*2.7-t*.6));
-  p+=drift*(16.+95.*seed*seed)*h+s.xy*(.35+.65*seed);
+  vec2 p=mix(from.xy,to.xy,e)+vec2(fract(seed*57.)-.5,fract(seed*91.)-.5)*fly*46.;
+  // Under the mouse a dot goes the way the mouse went, some further than others.
+  p+=texture2D(stir,p/view+.5).xy*(.35+.8*seed);
   gl_Position=vec4(p/view*2.,0.,1.);
-  vCol=mix(colour(from.z),colour(to.z),e)+(h+fly)*.08;
-  gl_PointSize=dotSize*(1.-fly*.25*seed+h*seed*.3);
+  vCol=mix(colour(from.z),colour(to.z),e)+fly*.08;
+  gl_PointSize=dotSize*(1.-fly*.25*seed);
 }`;
 const DOTS_FS = "precision mediump float; varying vec3 vCol; void main(){ float d=length(gl_PointCoord-.5); gl_FragColor=vec4(vCol,smoothstep(.52,.36,d)); }";
 
-const CELLS = 64; // a coarse map of where the mouse has loosened the shape, and which way it pulled
+const CELLS = 64; // a coarse map of how far the mouse has pushed each part of the shape, and which way
 
 function ParticleShapes({ onShape }) {
   const ref = useRef(null);
   const ok = useGL(ref, (renderer) => {
-    const el = renderer.domElement, half = new Uint16Array(CELLS * CELLS * 4), heat = new Float32Array(CELLS * CELLS * 3), still = prefersReduced();
+    const el = renderer.domElement, half = new Uint16Array(CELLS * CELLS * 4), push = new Float32Array(CELLS * CELLS * 2), still = prefersReduced();
     const map = new THREE.DataTexture(half, CELLS, CELLS, THREE.RGBAFormat, THREE.HalfFloatType);
     map.magFilter = map.minFilter = THREE.LinearFilter; map.needsUpdate = true;
-    const u = { view: { value: new THREE.Vector2(1, 1) }, dotSize: { value: 2 }, t: { value: 0 }, change: { value: 0 }, stir: { value: map } };
+    const u = { view: { value: new THREE.Vector2(1, 1) }, dotSize: { value: 2 }, change: { value: 0 }, stir: { value: map } };
     const mat = new THREE.ShaderMaterial({ uniforms: u, vertexShader: DOTS_VS, fragmentShader: DOTS_FS, transparent: true, depthTest: false, depthWrite: false });
     const geo = new THREE.BufferGeometry(), scene = new THREE.Scene(), cam = new THREE.Camera();
     const points = new THREE.Points(geo, mat); points.frustumCulled = false; scene.add(points);
-    let gone = false, ready = false, dirty = true, mouse = null, last = null, awake = false, size = 1, shapes = [], now = -1, said = 0;
+    let gone = false, ready = false, dirty = true, mouse = null, last = null, awake = false, size = 1, shapes = [], now = -1, said = 0, clock = 0, before = 0;
     const show = (i) => { now = i; geo.setAttribute("from", shapes[i]); geo.setAttribute("to", shapes[(i + 1) % SHAPES.length]); };
 
     // Dots sit exactly on the screen's pixels: any other spacing shows as stripes across the shape.
@@ -266,7 +263,7 @@ function ParticleShapes({ onShape }) {
       window.addEventListener("pointermove", move, { passive: true });
       document.documentElement.addEventListener("pointerleave", leave);
     }
-    const loosen = (w, h) => {
+    const smear = (w, h) => {
       let at = null;
       if (mouse) { // measured each frame, so scrolling under a still mouse counts too
         const r = el.getBoundingClientRect(), x = mouse[0] - r.left, y = r.bottom - mouse[1];
@@ -276,14 +273,14 @@ function ParticleShapes({ onShape }) {
       const dx = at && last ? at[0] - last[0] : 0, dy = at && last ? at[1] - last[1] : 0, H = THREE.DataUtils.toHalfFloat;
       last = at; awake = false;
       for (let j = 0, c = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++, c++) {
-        const f = c * 3, near = at ? Math.exp(-(((i + 0.5) * w / CELLS - at[0]) ** 2 + ((j + 0.5) * h / CELLS - at[1]) ** 2) / 5200) : 0;
-        heat[f] = Math.max(-60, Math.min(60, heat[f] * 0.92 + dx * near * 0.35));
-        heat[f + 1] = Math.max(-60, Math.min(60, heat[f + 1] * 0.92 + dy * near * 0.35));
-        heat[f + 2] += (near - heat[f + 2]) * (near > heat[f + 2] ? 0.16 : 0.055);
-        if (heat[f + 2] < 0.002) heat[f + 2] = 0; else awake = true;
-        half[c * 4] = H(heat[f]); half[c * 4 + 1] = H(heat[f + 1]); half[c * 4 + 2] = H(heat[f + 2]);
+        const f = c * 2, near = at ? Math.exp(-(((i + 0.5) * w / CELLS - at[0]) ** 2 + ((j + 0.5) * h / CELLS - at[1]) ** 2) / 2200) : 0;
+        // It stays pushed while the mouse is on the shape and springs home once the mouse is out.
+        let x = push[f] * (at ? 0.985 : 0.9) + dx * near * 0.95, y = push[f + 1] * (at ? 0.985 : 0.9) + dy * near * 0.95;
+        const far = Math.hypot(x, y);
+        if (far > 90) { x *= 90 / far; y *= 90 / far; }
+        if (far < 0.15) x = y = 0; else awake = true;
+        push[f] = x; push[f + 1] = y; half[c * 4] = H(x); half[c * 4 + 1] = H(y);
       }
-      if (!awake) { heat.fill(0); half.fill(0); } // every dot is exactly home again
       map.needsUpdate = true;
       return true;
     };
@@ -291,12 +288,16 @@ function ParticleShapes({ onShape }) {
       resize: (w, h) => { size = Math.min(h * 0.74, el.parentElement.clientWidth * 0.84); if (ready) build(); dirty = true; },
       frame: (t) => {
         if (!ready) return;
-        const turn = still ? 0 : t / (HOLD + CHANGE), i = Math.floor(turn) % SHAPES.length, change = Math.max(0, (turn % 1) * (HOLD + CHANGE) - HOLD) / CHANGE;
+        // A shape under the mouse waits: it goes back to itself first, stays a moment, and only then changes.
+        const cycle = HOLD + CHANGE, smeared = smear(u.view.value.x, u.view.value.y), into = clock % cycle;
+        if (smeared && into < HOLD) clock -= Math.max(0, into - (HOLD - 1.4)); else if (!still) clock += t - before;
+        before = t;
+        const i = Math.floor(clock / cycle) % SHAPES.length, change = Math.max(0, (clock % cycle) - HOLD) / CHANGE;
         if (i !== now) { show(i); dirty = true; }
         const say = change > 0.5 ? (i + 1) % SHAPES.length : i;
         if (say !== said) { said = say; onShape(say); }
-        u.t.value = t; u.change.value = change;
-        if (loosen(u.view.value.x, u.view.value.y) || change > 0 || dirty) { renderer.render(scene, cam); dirty = false; }
+        u.change.value = change;
+        if (smeared || change > 0 || dirty) { renderer.render(scene, cam); dirty = false; }
       },
       dispose: () => {
         gone = true; [geo, mat, map].forEach((x) => x.dispose());
