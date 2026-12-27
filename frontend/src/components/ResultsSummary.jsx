@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ArrowDownRight, ArrowUpRight, ChevronDown, Lightbulb } from "lucide-react";
 import { cx } from "./ui";
 import { Tooltip } from "./shadcn/tooltip";
-import { TONE, deltaTone } from "../lib/tone";
+import { LEAD_TONE, TONE, deltaTone } from "../lib/tone";
 
 /**
  * Results, read top to bottom (owner 2026-11-29: "it is not systematic and is not showing itself as a result"):
@@ -46,6 +46,7 @@ export function Headline({ f, project }) {
         <p className="mt-1.5 text-sm text-ink">{v === 0 ? <>The same as the {f.days} days before.</>
           : <><b className={cx("font-semibold", TONE[deltaTone(v, "up")].text)}>{Math.abs(v)}% {v > 0 ? "more" : "fewer"} people</b> than the {f.days} days before, when {num(f.prev.leads)} asked.</>}</p>
       )}
+      {f.junk > 0 && <p className="mt-1.5 text-sm text-muted"><Link to="/app/leads?colour=red" className="font-semibold text-ink underline underline-offset-2 hover:text-strong">{plural(f.junk, "fake lead")}</Link> left out of these numbers.</p>}
     </div>
   );
 }
@@ -82,18 +83,18 @@ export function KeyNumbers({ f }) {
   const p = f.prev;
   // Only the money. Leads and bookings are already in the headline and in the journey below (owner: "too much").
   const items = [];
-  const sales = f.revenue > 0 && { label: "Sales", value: inr(f.revenue), d: <span className="text-xs text-muted">from {plural(f.won, "customer")}</span>, tip: "What the people who asked in these days bought." };
+  const sales = f.revenue > 0 && { label: "Sales", value: inr(f.revenue), d: <span className="text-xs text-muted">from {plural(f.won, "customer")}{f.spend > 0 && f.ad_won < f.won ? `, ${f.ad_won || "none"} from these ads` : ""}</span>, tip: "What the people who asked in these days bought." };
   if (!f.has_ads && sales) items.push(sales);
   if (f.has_ads) {
     items.push({ label: "Spent on ads", value: f.spend_tracked ? inr(f.spend) : "Not tracked", d: f.spend_tracked ? <Delta now={f.spend} before={p.spend} invert days={f.days} /> : <span className="text-xs text-muted">connect ads</span>, tip: "Ad money spent in these days." });
     if (sales) items.push(sales);
     items.push(f.per_booking
       ? { label: "Cost per customer", value: inr(f.per_booking), d: p.per_booking ? <Delta now={f.per_booking} before={p.per_booking} invert days={f.days} /> : <span className="text-xs text-muted">none before</span>, tip: "Ad spend divided by leads who booked or bought." }
-      : { label: "Cost per lead", value: inr(f.per_lead), d: <span className="text-xs text-muted">{f.leads ? "no bookings yet" : "no leads yet"}</span>, tip: "Ad spend divided by leads. Shows cost per customer once someone books or buys." });
+      : { label: "Cost per lead", value: inr(f.per_lead), d: <span className="text-xs text-muted">{f.ad_leads ? "none booked yet" : "none from these ads yet"}</span>, tip: "Ad spend divided by the real leads your ads brought. Shows cost per customer once someone books or buys." });
   }
   if (!items.length) return null;
   return (
-    <dl className={cx("grid items-end gap-x-3 border-y border-line py-4 sm:divide-x sm:divide-line", items.length > 2 ? "grid-cols-3" : "grid-cols-2")}>
+    <dl className={cx("grid items-start gap-x-3 border-y border-line py-4 sm:divide-x sm:divide-line", items.length > 2 ? "grid-cols-3" : "grid-cols-2")}>
       {items.map((it) => (
         <div key={it.label} className="min-w-0 px-1 sm:px-5 first:sm:pl-0">
           <Tooltip content={it.tip}><dt tabIndex={0} className="inline-block cursor-help text-xs font-semibold text-muted">{it.label}</dt></Tooltip>
@@ -112,6 +113,8 @@ export function Journey({ f }) {
     { label: "Called", n: f.called, tip: "A call with the lead happened (not counting failed calls)." },
     { label: "Booked or bought", n: f.booked, tip: "Booked a visit, or you marked the lead as a sale." },
   ];
+  const noAd = f.leads - f.ad_leads - f.other_ads;
+  const others = [f.other_ads > 0 && `${num(f.other_ads)} came from other ads`, noAd > 0 && `${num(noAd)} came without an ad`].filter(Boolean).join(", ");
   const ctr = f.seen && f.clicked !== null ? (f.clicked / f.seen) * 100 : null;
   return (
     <section aria-labelledby="journey-h">
@@ -122,14 +125,30 @@ export function Journey({ f }) {
           <span className="mx-1.5 text-muted" aria-hidden>→</span>
           {f.clicked !== null ? <><b className="font-semibold text-strong">{num(f.clicked)}</b> clicked{ctr !== null ? ` (${ctr < 1 ? ctr.toFixed(1) : Math.round(ctr)}%)` : ""}</> : "clicks not tracked"}
           <span className="mx-1.5 text-muted" aria-hidden>→</span>
-          <b className="font-semibold text-strong">{num(f.leads)}</b> became leads
+          <b className="font-semibold text-strong">{num(f.ad_leads)}</b> became leads{others ? `. ${others}.` : ""}
         </p>
       )}
       <ol className="mt-3 space-y-2.5">
-        <Step label="Leads" n={f.leads} of={f.leads} tip="Everyone who sent their details in these days." first />
+        <Step label="Leads" n={f.leads} of={f.leads} tip="Everyone who sent their details in these days. Fake leads are left out." first />
+        <Colours of={f.colours} leads={f.leads} />
         {steps.map((s) => <Step key={s.label} {...s} of={f.leads} />)}
       </ol>
     </section>
+  );
+}
+
+/** Where those leads stand, in the colours of the Leads page. Each opens its list there. */
+function Colours({ of, leads }) {
+  const gone = leads - Object.values(of).reduce((a, n) => a + n, 0);
+  return (
+    <li className="flex flex-wrap gap-2 pb-1">
+      {Object.entries(of).map(([c, n]) => (
+        <Link key={c} to={`/app/leads?colour=${c}`} className="inline-flex min-h-9 items-center gap-2 rounded-full border border-line px-3 text-sm text-ink hover:border-line-strong">
+          <span className={cx("size-2.5 rounded-full", LEAD_TONE[c].dot)} aria-hidden />{LEAD_TONE[c].word} <b className="font-semibold tabular-nums text-strong">{num(n)}</b>
+        </Link>
+      ))}
+      {gone > 0 && <span className="self-center px-1 text-sm text-muted">{num(gone)} lost or opted out</span>}
+    </li>
   );
 }
 

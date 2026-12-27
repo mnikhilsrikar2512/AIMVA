@@ -136,7 +136,7 @@ export default function Leads() {
   const { data: leads, setData, loading, reload, error } = useApi(`/api/leads?q=${encodeURIComponent(q)}&source=${source}&stage=${stage}&sort=${sort}`, []);
   const waiting = leads.filter((l) => l.needs_reply).length;
   // Fake leads stay out of the list: one red number opens them (owner, 2026-12-26).
-  const [colour, setColour] = useState("");
+  const [colour, setColour] = useState(() => { const c = new URLSearchParams(window.location.search).get("colour"); return LEAD_TONE[c] ? c : ""; });  // Results links here
   const count = (c) => leads.filter((l) => l.quality?.colour === c).length;
   const fakes = count("red");
   const shown = leads.filter((l) => (colour ? l.quality?.colour === colour : l.quality?.colour !== "red"));

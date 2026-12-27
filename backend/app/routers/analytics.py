@@ -6,6 +6,7 @@ from sqlalchemy import select, false
 from sqlalchemy.orm import Session
 
 from ..db import get_db
+from ..lead_quality import grades
 from ..models import Asset, Call, Campaign, Integration, Lead, Site, User, WaMessage, utcnow
 from ..security import current_user
 from .providers import writer
@@ -20,6 +21,9 @@ def overview(days: int = Query(30, ge=1, le=365), user: User = Depends(current_u
     leads = list(db.scalars(select(Lead).where(Lead.user_id == uid, Lead.is_test.is_(false()))))
     recent = [l for l in leads if l.created_at >= since]
     prev = [l for l in leads if since - timedelta(days=days) <= l.created_at < since]
+    # Fake leads are left out here too, so the chart agrees with the counts beside it (routers/command.funnel).
+    marks = grades(db, uid, recent + prev)
+    recent, prev = ([l for l in ls if marks[l.id]["grade"] != "junk"] for ls in (recent, prev))
     campaigns = list(db.scalars(select(Campaign).where(Campaign.user_id == uid)))
     calls = list(db.scalars(select(Call).where(Call.user_id == uid)))
     sites = list(db.scalars(select(Site).where(Site.user_id == uid)))
