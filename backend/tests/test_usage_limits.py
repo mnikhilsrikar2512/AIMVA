@@ -128,3 +128,17 @@ def test_the_plan_limit_is_shown_once_enforced(auth_client, db, monkeypatch):
     vids = {m["meter"]: m for m in auth_client.get("/api/usage").json()["meters"]}["videos"]
     assert vids["window"] == "trial" and vids["limit"] == 2 and vids["resets_at"] is None
     assert auth_client.get("/api/usage").json()["trial_days_left"] is not None
+
+
+def test_fair_use_never_stops_a_paid_plan_early(auth_client, db):
+    from app import billing
+    user = db.scalar(select(User))
+    s = billing.subscription(db, user.id)
+    assert usage.paid_caps(s, "images") == usage.caps("images")  # a trial keeps the normal caps
+    s.status = "active"
+    for name, plan in billing.PLANS.items():
+        s.plan = name
+        for meter in usage.DEFAULT_CAPS:
+            day, month = usage.paid_caps(s, meter)
+            assert month >= plan["limits"][meter] and day * 30 >= plan["limits"][meter], (name, meter)
+    db.rollback()

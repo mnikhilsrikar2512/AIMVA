@@ -1,5 +1,6 @@
 import { Component, createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, matchPath, useLocation, useNavigate, useNavigationType } from "react-router-dom";
+import { toast } from "sonner";
 import { ForYou } from "./ForYou";
 import { ArrowLeft, Check, ChevronsUpDown, Compass, Gauge, LayoutDashboard, LogOut, Megaphone, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, SquareStack, Users, X } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "./shadcn/dialog";
@@ -437,7 +438,7 @@ export function ProjectSwitcher({ compact = false }) {
   const others = list.filter((p) => !p.active);
   const create = async () => {
     setBusy(true);
-    try { await post("/api/projects", {}); window.location.assign("/start?new=1"); } catch { setBusy(false); }
+    try { await post("/api/projects", {}); window.location.assign("/start?new=1"); } catch (err) { toast.error(err.message); setBusy(false); }
   };
   return (
     <DropdownMenu>
