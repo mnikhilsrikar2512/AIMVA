@@ -221,7 +221,7 @@ void main(){
   vec2 ndc=gl_Position.xy/gl_Position.w, way=texture2D(stir,ndc*.5+.5).xy;
   gl_Position.xy+=(way*(.3+1.5*seed*seed)+own*length(way)*1.9)*2./view*gl_Position.w;
   vec2 rim=abs(gl_Position.xy/gl_Position.w); vFade=smoothstep(1.,.88,max(rim.x,rim.y)); // no straight cut where the canvas ends
-  gl_PointSize=px*(1.4+seed*1.8)*(.75+vNear*.6)/-mv.z*6.6;
+  gl_PointSize=px*(1.9+seed*1.9)*(.75+vNear*.6)/-mv.z*6.6;
 }`;
 const DOTS_FS = `
 precision mediump float; uniform float gold; varying float vSeed; varying float vNear; varying float vFade;
@@ -239,7 +239,7 @@ function StoryParticles({ onStory }) {
     const el = renderer.domElement, half = new Uint16Array(CELLS * CELLS * 4), push = new Float32Array(CELLS * CELLS * 2), still = prefersReduced();
     const map = new THREE.DataTexture(half, CELLS, CELLS, THREE.RGBAFormat, THREE.HalfFloatType);
     map.magFilter = map.minFilter = THREE.LinearFilter; map.needsUpdate = true;
-    const N = window.innerWidth < 768 ? 13000 : 26000, shapes = storyShapes(N);
+    const N = window.innerWidth < 768 ? 5000 : 10000, shapes = storyShapes(N);
     const u = { t: { value: 0 }, change: { value: 0 }, px: { value: renderer.getPixelRatio() }, calm: { value: still ? 0 : 1 }, gold: { value: 0 },
       view: { value: new THREE.Vector2(1, 1) }, spin: { value: new THREE.Vector2(0, 0) }, stir: { value: map } };
     const mat = new THREE.ShaderMaterial({ uniforms: u, vertexShader: DOTS_VS, fragmentShader: DOTS_FS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
