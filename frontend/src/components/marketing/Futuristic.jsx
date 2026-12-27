@@ -155,142 +155,124 @@ export function Hero({ user }) {
   );
 }
 
-/* ---------------- Three steps, beside the vortex ---------------- */
-// One large vortex turning under the mascot (owner 2026-12-27: "Vortex & Fluid Swirls"). Every particle is a short streak
-// on its own orbit, quicker towards the eye, and two spiral arms of light move through them, so it reads as flowing
-// liquid. The graphics chip does all of that; the page only works out the ripples while a mouse stirs it.
-const VORTEX_VS = `
-uniform float t; uniform float px; uniform sampler2D stir;
-attribute vec4 orbit; attribute float tail; varying vec4 vCol;
-void main(){
-  float r=orbit.x, seed=orbit.w;
-  float th=orbit.y+t*.3/pow(r+.2,1.15)-tail*(.05+.22*seed)/(r+.3);
-  float rr=r+(.03*sin(th*3.+r*7.+t*.25)+.018*sin(th*5.-r*9.-t*.32))*smoothstep(0.,.3,r);
-  // The surface dips towards the eye and rolls gently further out.
-  float y=-.2*exp(-rr*rr*9.)+orbit.z*(.02+.07*rr)+.035*sin(th*2.+rr*6.-t*.5)*rr;
-  vec4 clip=projectionMatrix*modelViewMatrix*vec4(cos(th)*rr,y,sin(th)*rr,1.);
-  vec2 ndc=clip.xy/clip.w; vec4 s=texture2D(stir,ndc*.5+.5);
-  clip.xy+=s.xy*clip.w; gl_Position=clip;
-  float arm=.5+.5*cos(2.*(th+log(rr+.06)*2.3)-t*.22), light=.17+arm*arm*arm*.95+.55*exp(-rr*rr*30.)+min(.5,s.z);
-  float edge=smoothstep(1.08,.55,rr), near=.65+.35*sin(th);
-  vec3 gold=vec3(.98,.68,.2), cyan=vec3(.37,.89,.94), teal=vec3(.05,.5,.52);
-  vec3 c=mix(mix(gold,cyan,smoothstep(.1,.36,rr+seed*.08)),teal,smoothstep(.55,1.05,rr));
-  if(seed>.975)c=gold;
-  vCol=vec4(mix(c,vec3(1.),clamp(light-.75,0.,.45)),light*edge*near*(1.-tail));
-  gl_PointSize=px*(1.2+seed*1.6)*(.7+light*.7);
-}`;
-const STREAK_FS = "precision mediump float; varying vec4 vCol; void main(){ gl_FragColor=vec4(vCol.rgb,vCol.a*.5); }";
-const SPARK_FS = "precision mediump float; varying vec4 vCol; void main(){ float d=length(gl_PointCoord-.5); if(d>.5)discard; gl_FragColor=vec4(vCol.rgb,vCol.a*(exp(-d*d*22.)*.9+.1-d*.2)); }";
+/* ---------------- Three steps, beside a picture made of particles ---------------- */
+// What the three steps end in: a finished page on a phone and a customer already answered, drawn in dots. Owner 2026-12-27:
+// it stays intact until a mouse is over it, the dots there drift apart, and they come back once the mouse is out.
+// Mouse only ("no touching just hovering"), so on phones it is drawn once and costs nothing after that.
+const ART_W = 270, ART_H = 300; // the drawing's own units
 
-// A small liquid over the whole canvas: the mouse pushes it, it curls into whirlpools, and it dies down. It keeps how far
-// each spot has been carried, which the shader reads, so nothing is squeezed into a hole and everything drifts back.
-// Mouse only (owner 2026-12-27: "no touching just hovering"), so on phones the vortex simply turns.
-const CELLS = 64;
-
-function liquid() {
-  const C = CELLS, n = C * C;
-  let vx = new Float32Array(n), vy = new Float32Array(n), mx = new Float32Array(n), my = new Float32Array(n);
-  let wx = new Float32Array(n), wy = new Float32Array(n), nx = new Float32Array(n), ny = new Float32Array(n);
-  const p = new Float32Array(n), div = new Float32Array(n), half = new Uint16Array(n * 4);
-  const map = new THREE.DataTexture(half, C, C, THREE.RGBAFormat, THREE.HalfFloatType);
-  map.magFilter = map.minFilter = THREE.LinearFilter;
-  map.needsUpdate = true;
-  const inner = (f) => { for (let j = 1; j < C - 1; j++) for (let i = 1; i < C - 1; i++) f(j * C + i, i, j); };
-  const clamp = (v) => Math.max(0, Math.min(C - 1.001, v));
-  const sample = (f, x, y) => {
-    const i = x | 0, j = y | 0, fx = x - i, fy = y - j, k = j * C + i;
-    return (f[k] * (1 - fx) + f[k + 1] * fx) * (1 - fy) + (f[k + C] * (1 - fx) + f[k + C + 1] * fx) * fy;
-  };
-  let busy = 0; // frames left before it is still again and needs no work
-  return {
-    map,
-    /** The mouse at (x, y), both 0 to 1 across the canvas, moved by (dx, dy) since the last frame. */
-    stir(x, y, dx, dy) {
-      const gx = dx * C, gy = dy * C, fast = Math.hypot(gx, gy);
-      if (fast < 0.02) return;
-      busy = 300;
-      const g = Math.min(1, 1.6 / fast) * 0.09;
-      inner((k, i, j) => { const w = Math.exp(-((i - x * C) ** 2 + (j - y * C) ** 2) / 26); if (w > 0.01) { vx[k] += gx * g * w; vy[k] += gy * g * w; } });
-    },
-    step() {
-      if (!busy) return;
-      busy--;
-      // Nothing may be squeezed: solve for the pressure and take its push away.
-      inner((k) => { div[k] = (vx[k + 1] - vx[k - 1] + vy[k + C] - vy[k - C]) * 0.5; });
-      for (let q = 0; q < 14; q++) inner((k) => { p[k] = (p[k - 1] + p[k + 1] + p[k - C] + p[k + C] - div[k]) * 0.25; });
-      inner((k) => { vx[k] -= (p[k + 1] - p[k - 1]) * 0.5; vy[k] -= (p[k + C] - p[k - C]) * 0.5; });
-      // The current carries itself and the ripples along; both fade.
-      inner((k, i, j) => {
-        const x = clamp(i - vx[k]), y = clamp(j - vy[k]);
-        wx[k] = sample(vx, x, y) * 0.975; wy[k] = sample(vy, x, y) * 0.975;
-        nx[k] = (sample(mx, x, y) + vx[k]) * 0.955; ny[k] = (sample(my, x, y) + vy[k]) * 0.955;
-      });
-      [vx, wx, vy, wy] = [wx, vx, wy, vy]; [mx, nx, my, ny] = [nx, mx, ny, my];
-      const H = THREE.DataUtils.toHalfFloat;
-      for (let k = 0; k < n; k++) { half[k * 4] = H(mx[k] * 2 / C); half[k * 4 + 1] = H(my[k] * 2 / C); half[k * 4 + 2] = H(Math.hypot(vx[k], vy[k]) * 0.5); }
-      map.needsUpdate = true;
-    },
-  };
+// One dot for each pixel of the drawing; `z` is how many dots a unit gets.
+function drawArt(photo, business, z) {
+  const c = document.createElement("canvas"); c.width = Math.round(ART_W * z); c.height = Math.round(ART_H * z);
+  const g = c.getContext("2d", { willReadFrequently: true }), family = getComputedStyle(document.body).fontFamily;
+  g.scale(z, z);
+  const box = (x, y, w, h, r, fill) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fillStyle = fill; g.fill(); };
+  const write = (text, x, y, size, fill) => { g.font = `700 ${size}px ${family}`; g.fillStyle = fill; g.fillText(text, x, y); };
+  box(100, 2, 152, 296, 22, "#8fe9f0"); box(103, 5, 146, 290, 19, "#0b2f39");
+  g.save(); g.beginPath(); g.roundRect(103, 5, 146, 290, 19); g.clip();
+  write(business, 114, 25, 10, "#ffffff");
+  g.drawImage(photo, 103, 34, 146, 109);
+  g.restore();
+  write("Children are", 114, 168, 17, "#ffffff"); write("welcome here", 114, 187, 17, "#ffffff");
+  box(114, 258, 124, 24, 12, "#f9ae33"); g.textAlign = "center"; write("Ask for a visit", 176, 274, 11, "#1b1204"); g.textAlign = "left";
+  // The chat lies over the page; a cleared edge around each bubble keeps them apart.
+  const bubble = (x, y, w, fill, text, ink) => { g.globalCompositeOperation = "destination-out"; box(x - 3, y - 3, w + 6, 30, 14, "#000"); g.globalCompositeOperation = "source-over"; box(x, y, w, 24, 11, fill); write(text, x + 10, y + 16.5, 12, ink); };
+  bubble(4, 196, 128, "#ffffff", "Is Saturday free?", "#0f282f");
+  bubble(78, 226, 128, "#3fd6c4", "Yes, 11 am works", "#04231f");
+  return g.getImageData(0, 0, c.width, c.height);
 }
 
-function Vortex() {
+const DOTS_VS = `
+uniform vec2 view; uniform float dotSize, t; uniform sampler2D stir;
+attribute vec4 spot; attribute float seed; varying vec4 vCol;
+void main(){
+  vec2 p=spot.xy; vec4 s=texture2D(stir,p/view+.5);
+  // Dots drift along a smoky current, each its own distance, so they loosen without leaving a hole.
+  vec2 q=p*.018; float a=sin(q.x+1.7*sin(q.y*1.3+t*.5))*3.+cos(q.y*1.1-t*.4)*2.+seed*1.6;
+  float h=s.z*(.72+.28*sin(q.x*2.3+t*.7)*cos(q.y*2.7-t*.6));
+  p+=(vec2(cos(a),sin(a))*(16.+95.*seed*seed)*h+s.xy*(.35+.65*seed));
+  gl_Position=vec4(p/view*2.,0.,1.);
+  float n=spot.z; vCol=vec4(floor(n/65536.),floor(mod(n,65536.)/256.),mod(n,256.),spot.w*255.)/255.;
+  vCol.rgb+=h*.12; vCol.a*=1.-h*.3*seed;
+  gl_PointSize=dotSize*(1.+h*seed*.35);
+}`;
+const DOTS_FS = "precision mediump float; varying vec4 vCol; void main(){ float d=length(gl_PointCoord-.5); gl_FragColor=vec4(vCol.rgb,vCol.a*smoothstep(.62,.42,d)); }";
+
+const CELLS = 64; // a coarse map of where the mouse has loosened the picture, and which way it pulled
+
+function ParticlePicture({ business }) {
   const ref = useRef(null);
   const ok = useGL(ref, (renderer) => {
-    const N = window.innerWidth < 768 ? 9000 : 26000, sparks = Math.round(N * 0.4);
-    const orbits = new Float32Array(N * 8), tails = new Float32Array(N * 2);
-    for (let i = 0; i < N; i++) {
-      const o = [0.015 + 1.07 * Math.random() ** 0.8, Math.random() * 6.2832, Math.random() * 2 - 1, Math.random()];
-      orbits.set(o, i * 8); orbits.set(o, i * 8 + 4); tails[i * 2 + 1] = 1;
-    }
-    const build = (orbit, tail) => {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute("position", new THREE.BufferAttribute(new Float32Array((orbit.length / 4) * 3), 3));
-      g.setAttribute("orbit", new THREE.BufferAttribute(orbit, 4));
-      g.setAttribute("tail", new THREE.BufferAttribute(tail, 1));
-      return g;
+    const el = renderer.domElement, half = new Uint16Array(CELLS * CELLS * 4), heat = new Float32Array(CELLS * CELLS * 3);
+    const map = new THREE.DataTexture(half, CELLS, CELLS, THREE.RGBAFormat, THREE.HalfFloatType);
+    map.magFilter = map.minFilter = THREE.LinearFilter; map.needsUpdate = true;
+    const u = { view: { value: new THREE.Vector2(1, 1) }, dotSize: { value: 2 }, t: { value: 0 }, stir: { value: map } };
+    const mat = new THREE.ShaderMaterial({ uniforms: u, vertexShader: DOTS_VS, fragmentShader: DOTS_FS, transparent: true, depthTest: false, depthWrite: false });
+    const geo = new THREE.BufferGeometry(), scene = new THREE.Scene(), cam = new THREE.Camera();
+    const points = new THREE.Points(geo, mat); points.frustumCulled = false;
+    let ready = false, gone = false, dirty = true, k = 1, mouse = null, last = null, awake = false;
+    const draw = () => { if (ready) { renderer.render(scene, cam); dirty = false; } };
+
+    // Dots sit exactly on the screen's pixels: any other spacing shows as stripes across the picture.
+    const build = () => {
+      const px = renderer.getPixelRatio(), step = Math.max(2, Math.round(1.5 * px)), art = drawArt(photo, business, (k * px) / step), d = art.data;
+      const left = Math.round((el.width - art.width * step) / 2), top = Math.round((el.height - art.height * step) / 2), spot = [], seed = [];
+      for (let y = 0; y < art.height; y++) for (let x = 0; x < art.width; x++) {
+        const i = (y * art.width + x) * 4;
+        if (d[i + 3] < 40) continue;
+        spot.push((left + (x + 0.5) * step - el.width / 2) / px, (el.height / 2 - top - (y + 0.5) * step) / px, d[i] * 65536 + d[i + 1] * 256 + d[i + 2], d[i + 3] / 255);
+        seed.push(Math.random());
+      }
+      geo.dispose();
+      geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(seed.length * 3), 3));
+      geo.setAttribute("spot", new THREE.BufferAttribute(new Float32Array(spot), 4));
+      geo.setAttribute("seed", new THREE.BufferAttribute(new Float32Array(seed), 1));
+      u.dotSize.value = step; u.view.value.set(el.width / px, el.height / px);
     };
-    const lines = build(orbits, tails), dots = build(orbits.filter((_, k) => k < sparks * 8 && k % 8 < 4), new Float32Array(sparks));
-    const pool = liquid();
-    const u = { t: { value: 0 }, px: { value: renderer.getPixelRatio() }, stir: { value: pool.map } };
-    const look = { uniforms: u, vertexShader: VORTEX_VS, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending };
-    const streak = new THREE.ShaderMaterial({ ...look, fragmentShader: STREAK_FS }), spark = new THREE.ShaderMaterial({ ...look, fragmentShader: SPARK_FS });
-    const scene = new THREE.Scene(), disc = new THREE.Group();
-    disc.add(new THREE.LineSegments(lines, streak), new THREE.Points(dots, spark));
-    disc.children.forEach((c) => { c.frustumCulled = false; });
-    disc.rotation.set(0.68, 0, -0.1); // seen from a little above, leaning
-    scene.add(disc);
-    const cam = new THREE.PerspectiveCamera(34, 1, 0.1, 20);
-    let mouse = null, last = null;
+    const photo = new Image(); photo.src = "/samples/app-ad.webp";
+    Promise.all([photo.decode(), document.fonts?.ready]).then(() => {
+      if (gone) return;
+      ready = true; build(); scene.add(points); draw();
+    }).catch(() => {}); // no photo, no picture: the steps and the mascot still stand on their own
+
     const move = (e) => { mouse = e.pointerType === "mouse" ? [e.clientX, e.clientY] : null; };
     const leave = () => { mouse = null; };
     if (!prefersReduced()) {
       window.addEventListener("pointermove", move, { passive: true });
       document.documentElement.addEventListener("pointerleave", leave);
     }
+    const loosen = (w, h) => {
+      let at = null;
+      if (mouse) { // measured each frame, so scrolling under a still mouse counts too
+        const r = el.getBoundingClientRect(), x = mouse[0] - r.left, y = r.bottom - mouse[1];
+        if (Math.abs(x - w / 2) < (ART_W / 2) * k + 30 && Math.abs(y - h / 2) < (ART_H / 2) * k + 30) at = [x, y];
+      }
+      if (!at && !awake) { last = null; return false; }
+      const dx = at && last ? at[0] - last[0] : 0, dy = at && last ? at[1] - last[1] : 0, H = THREE.DataUtils.toHalfFloat;
+      last = at; awake = false;
+      for (let j = 0, c = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++, c++) {
+        const f = c * 3, w2 = at ? Math.exp(-(((i + 0.5) * w / CELLS - at[0]) ** 2 + ((j + 0.5) * h / CELLS - at[1]) ** 2) / 5200) : 0;
+        heat[f] = Math.max(-60, Math.min(60, heat[f] * 0.92 + dx * w2 * 0.35));
+        heat[f + 1] = Math.max(-60, Math.min(60, heat[f + 1] * 0.92 + dy * w2 * 0.35));
+        heat[f + 2] += (w2 - heat[f + 2]) * (w2 > heat[f + 2] ? 0.16 : 0.055);
+        if (heat[f + 2] < 0.002) heat[f + 2] = 0; else awake = true;
+        half[c * 4] = H(heat[f]); half[c * 4 + 1] = H(heat[f + 1]); half[c * 4 + 2] = H(heat[f + 2]);
+      }
+      if (!awake) { heat.fill(0); half.fill(0); } // every dot is exactly home again
+      map.needsUpdate = true;
+      return true;
+    };
     return {
-      resize: (w, h) => {
-        cam.aspect = w / h;
-        cam.position.z = Math.max(3, 3.35 / cam.aspect); // the whole disc fits across, whatever the shape of the canvas
-        cam.updateProjectionMatrix();
-      },
-      frame: (t) => {
-        if (mouse) { // measured each frame, so scrolling under a still mouse counts too
-          const r = renderer.domElement.getBoundingClientRect(), x = (mouse[0] - r.left) / r.width, y = 1 - (mouse[1] - r.top) / r.height;
-          if (last) pool.stir(x, y, x - last[0], y - last[1]);
-          last = [x, y];
-        } else last = null;
-        pool.step();
-        u.t.value = t + 20;
-        renderer.render(scene, cam);
-      },
+      resize: (w, h) => { k = Math.min((h * 0.96) / ART_H, (el.parentElement.clientWidth * 0.98) / ART_W); if (ready) build(); dirty = true; },
+      frame: (t) => { u.t.value = t; if (loosen(u.view.value.x, u.view.value.y) || dirty) draw(); },
       dispose: () => {
-        [lines, dots, streak, spark, pool.map].forEach((x) => x.dispose());
+        gone = true; [geo, mat, map].forEach((x) => x.dispose());
         window.removeEventListener("pointermove", move);
         document.documentElement.removeEventListener("pointerleave", leave);
       },
     };
-  }, { maxDpr: 2 });
-  return ok ? <canvas ref={ref} aria-hidden className="pointer-events-none absolute left-0 top-0 h-full w-full md:-left-[14%] md:w-[132%]" /> : null;
+  });
+  return ok ? <canvas ref={ref} role="img" aria-label="A finished page on a phone, and a customer's question already answered" className="pointer-events-none absolute left-0 top-0 h-full w-full md:-left-[14%] md:w-[128%]" /> : null;
 }
 
 const STEPS = [
@@ -318,8 +300,9 @@ export function Steps() {
           </ol>
         </div>
         <div className="relative order-first h-[360px] md:order-none md:h-[min(74svh,680px)]">
-          <Vortex />
-          <div className="absolute left-1/2 top-[12%] -translate-x-1/2 md:top-[17%]"><MascotSpot mood="happy" size={small() ? 120 : 190} /></div>
+          <ParticlePicture business={SAMPLES.find((x) => x.key === "dental").business} />
+          <div className="absolute left-0 top-[4%] sm:left-0 md:top-[14%]"><MascotSpot mood="happy" size={small() ? 110 : 180} /></div>
+          <p className="absolute bottom-0 left-0 text-xs text-white/60 sm:left-[4%]">Example business</p>
         </div>
       </div>
     </section>
