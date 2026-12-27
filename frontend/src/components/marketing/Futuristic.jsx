@@ -218,8 +218,8 @@ function silk() {
         const w = Math.exp(-(along * along) / (REACH * REACH) - (across * across) / (REACH * REACH * 2.6));
         if (w < 0.01) continue;
         const k = j * KNOTS + i;
-        ux[k] += cx * v * w * 0.3; uy[k] += cy * v * w * 0.3;
-        hv[k] += Math.sin(along * 12 + across * 3) * w * v * 0.3;
+        ux[k] += cx * v * w * 0.13; uy[k] += cy * v * w * 0.13;
+        hv[k] += Math.sin(along * 12 + across * 3) * w * v * 0.24;
       }
     },
     step() {
@@ -245,7 +245,7 @@ function silk() {
       const ridge = 0.5 + 0.5 * Math.cos(f), pleat = 0.5 + 0.5 * Math.cos(g);
       out[0] = x + mix(ux) + lx * 1.2 - Math.sin(f) * 0.018 - Math.sin(g) * 0.012;
       out[1] = y + mix(uy) + ly * 1.2 - Math.sin(f) * 0.026 + Math.sin(g) * 0.005;
-      out[2] = Math.max(0, Math.min(1.45, 0.26 + ridge * ridge * ridge * 0.6 + pleat * pleat * pleat * 0.26 + (lx * 0.7 - ly) * 13));
+      out[2] = Math.max(0.24, Math.min(1.45, 0.26 + ridge * ridge * ridge * 0.6 + pleat * pleat * pleat * 0.26 + (lx * 0.7 - ly) * 13));
     },
   };
 }
