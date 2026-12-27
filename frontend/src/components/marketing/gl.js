@@ -82,31 +82,3 @@ export function useGL(canvasRef, setup, { scale = 1, maxDpr = 2, fps = 60 } = {}
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return ok;
 }
-
-/** Progress (0..1) of a tall section through the viewport, written into a ref and a CSS variable on `target`.
- * No React re-render per scroll frame; `onChange` lets callers react to coarse steps only. */
-export function useScrollProgress(sectionRef, { varTarget, onChange } = {}) {
-  const progress = { current: 0 };
-  useEffect(() => {
-    let raf = 0;
-    const read = () => {
-      raf = 0;
-      const el = sectionRef.current;
-      if (!el) return;
-      const r = el.getBoundingClientRect();
-      // A tall (sticky) section: progress across its extra height. A screen-high one: progress as it scrolls away.
-      const total = r.height - window.innerHeight > 50 ? r.height - window.innerHeight : r.height;
-      const p = Math.min(1, Math.max(0, -r.top / Math.max(1, total)));
-      progress.current = p;
-      const t = varTarget?.current || el;
-      t.style.setProperty("--p", p.toFixed(4));
-      onChange?.(p);
-    };
-    const on = () => { if (!raf) raf = requestAnimationFrame(read); };
-    read();
-    window.addEventListener("scroll", on, { passive: true });
-    window.addEventListener("resize", on);
-    return () => { cancelAnimationFrame(raf); window.removeEventListener("scroll", on); window.removeEventListener("resize", on); };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  return progress;
-}

@@ -1,20 +1,17 @@
-// Home: one promise, how it works, what's inside, who it's for, questions. Each section says something new.
-import { useEffect, useRef, useState } from "react";
+// Home: promise and proof, what happens next, three steps, samples, you stay in control, price and questions.
+import { useRef } from "react";
 import { MotionConfig, motion, useReducedMotion, useScroll, useTransform } from "framer-motion";
 import { Link } from "react-router-dom";
-import { ArrowRight, ChevronDown } from "lucide-react";
-import { MascotGuide } from "../components/marketing/MascotGuide";
-import { Heading, MarketingLayout, cx, signupHref, useSeo } from "../components/marketing/Site";
-import { USE_CASES } from "../components/marketing/useCases";
+import { ChevronDown } from "lucide-react";
+import { MascotGuide, MascotSpot } from "../components/marketing/MascotGuide";
+import { Heading, MarketingLayout, useSeo } from "../components/marketing/Site";
 import { useAuth } from "../lib/auth";
-import { LanguageStrip } from "../components/marketing/SkyHero";
-import { AuroraBackdrop, AuroraFinale, AuroraHero, FeatureHub, SignalStory } from "../components/marketing/Futuristic";
+import { AuroraBackdrop, Hero, StartButton, Steps } from "../components/marketing/Futuristic";
 import ReplyScene from "../components/marketing/ReplyScene";
+import { BookedVisit, FakePanel, LaunchPanel, LeadColours } from "../components/marketing/Panels";
 import SampleGallery from "../components/marketing/SampleGallery";
 
-
 const FAQ = [
-  ["How much does it cost?", "Nothing while AIMVA is in early access. After that, plans start at ₹1,999 a month (see Pricing), and we'll tell you at least 30 days before anything changes."],
   ["Do I need API keys or a developer?", "No. Pages, pictures, practice calls and analytics work from the first minute on AIMVA's built-in AI. Sending WhatsApp messages and placing real phone calls need your own WhatsApp Business and phone numbers; connect them, and your ad accounts, whenever you're ready."],
   ["Which languages does AIMVA reply in?", "WhatsApp replies go back in whatever Indian language the lead writes in, in its own script, or in English letters if that is how they typed it. Practice calls in your browser use the voices your browser has. Real phone call-backs are in English for now, with more Indian languages on the way."],
   ["Can I use my own domain?", "Yes. Publish on AIMVA, point your own domain at it, or use your own hosting."],
@@ -35,7 +32,7 @@ function Scene({ children }) {
 
 function Faq() {
   return (
-    <div className="mk-gap divide-y divide-line border-y border-line">
+    <div className="divide-y divide-line border-y border-line">
       {FAQ.map(([q, a]) => (
         <details key={q} className="mk-faq group py-1">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 text-title font-medium text-strong [&::-webkit-details-marker]:hidden">
@@ -48,6 +45,13 @@ function Faq() {
   );
 }
 
+const Point = ({ title, children }) => (
+  <>
+    <h3 className="text-title font-semibold text-strong">{title}</h3>
+    <p className="mt-1 text-body-sm leading-relaxed text-muted">{children}</p>
+  </>
+);
+
 export default function Landing() {
   useSeo(null, "AIMVA writes your landing page and ad drafts, welcomes every new lead on WhatsApp in seconds, calls them back with an AI assistant, and shows what's working. Free while in early access.");
   const { user } = useAuth();
@@ -56,73 +60,80 @@ export default function Landing() {
       <MarketingLayout from="home" dark>
         <MascotGuide>
         <AuroraBackdrop />
-        <AuroraHero user={user} />
-        <LanguageStrip />
+        <Hero user={user} />
 
-        {/* How it works: one lead's story, told by the particles as you scroll */}
-        <SignalStory user={user} />
-
-        {/* The reply: the lead's language in, the same language out */}
-        <section id="reply" className="mk-fit">
+        {/* What happens next: one lead, from the first message to the booked visit */}
+        <section id="how" className="mk-fit">
           <Scene>
           <div className="mx-auto mk-fit-in max-w-6xl px-4 sm:px-6">
-            <Heading wide label="While you're busy" title="A WhatsApp hello in their language, within seconds."
-              sub="Whatever Indian language a lead writes in, or a mix of it with English, the hello goes back in the same one. Then your AI assistant calls them back." />
-            <ReplyScene />
+            <Heading wide label="What happens next" title="Someone asks. AIMVA answers and books the visit." />
+            <ol className="mk-gap grid gap-10 md:grid-cols-2 md:gap-8 lg:grid-cols-3 lg:gap-10">
+              <li className="flex flex-col">
+                <Point title="It replies in their language">Within seconds, day or night. Pick a letter to see another language.</Point>
+                <div className="mt-4 grow"><ReplyScene /></div>
+              </li>
+              <li className="flex flex-col">
+                <Point title="The lead gets a colour">Green is ready, yellow is interested, orange is not sure yet.</Point>
+                <div className="mt-4 grow"><LeadColours /></div>
+              </li>
+              <li className="flex flex-col md:max-lg:col-span-2">
+                <Point title="The visit is booked">On WhatsApp or on a call back, and only at times you've opened.</Point>
+                <div className="mt-4 grow"><BookedVisit /></div>
+              </li>
+            </ol>
+            <p className="mt-4 text-xs text-muted">Example business and leads.</p>
           </div>
           </Scene>
         </section>
 
-        {/* What's inside: six tools wired into one lead */}
-        <FeatureHub />
+        <Steps />
 
-        {/* Made with AIMVA: the sample pages, pictures included, on a rail */}
+        {/* Samples: whole pages, by kind of business */}
         <section id="samples" className="mk-fit">
           <Scene>
           <div className="mx-auto mk-fit-in max-w-6xl px-4 sm:px-6">
-            <Heading wide label="Made with AIMVA" title="Pages and pictures it made from a short brief."
-              sub="Six trades, six designs, on AIMVA's photos or your own. Open one to see the whole page." />
+            <Heading wide label="Made with AIMVA" title="Find your kind of business."
+              sub="Each page came from a short brief, on AIMVA's photos or your own." />
           </div>
           <SampleGallery />
           </Scene>
         </section>
 
-        {/* Who it's for: a teaser, the detail lives on /use-cases */}
-        <section id="who" className="mk-fit">
+        {/* You stay in control */}
+        <section id="control" className="mk-fit">
           <Scene>
           <div className="mx-auto mk-fit-in max-w-6xl px-4 sm:px-6">
-            <Heading wide label="Who it's for" title="Built for people who'd rather be doing the work." />
-            <ul className="mk-gap grid gap-4 sm:gap-6 md:grid-cols-2">
-              {USE_CASES.map((u, i) => (
-                <li key={u.slug}>
-                  <Link to={`/use-cases/${u.slug}`} className="mk-who group relative flex h-full min-h-[clamp(270px,42svh,360px)] flex-col justify-end overflow-hidden rounded-2xl p-6 md:min-h-[clamp(300px,100svh-330px,500px)] sm:p-8">
-                    <img src={`/samples/who-${["salon", "tutor"][i % 2]}.webp`} alt="" loading="lazy" decoding="async" className="mk-who-pic" />
-                    <span className="relative">
-                      <span className="block text-title font-semibold text-strong">{u.short}</span>
-                      <span className="mt-2 block text-body-lg leading-relaxed text-white/75">{u.lede}</span>
-                      <span className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-warm">How AIMVA helps <ArrowRight className="size-4 transition group-hover:translate-x-0.5" /></span>
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-          </Scene>
-        </section>
-
-        {/* Questions */}
-        <section id="faq" className="mk-fit">
-          <Scene>
-          <div className="mx-auto mk-fit-in max-w-3xl px-4 sm:px-6">
-            <div className="flex items-end justify-between gap-6">
-              <Heading label="Questions" title="Good to know." />
+            <Heading wide label="You stay in control" title="Nothing is spent until you say so." />
+            <div className="mk-gap grid gap-12 md:grid-cols-2 md:gap-8 lg:gap-12">
+              <div className="flex flex-col">
+                <Point title="You launch every ad yourself">You see the full daily cost first. Meta bills you directly, and you can pause any time.</Point>
+                <div className="mt-5 grow md:min-h-[320px]"><LaunchPanel /></div>
+              </div>
+              <div className="flex flex-col">
+                <Point title="Fake leads don't count">AIMVA sets them aside. If it's wrong, one press brings a lead back.</Point>
+                <div className="mt-5 grow md:min-h-[320px]"><FakePanel /></div>
+              </div>
             </div>
-            <Faq />
+            <p className="mt-4 text-xs text-muted">Example numbers and leads. Try the buttons.</p>
           </div>
           </Scene>
         </section>
 
-        <AuroraFinale user={user} />
+        {/* Price, questions and start, together */}
+        <section id="faq" className="mk-fit">
+          <div className="mx-auto mk-fit-in grid max-w-6xl items-center gap-12 px-4 sm:px-6 md:grid-cols-[1fr_1.15fr] md:gap-16">
+            <div>
+              <MascotSpot mood="happy" size={150} className="-ml-4 sm:-ml-6" />
+              <Heading label="Price" title="Free while AIMVA is in early access." />
+              <p className="mt-4 text-body-lg leading-relaxed text-muted">No card needed. After that, plans start at ₹1,999 a month, and we'll tell you at least 30 days before anything changes. <Link to="/pricing" className="font-semibold text-brand hover:underline">See the plans</Link></p>
+              <div className="mt-7"><StartButton user={user} /></div>
+            </div>
+            <div>
+              <h2 className="mb-4 text-title font-semibold text-strong">Common questions</h2>
+              <Faq />
+            </div>
+          </div>
+        </section>
         </MascotGuide>
       </MarketingLayout>
     </MotionConfig>
