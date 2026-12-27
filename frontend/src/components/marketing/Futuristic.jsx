@@ -4,7 +4,7 @@
 //   Its colour drifts with page scroll (cyan at the top, marigold near the end).
 // - Hero: the promise beside its proof, one short message turning into a page and an ad.
 // - Steps: the mascot over one large vortex of light, which a moving mouse stirs.
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import * as THREE from "three";
@@ -155,89 +155,114 @@ export function Hero({ user }) {
   );
 }
 
-/* ---------------- Three steps, beside a picture made of particles ---------------- */
-// What the three steps end in: a finished page on a phone and a customer already answered, drawn in dots. Owner 2026-12-27:
-// it stays intact until a mouse is over it, the dots there drift apart, and they come back once the mouse is out.
-// Mouse only ("no touching just hovering"), so on phones it is drawn once and costs nothing after that.
-const ART_W = 270, ART_H = 300; // the drawing's own units
-
-// One dot for each pixel of the drawing; `z` is how many dots a unit gets.
-function drawArt(photo, business, z) {
-  const c = document.createElement("canvas"); c.width = Math.round(ART_W * z); c.height = Math.round(ART_H * z);
-  const g = c.getContext("2d", { willReadFrequently: true }), family = getComputedStyle(document.body).fontFamily;
-  g.scale(z, z);
-  const box = (x, y, w, h, r, fill) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fillStyle = fill; g.fill(); };
-  const write = (text, x, y, size, fill) => { g.font = `700 ${size}px ${family}`; g.fillStyle = fill; g.fillText(text, x, y); };
-  box(100, 2, 152, 296, 22, "#8fe9f0"); box(103, 5, 146, 290, 19, "#0b2f39");
-  g.save(); g.beginPath(); g.roundRect(103, 5, 146, 290, 19); g.clip();
-  write(business, 114, 25, 10, "#ffffff");
-  g.drawImage(photo, 103, 34, 146, 109);
-  g.restore();
-  write("Children are", 114, 168, 17, "#ffffff"); write("welcome here", 114, 187, 17, "#ffffff");
-  box(114, 258, 124, 24, 12, "#f9ae33"); g.textAlign = "center"; write("Ask for a visit", 176, 274, 11, "#1b1204"); g.textAlign = "left";
-  // The chat lies over the page; a cleared edge around each bubble keeps them apart.
-  const bubble = (x, y, w, fill, text, ink) => { g.globalCompositeOperation = "destination-out"; box(x - 3, y - 3, w + 6, 30, 14, "#000"); g.globalCompositeOperation = "source-over"; box(x, y, w, 24, 11, fill); write(text, x + 10, y + 16.5, 12, ink); };
-  bubble(4, 196, 128, "#ffffff", "Is Saturday free?", "#0f282f");
-  bubble(78, 226, 128, "#3fd6c4", "Yes, 11 am works", "#04231f");
-  return g.getImageData(0, 0, c.width, c.height);
-}
+/* ---------------- Three steps, beside four shapes made of particles ---------------- */
+// One enquiry in four shapes (owner 2026-12-27): a message, AIMVA's orb, a phone call, a rupee, and round again. Each
+// holds still, then its dots flow into the next. Under a mouse the dots drift apart, and they come back once it is out.
+// Mouse only ("no touching just hovering"). Between changes nothing is drawn, so it costs next to nothing.
+const SHAPES = [
+  ["A customer writes to you.", (g) => {
+    g.fillStyle = shade(g, 0, 100, 0, 420, ["#c9fbff", "#4fdfe6", "#0f9c98"]);
+    g.beginPath(); g.roundRect(46, 92, 420, 270, 84); g.fill();
+    g.beginPath(); g.moveTo(112, 330); g.quadraticCurveTo(112, 410, 66, 446); g.quadraticCurveTo(170, 436, 216, 350); g.fill();
+    g.fillStyle = "#04262c"; g.globalCompositeOperation = "destination-out";
+    [160, 256, 352].forEach((x) => { g.beginPath(); g.arc(x, 227, 35, 0, 7); g.fill(); });
+    g.globalCompositeOperation = "source-over"; g.fillStyle = "#ffb63d";
+    [160, 256, 352].forEach((x) => { g.beginPath(); g.arc(x, 227, 24, 0, 7); g.fill(); });
+  }],
+  ["AIMVA works out the answer.", (g) => {
+    const ring = (from, to) => { g.lineWidth = 15; g.strokeStyle = shade(g, 20, 0, 490, 0, ["#ffd98a", "#f59a1b", "#ffd98a"]); g.beginPath(); g.ellipse(256, 262, 236, 62, -0.3, from, to); g.stroke(); };
+    ring(Math.PI, Math.PI * 2);
+    g.globalCompositeOperation = "destination-out"; g.beginPath(); g.arc(256, 256, 172, 0, 7); g.fill(); g.globalCompositeOperation = "source-over";
+    const ball = g.createRadialGradient(196, 176, 8, 256, 256, 164);
+    [[0, "#ffffff"], [0.22, "#b5f8fb"], [0.55, "#35cdd3"], [0.85, "#0b6f76"], [1, "#2aa7ad"]].forEach(([k, c]) => ball.addColorStop(k, c));
+    g.fillStyle = ball; g.beginPath(); g.arc(256, 256, 162, 0, 7); g.fill();
+    g.globalCompositeOperation = "destination-out"; g.lineWidth = 31; g.beginPath(); g.ellipse(256, 262, 236, 62, -0.3, 0.12, Math.PI - 0.12); g.stroke(); g.globalCompositeOperation = "source-over";
+    ring(0, Math.PI);
+  }],
+  ["It calls them back.", (g) => {
+    g.lineWidth = 26; g.strokeStyle = shade(g, 0, 20, 0, 492, ["#c9fbff", "#4fdfe6", "#0f9c98"]);
+    g.beginPath(); g.roundRect(129, 25, 254, 462, 60); g.stroke();
+    g.fillStyle = "#8ff1f4"; g.beginPath(); g.roundRect(218, 62, 76, 15, 8); g.fill();
+    g.fillStyle = shade(g, 0, 150, 0, 360, ["#ffd98a", "#f7a427", "#ffd98a"]);
+    [46, 104, 168, 212, 150, 92, 40].forEach((h, i) => { g.beginPath(); g.roundRect(165 + i * 27, 256 - h / 2, 17, h, 8); g.fill(); });
+  }],
+  ["You make the sale.", (g) => {
+    g.fillStyle = shade(g, 100, 60, 400, 450, ["#fff0c2", "#ffc14d", "#ef8d12"]);
+    g.font = `700 500px ${getComputedStyle(document.body).fontFamily}`; g.textAlign = "center"; g.textBaseline = "alphabetic";
+    const m = g.measureText("₹"); g.fillText("₹", 256, 256 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
+  }],
+];
+const shade = (g, x0, y0, x1, y1, colours) => { const f = g.createLinearGradient(x0, y0, x1, y1); colours.forEach((c, i) => f.addColorStop(i / (colours.length - 1), c)); return f; };
+const HOLD = 2.6, CHANGE = 1.7; // seconds
 
 const DOTS_VS = `
-uniform vec2 view; uniform float dotSize, t; uniform sampler2D stir;
-attribute vec4 spot; attribute float seed; varying vec4 vCol;
+uniform vec2 view; uniform float dotSize, t, change; uniform sampler2D stir;
+attribute vec3 from, to; attribute float seed; varying vec3 vCol;
+vec3 colour(float n){ return vec3(floor(n/65536.),floor(mod(n,65536.)/256.),mod(n,256.))/255.; }
 void main(){
-  vec2 p=spot.xy; vec4 s=texture2D(stir,p/view+.5);
-  // Dots drift along a smoky current, each its own distance, so they loosen without leaving a hole.
-  vec2 q=p*.018; float a=sin(q.x+1.7*sin(q.y*1.3+t*.5))*3.+cos(q.y*1.1-t*.4)*2.+seed*1.6;
+  // The change sweeps across from the left, and on the way the dots ride a smoky current.
+  float late=clamp(from.x/view.x+.5,0.,1.)*.3+seed*.15, e=smoothstep(late,late+.55,change), fly=sin(e*3.14159);
+  vec2 p=mix(from.xy,to.xy,e), q=p*.018;
+  float a=sin(q.x+1.7*sin(q.y*1.3+t*.5))*3.+cos(q.y*1.1-t*.4)*2.+seed*1.6; vec2 drift=vec2(cos(a),sin(a));
+  p+=drift*fly*(14.+46.*seed);
+  vec4 s=texture2D(stir,p/view+.5);
   float h=s.z*(.72+.28*sin(q.x*2.3+t*.7)*cos(q.y*2.7-t*.6));
-  p+=(vec2(cos(a),sin(a))*(16.+95.*seed*seed)*h+s.xy*(.35+.65*seed));
+  p+=drift*(16.+95.*seed*seed)*h+s.xy*(.35+.65*seed);
   gl_Position=vec4(p/view*2.,0.,1.);
-  float n=spot.z; vCol=vec4(floor(n/65536.),floor(mod(n,65536.)/256.),mod(n,256.),spot.w*255.)/255.;
-  vCol.rgb+=h*.12; vCol.a*=1.-h*.3*seed;
-  gl_PointSize=dotSize*(1.+h*seed*.35);
+  vCol=mix(colour(from.z),colour(to.z),e)+(h+fly)*.08;
+  gl_PointSize=dotSize*(1.-fly*.25*seed+h*seed*.3);
 }`;
-const DOTS_FS = "precision mediump float; varying vec4 vCol; void main(){ float d=length(gl_PointCoord-.5); gl_FragColor=vec4(vCol.rgb,vCol.a*smoothstep(.62,.42,d)); }";
+const DOTS_FS = "precision mediump float; varying vec3 vCol; void main(){ float d=length(gl_PointCoord-.5); gl_FragColor=vec4(vCol,smoothstep(.52,.36,d)); }";
 
-const CELLS = 64; // a coarse map of where the mouse has loosened the picture, and which way it pulled
+const CELLS = 64; // a coarse map of where the mouse has loosened the shape, and which way it pulled
 
-function ParticlePicture({ business }) {
+function ParticleShapes({ onShape }) {
   const ref = useRef(null);
   const ok = useGL(ref, (renderer) => {
-    const el = renderer.domElement, half = new Uint16Array(CELLS * CELLS * 4), heat = new Float32Array(CELLS * CELLS * 3);
+    const el = renderer.domElement, half = new Uint16Array(CELLS * CELLS * 4), heat = new Float32Array(CELLS * CELLS * 3), still = prefersReduced();
     const map = new THREE.DataTexture(half, CELLS, CELLS, THREE.RGBAFormat, THREE.HalfFloatType);
     map.magFilter = map.minFilter = THREE.LinearFilter; map.needsUpdate = true;
-    const u = { view: { value: new THREE.Vector2(1, 1) }, dotSize: { value: 2 }, t: { value: 0 }, stir: { value: map } };
+    const u = { view: { value: new THREE.Vector2(1, 1) }, dotSize: { value: 2 }, t: { value: 0 }, change: { value: 0 }, stir: { value: map } };
     const mat = new THREE.ShaderMaterial({ uniforms: u, vertexShader: DOTS_VS, fragmentShader: DOTS_FS, transparent: true, depthTest: false, depthWrite: false });
     const geo = new THREE.BufferGeometry(), scene = new THREE.Scene(), cam = new THREE.Camera();
-    const points = new THREE.Points(geo, mat); points.frustumCulled = false;
-    let ready = false, gone = false, dirty = true, k = 1, mouse = null, last = null, awake = false;
-    const draw = () => { if (ready) { renderer.render(scene, cam); dirty = false; } };
+    const points = new THREE.Points(geo, mat); points.frustumCulled = false; scene.add(points);
+    let gone = false, ready = false, dirty = true, mouse = null, last = null, awake = false, size = 1, shapes = [], now = -1, said = 0;
+    const show = (i) => { now = i; geo.setAttribute("from", shapes[i]); geo.setAttribute("to", shapes[(i + 1) % SHAPES.length]); };
 
-    // Dots sit exactly on the screen's pixels: any other spacing shows as stripes across the picture.
+    // Dots sit exactly on the screen's pixels: any other spacing shows as stripes across the shape.
     const build = () => {
-      const px = renderer.getPixelRatio(), step = Math.max(2, Math.round(1.5 * px)), art = drawArt(photo, business, (k * px) / step), d = art.data;
-      const left = Math.round((el.width - art.width * step) / 2), top = Math.round((el.height - art.height * step) / 2), spot = [], seed = [];
-      for (let y = 0; y < art.height; y++) for (let x = 0; x < art.width; x++) {
-        const i = (y * art.width + x) * 4;
-        if (d[i + 3] < 40) continue;
-        spot.push((left + (x + 0.5) * step - el.width / 2) / px, (el.height / 2 - top - (y + 0.5) * step) / px, d[i] * 65536 + d[i + 1] * 256 + d[i + 2], d[i + 3] / 255);
-        seed.push(Math.random());
-      }
+      const px = renderer.getPixelRatio(), step = Math.max(3, Math.round(2.2 * px)), M = Math.round((size * px) / step);
+      const left = Math.round((el.width - M * step) / 2), top = Math.round((el.height - M * step) / 2);
+      const found = SHAPES.map(([, draw]) => {
+        const c = document.createElement("canvas"); c.width = c.height = M;
+        const g = c.getContext("2d", { willReadFrequently: true }); g.scale(M / 512, M / 512); draw(g);
+        const d = g.getImageData(0, 0, M, M).data, dots = [], deep = Math.round(M / 28);
+        const solid = (x, y) => (x >= 0 && y >= 0 && x < M && y < M && d[(y * M + x) * 4 + 3] > 128 ? 1 : 0);
+        for (let y = 0; y < M; y++) for (let x = 0; x < M; x++) {
+          const i = (y * M + x) * 4;
+          if (d[i + 3] <= 128) continue;
+          // Edges facing up and left catch the light, the others fall into shade, so a flat shape looks solid.
+          let light = 0;
+          for (let o = 1; o <= deep; o++) light += solid(x + o, y + o) - solid(x - o, y - o);
+          light = (light / deep) * 0.5;
+          const lit = (v) => Math.round(light > 0 ? v + (255 - v) * light : v * (1 + light));
+          dots.push([(left + (x + 0.5) * step - el.width / 2) / px, (el.height / 2 - top - (y + 0.5) * step) / px, lit(d[i]) * 65536 + lit(d[i + 1]) * 256 + lit(d[i + 2]), x + Math.random() * M * 0.25]);
+        }
+        return dots.sort((a, b) => a[3] - b[3]); // left goes to left, so the change flows and does not explode
+      });
+      const N = Math.max(...found.map((f) => f.length));
       geo.dispose();
-      geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(seed.length * 3), 3));
-      geo.setAttribute("spot", new THREE.BufferAttribute(new Float32Array(spot), 4));
-      geo.setAttribute("seed", new THREE.BufferAttribute(new Float32Array(seed), 1));
+      shapes = found.map((f) => { const a = new Float32Array(N * 3); for (let i = 0; i < N; i++) a.set(f[Math.floor((i * f.length) / N)].slice(0, 3), i * 3); return new THREE.BufferAttribute(a, 3); });
+      geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(N * 3), 3));
+      geo.setAttribute("seed", new THREE.BufferAttribute(new Float32Array(N).map(() => Math.random()), 1));
       u.dotSize.value = step; u.view.value.set(el.width / px, el.height / px);
+      show(Math.max(0, now));
     };
-    const photo = new Image(); photo.src = "/samples/app-ad.webp";
-    Promise.all([photo.decode(), document.fonts?.ready]).then(() => {
-      if (gone) return;
-      ready = true; build(); scene.add(points); draw();
-    }).catch(() => {}); // no photo, no picture: the steps and the mascot still stand on their own
+    (document.fonts?.ready || Promise.resolve()).then(() => { if (!gone) { ready = true; build(); renderer.render(scene, cam); } });
 
     const move = (e) => { mouse = e.pointerType === "mouse" ? [e.clientX, e.clientY] : null; };
     const leave = () => { mouse = null; };
-    if (!prefersReduced()) {
+    if (!still) {
       window.addEventListener("pointermove", move, { passive: true });
       document.documentElement.addEventListener("pointerleave", leave);
     }
@@ -245,16 +270,16 @@ function ParticlePicture({ business }) {
       let at = null;
       if (mouse) { // measured each frame, so scrolling under a still mouse counts too
         const r = el.getBoundingClientRect(), x = mouse[0] - r.left, y = r.bottom - mouse[1];
-        if (Math.abs(x - w / 2) < (ART_W / 2) * k + 30 && Math.abs(y - h / 2) < (ART_H / 2) * k + 30) at = [x, y];
+        if (Math.abs(x - w / 2) < size / 2 + 30 && Math.abs(y - h / 2) < size / 2 + 30) at = [x, y];
       }
       if (!at && !awake) { last = null; return false; }
       const dx = at && last ? at[0] - last[0] : 0, dy = at && last ? at[1] - last[1] : 0, H = THREE.DataUtils.toHalfFloat;
       last = at; awake = false;
       for (let j = 0, c = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++, c++) {
-        const f = c * 3, w2 = at ? Math.exp(-(((i + 0.5) * w / CELLS - at[0]) ** 2 + ((j + 0.5) * h / CELLS - at[1]) ** 2) / 5200) : 0;
-        heat[f] = Math.max(-60, Math.min(60, heat[f] * 0.92 + dx * w2 * 0.35));
-        heat[f + 1] = Math.max(-60, Math.min(60, heat[f + 1] * 0.92 + dy * w2 * 0.35));
-        heat[f + 2] += (w2 - heat[f + 2]) * (w2 > heat[f + 2] ? 0.16 : 0.055);
+        const f = c * 3, near = at ? Math.exp(-(((i + 0.5) * w / CELLS - at[0]) ** 2 + ((j + 0.5) * h / CELLS - at[1]) ** 2) / 5200) : 0;
+        heat[f] = Math.max(-60, Math.min(60, heat[f] * 0.92 + dx * near * 0.35));
+        heat[f + 1] = Math.max(-60, Math.min(60, heat[f + 1] * 0.92 + dy * near * 0.35));
+        heat[f + 2] += (near - heat[f + 2]) * (near > heat[f + 2] ? 0.16 : 0.055);
         if (heat[f + 2] < 0.002) heat[f + 2] = 0; else awake = true;
         half[c * 4] = H(heat[f]); half[c * 4 + 1] = H(heat[f + 1]); half[c * 4 + 2] = H(heat[f + 2]);
       }
@@ -263,8 +288,16 @@ function ParticlePicture({ business }) {
       return true;
     };
     return {
-      resize: (w, h) => { k = Math.min((h * 0.96) / ART_H, (el.parentElement.clientWidth * 0.98) / ART_W); if (ready) build(); dirty = true; },
-      frame: (t) => { u.t.value = t; if (loosen(u.view.value.x, u.view.value.y) || dirty) draw(); },
+      resize: (w, h) => { size = Math.min(h * 0.74, el.parentElement.clientWidth * 0.84); if (ready) build(); dirty = true; },
+      frame: (t) => {
+        if (!ready) return;
+        const turn = still ? 0 : t / (HOLD + CHANGE), i = Math.floor(turn) % SHAPES.length, change = Math.max(0, (turn % 1) * (HOLD + CHANGE) - HOLD) / CHANGE;
+        if (i !== now) { show(i); dirty = true; }
+        const say = change > 0.5 ? (i + 1) % SHAPES.length : i;
+        if (say !== said) { said = say; onShape(say); }
+        u.t.value = t; u.change.value = change;
+        if (loosen(u.view.value.x, u.view.value.y) || change > 0 || dirty) { renderer.render(scene, cam); dirty = false; }
+      },
       dispose: () => {
         gone = true; [geo, mat, map].forEach((x) => x.dispose());
         window.removeEventListener("pointermove", move);
@@ -272,7 +305,7 @@ function ParticlePicture({ business }) {
       },
     };
   });
-  return ok ? <canvas ref={ref} role="img" aria-label="A finished page on a phone, and a customer's question already answered" className="pointer-events-none absolute left-0 top-0 h-full w-full md:-left-[14%] md:w-[128%]" /> : null;
+  return ok ? <canvas ref={ref} aria-hidden className="pointer-events-none absolute left-0 top-[-9%] h-full w-full md:-left-[14%] md:w-[128%]" /> : null;
 }
 
 const STEPS = [
@@ -282,6 +315,7 @@ const STEPS = [
 ];
 
 export function Steps() {
+  const [shape, setShape] = useState(0);
   return (
     <section id="steps" className="mk-fit">
       <div className="mx-auto mk-fit-in grid max-w-6xl items-center gap-6 px-4 sm:px-6 md:grid-cols-2 md:gap-10">
@@ -300,9 +334,11 @@ export function Steps() {
           </ol>
         </div>
         <div className="relative order-first h-[360px] md:order-none md:h-[min(74svh,680px)]">
-          <ParticlePicture business={SAMPLES.find((x) => x.key === "dental").business} />
-          <div className="absolute left-0 top-[4%] sm:left-0 md:top-[14%]"><MascotSpot mood="happy" size={small() ? 110 : 180} /></div>
-          <p className="absolute bottom-0 left-0 text-xs text-white/60 sm:left-[4%]">Example business</p>
+          <ParticleShapes onShape={setShape} />
+          <div aria-hidden className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1">
+            <MascotSpot mood="happy" size={small() ? 84 : 120} />
+            <p key={shape} className="fx-in -ml-2 w-[15rem] text-body-lg font-medium text-white/85 sm:text-title">{SHAPES[shape][0]}</p>
+          </div>
         </div>
       </div>
     </section>
