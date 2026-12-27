@@ -3,7 +3,7 @@
 // - AuroraBackdrop: ONE fixed light-field behind the whole page, so there are no seams or gaps between sections.
 //   Its colour drifts with page scroll (cyan at the top, marigold near the end).
 // - Hero: the promise beside its proof, one short message turning into a page and an ad.
-// - Steps: the mascot's speech bubble made of light particles, floating in a liquid: a moving mouse stirs whirlpools and they settle back.
+// - Steps: the mascot over one large vortex of light, which a moving mouse stirs.
 import { useRef } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
@@ -155,140 +155,112 @@ export function Hero({ user }) {
   );
 }
 
-/* ---------------- Three steps, beside the particle bubble ---------------- */
-/** Dots spread evenly over a shape drawn on a scratch canvas, thinning out towards its edge so there is no hard border. */
-function weave(draw, count, size = 256) {
-  const c = document.createElement("canvas");
-  c.width = c.height = size;
-  const g = c.getContext("2d", { willReadFrequently: true });
-  g.scale(size / 512, size / 512);
-  draw(g);
-  const d = g.getImageData(0, 0, size, size).data;
-  let soft = Float32Array.from({ length: size * size }, (_, i) => d[i * 4 + 3] / 255);
-  const R = 5;
-  for (const step of [1, size, 1, size]) { // two box blurs each way: 1 well inside, a half on the edge
-    const from = soft;
-    soft = from.map((_, i) => { let sum = 0; for (let k = -R; k <= R; k++) sum += from[i + k * step] || 0; return sum / (2 * R + 1); });
-  }
-  const pts = [];
-  for (let i = 0; i < size * size; i++) if (Math.random() < Math.max(0, soft[i] - 0.42) * 2.1) pts.push(i);
-  const out = new Float32Array(count * 3);
-  for (let i = 0; i < count; i++) {
-    const p = pts[Math.floor(((i + Math.random()) / count) * pts.length)];
-    out[i * 3] = ((p % size) + Math.random()) / size * 2 - 1;
-    out[i * 3 + 1] = 1 - ((Math.floor(p / size) + Math.random()) / size) * 2;
-  }
-  return out;
-}
-
-const DOTS_VS = `
-uniform float t; uniform float px; uniform float calm; attribute float seed; attribute float band; attribute float gold; attribute vec3 stirred; varying float vSeed; varying float vLit; varying float vGold;
+/* ---------------- Three steps, beside the vortex ---------------- */
+// One large vortex turning under the mascot (owner 2026-12-27: "Vortex & Fluid Swirls"). Every particle is a short streak
+// on its own orbit, quicker towards the eye, and two spiral arms of light move through them, so it reads as flowing
+// liquid. The graphics chip does all of that; the page only works out the ripples while a mouse stirs it.
+const VORTEX_VS = `
+uniform float t; uniform float px; uniform sampler2D stir;
+attribute vec4 orbit; attribute float tail; varying vec4 vCol;
 void main(){
-  vec3 p=position; float sheen=band+stirred.z;
-  // Three slow whirlpools. Each turns a disc about its middle, so it can't leave gaps. rest() below is the same sum.
-  for(int i=0;i<3;i++){ float v=float(i); vec2 c=vec2((v-1.)*.34,.125), d=p.xy-c; float a=exp(-dot(d,d)*17.)*(i==1?-1.:1.)*(3.4+1.6*sin(t*.32+v*2.1)); p.xy=c+mat2(cos(a),sin(a),-sin(a),cos(a))*d; }
-  p.xy+=stirred.xy+vec2(sin(t*.8+seed*20.),cos(t*.6+seed*13.))*.005*calm;
-  gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
-  vSeed=seed; vLit=sheen; vGold=gold;
-  gl_PointSize=px*(1.5+seed*1.5)*(.75+sheen*.5);
+  float r=orbit.x, seed=orbit.w;
+  float th=orbit.y+t*.3/pow(r+.2,1.15)-tail*(.05+.22*seed)/(r+.3);
+  float rr=r+(.03*sin(th*3.+r*7.+t*.25)+.018*sin(th*5.-r*9.-t*.32))*smoothstep(0.,.3,r);
+  // The surface dips towards the eye and rolls gently further out.
+  float y=-.2*exp(-rr*rr*9.)+orbit.z*(.02+.07*rr)+.035*sin(th*2.+rr*6.-t*.5)*rr;
+  vec4 clip=projectionMatrix*modelViewMatrix*vec4(cos(th)*rr,y,sin(th)*rr,1.);
+  vec2 ndc=clip.xy/clip.w; vec4 s=texture2D(stir,ndc*.5+.5);
+  clip.xy+=s.xy*clip.w; gl_Position=clip;
+  float arm=.5+.5*cos(2.*(th+log(rr+.06)*2.3)-t*.22), light=.17+arm*arm*arm*.95+.55*exp(-rr*rr*30.)+min(.5,s.z);
+  float edge=smoothstep(1.08,.55,rr), near=.65+.35*sin(th);
+  vec3 gold=vec3(.98,.68,.2), cyan=vec3(.37,.89,.94), teal=vec3(.05,.5,.52);
+  vec3 c=mix(mix(gold,cyan,smoothstep(.1,.36,rr+seed*.08)),teal,smoothstep(.55,1.05,rr));
+  if(seed>.975)c=gold;
+  vCol=vec4(mix(c,vec3(1.),clamp(light-.75,0.,.45)),light*edge*near*(1.-tail));
+  gl_PointSize=px*(1.2+seed*1.6)*(.7+light*.7);
 }`;
-const DOTS_FS = `
-precision mediump float; varying float vSeed; varying float vLit; varying float vGold;
-void main(){ float d=length(gl_PointCoord-.5); if(d>.5)discard;
-  vec3 cyan=vec3(.37,.89,.94), teal=vec3(.06,.71,.68), mari=vec3(.96,.63,.11);
-  vec3 c=mix(mix(teal,cyan,clamp(vLit*.9+vSeed*.2,0.,1.)),mari,max(vGold,step(.975,vSeed)));
-  float core=exp(-d*d*34.), halo=(1.-d*2.)*.42; // a bright grain with its own soft glow
-  gl_FragColor=vec4(mix(c,vec3(1.),clamp(vLit-.7,0.,.7)*(1.-vGold*.7)+core*.15),(core+halo)*(clamp(.1+vLit*.95,.1,1.35)+vGold*.35)); }`;
+const STREAK_FS = "precision mediump float; varying vec4 vCol; void main(){ gl_FragColor=vec4(vCol.rgb,vCol.a*.5); }";
+const SPARK_FS = "precision mediump float; varying vec4 vCol; void main(){ float d=length(gl_PointCoord-.5); if(d>.5)discard; gl_FragColor=vec4(vCol.rgb,vCol.a*(exp(-d*d*22.)*.9+.1-d*.2)); }";
 
-// The dots float in a liquid (owner 2026-12-27: "Vortex & Fluid Swirls"). A moving mouse stirs it; the current curls into
-// whirlpools behind the mouse, carries the dots round, and dies down while each dot drifts home. A liquid can't be
-// squeezed, so the dots never pile up or leave a hole. At rest three slow whirlpools turn around the typing dots.
-// Mouse only (owner 2026-12-27: "no touching just hovering"), so on phones only the slow whirlpools move.
-const CELLS = 64, EDGE = 1.25, STIR = 0.2, GOLD = [-0.34, 0, 0.34], GOLD_Y = 0.125;
+// A small liquid over the whole canvas: the mouse pushes it, it curls into whirlpools, and it dies down. It keeps how far
+// each spot has been carried, which the shader reads, so nothing is squeezed into a hole and everything drifts back.
+// Mouse only (owner 2026-12-27: "no touching just hovering"), so on phones the vortex simply turns.
+const CELLS = 64;
 
 function liquid() {
-  const n = CELLS * CELLS, C = CELLS;
-  let vx = new Float32Array(n), vy = new Float32Array(n), wx = new Float32Array(n), wy = new Float32Array(n);
-  const p = new Float32Array(n), div = new Float32Array(n), spin = new Float32Array(n);
+  const C = CELLS, n = C * C;
+  let vx = new Float32Array(n), vy = new Float32Array(n), mx = new Float32Array(n), my = new Float32Array(n);
+  let wx = new Float32Array(n), wy = new Float32Array(n), nx = new Float32Array(n), ny = new Float32Array(n);
+  const p = new Float32Array(n), div = new Float32Array(n), half = new Uint16Array(n * 4);
+  const map = new THREE.DataTexture(half, C, C, THREE.RGBAFormat, THREE.HalfFloatType);
+  map.magFilter = map.minFilter = THREE.LinearFilter;
+  map.needsUpdate = true;
   const inner = (f) => { for (let j = 1; j < C - 1; j++) for (let i = 1; i < C - 1; i++) f(j * C + i, i, j); };
   const clamp = (v) => Math.max(0, Math.min(C - 1.001, v));
   const sample = (f, x, y) => {
     const i = x | 0, j = y | 0, fx = x - i, fy = y - j, k = j * C + i;
     return (f[k] * (1 - fx) + f[k + 1] * fx) * (1 - fy) + (f[k + C] * (1 - fx) + f[k + C + 1] * fx) * fy;
   };
-  const cell = (v) => clamp(((v + EDGE) / (2 * EDGE)) * (C - 1));
-  let busy = 0; // frames left before the liquid is still again and needs no work
+  let busy = 0; // frames left before it is still again and needs no work
   return {
-    /** The mouse at (x, y) moved by (dx, dy) since the last frame. Speeds are in cells per frame. */
+    map,
+    /** The mouse at (x, y), both 0 to 1 across the canvas, moved by (dx, dy) since the last frame. */
     stir(x, y, dx, dy) {
-      const scale = (C - 1) / (2 * EDGE), fast = Math.hypot(dx, dy) * scale;
+      const gx = dx * C, gy = dy * C, fast = Math.hypot(gx, gy);
       if (fast < 0.02) return;
-      busy = 400;
-      const g = Math.min(1, 1.6 / fast) * scale * 0.13, cx = cell(x), cy = cell(y), R = (STIR * scale) ** 2;
-      inner((k, i, j) => { const w = Math.exp(-((i - cx) ** 2 + (j - cy) ** 2) / R); if (w > 0.01) { vx[k] += dx * g * w; vy[k] += dy * g * w; } });
+      busy = 300;
+      const g = Math.min(1, 1.6 / fast) * 0.09;
+      inner((k, i, j) => { const w = Math.exp(-((i - x * C) ** 2 + (j - y * C) ** 2) / 26); if (w > 0.01) { vx[k] += gx * g * w; vy[k] += gy * g * w; } });
     },
     step() {
-      if (!busy) return false;
+      if (!busy) return;
       busy--;
-      // Keep the small whirlpools alive: push along the edge of each one.
-      inner((k) => { spin[k] = (vy[k + 1] - vy[k - 1] - vx[k + C] + vx[k - C]) * 0.5; });
-      inner((k) => {
-        const gx = Math.abs(spin[k + 1]) - Math.abs(spin[k - 1]), gy = Math.abs(spin[k + C]) - Math.abs(spin[k - C]), l = Math.hypot(gx, gy) + 1e-5;
-        vx[k] += (gy / l) * spin[k] * 0.07; vy[k] -= (gx / l) * spin[k] * 0.07;
-      });
       // Nothing may be squeezed: solve for the pressure and take its push away.
       inner((k) => { div[k] = (vx[k + 1] - vx[k - 1] + vy[k + C] - vy[k - C]) * 0.5; });
       for (let q = 0; q < 14; q++) inner((k) => { p[k] = (p[k - 1] + p[k + 1] + p[k - C] + p[k + C] - div[k]) * 0.25; });
       inner((k) => { vx[k] -= (p[k + 1] - p[k - 1]) * 0.5; vy[k] -= (p[k + C] - p[k - C]) * 0.5; });
-      // The current carries itself along, and slows a little.
-      inner((k, i, j) => { const x = clamp(i - vx[k]), y = clamp(j - vy[k]); wx[k] = sample(vx, x, y) * 0.972; wy[k] = sample(vy, x, y) * 0.972; });
-      [vx, wx] = [wx, vx]; [vy, wy] = [wy, vy];
-      return true;
-    },
-    /** The current at (x, y), per frame, in the bubble's own units. */
-    at(x, y, out) {
-      const gx = cell(x), gy = cell(y), u = (2 * EDGE) / (C - 1);
-      out[0] = sample(vx, gx, gy) * u; out[1] = sample(vy, gx, gy) * u;
+      // The current carries itself and the ripples along; both fade.
+      inner((k, i, j) => {
+        const x = clamp(i - vx[k]), y = clamp(j - vy[k]);
+        wx[k] = sample(vx, x, y) * 0.975; wy[k] = sample(vy, x, y) * 0.975;
+        nx[k] = (sample(mx, x, y) + vx[k]) * 0.955; ny[k] = (sample(my, x, y) + vy[k]) * 0.955;
+      });
+      [vx, wx, vy, wy] = [wx, vx, wy, vy]; [mx, nx, my, ny] = [nx, mx, ny, my];
+      const H = THREE.DataUtils.toHalfFloat;
+      for (let k = 0; k < n; k++) { half[k * 4] = H(mx[k] * 2 / C); half[k * 4 + 1] = H(my[k] * 2 / C); half[k * 4 + 2] = H(Math.hypot(vx[k], vy[k]) * 0.5); }
+      map.needsUpdate = true;
     },
   };
 }
 
-function ParticleBubble() {
+function Vortex() {
   const ref = useRef(null);
   const ok = useGL(ref, (renderer) => {
-    const N = window.innerWidth < 768 ? 14000 : 42000;
-    const home = weave((g) => {
-      g.beginPath(); g.moveTo(140, 330); g.lineTo(104, 462); g.lineTo(262, 340); g.fill();
-      g.beginPath(); g.roundRect(36, 84, 440, 280, 96); g.fill();
-    }, N);
-    // Light and dark streaks belong to the dots, like ink in water, so a whirlpool winds them into spirals.
-    const band = new Float32Array(N).map((_, i) => { const x = home[i * 3], y = home[i * 3 + 1], k = 0.5 + 0.5 * Math.sin(y * 15 + Math.sin(x * 3.4) * 1.6 + x * 2); return 0.26 + k * k * k * 0.72; });
-    const stirred = new Float32Array(N * 3), rest = home.slice(), pool = liquid(), flow = [0, 0];
-    const geo = new THREE.BufferGeometry();
-    const push = new THREE.BufferAttribute(stirred, 3).setUsage(THREE.DynamicDrawUsage);
-    geo.setAttribute("position", new THREE.BufferAttribute(home, 3));
-    geo.setAttribute("band", new THREE.BufferAttribute(band, 1));
-    geo.setAttribute("stirred", push);
-    geo.setAttribute("seed", new THREE.BufferAttribute(new Float32Array(N).map(Math.random), 1));
-    // The three typing dots are gold, at the heart of the whirlpools.
-    geo.setAttribute("gold", new THREE.BufferAttribute(new Float32Array(N).map((_, i) => (GOLD.some((x) => Math.hypot(home[i * 3] - x, home[i * 3 + 1] - GOLD_Y) < 0.075) ? 1 : 0)), 1));
-    const u = { t: { value: 0 }, px: { value: renderer.getPixelRatio() }, calm: { value: prefersReduced() ? 0 : 1 } };
-    const mat = new THREE.ShaderMaterial({ uniforms: u, vertexShader: DOTS_VS, fragmentShader: DOTS_FS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-    const pts = new THREE.Points(geo, mat), scene = new THREE.Scene();
-    pts.frustumCulled = false;
-    scene.add(pts);
-    // One unit is half the shorter side of the canvas, with room left around the bubble for wisps that are stirred out.
-    const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -5, 5), ROOM = 1.22;
-    // Where the whirlpools have carried a dot by time t: the same sum as in the shader, for the stirring to work from.
-    const settle = (a, t) => {
-      let x = home[a], y = home[a + 1];
-      for (let v = 0; v < 3; v++) {
-        const dx = x - GOLD[v], dy = y - GOLD_Y, turn = Math.exp(-(dx * dx + dy * dy) * 17) * (v === 1 ? -1 : 1) * (3.4 + 1.6 * Math.sin(t * 0.32 + v * 2.1)), c = Math.cos(turn), q = Math.sin(turn);
-        x = GOLD[v] + dx * c - dy * q; y = GOLD_Y + dx * q + dy * c;
-      }
-      rest[a] = x; rest[a + 1] = y;
+    const N = window.innerWidth < 768 ? 9000 : 26000, sparks = Math.round(N * 0.4);
+    const orbits = new Float32Array(N * 8), tails = new Float32Array(N * 2);
+    for (let i = 0; i < N; i++) {
+      const o = [0.015 + 1.07 * Math.random() ** 0.8, Math.random() * 6.2832, Math.random() * 2 - 1, Math.random()];
+      orbits.set(o, i * 8); orbits.set(o, i * 8 + 4); tails[i * 2 + 1] = 1;
+    }
+    const build = (orbit, tail) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.BufferAttribute(new Float32Array((orbit.length / 4) * 3), 3));
+      g.setAttribute("orbit", new THREE.BufferAttribute(orbit, 4));
+      g.setAttribute("tail", new THREE.BufferAttribute(tail, 1));
+      return g;
     };
-    let mouse = null, last = null, tick = 0;
+    const lines = build(orbits, tails), dots = build(orbits.filter((_, k) => k < sparks * 8 && k % 8 < 4), new Float32Array(sparks));
+    const pool = liquid();
+    const u = { t: { value: 0 }, px: { value: renderer.getPixelRatio() }, stir: { value: pool.map } };
+    const look = { uniforms: u, vertexShader: VORTEX_VS, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending };
+    const streak = new THREE.ShaderMaterial({ ...look, fragmentShader: STREAK_FS }), spark = new THREE.ShaderMaterial({ ...look, fragmentShader: SPARK_FS });
+    const scene = new THREE.Scene(), disc = new THREE.Group();
+    disc.add(new THREE.LineSegments(lines, streak), new THREE.Points(dots, spark));
+    disc.children.forEach((c) => { c.frustumCulled = false; });
+    disc.rotation.set(0.68, 0, -0.1); // seen from a little above, leaning
+    scene.add(disc);
+    const cam = new THREE.PerspectiveCamera(34, 1, 0.1, 20);
+    let mouse = null, last = null;
     const move = (e) => { mouse = e.pointerType === "mouse" ? [e.clientX, e.clientY] : null; };
     const leave = () => { mouse = null; };
     if (!prefersReduced()) {
@@ -297,39 +269,28 @@ function ParticleBubble() {
     }
     return {
       resize: (w, h) => {
-        const m = Math.min(w, h);
-        cam.right = (w / m) * ROOM; cam.left = -cam.right; cam.top = (h / m) * ROOM; cam.bottom = -cam.top;
+        cam.aspect = w / h;
+        cam.position.z = Math.max(3, 3.35 / cam.aspect); // the whole disc fits across, whatever the shape of the canvas
         cam.updateProjectionMatrix();
       },
       frame: (t) => {
         if (mouse) { // measured each frame, so scrolling under a still mouse counts too
-          const r = renderer.domElement.getBoundingClientRect();
-          const x = (((mouse[0] - r.left) / r.width) * 2 - 1) * cam.right, y = (1 - ((mouse[1] - r.top) / r.height) * 2) * cam.top;
+          const r = renderer.domElement.getBoundingClientRect(), x = (mouse[0] - r.left) / r.width, y = 1 - (mouse[1] - r.top) / r.height;
           if (last) pool.stir(x, y, x - last[0], y - last[1]);
           last = [x, y];
         } else last = null;
-        if (pool.step()) {
-          tick++;
-          for (let i = 0; i < N; i++) {
-            const a = i * 3;
-            if ((i + tick) % 6 === 0) settle(a, t); // the whirlpools turn slowly: a sixth of the dots a frame is plenty
-            pool.at(rest[a] + stirred[a], rest[a + 1] + stirred[a + 1], flow);
-            stirred[a] = (stirred[a] + flow[0]) * 0.95; stirred[a + 1] = (stirred[a + 1] + flow[1]) * 0.95;
-            stirred[a + 2] = Math.min(0.55, Math.sqrt(flow[0] * flow[0] + flow[1] * flow[1]) * 26);
-          }
-          push.needsUpdate = true;
-        }
-        u.t.value = t;
+        pool.step();
+        u.t.value = t + 20;
         renderer.render(scene, cam);
       },
       dispose: () => {
-        geo.dispose(); mat.dispose();
+        [lines, dots, streak, spark, pool.map].forEach((x) => x.dispose());
         window.removeEventListener("pointermove", move);
         document.documentElement.removeEventListener("pointerleave", leave);
       },
     };
-  }, { maxDpr: 1.5 });
-  return ok ? <canvas ref={ref} aria-hidden className="pointer-events-none absolute left-0 -top-[7%] h-[107%] w-full md:-left-[10%] md:w-[120%]" /> : null;
+  }, { maxDpr: 2 });
+  return ok ? <canvas ref={ref} aria-hidden className="pointer-events-none absolute left-0 top-0 h-full w-full md:-left-[14%] md:w-[132%]" /> : null;
 }
 
 const STEPS = [
@@ -357,8 +318,8 @@ export function Steps() {
           </ol>
         </div>
         <div className="relative order-first h-[360px] md:order-none md:h-[min(74svh,680px)]">
-          <ParticleBubble />
-          <div className="absolute bottom-0 left-[4%] md:left-0"><MascotSpot mood="happy" size={small() ? 100 : 170} /></div>
+          <Vortex />
+          <div className="absolute left-1/2 top-[12%] -translate-x-1/2 md:top-[17%]"><MascotSpot mood="happy" size={small() ? 120 : 190} /></div>
         </div>
       </div>
     </section>
