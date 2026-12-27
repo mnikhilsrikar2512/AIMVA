@@ -1,5 +1,5 @@
 // The business details the legal pages need. Fill these in once, here, before launch.
-// Until a value is filled in, the pages show it as a highlighted [placeholder] so nothing half-done looks final.
+// Until a value is filled in, the pages show the sample for it from SAMPLE below, highlighted, so nobody takes it for real.
 // Set `reviewed: true` only after a lawyer has read Privacy, Terms and Refund: it removes the "draft" banner.
 export const LEGAL = {
   reviewed: false,
@@ -19,6 +19,27 @@ export const LEGAL = {
   grievanceDesignation: "",   // Grievance Officer's job title
   hostingProvider: "",        // server/hosting company named in the privacy policy
   emailProvider: "",          // company that sends account emails
+};
+
+// Samples to follow (owner 2026-12-28): each has the real format, but none can belong to a real company, person or phone.
+// Don't edit these: put the real value in LEGAL above, and the sample and its highlight disappear by themselves.
+export const SAMPLE = {
+  effectiveDate: "1 January 2027",                          // the day the pages go live
+  legalName: "Example Technologies Private Limited",        // exactly as on the certificate of incorporation
+  address: "Plot 00, Example Street, Madhapur, Hyderabad, Telangana 500081",  // registered office, with the PIN code
+  supportEmail: "support@yourcompany.example",
+  phone: "+91 00000 00000",                                 // +91 and 10 digits
+  hours: "Monday to Friday, 10 am to 6 pm IST",
+  grievanceOfficer: "Full Name",
+  grievanceEmail: "grievance@yourcompany.example",
+  courtsCity: "Hyderabad",
+  serverRegion: "India (Mumbai)",
+  gstin: "36AAACE0000A1Z0",        // 15 characters: state code (36 is Telangana), the company's PAN, 1, Z, check character
+  cin: "U62011TS2026PTC000000",    // 21 characters: U, industry code, state, year, PTC, registration number
+  legalEmail: "legal@yourcompany.example",
+  grievanceDesignation: "Operations Manager",
+  hostingProvider: "Example Cloud Hosting",
+  emailProvider: "Example Mail Service",
 };
 
 export const LEGAL_PAGES = [

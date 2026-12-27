@@ -1,26 +1,21 @@
 // Legal pages (text generated from docs/legal/*.md into legalDocs.js) and Contact: the pages Meta app review and Razorpay KYC ask for.
 // TODO(lawyer): all legal text on these pages needs review by a lawyer before launch.
 // Written to match what the product does today (checked against the backend in Nov 2026). DRAFTS: a lawyer must
-// review them before launch. Business details live in components/marketing/legal.js and show as [placeholders]
+// review them before launch. Business details live in components/marketing/legal.js and show as highlighted samples
 // until filled in. If the product changes what it collects or who it sends data to, update the matching section.
 import { useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { MarketingLayout, useSeo } from "../../components/marketing/Site";
-import { LEGAL, LEGAL_PAGES } from "../../components/marketing/legal";
+import { LEGAL, LEGAL_PAGES, SAMPLE } from "../../components/marketing/legal";
 import { LEGAL_DOCS } from "./legalDocs";
 
-const LABELS = {
-  effectiveDate: "date", legalName: "Company legal name", address: "Registered address", supportEmail: "support email",
-  phone: "phone number", hours: "support hours", grievanceOfficer: "Grievance Officer name", grievanceEmail: "grievance email",
-  courtsCity: "city", serverRegion: "server region", gstin: "GSTIN", cin: "CIN / LLPIN", legalEmail: "legal email",
-  grievanceDesignation: "designation", hostingProvider: "hosting provider", emailProvider: "email provider",
-};
+const hasSamples = Object.keys(SAMPLE).some((k) => !LEGAL[k]);
 
-/** A business detail from legal.js, or a highlighted placeholder while it's empty. */
+/** A business detail from legal.js, or its highlighted sample while it's empty. */
 function F({ k }) {
   const v = LEGAL[k];
   if (v) return k.endsWith("Email") ? <a href={`mailto:${v}`} className="text-strong underline underline-offset-2">{v}</a> : <>{v}</>;
-  return <mark className="rounded bg-warm-soft px-1 text-warm">[{LABELS[k]}]</mark>;
+  return <mark className="rounded bg-warm-soft px-1 text-warm">{SAMPLE[k]}</mark>;
 }
 
 const Us = () => (LEGAL.legalName ? <F k="legalName" /> : <>AIMVA (<F k="legalName" />)</>);
@@ -33,6 +28,11 @@ function LegalPage({ slug, title, description, children }) {
         {!LEGAL.reviewed && (
           <p role="note" className="!mt-0 mb-8 rounded-lg border border-warm/30 bg-warm-soft px-4 py-3 text-sm text-warm">
             Draft. This page has not been reviewed by a lawyer yet and may change before AIMVA launches.
+          </p>
+        )}
+        {hasSamples && (
+          <p role="note" className="!mt-0 mb-8 rounded-lg border border-warm/30 bg-warm-soft px-4 py-3 text-sm text-warm">
+            The highlighted company details are samples, not real ones. Please don't write to or call them.
           </p>
         )}
         <nav aria-label="Legal" className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
@@ -51,11 +51,11 @@ function LegalPage({ slug, title, description, children }) {
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
-/** Fills {{key}} in the generated legal HTML from legal.js; empty values show as highlighted placeholders. */
+/** Fills {{key}} in the generated legal HTML from legal.js; empty values show their highlighted sample. */
 function fill(html) {
   return html.replace(/\{\{(\w+)\}\}/g, (_, k) => {
     const v = LEGAL[k];
-    if (!v) return `<mark>[${esc(LABELS[k] || k)}]</mark>`;
+    if (!v) return `<mark>${esc(SAMPLE[k] || k)}</mark>`;
     return k.endsWith("Email") ? `<a href="mailto:${esc(v)}">${esc(v)}</a>` : esc(v);
   });
 }
