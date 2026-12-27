@@ -48,10 +48,11 @@ def _whatsapp(db: Session, lead: Lead) -> list:
     d = _digits(lead.phone)
     if len(d) < 8:
         return []
+    from .wa_media import words
     rows = list(db.scalars(select(WaMessage).where(WaMessage.user_id == lead.user_id, WaMessage.contact.like(f"%{d}"),
                                                    WaMessage.body != "")
                            .order_by(WaMessage.created_at.desc(), WaMessage.id.desc()).limit(WA_MESSAGES)))
-    return [f"{'They' if m.direction == 'in' else 'We'} ({_day(m.created_at)}): {_cut(m.body, 160)}" for m in reversed(rows)]
+    return [f"{'They' if m.direction == 'in' else 'We'} ({_day(m.created_at)}): {_cut(words(m.body), 160)}" for m in reversed(rows)]
 
 
 def _calls(db: Session, lead: Lead, this_call_id: Optional[int]) -> list:

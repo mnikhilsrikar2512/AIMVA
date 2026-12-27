@@ -132,10 +132,10 @@ function TimelineItem({ item }) {
         {item.kind === "call" && item.meta?.notes ? (
           <div className="mt-1.5 rounded-xl bg-ink/[0.03] px-3 py-2"><CallNotes notes={item.meta.notes} transcript={transcript} compact /></div>
         ) : item.body && (
-          <p className={cx(
+          <div className={cx(
             "mt-1.5 whitespace-pre-wrap rounded-xl px-3 py-2 text-sm",
             item.kind === "whatsapp" ? (inbound ? "bg-surface-2 text-ink" : "bg-accent-soft text-brand") : "bg-ink/[0.03] text-muted"
-          )}><MessageText>{item.body}</MessageText>{item.translation && <span className="mt-1 block border-t border-line/60 pt-1 text-xs text-muted">{item.translation}</span>}</p>
+          )}><MessageText>{item.body}</MessageText>{item.translation && <span className="mt-1 block border-t border-line/60 pt-1 text-xs text-muted">{item.translation}</span>}</div>
         )}
         {transcript.length > 0 && !item.meta?.notes && (
           <>

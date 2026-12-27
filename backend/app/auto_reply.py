@@ -19,7 +19,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from . import lead_reply, opt_out
+from . import lead_reply, opt_out, wa_media
 from .agents import record, setting
 from .agents.concierge import CLOSED
 from .db import SessionLocal
@@ -78,8 +78,9 @@ def _note(db: Session, lead: Lead, title: str, body: str, **meta) -> None:
     db.commit()
 
 
-def reply(db: Session, user_id: int, message_id: int, lead_id: Optional[int] = None) -> str:
-    """Answer one incoming WhatsApp message if nothing above says to stay quiet. Returns what happened (for logs/tests)."""
+def reply(db: Session, user_id: int, message_id: int, lead_id: Optional[int] = None, attached: str = "") -> str:
+    """Answer one incoming WhatsApp message if nothing above says to stay quiet. Returns what happened (for logs/tests).
+    `attached`: it came with a file and no words to answer (app/wa_media.py says why)."""
     from .routers.whatsapp import send_whatsapp
     m = db.get(WaMessage, message_id)
     if not m or m.user_id != user_id or m.direction != "in":
@@ -117,18 +118,28 @@ def reply(db: Session, user_id: int, message_id: int, lead_id: Optional[int] = N
     language = lead_reply.language_of(db, lead)
     business = user.company or user.name or "our"
 
-    if wants_person(m.body):
+    said = wa_media.words(m.body)
+    if attached:
+        key = "unheard" if attached == "unheard" else "got"
+        text = ATTACHED[key].get(language) or lead_reply.translate(db, user, ATTACHED[key]["en"], language) or ATTACHED[key]["en"]
+        text = text.replace("{business}", business)
+        if db.scalar(select(WaMessage.id).where(*mine, WaMessage.direction == "out", WaMessage.body == text,
+                                                WaMessage.created_at > now - timedelta(hours=1)).limit(1)):
+            return "already told"  # five photos in a row get one answer
+        return "attachment noted" if _send(db, user, lead, m, text, send_whatsapp) else "failed"
+
+    if wants_person(said):
         text = HANDOFF.get(language)
         if not text:
             text = lead_reply.translate(db, user, HANDOFF["en"], language) or HANDOFF["en"]
         text = text.replace("{business}", business)
         from .routers.leads import add_event
-        add_event(db, lead, "handoff", "Asked to talk to a person", m.body[:400], agent="concierge")
+        add_event(db, lead, "handoff", "Asked to talk to a person", said[:400], agent="concierge")
         db.commit()
         _send(db, user, lead, m, text, send_whatsapp)
         from .alerts import on_handoff
         try:
-            on_handoff(db, lead, m.body)
+            on_handoff(db, lead, said)
         except Exception:
             log.exception("Handoff alert failed for lead %s", lead.id)
         record(db, user_id, "concierge", f"{lead.name or lead.phone} asked for a person: told you, paused replies",
@@ -136,13 +147,13 @@ def reply(db: Session, user_id: int, message_id: int, lead_id: Optional[int] = N
         return "handoff"
 
     from . import booking
-    handled = booking.handle_message(db, user, lead, m.body, language)
+    handled = booking.handle_message(db, user, lead, said, language)
     if handled:
         text, outcome = handled
         return f"booking: {outcome}" if _send(db, user, lead, m, text, send_whatsapp) else "failed"
 
     first_touch = not db.scalar(select(WaMessage.id).where(*mine, WaMessage.direction == "out").limit(1))
-    if _send_asked(db, user, lead, m, language, business, mine, send_whatsapp) and len(m.body.split()) <= 10:
+    if _send_asked(db, user, lead, m, language, business, mine, send_whatsapp) and len(said.split()) <= 10:
         return "sent what they asked for"  # a longer message usually asks something else too: that still gets its reply
     d = lead_reply.draft(db, user, lead, "reply")
     if d["by"] != "ai" and not first_touch:
@@ -158,13 +169,18 @@ def reply(db: Session, user_id: int, message_id: int, lead_id: Optional[int] = N
     return "sent"
 
 
+ATTACHED = {
+    "got": {"en": "Thank you, we got it. The {business} team will take a look and reply to you here.",
+            "hi-Latn": "Dhanyavaad, humein mil gaya. {business} team dekh kar aapko yahin reply karegi."},
+    "unheard": {"en": "Sorry, I couldn't hear that voice note clearly. Could you type it, or send it once more?",
+                "hi-Latn": "Maaf kijiye, voice note saaf sunai nahi diya. Kya aap type kar sakte hain, ya ek baar phir bhej sakte hain?"}}
 SENT = {"en": "Here you go, from {business}. Any questions, just ask.", "hi-Latn": "Yeh lijiye, {business} ki taraf se. Koi sawal ho to poochhiye."}
 
 
 def _send_asked(db: Session, user: User, lead: Lead, m: WaMessage, language: str, business: str, mine: tuple, send_whatsapp) -> bool:
     """The brochure or website they asked for: only files the owner allowed, and never the same one twice a day."""
     from .routers import share
-    thing = share.asked_for(db, user.id, m.body)
+    thing = share.asked_for(db, user.id, wa_media.words(m.body))
     if not thing:
         return False
     url = thing if isinstance(thing, str) else share.link(thing)
@@ -185,7 +201,7 @@ def _send_asked(db: Session, user: User, lead: Lead, m: WaMessage, language: str
 def _booking_only(db: Session, user: User, lead: Lead, m: WaMessage) -> Optional[str]:
     from . import booking
     from .routers.whatsapp import send_whatsapp
-    handled = booking.handle_message(db, user, lead, m.body, lead_reply.language_of(db, lead), closed=True)
+    handled = booking.handle_message(db, user, lead, wa_media.words(m.body), lead_reply.language_of(db, lead), closed=True)
     if not handled:
         return None
     text, outcome = handled

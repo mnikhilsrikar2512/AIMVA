@@ -13,7 +13,7 @@ import { LoadError, LoadErrorBar } from "../../components/LoadError";
 import { useModulePrompt } from "../../components/ModulePrompt";
 import { WAITING, waitingLink } from "../../components/Agents";
 import { put } from "../../lib/api";
-import { AttachedFile, MessageText, SendExtras, addLine } from "../../components/SendExtras";
+import { AttachedFile, MessageText, SendExtras, addLine, plainLine } from "../../components/SendExtras";
 
 /**
  * The replies panel (design.md v3: the changes panel for WhatsApp replies). The owner's own instructions for the
@@ -187,7 +187,7 @@ export default function WhatsApp() {
                 <div className="grid size-9 shrink-0 place-items-center rounded-full bg-surface-2 text-sm font-semibold text-strong">{(c.contact_name || "#")[0].toUpperCase()}</div>
                 <div className="min-w-0 flex-1">
                   <div className="flex justify-between gap-2"><p className="truncate text-sm font-medium text-strong">{c.contact_name || (String(c.contact).startsWith("+") ? c.contact : `+${c.contact}`)}</p><span className="shrink-0 text-xs text-muted">{timeAgo(c.created_at)}</span></div>
-                  <p className="truncate text-xs text-muted">{c.direction === "out" && "You: "}{c.body}</p>
+                  <p className="truncate text-xs text-muted">{c.direction === "out" && "You: "}{plainLine(c.body)}</p>
                 </div>
               </button>
             ))}
@@ -204,7 +204,7 @@ export default function WhatsApp() {
                   {messages.map((m) => (
                     <div key={m.id} className={cx("flex", m.direction === "out" ? "justify-end" : "justify-start")}>
                       <div className={cx("max-w-[75%] rounded-2xl px-3.5 py-2 text-sm", m.direction === "out" ? "rounded-br-sm bg-accent-soft text-strong" : "rounded-bl-sm bg-surface-2 text-ink")}>
-                        <p className="whitespace-pre-wrap break-words"><MessageText>{m.body}</MessageText></p>
+                        <div className="whitespace-pre-wrap break-words"><MessageText>{m.body}</MessageText></div>
                         {m.translation && <p className="mt-1 whitespace-pre-wrap border-t border-line/60 pt-1 text-xs text-muted">{m.translation}</p>}
                         <p className="mt-1 flex items-center justify-end gap-1 text-xs text-muted">
                           {timeAgo(m.created_at)}

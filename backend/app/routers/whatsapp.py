@@ -19,7 +19,7 @@ from ..brand import UPLOADS
 from ..config import settings
 from ..provider_errors import refused
 from ..db import SessionLocal, get_db
-from .. import lead_quality, opt_out, owner_lang
+from .. import lead_quality, opt_out, owner_lang, wa_media
 from ..lead_reply import wa_number, window_open
 from ..models import Integration, OptOut, User, WaMessage, WaScheduled, utcnow
 from ..security import current_user, decrypt_json
@@ -56,10 +56,10 @@ def messages(contact: str, request: Request, bg: BackgroundTasks, user: User = D
     rows = list(db.scalars(q))
     # What the customer wrote (and what AIMVA answered in their language), in the language this person reads.
     lang = owner_lang.reading_language(getattr(request.state, "person", None) or user)
-    texts = [m.body for m in rows[-60:]]
+    texts = [wa_media.words(m.body) for m in rows[-60:]]
     tr = owner_lang.shown(db, bg, user.id, lang, texts)
     wait = owner_lang.pending(texts, tr, lang)
-    return [{**msg_out(m), "translation": tr.get(m.body), "translating": m.body in wait} for m in rows]
+    return [{**msg_out(m), "translation": tr.get(wa_media.words(m.body)), "translating": wa_media.words(m.body) in wait} for m in rows]
 
 
 class SendIn(BaseModel):
@@ -346,10 +346,19 @@ def _handle_webhook(data: dict, bg: BackgroundTasks) -> None:
                     inter = msg.get("interactive") or {}
                     said = ((msg.get("text") or {}).get("body") or (msg.get("button") or {}).get("text")
                             or (inter.get("button_reply") or inter.get("list_reply") or {}).get("title") or "")
+                    file = msg.get(msg.get("type")) if msg.get("type") in wa_media.NAMES else None
+                    file = file if isinstance(file, dict) and file.get("id") else None
+                    if file:
+                        said = str(file.get("caption") or "")[:4000]
                     opt_out.on_inbound(db, integ.user_id, msg["from"], said)
                     lead = create_lead(db, integ.user_id, bg, name=names.get(msg["from"], ""), phone="+" + msg["from"],
-                                       message=text, source="whatsapp")
-                    if said:  # text or a tapped button; photos and voice notes are left for the owner
+                                       message=said if file else text, source="whatsapp")
+                    if file:  # fetched, and a voice note listened to, before it is answered (app/wa_media.py)
+                        from .. import jobs
+                        jobs.start(bg, db, "wa_media", {"user_id": integ.user_id, "message_id": saved.id, "lead_id": lead.id, "media_id": file["id"],
+                                                        "kind": msg["type"], "filename": str(file.get("filename") or "")[:200], "caption": said},
+                                   user_id=integ.user_id, key=f"wa_media:{saved.id}", max_attempts=3)
+                    elif said:  # text or a tapped button
                         queue_reply(bg, db, integ.user_id, saved.id, lead.id)
                 for st in v.get("statuses", []):
                     m = db.scalar(select(WaMessage).where(WaMessage.wa_id == st.get("id")))

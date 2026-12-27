@@ -204,7 +204,8 @@ def language_of(db: Session, lead: Lead) -> str:
     last = db.scalar(select(WaMessage.body).where(WaMessage.user_id == lead.user_id, WaMessage.direction == "in",
                                                   WaMessage.contact.in_(_contacts(lead.phone)))
                      .order_by(WaMessage.id.desc()).limit(1)) if lead.phone else None
-    return detect(last or "") or detect(lead.message) or "en"
+    from .wa_media import words
+    return detect(words(last or "")) or detect(lead.message) or "en"
 
 
 # ---- who is waiting ------------------------------------------------------------------------------------
@@ -505,7 +506,8 @@ def draft(db: Session, user: User, lead: Lead, intent: str = "auto") -> dict:
     if intent not in INTENTS:
         intent = auto_intent(db, lead)
     business = user.company or user.name or ""
-    lines = [f"{'Lead' if m.direction == 'in' else 'Business'}: {m.body[:400]}" for m in history(db, lead)
+    from .wa_media import words
+    lines = [f"{'Lead' if m.direction == 'in' else 'Business'}: {words(m.body)[:400] or '(sent a file)'}" for m in history(db, lead)
              if not m.body.startswith("[template:")]
     system = ("You write WhatsApp replies for a small business in India to a sales lead. Write only the message itself: "
               "1 to 3 short sentences, warm and plain, at most one emoji, no markdown, no sign-off. Use the lead's first "

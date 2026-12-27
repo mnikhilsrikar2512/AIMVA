@@ -183,6 +183,15 @@ def on_call_handoff(call_id: int) -> None:
         db.close()
 
 
+def on_attachment(db: Session, lead: Lead, what: str) -> None:
+    """A customer sent a photo, a file, or a voice note AIMVA couldn't make out: the owner has to look at it."""
+    s = setting(db, lead.user_id, "lead_alerts")
+    db.commit()
+    if s.enabled:
+        who = lead.name or lead.phone or "A lead"
+        _push_all(db, s, who, lead, title=f"{who} sent a {what}", text="Open the chat to see it and reply.")
+
+
 def on_handoff(db: Session, lead: Lead, said: str, where: str = "on WhatsApp",
                then: str = "AIMVA has stopped auto-replying to them for 24 hours.") -> bool:
     """A lead asked to talk to a person, on WhatsApp or on a call: tell the owner straight away. `then` is what AIMVA did.
