@@ -37,7 +37,7 @@ from ..design_intel import AUTOFILL, FIELD_LINE, fonts_query, match_design, on_c
 from ..quality import PLAYBOOKS, audit_page, match_playbook, playbook_ai_rules, playbook_out, readiness, review_brief
 from .references import reference_text
 from ..security import client_ip, current_user, rate_limit
-from ..services import integration_secret
+from ..services import integration_secret, one_phone
 from .providers import writer
 from .leads import create_lead
 
@@ -2369,7 +2369,9 @@ async def public_lead(slug: str, request: Request, response: Response, bg: Backg
     shown = get("aimva_t", 12)
     if shown.isdigit() and int(shown) < 1500:  # sent within 1.5 s of the page opening: a script, not a person
         return {"ok": True}
-    name, email, phone, message = get("name", 160), get("email", 255), get("phone", 40), get("message", 2000)
+    name, email, phone, message = get("name", 160), get("email", 255), one_phone(get("phone", 80))[:40], get("message", 2000)
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        email = ""  # "raj@" can't be written to, so it doesn't count as a way to reach them
     if phone and not email and not 8 <= len(re.sub(r"\D", "", phone)) <= 15:
         return {"ok": False, "error": "phone"}  # nobody could be called back on it
     # One phone number or email can't be submitted over and over, so the form can't be used to make the

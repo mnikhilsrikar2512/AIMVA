@@ -72,3 +72,10 @@ def test_setup_channel_list_does_not_break_or_get_lost(auth_client, mock_http):
     assert auth_client.post("/api/presence", json={"url": "https://srisai.example/"}).json()["known"]
     assert auth_client.get("/api/presence").json()["known"]
     assert auth_client.get("/api/onboarding").json()["answers"]["presence"] == ["instagram", "whatsapp"]
+
+
+def test_an_empty_or_broken_page_title_is_not_the_business_name():
+    for title in ("Coming Soon", "404 Not Found", "404", "Log in", "sunrise.example is for sale", "502 Bad Gateway"):
+        assert presence._NOT_A_NAME.fullmatch(title), title
+    for name in ("420 Cafe", "500 Degrees Pizza", "404 Kitchen", "Home Style Foods", "Welcome Hotel"):
+        assert not presence._NOT_A_NAME.fullmatch(name), name

@@ -140,9 +140,9 @@ function Today({ t, error, onRetry, isClient, greeting, hasPage, modules }) {
   // Home v3 (owner 2026-12-18, "the whole page looks like a mess"): one calm header, the ask box first, each thing to
   // do as its own card with one main button, then what's running. Lead lists live on Leads, charts on Results.
   const Task = ({ dot, title, children, actions }) => (
-    <article className={cx(card, "flex flex-col")}>
+    <article className={cx(card, "flex min-w-0 flex-col")}>
       <p className="flex items-center gap-2 text-sm font-semibold text-strong"><span className={cx("size-2 shrink-0 rounded-full", dot)} aria-hidden />{title}</p>
-      <div className="mt-1.5 min-w-0 flex-1 text-body-sm text-muted">{children}</div>
+      <div className="mt-1.5 min-w-0 flex-1 break-words text-body-sm text-muted">{children}</div>
       <div className="mt-4 flex flex-wrap items-center gap-2">{actions}</div>
     </article>
   );
@@ -180,7 +180,6 @@ function Today({ t, error, onRetry, isClient, greeting, hasPage, modules }) {
                 actions={<>{!isClient && firstWaiting && <Act x={{ label: tr("Reply now"), to: `/app/leads?lead=${firstWaiting.id}&reply=1`, primary: true, icon: MessageCircle }} />}
                   <Act x={{ label: tr("See all"), to: "/app/leads" }} /></>}>
                 {names}{w.count > 2 ? ` and ${w.count - 2} more` : ""}.{oldest ? ` Oldest waiting ${plural(oldest, "day")}.` : ""}
-                {k.hot ? <span className="ml-1 chip border-transparent bg-danger/10 text-danger">{k.hot} hot</span> : null}
               </Task>
             ) : d.c ? (
               <Task key={d.key} dot="bg-danger" title={tr(d.c.verdict === "pause" ? "An ad is spending without leads" : d.c.verdict === "fix" ? "An ad's leads cost too much" : "An ad needs a look")}

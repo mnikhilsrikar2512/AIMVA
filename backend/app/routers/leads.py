@@ -16,7 +16,7 @@ from ..db import SessionLocal, get_db
 from ..provider_errors import refused
 from ..models import Lead, LeadEvent, User, WaMessage, utcnow
 from ..security import current_user
-from ..services import get_integration, score_lead
+from ..services import get_integration, one_phone, score_lead
 from .integrations import oauth_access_token
 
 router = APIRouter(prefix="/api/leads", tags=["leads"])
@@ -181,7 +181,7 @@ class LeadIn(BaseModel):
     name: str = ""
     email: str = ""
     phone: str = ""
-    message: str = ""
+    message: str = Field("", max_length=20_000)
     source: str = "manual"
     value: float = 0
 
@@ -300,6 +300,7 @@ def lead_calls(user: User = Depends(current_user), db: Session = Depends(get_db)
 def add_lead(body: LeadIn, bg: BackgroundTasks, user: User = Depends(current_user), db: Session = Depends(get_db)):
     if not (body.email or body.phone):
         raise HTTPException(400, "A lead needs an email or phone number.")
+    body.phone = one_phone(body.phone)
     if body.phone.strip() and not 8 <= len(_digits(body.phone)) <= 15:
         raise HTTPException(400, "Check the phone number: it looks too short or too long.")
     return lead_out(create_lead(db, user.id, bg, **body.model_dump()))

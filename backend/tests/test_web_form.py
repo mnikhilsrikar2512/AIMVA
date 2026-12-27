@@ -72,3 +72,8 @@ def test_stopping_ignores_entries_until_started_again(auth_client, client, db):
 
 def test_one_person_cannot_be_sent_in_over_and_over(auth_client, client, db):
     assert [_send(client, db, {"message": str(i)}).status_code for i in range(4)] == [204, 204, 204, 429]
+
+
+def test_two_numbers_in_one_box_and_a_very_long_message_still_arrive(auth_client, client, db):
+    assert _send(client, db, {"phone": "98480 22338 / 98480 22339", "message": "दाम " * 375}).status_code == 204
+    assert [x.phone for x in db.scalars(select(Lead))] == ["98480 22338"]

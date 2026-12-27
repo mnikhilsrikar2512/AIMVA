@@ -214,7 +214,8 @@ def find_name(text: str) -> str:
     m = re.search(r"\b(?:called|named|name is|brand name is)\s+[\"“']?([A-Z0-9][\w&'’.\- ]{1,50}?)[\"”']?(?:[,.;]|\s+(?:in|at|for|and)\b|$)", t)
     if m:
         return m.group(1).strip()
-    m = re.search(r"[\"“]([^\"”]{2,60})[\"”]", t)
+    m = (re.search(r"[\"“]([A-Z0-9\u00c0-\uffff][^\"”]{1,59})[\"”]", t)
+         or re.match(r"((?:[A-Z][\w&'’.]*\s?){2,5}),\s+(?:a|an)\s", t))  # "Lotus Dental Care, a dental clinic in..."
     if m:
         return m.group(1).strip()
     head = re.split(r"[,–—\-:|]| in | at | for ", t, maxsplit=1)[0].strip()

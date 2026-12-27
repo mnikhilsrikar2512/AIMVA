@@ -80,11 +80,19 @@ def gaps_of(html: str, text: str, url: str, facts: dict, links: dict) -> list:
     return gaps[:5]
 
 
+# Page titles that say the page is empty, shut or broken. Taken as the business's name, they ended up on its website.
+_NOT_A_NAME = re.compile(r"\W*(?:coming soon|under (?:construction|maintenance)|(?:error )?(?:40[0134]|50[0234])(?:\W.*(?:not found|error|forbidden|unauthori[sz]ed|unavailable|gateway|bad request).*)?|(?:page )?not found|"
+                         r"access denied|forbidden|log ?in|sign ?in|"
+                         r"home(?: ?page)?|index|untitled(?: document)?|welcome|just a moment.*|default .*page|.*\b(?:is for sale|domain is parked|parked domain))\W*", re.I)
+
+
 def clean_facts(found: dict, services=None) -> dict:
     """The facts worth keeping from what a website or brochure said, each cut to length."""
     facts = {k: str(found[k]).strip()[:n] for k, n in FACT_KEYS.items() if found.get(k) and str(found[k]).strip()}
     if facts.get("business"):  # "Sabka Dentist – Top Dental Clinic Chain In India | Best ..." -> "Sabka Dentist"
         facts["business"] = re.split(r"\s[|\-–—:]\s", facts["business"])[0].strip()[:80]
+        if _NOT_A_NAME.fullmatch(facts["business"]):
+            facts.pop("business")
     if facts.get("primary") and not re.fullmatch(r"#[0-9a-f]{6}", facts["primary"]):
         facts.pop("primary")
     services = [str(f)[:80] for f in services or []][:6]

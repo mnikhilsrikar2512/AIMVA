@@ -101,3 +101,8 @@ def test_outcome_follows_the_call():
     n = call_notes.notes(c)
     assert n["outcome"] == "Agreed a visit for Sat 5 Dec, 11:00 am." and "Sat 5 Dec" in n["next"]
     assert n["details"][0]["label"] == "When would you like to visit"
+
+
+def test_odd_notes_from_the_ai_do_not_lose_the_call():
+    got = call_notes._parse(json.dumps({**NOTES, "details": 5, "lead": "Ready"}), "en")
+    assert got["wanted"] == NOTES["wanted"] and got["lead"] == "ready"

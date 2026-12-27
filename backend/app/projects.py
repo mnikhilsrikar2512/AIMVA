@@ -31,6 +31,7 @@ from . import idea_sense, plain_words
 from .db import get_db
 from .models import AgentJob, Asset, BrandKit, Campaign, Lead, Membership, ReferenceFile, Site, User, utcnow
 from .security import WORKSPACE_COOKIE, current_person, current_user, rate_limit
+from .services import one_phone
 from .workspaces import MAX_WORKSPACES, WORKSPACE_DOMAIN, role_in
 
 log = logging.getLogger("aimva.projects")
@@ -364,7 +365,7 @@ def get_prompt(key: ModuleKey, user: User = Depends(current_user)):
 
 # ---- /start -----------------------------------------------------------------------------------------------
 class StartIn(BaseModel):
-    idea: str = Field("", max_length=1000)
+    idea: str = Field("", max_length=4000)
     link: str = Field("", max_length=500)
     reference_id: Optional[int] = None
     reference_ids: List[int] = Field(default_factory=list, max_length=5)  # brochures, price lists, photos of them
@@ -435,11 +436,15 @@ class ConfirmIn(BaseModel):
     services: Optional[List[str]] = Field(None, max_length=12)
     offer: Optional[str] = Field(None, max_length=200)
     location_line: Optional[str] = Field(None, max_length=200)
-    phone: Optional[str] = Field(None, max_length=20, pattern=r"^(\+?[0-9][0-9 \-]{6,18})?$")
+    phone: Optional[str] = Field(None, max_length=80)  # checked in clean_said, with an answer that names the phone
     price_from: Optional[str] = Field(None, max_length=40)
 
 
 def clean_said(body: ConfirmIn) -> dict:
+    if body.phone:
+        body.phone = " ".join(re.sub(r"[().]", " ", one_phone(body.phone)).split())
+        if not re.fullmatch(r"\+?[0-9][0-9 \-]{6,18}", body.phone):
+            raise HTTPException(400, "Check the phone number: it looks too short, too long or has letters in it.")
     return {k: [" ".join(s.split())[:80] for s in v if s.strip()][:8] if isinstance(v, list) else " ".join(v.split())
             for k, v in body.model_dump(exclude_none=True).items()}
 

@@ -27,10 +27,11 @@ from .config import settings
 from .db import get_db
 from .models import Integration, User, utcnow
 from .security import client_ip, current_user, rate_limit
+from .services import one_phone
 
 router = APIRouter()
 PROVIDER = "webform"
-MAX_BODY = 20_000
+MAX_BODY = 40_000  # 2,300 letters of Hindi or Telugu take 9 bytes each once encoded
 
 
 def key_for(user_id: int) -> str:
@@ -127,7 +128,7 @@ async def entry(key: str, request: Request, bg: BackgroundTasks, db: Session = D
     except Exception:  # noqa: BLE001 - not a form at all
         return done
     get = lambda k, n: str(form.get(k, "") or "").replace("\x00", "")[:n].strip()  # noqa: E731
-    name, email, phone = get("name", 160), get("email", 255), get("phone", 40)
+    name, email, phone = get("name", 160), get("email", 255), one_phone(get("phone", 80))[:40]
     if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         email = ""
     if not 8 <= len(re.sub(r"\D", "", phone)) <= 15:
@@ -181,7 +182,9 @@ SCRIPT = r"""(function () {
       if (el.tagName === "SELECT" && el.selectedIndex >= 0) v = el.options[el.selectedIndex].text.trim();
       more.push((label ? label.slice(0, 60) + ": " : "") + v);
     }
-    out.more = more.join("\n");
+    // Kept short here: a body over the limit is refused, and the lead would be lost with it.
+    out.message = (out.message || "").slice(0, 1500); out.more = more.join("\n").slice(0, 800);
+    out.name = (out.name || "").slice(0, 160);
     return out.email || out.phone ? out : null;
   }
   document.addEventListener("submit", function (e) {

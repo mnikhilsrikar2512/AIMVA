@@ -352,3 +352,14 @@ def test_a_call_shows_as_live_only_while_it_can_be(auth_client, db):
                 Call(user_id=uid, agent_id=agent.id, lead_id=b.id, status="active", created_at=utcnow() - timedelta(hours=1))])
     db.commit()
     assert [(c["name"], c["live"]) for c in auth_client.get("/api/leads/calls").json()] == [("Now", True)]
+
+
+@pytest.mark.parametrize("message,selling", [
+    ("We offer SEO services at the best price. Visit https://rankfast.example to get more customers", True),
+    ("Instant loan, budget friendly. Click http://loan.example/x", True),
+    ("What is the price of braces? I can provide my old reports", False)])
+def test_a_sales_pitch_is_not_an_interested_customer(auth_client, message, selling):
+    auth_client.post("/api/leads", json={"name": "Asha", "phone": "9848022338", "message": message})
+    q = auth_client.get("/api/leads").json()[0]["quality"]
+    assert q["colour"] == "orange" if selling else q["colour"] != "red"
+    assert ("selling" in q["why"]) == selling

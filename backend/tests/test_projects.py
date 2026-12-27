@@ -377,3 +377,8 @@ def test_checklist_progress_merges_and_phone_reaches_the_page(auth_client, db, m
     db.refresh(me)
     facts = _facts(db, me, LaunchIn(description="Glow Studio, a salon in Madhapur"), _J())
     assert facts["phone"] == "+91 98480 22338"
+
+
+def test_the_name_is_read_from_how_owners_write_it():
+    assert idea_sense.find_name("Lotus Dental Care, a dental clinic in Kukatpally") == "Lotus Dental Care"
+    assert idea_sense.find_name('<b class="quotes">gym</b> in Pune') != "quotes"
