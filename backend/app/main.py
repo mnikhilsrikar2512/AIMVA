@@ -87,6 +87,8 @@ from .web_form import router as web_form_router  # noqa: E402
 app.include_router(web_form_router)
 from .whats_new import router as whats_new_router  # noqa: E402
 app.include_router(whats_new_router)
+from .routers.share import router as share_router  # noqa: E402
+app.include_router(share_router)
 
 
 @app.on_event("startup")

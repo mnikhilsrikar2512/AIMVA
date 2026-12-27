@@ -13,6 +13,7 @@ import { LoadError, LoadErrorBar } from "../../components/LoadError";
 import { useModulePrompt } from "../../components/ModulePrompt";
 import { WAITING, waitingLink } from "../../components/Agents";
 import { put } from "../../lib/api";
+import { AttachedFile, MessageText, SendExtras, addLine } from "../../components/SendExtras";
 
 /**
  * The replies panel (design.md v3: the changes panel for WhatsApp replies). The owner's own instructions for the
@@ -119,6 +120,7 @@ export default function WhatsApp() {
     setText(body);
   };
   const [text, setText] = useState("");
+  const [file, setFile] = useState(null);
   const [newChat, setNewChat] = useState(false);
   const [sim, setSim] = useState(false);
   const [busy, run] = useAction();
@@ -137,9 +139,9 @@ export default function WhatsApp() {
   useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [messages]);
 
   const send = (body, to = active?.contact, name = active?.contact_name) => run(async () => {
-    const m = await post("/api/whatsapp/send", { to, body, name: name || "" });
+    const m = await post("/api/whatsapp/send", { to, body, name: name || "", file_id: to === active?.contact ? file?.id : undefined });
     tpl.track({ body });
-    setText("");
+    setText(""); setFile(null);
     if (active?.contact === m.contact) setMessages((x) => [...x, m]);
     else setActive({ contact: m.contact, contact_name: m.contact_name });
     reload();
@@ -202,7 +204,7 @@ export default function WhatsApp() {
                   {messages.map((m) => (
                     <div key={m.id} className={cx("flex", m.direction === "out" ? "justify-end" : "justify-start")}>
                       <div className={cx("max-w-[75%] rounded-2xl px-3.5 py-2 text-sm", m.direction === "out" ? "rounded-br-sm bg-accent-soft text-strong" : "rounded-bl-sm bg-surface-2 text-ink")}>
-                        <p className="whitespace-pre-wrap">{m.body}</p>
+                        <p className="whitespace-pre-wrap break-words"><MessageText>{m.body}</MessageText></p>
                         {m.translation && <p className="mt-1 whitespace-pre-wrap border-t border-line/60 pt-1 text-xs text-muted">{m.translation}</p>}
                         <p className="mt-1 flex items-center justify-end gap-1 text-xs text-muted">
                           {timeAgo(m.created_at)}
@@ -223,10 +225,12 @@ export default function WhatsApp() {
                     {text.trim().length >= 5 && <SaveTemplateButton module="whatsapp" className="h-6 px-2 text-xs"
                       getPayload={() => ({ body: active?.contact_name ? text.replaceAll(firstName(), "{name}") : text })} />}
                   </div>
-                  <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); text.trim() && send(text); }}>
-                    <textarea className="input min-h-10 resize-none" rows={1} value={text} onChange={(e) => setText(e.target.value)} placeholder="Type a message" aria-label="Message"
-                      onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); text.trim() && send(text); } }} />
-                    <Button type="submit" busy={busy} disabled={!text.trim()} aria-label="Send"><Send className="size-4" /></Button>
+                  <AttachedFile file={file} onRemove={() => setFile(null)} />
+                  <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); (text.trim() || file) && send(text); }}>
+                    <SendExtras onText={(x) => setText((v) => addLine(v, x))} onFile={setFile} />
+                    <textarea className="input min-h-10 resize-none" rows={Math.min(5, text.split("\n").length)} value={text} onChange={(e) => setText(e.target.value)} placeholder="Type a message" aria-label="Message"
+                      onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); (text.trim() || file) && send(text); } }} />
+                    <Button type="submit" busy={busy} disabled={!text.trim() && !file} aria-label="Send"><Send className="size-4" /></Button>
                   </form>
                 </div>
               </>
@@ -292,6 +296,7 @@ function OfferDialog({ open, onClose, onTemplates }) {
         <Field label="Your offer" hint="For example: Diwali offer, 20% off all facials till Sunday. Book: 98765 43210">
           <textarea className="input min-h-20" maxLength={600} value={f.text} onChange={(e) => setF({ ...f, text: e.target.value })} />
         </Field>
+        <div className="-mt-2 flex items-center gap-1 text-sm text-muted"><SendExtras onText={(x) => { const t = addLine(f.text, x); t.length > 600 ? toast.error("That makes the offer too long. Shorten your words first.") : setF({ ...f, text: t }); }} /> Add a file, coupon or link</div>
         <div className="flex flex-wrap gap-3">
           <select className="input h-9 w-auto text-sm" aria-label="Who gets it" value={f.who} onChange={(e) => setF({ ...f, who: e.target.value })}>
             <option value="talked">Everyone who talked with you</option>

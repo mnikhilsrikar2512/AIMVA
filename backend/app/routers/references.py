@@ -146,8 +146,8 @@ def ref_out(r: ReferenceFile) -> dict:
 @router.get("")
 def list_refs(kind: Optional[str] = None, user: User = Depends(current_user), db: Session = Depends(get_db)):
     q = select(ReferenceFile).where(ReferenceFile.user_id == user.id).order_by(ReferenceFile.id.desc())
-    if kind in ("image", "document"):
-        q = q.where(ReferenceFile.kind == kind)
+    # files kept for customers (routers/share.py) are not material for the AI
+    q = q.where(ReferenceFile.kind == kind if kind in ("image", "document") else ReferenceFile.kind.in_(("image", "document")))
     return [ref_out(r) for r in db.scalars(q)]
 
 

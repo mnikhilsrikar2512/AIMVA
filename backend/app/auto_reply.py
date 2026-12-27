@@ -142,6 +142,8 @@ def reply(db: Session, user_id: int, message_id: int, lead_id: Optional[int] = N
         return f"booking: {outcome}" if _send(db, user, lead, m, text, send_whatsapp) else "failed"
 
     first_touch = not db.scalar(select(WaMessage.id).where(*mine, WaMessage.direction == "out").limit(1))
+    if _send_asked(db, user, lead, m, language, business, mine, send_whatsapp) and len(m.body.split()) <= 10:
+        return "sent what they asked for"  # a longer message usually asks something else too: that still gets its reply
     d = lead_reply.draft(db, user, lead, "reply")
     if d["by"] != "ai" and not first_touch:
         _note(db, lead, "Reply ready to send", d["text"] + "\n\nAIMVA didn't send this on its own: it is a standard "
@@ -154,6 +156,30 @@ def reply(db: Session, user_id: int, message_id: int, lead_id: Optional[int] = N
     record(db, user_id, "concierge", f"Replied to {lead.name or lead.phone} on WhatsApp",
            {"lead_id": lead.id, "outcome": "sent", "by": d["by"]})
     return "sent"
+
+
+SENT = {"en": "Here you go, from {business}. Any questions, just ask.", "hi-Latn": "Yeh lijiye, {business} ki taraf se. Koi sawal ho to poochhiye."}
+
+
+def _send_asked(db: Session, user: User, lead: Lead, m: WaMessage, language: str, business: str, mine: tuple, send_whatsapp) -> bool:
+    """The brochure or website they asked for: only files the owner allowed, and never the same one twice a day."""
+    from .routers import share
+    thing = share.asked_for(db, user.id, m.body)
+    if not thing:
+        return False
+    url = thing if isinstance(thing, str) else share.link(thing)
+    if db.scalar(select(WaMessage.id).where(*mine, WaMessage.direction == "out", WaMessage.created_at > utcnow() - timedelta(days=1),
+                                            WaMessage.body.contains(url, autoescape=True)).limit(1)):
+        return False
+    text = (SENT.get(language) or lead_reply.translate(db, user, SENT["en"], language) or SENT["en"]).replace("{business}", business)
+    try:
+        send_whatsapp(db, user.id, m.contact, text if not isinstance(thing, str) else f"{text}\n{url}", lead.name or m.contact_name,
+                      sent_by="agent", file=None if isinstance(thing, str) else thing)
+    except HTTPException as e:  # refused: the normal reply still goes
+        _note(db, lead, "File not sent", f"{e.detail}\n\n{url}", draft=True)
+        return False
+    record(db, user.id, "concierge", f"Sent {lead.name or lead.phone} what they asked for", {"lead_id": lead.id, "outcome": "file"})
+    return True
 
 
 def _booking_only(db: Session, user: User, lead: Lead, m: WaMessage) -> Optional[str]:
