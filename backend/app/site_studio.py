@@ -521,7 +521,7 @@ header.top{{position:relative;z-index:2}}.top .wrap{{display:flex;justify-conten
 .btn{{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:52px;padding:14px 26px;border-radius:min(var(--r),14px);
 background:var(--ink);color:#fff;font-weight:600;text-decoration:none;border:2px solid var(--ink);cursor:pointer;font:inherit;font-weight:600}}
 .btn.ghost{{background:transparent;color:var(--ink)}}.btn.wide{{width:100%}}
-.btn.on-dark{{background:var(--mark);border-color:var(--mark);color:var(--ink2)}}
+.btn.on-dark{{background:var(--mark);border-color:var(--mark);color:{p["on_mark"]}}}
 .hero{{position:relative;padding:28px 0 96px;overflow:hidden}}.hero::before{{content:"";position:absolute;inset:0;{tex};
 -webkit-mask-image:linear-gradient(180deg,#000 30%,transparent);mask-image:linear-gradient(180deg,#000 30%,transparent);z-index:-1}}
 .hero-grid{{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(320px,.8fr);gap:56px;align-items:start;padding-top:40px}}

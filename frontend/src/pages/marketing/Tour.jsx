@@ -7,12 +7,14 @@ import { ArrowLeft, ArrowRight, Check, Download, FileText, Mail, PhoneCall } fro
 import { ease } from "../../components/Motion";
 import { FinalCta, Heading, MarketingLayout, cx, signupHref, useSeo } from "../../components/marketing/Site";
 import { DeviceGroup, useShowcase } from "../../components/marketing/showcase";
+import { SAMPLES, sampleImg } from "../../components/marketing/samples";
 
 // One business carries the whole tour. With a real published site (from /api/public/showcase) the page step shows
 // that page and the other mock-ups use its name, offer and button; without one, the Skyline Homes example.
-const EXAMPLE = { business: "Skyline Homes", headline: "2 & 3 BHK near the metro", offer: "Free site visit this weekend", cta: "Book a site visit",
+const HOMES = SAMPLES.find((x) => x.key === "homes");
+const EXAMPLE = { business: HOMES.business, site: { business: HOMES.business, shots: { wide: [sampleImg("homes", "wide"), HOMES.wide], phone: [sampleImg("homes", "full"), HOMES.tall] } }, offer: "Free site visit this weekend", cta: "Book a site visit",
   idea: "Flats near the metro in Whitefield. 2 and 3 BHK, mostly young families.", call: "Budget ₹80 L to ₹1 Cr · wants a Saturday visit", deal: " Deal value ₹92,00,000." };
-const storyFor = (x) => ({ business: x.business, headline: x.headline || x.offer, offer: x.offer, cta: x.cta || "Get in touch", site: x,
+const storyFor = (x) => ({ business: x.business, offer: x.offer, cta: x.cta || "Get in touch", site: x,
   idea: `${x.business}${x.place ? `, ${x.place}` : ""}. ${x.offer}`.trim(), call: `Asked about: ${x.offer || x.cta}`, deal: "" });
 const domainOf = (st) => `${st.business.toLowerCase().replace(/[^a-z0-9]+/g, "") || "yourbusiness"}.in`;
 
@@ -58,26 +60,11 @@ function MockWelcome({ st }) {
 }
 
 function MockPage({ st }) {
-  if (st.site) return (
+  return (
     <div>
       <DeviceGroup site={st.site} play />
-      <p className="mt-5 flex items-center gap-2 text-xs text-emerald-300"><span className="size-1.5 rounded-full bg-emerald-400" /> Live · {st.business}'s page on a laptop and a phone, made with AIMVA</p>
+      <p className="mt-5 flex items-center gap-2 text-xs text-emerald-300"><span className="size-1.5 rounded-full bg-emerald-400" /> {st === EXAMPLE ? "Example" : "Live"} · {st.business}'s page on a laptop and a phone, made with AIMVA</p>
     </div>
-  );
-  return (
-    <Frame title={`${domainOf(st)} · your page`}>
-      <div className="rounded-xl bg-gradient-to-br from-[#fbe3d3] to-[#f3e9dc] p-5">
-        <p className="text-xs font-semibold uppercase tracking-wide text-[#8a4b00]">{st.business}</p>
-        <p className="mt-2 text-xl font-bold leading-tight text-[#1f140b]">{st.headline}</p>
-        <p className="mt-1 text-sm text-[#4a3222]">{st.offer}</p>
-        <ul className="mt-3 space-y-1 text-xs text-[#4a3222]">{["RERA approved projects", "Close to metro & schools", "Easy home-loan help"].map((f) => <li key={f} className="flex items-center gap-1.5"><Check className="size-3 text-[#8a4b00]" />{f}</li>)}</ul>
-      </div>
-      <div className="mt-4 grid gap-2 sm:grid-cols-[1fr_auto]">
-        <div className="rounded-lg bg-surface-2/70 px-3 py-2 text-sm text-muted">Name, phone…</div>
-        <span className="btn-primary pointer-events-none h-9 text-sm">{st.cta}</span>
-      </div>
-      <p className="mt-4 flex items-center gap-2 text-xs text-emerald-300"><span className="size-1.5 rounded-full bg-emerald-400" /> Live · Ad pictures and copy drafted for Facebook and Instagram</p>
-    </Frame>
   );
 }
 
@@ -119,15 +106,15 @@ function MockReply({ st }) {
 }
 
 function MockPipeline({ st }) {
-  const cols = [["New", 9], ["Contacted", 3], ["Qualified", 2], ["Won", 2]];
+  const cols = [["New", 9, ["Kavya", "Imran", "Meera"]], ["Contacted", 3, ["Rohan", "Sana", "Divya"]], ["Qualified", 2, ["Arjun", "Pooja"]], ["Won", 2, ["Harish", "Neha"]]];
   return (
     <Frame title="aimva · Pipeline">
       <div className="grid grid-cols-4 gap-2">
-        {cols.map(([s, n], i) => (
+        {cols.map(([s, n, who], i) => (
           <div key={s}>
             <p className="text-xs font-medium text-muted">{s}</p>
             <p className="font-display text-2xl font-bold tabular-nums text-strong">{n}</p>
-            <div className="mt-2 space-y-1.5">{Array.from({ length: Math.min(3, n) }).map((_, j) => <span key={j} className={cx("block h-6 rounded-md", i === 2 && j === 0 ? "bg-warm/80" : "bg-surface-2")} />)}</div>
+            <div className="mt-2 space-y-1.5">{who.map((x, j) => <span key={x} className={cx("block truncate rounded-md px-2 py-1 text-xs", i === 2 && j === 0 ? "bg-warm font-semibold text-[#1d1100]" : "bg-surface-2 text-strong")}>{x}</span>)}</div>
           </div>
         ))}
       </div>

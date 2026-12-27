@@ -2241,8 +2241,8 @@ def serve_site(slug: str, db: Session = Depends(get_db)):
 
 # ---- landing-page showcase ---------------------------------------------------
 # Real published sites for the marketing page's carousel and tour. Only published pages, and only what the page itself
-# already shows publicly (name, offer, layout, place). In production a site appears only when its slug is listed in
-# SHOWCASE_SLUGS, so no customer's page is put on the landing page without their OK.
+# already shows publicly (name, offer, layout, place). A site appears only when its slug is listed in SHOWCASE_SLUGS, so no
+# customer's page (or a test copy's half-made one) is put on the landing page unasked: the built-in samples show instead.
 SHOWCASE_MAX = 6
 _LAYOUTS = {"split": "Split layout", "bento": "Bento layout", "centered": "Centered layout", "showcase": "Showcase layout"}
 # Lets the landing page ask a framed page to scroll itself top to bottom (the frame is sandboxed, so it can't be scrolled
@@ -2262,11 +2262,9 @@ _SHOWCASE_PHOTO = re.compile(r"<img[^>]+src=\"(data:image|https?://)", re.I)
 
 
 def showcase_sites(db: Session) -> list:
-    q = select(Site).where(Site.published.is_(True))
-    if settings.showcase_slugs:
-        q = q.where(Site.slug.in_(settings.showcase_slugs))
-    elif settings.is_production:
+    if not settings.showcase_slugs:
         return []
+    q = select(Site).where(Site.published.is_(True), Site.slug.in_(settings.showcase_slugs))
     rows = db.scalars(q.order_by(Site.updated_at.desc()).limit(SHOWCASE_MAX * 5)).all()
     out, names = [], set()
     for s in rows:  # one page per business, so the carousel isn't three copies of one clinic
