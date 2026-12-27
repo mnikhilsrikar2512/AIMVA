@@ -217,11 +217,11 @@ void main(){
   vec4 mv=modelViewMatrix*vec4(p*2.2,1.);
   gl_Position=projectionMatrix*mv;
   vNear=smoothstep(8.6,5.6,-mv.z); // haze: dots at the back are dimmer and smaller, so round shapes look round
-  // Under the mouse the shape breaks up: dots go the way the mouse went, some much further than others, and spread out.
+  // A slim trail under the mouse: only the dots it passes over go its way, some a little further than others.
   vec2 ndc=gl_Position.xy/gl_Position.w, way=texture2D(stir,ndc*.5+.5).xy;
-  gl_Position.xy+=(way*(.3+1.5*seed*seed)+own*length(way)*1.9)*2./view*gl_Position.w;
+  gl_Position.xy+=(way*(.5+.8*seed)+own*length(way)*.7)*2./view*gl_Position.w;
   vec2 rim=abs(gl_Position.xy/gl_Position.w); vFade=smoothstep(1.,.88,max(rim.x,rim.y)); // no straight cut where the canvas ends
-  gl_PointSize=px*(1.9+seed*1.9)*(.75+vNear*.6)/-mv.z*6.6;
+  gl_PointSize=px*(1.4+seed*1.8)*(.75+vNear*.6)/-mv.z*6.6;
 }`;
 const DOTS_FS = `
 precision mediump float; uniform float gold; varying float vSeed; varying float vNear; varying float vFade;
@@ -239,7 +239,7 @@ function StoryParticles({ onStory }) {
     const el = renderer.domElement, half = new Uint16Array(CELLS * CELLS * 4), push = new Float32Array(CELLS * CELLS * 2), still = prefersReduced();
     const map = new THREE.DataTexture(half, CELLS, CELLS, THREE.RGBAFormat, THREE.HalfFloatType);
     map.magFilter = map.minFilter = THREE.LinearFilter; map.needsUpdate = true;
-    const N = window.innerWidth < 768 ? 5000 : 10000, shapes = storyShapes(N);
+    const N = window.innerWidth < 768 ? 13000 : 26000, shapes = storyShapes(N);
     const u = { t: { value: 0 }, change: { value: 0 }, px: { value: renderer.getPixelRatio() }, calm: { value: still ? 0 : 1 }, gold: { value: 0 },
       view: { value: new THREE.Vector2(1, 1) }, spin: { value: new THREE.Vector2(0, 0) }, stir: { value: map } };
     const mat = new THREE.ShaderMaterial({ uniforms: u, vertexShader: DOTS_VS, fragmentShader: DOTS_FS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
@@ -266,11 +266,12 @@ function StoryParticles({ onStory }) {
       const dx = at && last ? at[0] - last[0] : 0, dy = at && last ? at[1] - last[1] : 0, H = THREE.DataUtils.toHalfFloat;
       last = at; awake = false;
       for (let j = 0, c = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++, c++) {
-        const f = c * 2, near = at ? Math.exp(-(((i + 0.5) * w / CELLS - at[0]) ** 2 + ((j + 0.5) * h / CELLS - at[1]) ** 2) / 20000) : 0;
-        // It stays pushed while the mouse is on the shape and springs home once the mouse is out.
-        let x = push[f] * (at ? 0.985 : 0.9) + dx * near * 0.95, y = push[f + 1] * (at ? 0.985 : 0.9) + dy * near * 0.95;
+        const f = c * 2, near = at ? Math.exp(-(((i + 0.5) * w / CELLS - at[0]) ** 2 + ((j + 0.5) * h / CELLS - at[1]) ** 2) / 1300) : 0;
+        // Only a slim trail: it stays pushed right under the mouse and closes again behind it.
+        const keep = near > 0.3 ? 0.985 : 0.93;
+        let x = push[f] * keep + dx * near * 1.2, y = push[f + 1] * keep + dy * near * 1.2;
         const far = Math.hypot(x, y);
-        if (far > 130) { x *= 130 / far; y *= 130 / far; }
+        if (far > 64) { x *= 64 / far; y *= 64 / far; }
         if (far < 0.15) x = y = 0; else awake = true;
         push[f] = x; push[f + 1] = y; half[c * 4] = H(x); half[c * 4 + 1] = H(y);
       }
