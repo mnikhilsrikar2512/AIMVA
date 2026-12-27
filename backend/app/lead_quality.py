@@ -7,9 +7,9 @@ Every new lead gets an instant WhatsApp welcome (agents/concierge.py). What What
   None   too early to say
 
 The owner sees a colour with its word and the reason (owner, 2026-12-26):
-  green   Ready         booked, asked for a person, or moved forward by the owner
+  green   Ready         booked, asked for a person, ready to buy on a call, or moved forward by the owner
   yellow  Interested    replied, messaged first, talked, or asked about price or a visit
-  orange  Not sure yet  just arrived, hasn't answered, or isn't on WhatsApp
+  orange  Not sure yet  just arrived, hasn't answered, isn't on WhatsApp, or the call went nowhere (call_notes.verdict)
   red     Fake          left out of every count; the owner can mark a lead fake, or undo it
 Lost, opted-out and test leads get no colour.
 
@@ -29,6 +29,7 @@ import httpx
 from sqlalchemy import func, select, false
 from sqlalchemy.orm import Session
 
+from . import call_notes
 from .config import settings
 from .lead_reply import _contacts
 from .models import Booking, Call, Campaign, CampaignStat, Integration, Lead, Site, User, WaMessage, utcnow
@@ -44,6 +45,12 @@ WHY = {
     "replied": "They replied on WhatsApp",
     "messaged": "They messaged you first",
     "talked": "They talked to your assistant",
+    "call_ready": "Asked to go ahead on the call",
+    "call_unsure": "Talked on the call, hasn't decided",
+    "call_no": "Not interested for now, from the call",
+    "call_cut": "Hung up part-way through the call",
+    "call_busy": "Was busy when we called",
+    "call_missed": "Didn't pick up our call",
     "stage": "You moved them forward",
     "fake_number": "This number can't be real",
     "marked_fake": "You marked them as fake",
@@ -57,9 +64,10 @@ WHY = {
     "quiet": "No answer from them yet",
 }
 GRADE_OF = {"replied": "real", "messaged": "real", "talked": "real", "stage": "real", "booked": "real", "callback": "real",
-            "person": "real", "fake_number": "junk", "marked_fake": "junk", "no_whatsapp": "cold", "no_answer": "cold"}
+            "person": "real", "call_ready": "real", "call_unsure": "real", "call_no": "cold", "fake_number": "junk", "marked_fake": "junk", "no_whatsapp": "cold", "no_answer": "cold"}
 WORD_OF = {"green": "Ready", "yellow": "Interested", "orange": "Not sure yet", "red": "Fake"}  # as on the Leads page
-COLOUR_OF = {"stage": "green", "booked": "green", "callback": "green", "person": "green",
+COLOUR_OF = {"stage": "green", "booked": "green", "callback": "green", "person": "green", "call_ready": "green",
+             "call_unsure": "orange", "call_no": "orange", "call_cut": "orange", "call_busy": "orange", "call_missed": "orange",
              "replied": "yellow", "messaged": "yellow", "talked": "yellow", "asked": "yellow",
              "no_whatsapp": "orange", "no_answer": "orange", "new": "orange", "quiet": "orange",
              "fake_number": "red", "marked_fake": "red"}
@@ -108,23 +116,31 @@ def grades(db: Session, user_id: int, leads: list, now: Optional[datetime] = Non
     for l in leads:
         for c in _contacts(l.phone):
             by_contact.setdefault(c, []).append(l.id)
-    first_in, delivered, undeliverable = {}, {}, set()
+    first_in, last_in, delivered, undeliverable = {}, {}, {}, set()
     if by_contact:
-        for contact, direction, status, at in db.execute(
-                select(WaMessage.contact, WaMessage.direction, WaMessage.status, func.min(WaMessage.created_at))
+        for contact, direction, status, at, latest in db.execute(
+                select(WaMessage.contact, WaMessage.direction, WaMessage.status, func.min(WaMessage.created_at),
+                       func.max(WaMessage.created_at))
                 .where(WaMessage.user_id == user_id, WaMessage.contact.in_(list(by_contact)))
                 .group_by(WaMessage.contact, WaMessage.direction, WaMessage.status)).all():
             for lid in by_contact[contact]:
                 if direction == "in":
                     first_in[lid] = min(at, first_in.get(lid, at))
+                    last_in[lid] = max(latest, last_in.get(lid, latest))
                 elif status in ("delivered", "read"):
                     delivered[lid] = min(at, delivered.get(lid, at))
                 elif status == UNDELIVERABLE:
                     undeliverable.add(lid)
     ids = [l.id for l in leads]
-    calls = set(db.execute(select(Call.lead_id, Call.status).where(
-        Call.user_id == user_id, Call.lead_id.in_(ids), Call.status.in_(("completed", "handoff")))).tuples()) if ids else set()
-    talked, wants_person = {i for i, _ in calls}, {i for i, s in calls if s == "handoff"}
+    calls = db.execute(select(Call.lead_id, Call.status, Call.kind, Call.created_at, Call.transcript[(0, "notes", "lead")].as_string())
+                       .where(Call.user_id == user_id, Call.lead_id.in_(ids)).order_by(Call.id)).all() if ids else []
+    talked, wants_person = {c[0] for c in calls if c[1] in ("completed", "handoff")}, {c[0] for c in calls if c[1] == "handoff"}
+    # Someone who said no, or "not now", picked up: that number is real.
+    answered = talked | {c[0] for c in calls if c[1] in ("declined", "busy", "opted_out")}
+    said = {}  # the latest call that says something; a reminder about a booked visit isn't about interest
+    for lid, status, kind, at, says in calls:
+        if v := call_notes.verdict(status, says or "") if kind != "reminder" else None:
+            said[lid] = (v, at)
     booked = {}
     if ids:
         for lid, kind in db.execute(select(Booking.lead_id, Booking.kind).where(
@@ -133,33 +149,51 @@ def grades(db: Session, user_id: int, leads: list, now: Optional[datetime] = Non
                 booked[lid] = "callback" if kind == "callback" else "booked"
     out = {}
     for l in leads:
+        call, called_at = said.get(l.id, (None, None))
+        asked = l.source == "website" and _ASKED.search((l.message or "").split("\nCame from: ")[0])
         if l.stage in ("qualified", "won"):
             why = "stage"
         elif owner_says(l) == "fake":
             why = "marked_fake"
-        elif looks_fake(l) and l.id not in first_in and l.id not in talked:
+        elif looks_fake(l) and l.id not in first_in and l.id not in answered:
             why = "fake_number"
         elif l.id in booked:
             why = booked[l.id]
+        elif call == "call_no" and last_in.get(l.id, called_at) <= called_at:  # a message after the "no" reopens it
+            why = call
         elif l.id in wants_person:
             why = "person"
+        elif call == "call_ready":
+            why = call
         elif l.source == "whatsapp":
             why = "messaged"
         elif l.id in first_in:
             why = "replied"
+        elif call == "call_unsure":
+            why = call
         elif l.id in talked or l.source == "voice":
             why = "talked"
+        elif call in ("call_cut", "call_busy") and not asked:
+            why = call
         elif l.id in undeliverable and l.id not in delivered:
             why = "no_whatsapp"
         elif l.id in delivered and delivered[l.id] + COLD_AFTER <= now:
             why = "no_answer"
-        elif l.source == "website" and _ASKED.search((l.message or "").split("\nCame from: ")[0]):
+        elif asked:
             why = "asked"
+        elif call == "call_missed":
+            why = call
         else:
             why = "new" if l.created_at + COLD_AFTER > now else "quiet"
         shown = l.stage != "lost" and not l.opted_out_at and not l.is_test
         out[l.id] = {"grade": GRADE_OF.get(why), "colour": COLOUR_OF[why] if shown else None, "why": WHY[why]}
     return out
+
+
+def call_mark(call: Call) -> Optional[dict]:
+    """The colour and reason one call earned, for the call's own row. The lead's colour also weighs everything else."""
+    v = call_notes.verdict(call.status, call_notes.notes(call).get("lead") or "")
+    return {"colour": COLOUR_OF[v], "why": WHY[v]} if v else None
 
 
 def grade(db: Session, lead: Lead) -> dict:

@@ -272,6 +272,30 @@ def day_summary(user: User = Depends(current_user), db: Session = Depends(get_db
     return {"summary": nightly.latest(db, user.id)}
 
 
+LIVE_FOR = timedelta(minutes=15)  # a call still marked active after this lost its line, it isn't being spoken on
+
+
+@router.get("/calls")
+def lead_calls(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The last 7 days of calls to and from leads, newest first, one row per lead: who is on the line now, and how
+    each call went."""
+    from .. import call_notes
+    from ..models import Call
+    from .voice import scheduled_for
+    now, rows, seen = utcnow(), [], set()
+    for c, l in db.execute(select(Call, Lead).join(Lead, Lead.id == Call.lead_id).where(
+            Call.user_id == user.id, Lead.user_id == user.id, Lead.is_test.is_(False), Lead.opted_out_at.is_(None),
+            Call.created_at >= now - timedelta(days=7), Call.status != "cancelled").order_by(Call.id.desc()).limit(200)):
+        if l.id in seen or c.status == "active" and c.created_at < now - LIVE_FOR:
+            continue
+        seen.add(l.id)
+        n, when = call_notes.notes(c), scheduled_for(c)
+        rows.append({"id": c.id, "lead_id": l.id, "name": l.name or l.phone, "at": c.created_at.isoformat(),
+                     "live": c.status == "active", "scheduled": call_hours.label(c.to_number, when) if when else None,
+                     "mark": lead_quality.call_mark(c), "wanted": n["wanted"], "outcome": n["outcome"], "next": n["next"]})
+    return rows
+
+
 @router.post("")
 def add_lead(body: LeadIn, bg: BackgroundTasks, user: User = Depends(current_user), db: Session = Depends(get_db)):
     if not (body.email or body.phone):
@@ -422,7 +446,7 @@ def timeline(db: Session, lead: Lead) -> list:
         items.append({"id": f"c{c.id}", "kind": "call", "at": c.created_at.isoformat(),
                       "title": f"{'Phone' if c.channel == 'phone' else 'Voice agent'} call · "
                                + (f"set for {call_hours.label(c.to_number, call_hours.next_open(c.to_number, c.created_at))}" if c.status == "scheduled" else c.status),
-                      "body": call_notes.as_text(notes), "meta": {"call_id": c.id, "status": c.status, "sentiment": c.sentiment,
+                      "body": call_notes.as_text(notes), "meta": {"call_id": c.id, "status": c.status, "mark": lead_quality.call_mark(c), "sentiment": c.sentiment,
                                                 "notes": notes,
                                                 "turns": len(c.transcript or []), "transcript": c.transcript or []}})
     return sorted(items, key=lambda i: i["at"], reverse=True)

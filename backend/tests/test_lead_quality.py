@@ -301,3 +301,54 @@ def test_page_form_sends_the_pixel_event_id(auth_client):
     from .test_sites_leads import make_site
     s = make_site(auth_client, meta_pixel_id="1234567890")
     assert "fbq('track','Lead'" in s["html"] and "aimva_eid" in s["html"]
+
+
+def test_how_a_call_went_sets_the_colour(auth_client, db):
+    """Every way a call can end, what the AI read from it, and messages after it (owner's step 5, 2026-12-27)."""
+    from datetime import timedelta
+    from app.models import Call, Lead, VoiceAgent, WaMessage, utcnow
+    uid = db.get(Lead, auth_client.post("/api/leads", json={"phone": "+919812345699", "name": "First"}).json()["id"]).user_id
+    agent = VoiceAgent(user_id=uid, name="Asha", greeting="Hi", questions=[])
+    db.add(agent); db.flush()
+    want = {}
+
+    def lead(i, colour, why, status, says=None, kind="new_lead", **kw):
+        l = Lead(user_id=uid, name=f"L{i}", phone=f"+9198123456{i:02d}", source="meta", **kw)
+        db.add(l); db.flush()
+        notes = {"notes": {"wanted": "x", "details": [], "next": "", **({"lead": says} if says else {})}}
+        db.add(Call(user_id=uid, agent_id=agent.id, lead_id=l.id, channel="phone", to_number=l.phone, status=status, kind=kind,
+                    transcript=[{"role": "agent", "text": "Hi", **notes}, {"role": "user", "text": "Hello"}]))
+        want[l.id] = (colour, why)
+        return l
+    lead(1, "green", "Asked to go ahead on the call", "completed", "ready")
+    lead(2, "yellow", "They talked to your assistant", "completed", "interested")
+    lead(3, "orange", "Talked on the call, hasn't decided", "completed", "unsure")
+    lead(4, "orange", "Not interested for now, from the call", "completed", "no")
+    lead(5, "orange", "Not interested for now, from the call", "declined", "ready")  # how it ended wins over the AI
+    lead(6, "orange", "Was busy when we called", "busy")
+    lead(7, "orange", "Didn't pick up our call", "voicemail")
+    lead(8, "orange", "Hung up part-way through the call", "ended")
+    lead(9, "yellow", "They talked to your assistant", "completed", "maybe?")  # an answer we don't know is ignored
+    lead(10, "orange", "Just arrived", "failed")
+    lead(11, "orange", "Just arrived", "declined", kind="reminder")
+    back = lead(12, "yellow", "They replied on WhatsApp", "declined")
+    db.add(WaMessage(user_id=uid, contact=back.phone[1:], direction="in", body="Actually, tell me more", created_at=utcnow() + timedelta(minutes=5)))
+    db.commit()
+    rows = {r["id"]: r["quality"] for r in auth_client.get("/api/leads").json()}
+    assert {i: (rows[i]["colour"], rows[i]["why"]) for i in want} == want
+    calls = auth_client.get("/api/leads/calls").json()
+    assert len(calls) == 12 and calls[-1]["mark"] == {"colour": "green", "why": "Asked to go ahead on the call"}
+    assert next(c for c in calls if c["name"] == "L10")["mark"] is None
+
+
+def test_a_call_shows_as_live_only_while_it_can_be(auth_client, db):
+    from datetime import timedelta
+    from app.models import Call, Lead, VoiceAgent, utcnow
+    uid = db.get(Lead, auth_client.post("/api/leads", json={"phone": "+919812345699", "name": "First"}).json()["id"]).user_id
+    agent = VoiceAgent(user_id=uid, name="Asha", greeting="Hi", questions=[])
+    a, b = (Lead(user_id=uid, name=n, phone=p) for n, p in (("Now", "+919812345601"), ("Stuck", "+919812345602")))
+    db.add_all([agent, a, b]); db.flush()
+    db.add_all([Call(user_id=uid, agent_id=agent.id, lead_id=a.id, status="active"),
+                Call(user_id=uid, agent_id=agent.id, lead_id=b.id, status="active", created_at=utcnow() - timedelta(hours=1))])
+    db.commit()
+    assert [(c["name"], c["live"]) for c in auth_client.get("/api/leads/calls").json()] == [("Now", True)]

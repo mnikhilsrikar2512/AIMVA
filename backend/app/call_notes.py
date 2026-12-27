@@ -77,6 +77,24 @@ def _talked(call: Call) -> bool:
     return any(t.get("role") == "user" for t in (call.transcript or []))
 
 
+# What the AI may say about where the call left the person. Anything else is ignored.
+SAYS = ("ready", "interested", "unsure", "no")
+
+
+def verdict(status: str, says: str = "") -> Optional[str]:
+    """Where a call left the lead, as a reason in lead_quality.WHY. How the call ended decides first; the AI's reading of
+    the conversation only settles the calls that ended normally or were cut short. None when the call says nothing."""
+    if status == "handoff":
+        return "person"
+    if status == "declined":
+        return "call_no"
+    if status == "completed":
+        return {"ready": "call_ready", "unsure": "call_unsure", "no": "call_no"}.get(says, "talked")
+    if status == "ended":
+        return {"ready": "call_ready", "interested": "talked", "no": "call_no"}.get(says, "call_cut")
+    return {"busy": "call_busy", "missed": "call_missed", "no_answer": "call_missed", "voicemail": "call_missed"}.get(status)
+
+
 def from_call(call: Call) -> dict:
     """Notes built from the call itself, with no AI. Answers in another language are shown as they were said."""
     t0 = (call.transcript[0] if call.transcript else {}) or {}
@@ -141,9 +159,12 @@ def _prompt(call: Call, facts: dict) -> str:
     return (f"The call:\n{convo}\n\nThe caller's answers to the assistant's questions:\n{answers}\n\n"
             f"How it ended: {facts['outcome'] or call.status}\n\n"
             'Reply with this JSON: {"wanted": "one sentence: what the caller wants", '
-            '"details": [{"label": "Time", "value": "..."}], "next": "one sentence: what the owner should do next"}. '
+            '"details": [{"label": "Time", "value": "..."}], "next": "one sentence: what the owner should do next", '
+            '"lead": "ready|interested|unsure|no"}. '
             "details lists only what was said: name, service, time, budget, place, anything they asked about; "
-            "at most 6, labels of one or two words.")
+            "at most 6, labels of one or two words. lead is where the call left the caller, judged only from what they "
+            "said: ready = asked to book, visit or buy; interested = asked questions or wants to know more; unsure = "
+            "polite but gave no sign either way; no = said they don't want it. When in doubt, pick the lower one.")
 
 
 def _parse(raw: Optional[str], reads: str = "en") -> Optional[dict]:
@@ -162,6 +183,8 @@ def _parse(raw: Optional[str], reads: str = "en") -> Optional[dict]:
         if isinstance(d, dict) and str(d.get("label") or "").strip() and str(d.get("value") or "").strip():
             details.append({"label": str(d["label"]).strip()[:40], "value": str(d["value"]).strip()[:200]})
     out = {"wanted": wanted, "details": details[:6], "next": nxt}
+    if data.get("lead") in SAYS:
+        out["lead"] = data["lead"]
     shown = " ".join([wanted, nxt] + [d["label"] + " " + d["value"] for d in details])
     readable = in_owner_language(shown) if reads == "en" else not _owner_lang.needs_translation(shown, reads)
     if not wanted or not readable:

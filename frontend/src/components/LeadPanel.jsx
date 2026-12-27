@@ -125,10 +125,7 @@ function TimelineItem({ item }) {
         </div>
         {item.kind === "call" && (
           <div className="mt-1 flex flex-wrap gap-1.5">
-            <Chip tone={item.meta.sentiment > 0.2 ? "success" : item.meta.sentiment < -0.2 ? "danger" : "attention"}>
-              Sentiment {item.meta.sentiment > 0 ? "+" : ""}{item.meta.sentiment}
-            </Chip>
-            <Chip>{item.meta.turns} turns</Chip>
+            <LeadMark q={item.meta.mark} />
           </div>
         )}
         {item.kind === "call" && item.meta?.notes ? (
