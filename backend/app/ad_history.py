@@ -9,7 +9,8 @@ audience, spend and results) and keeps a short lesson in `onboarding_answers["me
   audience   the ages, gender and interests that brought the cheapest results
 
 Every writer and picture brief already reads ad_insights.hint / picture_hint, and new ad drafts read audience(), so
-the lesson shapes the owner's first AIMVA ad. Nothing is shown or explained to the owner (owner rule 2026-11-08).
+the lesson shapes the owner's first AIMVA ad. The owner is told in one line wherever Meta is
+connected (frontend PastAdsNote, owner 2026-12-27).
 It refreshes once a month from the nightly run, so AIMVA's own campaigns in that account feed it too.
 
 Read-only on Meta (ads_read, already in the connect scope). Any failure leaves the old lesson in place.

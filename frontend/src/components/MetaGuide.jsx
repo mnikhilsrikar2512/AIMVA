@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Check, ChevronDown, ChevronRight, CircleDot, CircleUserRound, Copy, Download, ExternalLink, Flag, List, Menu, ShieldCheck, Smartphone, Square, SquareCheck } from "lucide-react";
 import { toast } from "sonner";
 import { LOOKS } from "../lib/metaGuideSteps";
+import { PastAdsNote } from "./PastAdsNote";
 import { Button, cx } from "./ui";
 import { MetaGuidePeek, MetaGuideScene } from "./MetaGuideScene";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "./shadcn/sheet";
@@ -181,6 +182,7 @@ export function MetaGuide({ open, onClose, p, t: all, onConnect, busy }) {
                 <h3 ref={heading} tabIndex={-1} className={title}>{t.ready}</h3>
                 <Steps flow="connectSteps" p={p} t={t} plain />
                 <p className="flex gap-2 text-sm text-muted"><ShieldCheck className="size-5 shrink-0 text-brand" /> {t.safe}</p>
+                <PastAdsNote />
               </>
             )}
           </div>

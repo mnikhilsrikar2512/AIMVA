@@ -22,6 +22,7 @@ import { useAuth } from "../../lib/auth";
 import { adPlatformOn } from "../../lib/modules";
 import { claimWarnings } from "../../lib/claims";
 import { tr, useT } from "../../lib/i18n";
+import { PastAdsNote } from "../../components/PastAdsNote";
 
 const PLATFORMS = { meta: "Meta", google: "Google", linkedin: "LinkedIn" };
 const STATUS = { draft: "Draft", paused: "Paused", active: "Running" };
@@ -540,6 +541,7 @@ function MetaSteps({ ready, loading, busy, onConnect, onRecheck, onAccount, onPa
   return (
     <ul className="mb-4 space-y-2 rounded-lg bg-surface-2 p-3 text-sm text-ink">
       {steps.map(([text, action]) => <li key={text} className="flex items-center justify-between gap-3"><span>{text}</span>{action}</li>)}
+      {!ready.connected && <li><PastAdsNote /></li>}
     </ul>
   );
 }
