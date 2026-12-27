@@ -190,38 +190,38 @@ ANSWERS = {
 
 WORKSPACES = [
     {
-        "key": "dental", "company": "Smile Dental Clinic", "industry": "healthcare", "require_approval": True,
+        "key": "dental", "trade": "clinic", "company": "Smile Dental Clinic", "industry": "healthcare", "require_approval": True,
         "colors": ["#0E7490", "#F59E0B"], "audience": "Families and working adults in Hyderabad",
         "products": [("Teeth whitening", "service", 6500, 250), ("Dental implants", "service", 45000, 900)],
         "offer": "Free consultation this month", "cta": "Book a free check-up",
-        "features": ["Painless treatment", "Open on Sundays", "EMI available"],
+        "features": ["Teeth whitening", "Dental implants", "Root canal"],
         "members": [("admin", "admin"), ("editor", "editor"), ("client.dental", "client")],
         "lead_count": 40,
     },
     {
-        "key": "realty", "company": "Greenleaf Realty", "industry": "real_estate", "require_approval": False,
+        "key": "realty", "trade": "realestate", "company": "Greenleaf Realty", "industry": "real_estate", "require_approval": False,
         "colors": ["#166534", "#CA8A04"], "audience": "First-time home buyers, 28-45, Bengaluru",
         "products": [("2 BHK at Whitefield", "product", 8500000, 1200), ("3 BHK villas", "product", 21000000, 2500)],
         "offer": "Site visits every weekend", "cta": "Book a site visit",
-        "features": ["RERA approved", "Near metro", "Bank loans pre-approved"],
+        "features": ["2 BHK flats", "3 BHK villas", "Plots"],
         "members": [("admin", "admin"), ("editor", "editor"), ("client.realty", "client")],
         "lead_count": 55,
     },
     {
-        "key": "coaching", "company": "BrightPath Coaching", "industry": "education", "require_approval": False,
+        "key": "coaching", "trade": "education", "company": "BrightPath Coaching", "industry": "education", "require_approval": False,
         "colors": ["#4338CA", "#F97316"], "audience": "Class 11-12 students preparing for JEE, and their parents",
         "products": [("JEE 2027 batch", "service", 85000, 400)],
         "offer": "Free scholarship test", "cta": "Register for the test",
-        "features": ["IIT faculty", "Small batches", "Weekly mock tests"],
+        "features": ["Maths", "Physics", "Chemistry"],
         "members": [("admin", "admin")],
         "lead_count": 30,
     },
 ]
 
-SOLO = {"key": "solo", "company": "Khan's Fitness Studio", "industry": "services", "colors": ["#B91C1C", "#111827"],
+SOLO = {"key": "solo", "trade": "fitness", "company": "Khan's Fitness Studio", "industry": "services", "colors": ["#B91C1C", "#111827"],
         "audience": "Working professionals in Pune, 25-40", "products": [("12-week transformation", "service", 18000, 300)],
         "offer": "First week free", "cta": "Claim your free week",
-        "features": ["Certified trainers", "6 am batches", "Diet plans"], "lead_count": 22}
+        "features": ["Personal training", "Group classes", "Diet plans"], "lead_count": 22}
 # The agency owner's own business (Brightline Digital), so their own account isn't empty.
 OWN_BIZ = {"key": "brightline", "trial": False, "company": "Brightline Digital", "industry": "services", "colors": ["#A34D22", "#1E1913"],
            "audience": "Clinics, builders and coaching centres in South India", "products": [("Lead generation retainer", "service", 45000, 800),
@@ -249,19 +249,20 @@ CALL_LINES = {
 }
 
 
-def site_html(company: str, slug: str, ws: dict, db=None, owner_id=None, hero: str = "") -> str:
-    """The real builder's no-AI template, so seeded pages look and behave like generated ones (working lead form).
-    `hero` is a library picture ("asset:<id>"), embedded the way the builder embeds it."""
-    try:
-        from app.routers.sites import Brief, _embed, template_html
-        b = Brief(business=company, headline=ws["offer"], industry=ws["industry"], audience=ws["audience"][:160],
-                  offer=ws["offer"], cta=ws["cta"], features=ws["features"], contact_mode="own_phone",
-                  phone="+91 98765 43210", primary=ws["colors"][0], accent=ws["colors"][1], use_ai=False)
-        if hero and db is not None:
-            return template_html(b, slug, media={"hero": _embed(db, owner_id, hero), "gallery": [], "logo": ""})
-        return template_html(b, slug)
-    except Exception:  # noqa: BLE001  (the builder changed shape: a plain page is still a valid test page)
-        return f"<!doctype html><html><body><h1>{company}</h1><p>{ws['offer']}</p></body></html>"
+def site_html(company: str, slug: str, ws: dict, n: int = 0) -> tuple:
+    """(page, brief) from the real builder's designs, so seeded pages look and behave like the ones an owner gets: their
+    trade's design and photos, and a working lead form. `n` picks another design."""
+    from app.routers.sites import Brief, build_html
+    from app.site_craft import schemes
+    from app.site_stock import _uri
+    trade = ws.get("trade", "")
+    b = Brief(business=company, headline=ws["offer"], industry=ws["industry"], audience=ws["audience"][:160], offer=ws["offer"],
+              cta=ws["cta"], features=ws["features"], contact_mode="own_phone", phone="+91 98765 43210", primary=ws["colors"][0],
+              accent=ws["colors"][1], palette="brand", use_ai=False, layout="studio", trade=trade,
+              drawn=schemes(trade, True)[n] if trade else "", finish="clean", motion="calm")
+    photos = [_uri(name) for name, _ in PHOTOS.get(ws["key"], [])] if trade else []
+    media = {"hero": photos[0] if photos else "", "gallery": photos[1:], "logo": ""}
+    return build_html(b, slug, media=media)[0], b.model_dump()
 
 
 def _call_language(message: str):
@@ -273,41 +274,32 @@ def _call_language(message: str):
     return lang if lang in CALL_LINES else None
 
 
-def _picture_prompts(ws: dict) -> list:
-    return [(f"{ws['offer']} poster for {ws['company']}", "photographic"), (f"{ws['features'][0]}, Instagram post", "minimal_product"),
-            (f"Festive offer banner, {ws['company']}", "illustration"), (f"{ws['products'][0][0]} hero image", "cinematic")]
+# The demo's pictures: AIMVA's own sample photos (app/stock), each with the words someone would have asked for it with.
+PHOTOS = {
+    "dental": [("clinic-hero", "Dentist talking to a patient in a bright clinic"), ("clinic-g1", "Smiling patient in the dental chair"),
+               ("clinic-g2", "Clinic reception with plants and soft chairs"), ("clinic-g3", "Dentist showing a child how to brush")],
+    "realty": [("realestate-hero", "Apartment tower and pool at sunset"), ("realestate-g1", "Living room with a view of the city"),
+               ("realestate-g2", "Rooftop pool in the evening"), ("realestate-g3", "Children's play area in the garden")],
+    "coaching": [("education-hero", "Teacher explaining physics at the board"), ("education-g1", "Evening help with maths homework"),
+                 ("education-g2", "Student writing a mock test"), ("education-g3", "Friends studying together")],
+    "solo": [("fitness-hero", "Group class cheering in the studio"), ("fitness-g1", "Trainer helping with a squat"),
+             ("fitness-g2", "Morning yoga class by the windows"), ("fitness-g3", "Rowing machines and weights")],
+    # an agency's library holds its clients' pictures
+    "brightline": [("clinic-g2", "Clinic reception for a client's ad"), ("realestate-hero", "Apartment tower at sunset for a builder's ad"),
+                   ("education-hero", "Classroom for a coaching centre's ad"), ("clinic-g1", "Smiling patient for a dental ad")],
+}
 
 
-def _placeholder_picture(owner_id: int, colors: list, company: str, prompt: str, n: int):
-    """A small branded picture drawn here (no network, no AI): a gradient in the brand colours with the business name,
-    saved where generated pictures live, so the Pictures library and ad sets have something real to show."""
-    try:
-        import io
-        from PIL import Image, ImageDraw, ImageFont
-        from app.brand import FONT_FILE, save_generated
-    except Exception:  # noqa: BLE001
-        return None
-    size = 768
-    c1, c2 = (tuple(int(c[i:i + 2], 16) for i in (1, 3, 5)) for c in (colors[n % 2], colors[(n + 1) % 2]))
-    img = Image.new("RGB", (size, size))
-    px = img.load()
-    for y in range(size):
-        for x in range(0, size, 4):
-            t = (x + y) / (2 * size)
-            col = tuple(int(c1[k] * (1 - t) + c2[k] * t) for k in range(3))
-            for dx in range(4):
-                px[x + dx, y] = col
-    d = ImageDraw.Draw(img)
-    try:
-        big, small = ImageFont.truetype(str(FONT_FILE), 54), ImageFont.truetype(str(FONT_FILE), 28)
-    except OSError:
-        big = small = ImageFont.load_default()
-    d.rounded_rectangle((48, size - 250, size - 48, size - 48), radius=28, fill=(255, 255, 255))
-    d.text((80, size - 220), company[:24], fill=c1, font=big)
-    d.text((80, size - 140), prompt[:44], fill=(60, 50, 40), font=small)
+def _demo_picture(owner_id: int, name: str):
+    """A sample photo saved where generated pictures live. (path, width, height)"""
+    import io
+    from PIL import Image
+    from app.brand import save_generated
+    from app.site_stock import STOCK
+    img = Image.open(STOCK / f"{name}.webp").convert("RGB")
     buf = io.BytesIO()
     img.save(buf, "JPEG", quality=85)
-    return save_generated(owner_id, buf.getvalue())
+    return save_generated(owner_id, buf.getvalue()), img.width, img.height
 
 
 def seed_business(db, rng, owner_id: int, ws: dict, now: datetime, person_ids: dict) -> dict:
@@ -327,9 +319,9 @@ def seed_business(db, rng, owner_id: int, ws: dict, now: datetime, person_ids: d
     for i, (published, suffix, label) in enumerate(((True, "", ""), (False, "-draft", " (new offer)"), (True, "-2", " (second offer)"))):
         slug = f"demo-{ws['key']}{suffix}"
         created = now - timedelta(days=55 - i * 15)
-        html = site_html(company, slug, ws)
+        html, brief = site_html(company, slug, ws, i)
         s = M.Site(user_id=owner_id, name=company + label, slug=slug,
-                   brief={"business": company, "offer": ws["offer"], "cta": ws["cta"]}, html=html, published=published,
+                   brief=brief, html=html, published=published,
                    deploy_target="aimva", visits=rng.randint(300, 2500) if published else 0, product_id=products[0].id,
                    published_at=created + timedelta(hours=2) if published else None, created_at=created, updated_at=created)
         db.add(s)
@@ -415,19 +407,15 @@ def seed_business(db, rng, owner_id: int, ws: dict, now: datetime, person_ids: d
         db.add(M.WaScheduled(user_id=owner_id, contact=lead.phone.lstrip("+"), contact_name=lead.name,
                              body=f"Hi {lead.name.split()[0]}, just checking in about {company}. Any questions?",
                              send_at=now + timedelta(days=j + 1, hours=3), status="scheduled", created_at=now - timedelta(hours=j + 1)))
-    for j, (prompt, style) in enumerate(_picture_prompts(ws)):
-        rel = _placeholder_picture(owner_id, ws["colors"], company, prompt, j)
-        if rel:
-            db.add(M.Asset(user_id=owner_id, kind="image", prompt=prompt, model="AIMVA images", url="/api/files/" + rel,
-                           status="done", params={"size": "1:1", "width": 768, "height": 768, "style": style, "brand": True,
-                                                  "provider": "builtin:pollinations", "batch": f"demo{j}"},
-                           created_at=now - timedelta(days=rng.randint(1, 50))))
-    db.flush()
-    pics = list(db.scalars(select(M.Asset).where(M.Asset.user_id == owner_id, M.Asset.kind == "image").order_by(M.Asset.id)))
-    if pics:  # the Meta ad and the live page use the first pictures, so the demo shows work leading somewhere
-        campaigns[0].creative = {**campaigns[0].creative, "image_url": pics[0].url}
-        sites[0].brief = {**sites[0].brief, "hero_image": f"asset:{pics[-1].id}"}
-        sites[0].html = site_html(company, sites[0].slug, ws, db=db, owner_id=owner_id, hero=f"asset:{pics[-1].id}")
+    for j, (name, prompt) in enumerate(PHOTOS[ws["key"]]):
+        path, w, h = _demo_picture(owner_id, name)
+        pic = M.Asset(user_id=owner_id, kind="image", prompt=prompt, model="AIMVA images", url="/api/files/" + path, status="done",
+                      params={"size": "4:3", "width": w, "height": h, "style": "photographic", "brand": True,
+                              "provider": "builtin:pollinations", "batch": f"demo{j}"},
+                      created_at=now - timedelta(days=rng.randint(1, 50)))
+        db.add(pic)
+        if j == 0:  # the Meta ad uses the first picture, so the demo shows work leading somewhere
+            campaigns[0].creative = {**campaigns[0].creative, "image_url": pic.url}
     meta = campaigns[0]
     db.add(M.Decision(user_id=owner_id, key=f"call_hot:{(now - timedelta(days=6)).date()}", title="Call your 3 hottest leads now",
                       decision="accepted", result="Voice agent called 3 leads", created_at=now - timedelta(days=6)))

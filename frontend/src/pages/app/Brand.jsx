@@ -38,17 +38,14 @@ function Preview({ kit }) {
     <div className="space-y-4">
       <p className="px-1 text-xs font-semibold uppercase tracking-wider text-muted">Live preview</p>
       <div className="overflow-hidden rounded-3xl bg-surface shadow-[var(--shadow-lift)]">
-        <div className="relative h-40" style={{ background: `linear-gradient(135deg, ${c1}, ${c2})` }}>
-          {kit.images[0] && <img src={kit.images[0].url} alt="" className="absolute inset-0 h-full w-full object-cover opacity-90" />}
-          {logo && (
-            <img src={logo.url} alt="Logo" className="absolute bottom-3 right-3 max-h-10 max-w-[96px] rounded-lg bg-white/85 object-contain p-1.5 shadow" />
-          )}
-        </div>
+        {kit.images[0] && <img src={kit.images[0].url} alt="" className="h-40 w-full object-cover" />}
+        <div className="h-2" style={{ background: `linear-gradient(90deg, ${c1} 60%, ${c2} 60%)` }} />
         <div className="p-5">
+          {logo && <img src={logo.url} alt="Logo" className="mb-3 max-h-10 max-w-[96px] object-contain" />}
           <p className="font-display text-lg font-bold text-strong">{kit.name || "Your brand"}</p>
-          <p className="mt-0.5 text-sm text-muted">{kit.tagline || "Your tagline appears here"}</p>
-          <div className="mt-4 flex gap-1.5">
-            {(kit.colors.length ? kit.colors : ["#e5e2f0"]).map((c) => <span key={c} className="size-6 rounded-full ring-2 ring-white shadow" style={{ background: c }} />)}
+          {kit.tagline && <p className="mt-0.5 text-sm text-muted">{kit.tagline}</p>}
+          <div className="mt-4 flex gap-1.5 empty:hidden">
+            {kit.colors.map((c) => <span key={c} className="size-6 rounded-full ring-2 ring-white shadow" style={{ background: c }} />)}
           </div>
           <span className="mt-4 inline-block rounded-full px-4 py-1.5 text-xs font-semibold text-white" style={{ background: c1 }}>Book now</span>
         </div>

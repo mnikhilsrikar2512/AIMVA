@@ -1,5 +1,5 @@
 // Real pages made with AIMVA, for the landing page's carousel and the product tour. The list comes from
-// /api/public/showcase (published sites only; in production only the ones listed in SHOWCASE_SLUGS). When it's empty
+// /api/public/showcase (published sites listed in SHOWCASE_SLUGS only). When it's empty
 // or fails, callers fall back to the built-in samples in samples.js.
 import { useEffect, useRef, useState } from "react";
 
