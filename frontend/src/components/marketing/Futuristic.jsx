@@ -206,27 +206,30 @@ function storyShapes(N) {
 
 const DOTS_VS = `
 uniform float t, change, px, calm; uniform vec2 view, spin; uniform sampler2D stir;
-attribute vec3 from, to; attribute float seed; varying float vSeed; varying float vNear;
+attribute vec3 from, to; attribute float seed; varying float vSeed; varying float vNear; varying float vFade;
 vec3 turn(vec3 p,float a){ return vec3(p.x*cos(a)+p.z*sin(a),p.y,p.z*cos(a)-p.x*sin(a)); }
 void main(){
   vec3 p=mix(turn(from,spin.x),turn(to,spin.y),smoothstep(0.,1.,change));
+  vec2 own=vec2(fract(seed*57.3),fract(seed*91.7))-.5; // each dot's own way to stray, always the same, so nothing swirls
+  p.xy+=own*sin(change*3.14159)*.34;
   p.xy+=vec2(sin(t*.8+seed*20.),cos(t*.6+seed*13.))*.006*calm;
   vSeed=seed;
   vec4 mv=modelViewMatrix*vec4(p*2.2,1.);
   gl_Position=projectionMatrix*mv;
   vNear=smoothstep(8.6,5.6,-mv.z); // haze: dots at the back are dimmer and smaller, so round shapes look round
-  // Under the mouse a dot goes the way the mouse went, some further than others.
-  vec2 ndc=gl_Position.xy/gl_Position.w;
-  gl_Position.xy+=texture2D(stir,ndc*.5+.5).xy*(.6+.6*seed)*2./view*gl_Position.w;
+  // Under the mouse the shape breaks up: dots go the way the mouse went, some much further than others, and spread out.
+  vec2 ndc=gl_Position.xy/gl_Position.w, way=texture2D(stir,ndc*.5+.5).xy;
+  gl_Position.xy+=(way*(.3+1.5*seed*seed)+own*length(way)*1.9)*2./view*gl_Position.w;
+  vec2 rim=abs(gl_Position.xy/gl_Position.w); vFade=smoothstep(1.,.88,max(rim.x,rim.y)); // no straight cut where the canvas ends
   gl_PointSize=px*(1.4+seed*1.8)*(.75+vNear*.6)/-mv.z*6.6;
 }`;
 const DOTS_FS = `
-precision mediump float; uniform float gold; varying float vSeed; varying float vNear;
+precision mediump float; uniform float gold; varying float vSeed; varying float vNear; varying float vFade;
 void main(){ float d=length(gl_PointCoord-.5); if(d>.5)discard;
   vec3 cyan=vec3(.37,.89,.94), teal=vec3(.06,.71,.68), mari=vec3(.96,.63,.11);
   vec3 c=mix(cyan,teal,vSeed); c=mix(c,mari,gold*(.4+vSeed*.6)); if(vSeed>.93)c=mari;
   float core=exp(-d*d*34.), halo=(1.-d*2.)*.42; // a bright grain with its own soft glow
-  gl_FragColor=vec4(mix(c,vec3(1.),core*.35*vNear),(core+halo)*(.45+.75*vNear)); }`;
+  gl_FragColor=vec4(mix(c,vec3(1.),core*.35*vNear),(core+halo)*(.45+.75*vNear)*vFade); }`;
 
 const CELLS = 64; // a coarse map of how far the mouse has pushed each part of the shape, and which way
 
@@ -263,7 +266,7 @@ function StoryParticles({ onStory }) {
       const dx = at && last ? at[0] - last[0] : 0, dy = at && last ? at[1] - last[1] : 0, H = THREE.DataUtils.toHalfFloat;
       last = at; awake = false;
       for (let j = 0, c = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++, c++) {
-        const f = c * 2, near = at ? Math.exp(-(((i + 0.5) * w / CELLS - at[0]) ** 2 + ((j + 0.5) * h / CELLS - at[1]) ** 2) / 4200) : 0;
+        const f = c * 2, near = at ? Math.exp(-(((i + 0.5) * w / CELLS - at[0]) ** 2 + ((j + 0.5) * h / CELLS - at[1]) ** 2) / 20000) : 0;
         // It stays pushed while the mouse is on the shape and springs home once the mouse is out.
         let x = push[f] * (at ? 0.985 : 0.9) + dx * near * 0.95, y = push[f + 1] * (at ? 0.985 : 0.9) + dy * near * 0.95;
         const far = Math.hypot(x, y);
