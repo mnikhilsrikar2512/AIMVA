@@ -155,142 +155,97 @@ export function Hero({ user }) {
   );
 }
 
-/* ---------------- Three steps, beside four shapes made of particles ---------------- */
-// One enquiry in four shapes (owner 2026-12-27): a message, AIMVA's orb, a phone call, a rupee, and round again. Each
-// holds still, then its dots flow into the next. A mouse smears the dots the way it moves, with no swirl, and they come back once it is out.
-// Mouse only ("no touching just hovering"). Between changes nothing is drawn, so it costs next to nothing.
-// They are built as glass: grains of light gather on the edges and thin out across the faces, and each piece has a front,
-// a back and sides, seen from an angle.
-const COOL = [[0.72, 0.99, 1], [0.2, 0.84, 0.92], [0.04, 0.5, 0.62]], WARM = [[1, 0.8, 0.46], [1, 0.62, 0.17], [0.9, 0.42, 0.07]];
-const round = (x, y, w, h, r) => (g) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
-const SHAPES = [
-  ["A customer writes to you.", () => [
-    { draw: (g) => { g.beginPath(); g.roundRect(56, 100, 400, 262, 96); g.fill(); g.beginPath(); g.moveTo(120, 320); g.quadraticCurveTo(122, 404, 84, 438); g.quadraticCurveTo(180, 424, 226, 350); g.fill(); }, tint: COOL, deep: 0.17, share: 0.8 },
-    { draw: (g) => [168, 256, 344].forEach((x) => { g.beginPath(); g.arc(x, 231, 22, 0, 7); g.fill(); }), tint: WARM, deep: 0.05, z: 0.12, face: 0.8, share: 0.2 },
-  ]],
-  ["AIMVA works out the answer.", null], // the orb is a ball, not a cut-out: see orb()
-  ["It calls them back.", () => [
-    { draw: round(134, 26, 244, 460, 56), tint: COOL, deep: 0.1, share: 0.68 },
-    { draw: round(216, 52, 80, 20, 10), tint: COOL, deep: 0.01, z: 0.06, face: 0.7, share: 0.05 },
-    { draw: (g) => [30, 74, 128, 190, 236, 176, 212, 120, 66, 28].forEach((h, i) => round(170 + i * 18, 262 - h / 2, 9, h, 4.5)(g)), tint: WARM, deep: 0.03, z: 0.1, face: 0.9, share: 0.27 },
-  ]],
-  ["You make the sale.", () => [
-    { draw: (g) => { g.beginPath(); g.arc(256, 256, 214, 0, 7); g.fill(); }, tint: COOL, deep: 0.15, share: 0.55 },
-    { draw: (g) => {
-      g.font = `600 300px ${getComputedStyle(document.body).fontFamily}`; g.textAlign = "center";
-      const m = g.measureText("₹"); g.fillText("₹", 256, 256 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
-    }, tint: WARM, deep: 0.1, z: 0.12, face: 0.55, share: 0.45 },
-  ]],
+/* ---------------- Three steps, beside the four stories in particles ---------------- */
+// The earlier scrolling story's four shapes, dots and colours as they were (owner 2026-12-27: "exactly like the old version"):
+// a message, AIMVA thinking, a call, a rupee, each with its line. They now change by themselves, with no swirl, and a mouse
+// pushes the dots the way it moves; they come back once it is out. Mouse only ("no touching just hovering").
+const STORIES = [
+  ["A lead messages you.", "hello", "9:02 pm"], ["AIMVA answers in their language.", "thinking", "Seconds later"],
+  ["Then it calls back.", "calling", "Two minutes later"], ["They walk in. You close.", "cheer", "Saturday"],
 ];
-const YAW = 0.46, PITCH = 0.2;
+const HOLD = 2.8, CHANGE = 1.6; // seconds
 
-// Every grain is [x, y, red, green, blue, strength], with x and y from -1 to 1.
-function grain(out, x, y, z, tint, strength) {
-  const x1 = x * Math.cos(YAW) + z * Math.sin(YAW), z1 = z * Math.cos(YAW) - x * Math.sin(YAW);
-  const y1 = y * Math.cos(PITCH) - z1 * Math.sin(PITCH), near = 1 / (1 - 0.22 * (z1 * Math.cos(PITCH) + y * Math.sin(PITCH)));
-  const k = Math.max(0, Math.min(1.999, 1 + (x - y) * 0.75)), a = tint[k | 0], b = tint[(k | 0) + 1], f = k % 1;
-  out.push([x1 * near, y1 * near, a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, strength * near]);
+// Points inside a drawing, from -1 to 1, with a little depth.
+function sampleShape(draw, count, size = 512) {
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.fillStyle = "#fff"; g.strokeStyle = "#fff";
+  draw(g, size);
+  const d = g.getImageData(0, 0, size, size).data, pts = [];
+  for (let y = 0; y < size; y += 2) for (let x = 0; x < size; x += 2) if (d[(y * size + x) * 4 + 3] > 128) pts.push((x / size - 0.5) * 2, -(y / size - 0.5) * 2);
+  const out = new Float32Array(count * 3), m = pts.length / 2;
+  for (let i = 0; i < count; i++) {
+    const k = ((Math.random() * m) | 0) * 2;
+    out[i * 3] = (pts[k] || 0) + (Math.random() - 0.5) * 0.01;
+    out[i * 3 + 1] = (pts[k + 1] || 0) + (Math.random() - 0.5) * 0.01;
+    out[i * 3 + 2] = (Math.random() - 0.5) * 0.15;
+  }
+  return out;
 }
 
-function cutOut(out, n, { draw, tint, deep, z = 0, face = 0.16 }) {
-  const M = 360, c = document.createElement("canvas"); c.width = c.height = M;
-  const g = c.getContext("2d", { willReadFrequently: true }); g.scale(M / 512, M / 512); draw(g);
-  const d = g.getImageData(0, 0, M, M).data, far = new Float32Array(M * M), total = new Float32Array(M * M), edge = [];
-  // How far each pixel is from the outline, in two sweeps.
-  for (let i = 0; i < M * M; i++) far[i] = d[i * 4 + 3] > 128 ? 999 : 0;
-  for (let y = 1; y < M - 1; y++) for (let x = 1; x < M - 1; x++) { const i = y * M + x; far[i] = Math.min(far[i], far[i - 1] + 1, far[i - M] + 1, far[i - M - 1] + 1.41, far[i - M + 1] + 1.41); }
-  for (let y = M - 2; y > 0; y--) for (let x = M - 2; x > 0; x--) { const i = y * M + x; far[i] = Math.min(far[i], far[i + 1] + 1, far[i + M] + 1, far[i + M + 1] + 1.41, far[i + M - 1] + 1.41); }
-  let sum = 0;
-  for (let i = 0; i < M * M; i++) {
-    if (far[i] > 0) sum += 1.6 * Math.exp(-far[i] / 1.6) + 0.5 * Math.exp(-far[i] / 11) + face * (1.3 - (i / M / M));
-    if (far[i] > 0 && far[i] < 1.5) edge.push(i);
-    total[i] = sum;
+function storyShapes(N) {
+  const bubble = sampleShape((g) => {
+    g.beginPath(); g.roundRect(70, 120, 372, 230, 70); g.fill();
+    g.beginPath(); g.moveTo(130, 330); g.lineTo(100, 420); g.lineTo(210, 340); g.fill();
+    g.globalCompositeOperation = "destination-out";
+    [180, 256, 332].forEach((x) => { g.beginPath(); g.arc(x, 235, 26, 0, 7); g.fill(); });
+  }, N);
+  const orb = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) {
+    const z = Math.random() * 2 - 1, th = Math.random() * 6.2832, r = 0.62 + Math.random() * Math.random() * 0.12, q = Math.sqrt(1 - z * z);
+    orb[i * 3] = q * Math.cos(th) * r; orb[i * 3 + 1] = z * r; orb[i * 3 + 2] = q * Math.sin(th) * r;
   }
-  const at = (i) => [((i % M) + Math.random()) / M * 2 - 1, 1 - ((i / M | 0) + Math.random()) / M * 2];
-  for (let k = 0; k < n; k++) {
-    const part = k / n;
-    if (part < 0.2) { const [x, y] = at(edge[(Math.random() * edge.length) | 0]); grain(out, x, y, z + (Math.random() - 0.5) * deep, tint, 0.45); continue; } // the sides
-    let lo = 0, hi = M * M - 1; const want = Math.random() * sum;
-    while (lo < hi) { const mid = (lo + hi) >> 1; if (total[mid] < want) lo = mid + 1; else hi = mid; }
-    const [x, y] = at(lo), back = part > 0.78;
-    grain(out, x, y, z + (back ? -deep / 2 : deep / 2), tint, back ? 0.35 : 0.85);
-  }
+  const phone = sampleShape((g) => {
+    g.lineWidth = 34; g.beginPath(); g.roundRect(160, 60, 192, 392, 44); g.stroke();
+    for (let i = 0; i < 9; i++) { const hh = 30 + Math.abs(Math.sin(i * 1.7)) * 110; g.fillRect(186 + i * 16, 256 - hh / 2, 8, hh); }
+  }, N);
+  const rupee = sampleShape((g, s) => { g.font = "600 420px Geist, Inter, 'Noto Sans', sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("₹", s / 2, s / 2); }, N);
+  return [bubble, orb, phone, rupee].map((a) => new THREE.BufferAttribute(a, 3));
 }
-
-// AIMVA's orb: a ball of light with waves flowing across it, brighter at the rim, the middle wave in gold.
-function orb(out, n) {
-  while (out.length < n) {
-    const v = Math.random() * 2 - 1, th = Math.random() * 6.2832, q = Math.sqrt(1 - v * v), x = q * Math.cos(th), z = q * Math.sin(th);
-    const front = z * Math.cos(YAW) - x * Math.sin(YAW), side = x * Math.cos(YAW) + z * Math.sin(YAW); // as seen from the page
-    const wave = v * 8.5 + 1.5 * Math.sin(side * 2.6 + v * 1.4) + 0.5 * Math.sin(side * 5 - v * 2);
-    const ribbon = (0.5 + 0.5 * Math.cos(wave)) ** 4, rim = (1 - Math.abs(front)) ** 3;
-    if (Math.random() > (front > 0 ? 0.04 + ribbon * 0.75 : 0.05) + rim * 0.7) continue;
-    const warm = front > 0 && Math.abs(wave) < 3.14 && Math.random() < ribbon * (1 - rim) * 1.2; // the middle ribbon glows gold
-    grain(out, x * 0.76, v * 0.76, z * 0.76, warm ? WARM : COOL, front > 0 ? 0.8 : 0.3);
-  }
-}
-const HOLD = 2.6, CHANGE = 1.7; // seconds
 
 const DOTS_VS = `
-uniform vec2 view; uniform float dotSize, change; uniform sampler2D stir;
-attribute vec2 from, to; attribute vec4 fromCol, toCol; attribute float seed; varying vec4 vCol;
+uniform float t, change, px, calm; uniform vec2 view, spin; uniform sampler2D stir;
+attribute vec3 from, to; attribute float seed; varying float vSeed; varying float vNear;
+vec3 turn(vec3 p,float a){ return vec3(p.x*cos(a)+p.z*sin(a),p.y,p.z*cos(a)-p.x*sin(a)); }
 void main(){
-  // The change sweeps across from the left; on the way each dot strays a little to its own side.
-  float late=clamp(from.x/view.x+.5,0.,1.)*.3+seed*.15, e=smoothstep(late,late+.55,change), fly=sin(e*3.14159);
-  vec2 p=mix(from,to,e)+vec2(fract(seed*57.)-.5,fract(seed*91.)-.5)*fly*46.;
+  vec3 p=mix(turn(from,spin.x),turn(to,spin.y),smoothstep(0.,1.,change));
+  p.xy+=vec2(sin(t*.8+seed*20.),cos(t*.6+seed*13.))*.006*calm;
+  vSeed=seed;
+  vec4 mv=modelViewMatrix*vec4(p*2.2,1.);
+  gl_Position=projectionMatrix*mv;
+  vNear=smoothstep(8.6,5.6,-mv.z); // haze: dots at the back are dimmer and smaller, so round shapes look round
   // Under the mouse a dot goes the way the mouse went, some further than others.
-  p+=texture2D(stir,p/view+.5).xy*(.35+.8*seed);
-  gl_Position=vec4(p/view*2.,0.,1.);
-  vCol=mix(fromCol,toCol,e);
-  // Mostly fine grains; a few larger ones sparkle.
-  gl_PointSize=dotSize*(.8+.5*seed+step(.985,seed)*1.3);
+  vec2 ndc=gl_Position.xy/gl_Position.w;
+  gl_Position.xy+=texture2D(stir,ndc*.5+.5).xy*(.6+.6*seed)*2./view*gl_Position.w;
+  gl_PointSize=px*(1.4+seed*1.8)*(.75+vNear*.6)/-mv.z*6.6;
 }`;
-const DOTS_FS = "precision mediump float; varying vec4 vCol; void main(){ float d=length(gl_PointCoord-.5); gl_FragColor=vec4(vCol.rgb,vCol.a*smoothstep(.5,.1,d)); }";
+const DOTS_FS = `
+precision mediump float; uniform float gold; varying float vSeed; varying float vNear;
+void main(){ float d=length(gl_PointCoord-.5); if(d>.5)discard;
+  vec3 cyan=vec3(.37,.89,.94), teal=vec3(.06,.71,.68), mari=vec3(.96,.63,.11);
+  vec3 c=mix(cyan,teal,vSeed); c=mix(c,mari,gold*(.4+vSeed*.6)); if(vSeed>.93)c=mari;
+  float core=exp(-d*d*34.), halo=(1.-d*2.)*.42; // a bright grain with its own soft glow
+  gl_FragColor=vec4(mix(c,vec3(1.),core*.35*vNear),(core+halo)*(.45+.75*vNear)); }`;
 
 const CELLS = 64; // a coarse map of how far the mouse has pushed each part of the shape, and which way
 
-function ParticleShapes({ onShape }) {
+function StoryParticles({ onStory }) {
   const ref = useRef(null);
   const ok = useGL(ref, (renderer) => {
     const el = renderer.domElement, half = new Uint16Array(CELLS * CELLS * 4), push = new Float32Array(CELLS * CELLS * 2), still = prefersReduced();
     const map = new THREE.DataTexture(half, CELLS, CELLS, THREE.RGBAFormat, THREE.HalfFloatType);
     map.magFilter = map.minFilter = THREE.LinearFilter; map.needsUpdate = true;
-    const u = { view: { value: new THREE.Vector2(1, 1) }, dotSize: { value: 2 }, change: { value: 0 }, stir: { value: map } };
-    const mat = new THREE.ShaderMaterial({ uniforms: u, vertexShader: DOTS_VS, fragmentShader: DOTS_FS, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending });
-    const geo = new THREE.BufferGeometry(), scene = new THREE.Scene(), cam = new THREE.Camera();
+    const N = window.innerWidth < 768 ? 13000 : 26000, shapes = storyShapes(N);
+    const u = { t: { value: 0 }, change: { value: 0 }, px: { value: renderer.getPixelRatio() }, calm: { value: still ? 0 : 1 }, gold: { value: 0 },
+      view: { value: new THREE.Vector2(1, 1) }, spin: { value: new THREE.Vector2(0, 0) }, stir: { value: map } };
+    const mat = new THREE.ShaderMaterial({ uniforms: u, vertexShader: DOTS_VS, fragmentShader: DOTS_FS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    const geo = new THREE.BufferGeometry(), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+    cam.position.z = 7;
+    geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(N * 3), 3));
+    geo.setAttribute("seed", new THREE.BufferAttribute(new Float32Array(N).map(() => Math.random()), 1));
     const points = new THREE.Points(geo, mat); points.frustumCulled = false; scene.add(points);
-    let gone = false, ready = false, dirty = true, mouse = null, last = null, awake = false, size = 1, shapes = [], now = -1, said = 0, clock = 0, before = 0;
-    const show = (i) => { now = i; const next = (i + 1) % SHAPES.length; [["from", i], ["to", next]].forEach(([k, j]) => { geo.setAttribute(k, shapes[j].at); geo.setAttribute(`${k}Col`, shapes[j].colour); }); };
-
-    const N = window.innerWidth < 768 ? 22000 : 60000;
-    const grains = [];
-    // One shape at a time with a pause between, so making them never holds up the page.
-    const make = async () => {
-      for (const [, parts] of SHAPES) {
-        await new Promise((go) => setTimeout(go, 30));
-        if (gone) return;
-        const out = [];
-        if (parts) parts().forEach((p) => cutOut(out, Math.round(N * p.share), p)); else orb(out, N);
-        while (out.length < N) out.push(out[(Math.random() * out.length) | 0]);
-        out.length = N;
-        out.forEach((o) => { o.push(o[0] + Math.random() * 0.5); });
-        grains.push(out.sort((a, b) => a[6] - b[6])); // left goes to left, so the change flows and does not explode
-      }
-    };
-    const build = () => {
-      geo.dispose();
-      shapes = grains.map((f) => {
-        const xy = new Float32Array(N * 2), colour = new Float32Array(N * 4);
-        f.forEach((o, i) => { xy[i * 2] = (o[0] * size) / 2; xy[i * 2 + 1] = (o[1] * size) / 2; colour.set(o.slice(2, 6), i * 4); });
-        return { at: new THREE.BufferAttribute(xy, 2), colour: new THREE.BufferAttribute(colour, 4) };
-      });
-      geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(N * 3), 3));
-      geo.setAttribute("seed", new THREE.BufferAttribute(new Float32Array(N).map(() => Math.random()), 1));
-      const px = renderer.getPixelRatio();
-      u.dotSize.value = 1.9 * Math.max(px, 1.15) * Math.max(0.75, Math.min(1.1, size / 440)); u.view.value.set(el.width / px, el.height / px);
-      show(Math.max(0, now));
-    };
-    (document.fonts?.ready || Promise.resolve()).then(make).then(() => { if (!gone) { ready = true; build(); renderer.render(scene, cam); } });
+    let mouse = null, last = null, awake = false, size = 1, now = -1, said = 0, clock = 0, before = 0;
 
     const move = (e) => { mouse = e.pointerType === "mouse" ? [e.clientX, e.clientY] : null; };
     const leave = () => { mouse = null; };
@@ -302,17 +257,17 @@ function ParticleShapes({ onShape }) {
       let at = null;
       if (mouse) { // measured each frame, so scrolling under a still mouse counts too
         const r = el.getBoundingClientRect(), x = mouse[0] - r.left, y = r.bottom - mouse[1];
-        if (Math.abs(x - w / 2) < size / 2 + 30 && Math.abs(y - h / 2) < size / 2 + 30) at = [x, y];
+        if (Math.abs(x - w / 2) < size * 0.42 && Math.abs(y - h / 2) < size * 0.42) at = [x, y];
       }
       if (!at && !awake) { last = null; return false; }
       const dx = at && last ? at[0] - last[0] : 0, dy = at && last ? at[1] - last[1] : 0, H = THREE.DataUtils.toHalfFloat;
       last = at; awake = false;
       for (let j = 0, c = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++, c++) {
-        const f = c * 2, near = at ? Math.exp(-(((i + 0.5) * w / CELLS - at[0]) ** 2 + ((j + 0.5) * h / CELLS - at[1]) ** 2) / 2200) : 0;
+        const f = c * 2, near = at ? Math.exp(-(((i + 0.5) * w / CELLS - at[0]) ** 2 + ((j + 0.5) * h / CELLS - at[1]) ** 2) / 4200) : 0;
         // It stays pushed while the mouse is on the shape and springs home once the mouse is out.
         let x = push[f] * (at ? 0.985 : 0.9) + dx * near * 0.95, y = push[f + 1] * (at ? 0.985 : 0.9) + dy * near * 0.95;
         const far = Math.hypot(x, y);
-        if (far > 90) { x *= 90 / far; y *= 90 / far; }
+        if (far > 130) { x *= 130 / far; y *= 130 / far; }
         if (far < 0.15) x = y = 0; else awake = true;
         push[f] = x; push[f + 1] = y; half[c * 4] = H(x); half[c * 4 + 1] = H(y);
       }
@@ -320,27 +275,35 @@ function ParticleShapes({ onShape }) {
       return true;
     };
     return {
-      resize: (w, h) => { size = Math.min(h * 0.74, el.parentElement.clientWidth * 0.84); if (ready) build(); dirty = true; },
+      resize: (w, h) => {
+        size = Math.min(h * 1.1, (h * 0.59 - (small() ? 78 : 112)) / 0.39, el.parentElement.clientWidth * 1.28); // the tallest shape ends above the caption
+        cam.aspect = w / h; cam.updateProjectionMatrix(); u.view.value.set(w, h);
+        points.scale.setScalar((size / h) * 1.158); // at 1.158 the drawing is exactly as tall as the canvas
+      },
       frame: (t) => {
-        if (!ready) return;
         // A shape under the mouse waits: it goes back to itself first, stays a moment, and only then changes.
         const cycle = HOLD + CHANGE, smeared = smear(u.view.value.x, u.view.value.y), into = clock % cycle;
         if (smeared && into < HOLD) clock -= Math.max(0, into - (HOLD - 1.4)); else if (!still) clock += t - before;
         before = t;
-        const i = Math.floor(clock / cycle) % SHAPES.length, change = Math.max(0, (clock % cycle) - HOLD) / CHANGE;
-        if (i !== now) { show(i); dirty = true; }
-        const say = change > 0.5 ? (i + 1) % SHAPES.length : i;
-        if (say !== said) { said = say; onShape(say); }
-        u.change.value = change;
-        if (smeared || change > 0 || dirty) { renderer.render(scene, cam); dirty = false; }
+        const i = Math.floor(clock / cycle) % 4, next = (i + 1) % 4, change = Math.max(0, (clock % cycle) - HOLD) / CHANGE;
+        if (i !== now) { now = i; geo.setAttribute("from", shapes[i]); geo.setAttribute("to", shapes[next]); }
+        const say = change > 0.5 ? next : i;
+        if (say !== said) { said = say; onStory(say); }
+        u.t.value = t; u.change.value = change;
+        u.gold.value = i === 3 ? 1 - change : i === 2 ? change : 0;
+        if (!still) {
+          u.spin.value.set(i === 1 ? t * 0.3 : 0, next === 1 ? t * 0.3 : 0); // only the orb turns
+          points.rotation.set(Math.sin(t * 0.21) * 0.08, Math.sin(t * 0.3) * 0.25, 0);
+        }
+        renderer.render(scene, cam);
       },
       dispose: () => {
-        gone = true; [geo, mat, map].forEach((x) => x.dispose());
+        [geo, mat, map].forEach((x) => x.dispose());
         window.removeEventListener("pointermove", move);
         document.documentElement.removeEventListener("pointerleave", leave);
       },
     };
-  });
+  }, { maxDpr: 1.5 });
   return ok ? <canvas ref={ref} aria-hidden className="pointer-events-none absolute left-0 top-[-9%] h-full w-full md:-left-[14%] md:w-[128%]" /> : null;
 }
 
@@ -351,7 +314,7 @@ const STEPS = [
 ];
 
 export function Steps() {
-  const [shape, setShape] = useState(0);
+  const [story, setStory] = useState(0);
   return (
     <section id="steps" className="mk-fit">
       <div className="mx-auto mk-fit-in grid max-w-6xl items-center gap-6 px-4 sm:px-6 md:grid-cols-2 md:gap-10">
@@ -370,10 +333,13 @@ export function Steps() {
           </ol>
         </div>
         <div className="relative order-first h-[360px] md:order-none md:h-[min(74svh,680px)]">
-          <ParticleShapes onShape={setShape} />
+          <div aria-hidden className="absolute -inset-x-[25%] inset-y-0 bg-[radial-gradient(closest-side,rgba(15,181,174,.16),transparent)]" />
+          <StoryParticles onStory={setStory} />
           <div aria-hidden className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1">
-            <MascotSpot mood="happy" size={small() ? 84 : 120} />
-            <p key={shape} className="fx-in -ml-2 w-[15rem] text-body-lg font-medium text-white/85 sm:text-title">{SHAPES[shape][0]}</p>
+            <MascotSpot mood={STORIES[story][1]} size={small() ? 84 : 120} />
+            <p key={story} className="fx-in ml-7 w-[13rem] text-body-lg font-medium text-white/85 sm:text-title">
+              <span className="mb-1 block text-xs text-brand">{STORIES[story][2]}</span>{STORIES[story][0]}
+            </p>
           </div>
         </div>
       </div>
