@@ -8,6 +8,7 @@ the old one, and goes live only when they press "Use this one" (the page's norma
   start   remembers what AIMVA knew, so a scan that is given up can be undone
   finish  keeps the owner's picks and says what changed
   page    makes the waiting version of one page
+Ads, pictures, videos and the call assistant are in whats_new_uses.py.
 """
 import html as H
 import re
@@ -90,9 +91,11 @@ def finish(body: ConfirmIn, request: Request, user: User = Depends(current_user)
         ws.company = said["business"]
     db.commit()
     brand_source.confirm(db, ws, said)
+    from .whats_new_uses import uses
     pages = list(db.scalars(select(Site).where(Site.user_id == ws.id, Site.html != "").order_by(Site.id.desc()).limit(20)))
     ads = db.scalar(select(func.count(Campaign.id)).where(Campaign.user_id == ws.id, Campaign.status == "active")) or 0
     return {"changes": [{"key": k, **c} for k, c in changes.items()], "ads_running": ads,
+            **uses(db, ws, changes),
             "pages": [{"id": s.id, "name": s.name, "live": bool(s.published)} for s in pages]}
 
 
@@ -106,8 +109,17 @@ def _digits(v: str) -> str:
     return re.sub(r"\D", "", v or "")[-10:]
 
 
-def swap(page: str, key: str, olds: list, new: str) -> tuple:
-    """Put a changed detail into the page where the old one stands word for word. Returns (page, whether it stood there)."""
+def standing(old: str, html: bool = True, new: str = "") -> re.Pattern:
+    """Finds a detail as whole words: "Rs 500" is not in "Rs 5000". Outside a page's code, capitals don't matter.
+    Where the new detail already stands it is found as "new", so "Rose" to "Rose Homes" never becomes "Rose Homes Homes"."""
+    form = lambda v: r"\s+".join(re.escape(w) for w in v.split())  # noqa: E731
+    words = f"(?:(?P<new>{form(new)})|{form(old)})" if new else form(old)
+    return re.compile(r"(?<!\w)(?<!\d[.,])" + words + r"(?!\w)(?![.,]\d)", 0 if html else re.I)
+
+
+def swap(page: str, key: str, olds: list, new: str, html: bool = True) -> tuple:
+    """Put a changed detail into the page where the old one stands word for word. Returns (page, whether it stood there).
+    html=False for plain words (an ad, a picture, a call script)."""
     done = False
     for old in olds:
         if key == "phone":
@@ -117,9 +129,12 @@ def swap(page: str, key: str, olds: list, new: str) -> tuple:
                 page, n = pat.subn(lambda m: m.group(1) + "".join(x + (m.group(i + 2) if i < 9 else "") for i, x in enumerate(b)), page)
                 done = done or n > 0
         elif isinstance(old, str) and len(old) >= 3:
-            for form in {old, H.escape(old), H.escape(old, quote=False)}:
-                if form in page:
-                    page, done = page.replace(form, H.escape(new, quote=False)), True
+            to = H.escape(new, quote=False) if html else new
+            for form in {old, H.escape(old), H.escape(old, quote=False)} if html else {old}:
+                find = standing(form, html, to)
+                if any(not m["new"] for m in find.finditer(page)):
+                    done = True
+                    page = find.sub(lambda m: m.group() if m["new"] else to.upper() if m.group().isupper() and not form.isupper() else to, page)
     return page, done
 
 

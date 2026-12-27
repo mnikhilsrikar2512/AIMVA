@@ -1,6 +1,7 @@
 // "I have something new": a website, social page or brochure the owner got after sign-up (owner, 2026-12-26). The same
 // list and scan as sign-up, then which details are right, then which pages use them. Backend: app/whats_new.py.
-// Nothing live changes until they press "Use the new one", and they can go back.
+// Nothing live changes until they press "Use the new one", and they can go back. Ads, pictures, videos and the call
+// assistant (owner, 2026-12-27): app/whats_new_uses.py.
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Check, Sparkles } from "lucide-react";
@@ -122,6 +123,7 @@ function Choice({ name, on, onPick, tag, text }) {
 
 function Uses({ done, newSite }) {
   const { changes, pages, ads_running: ads } = done;
+  const made = MADE.filter(([kind]) => done[kind]?.length);
   return (
     <div className="space-y-8">
       <div>
@@ -134,6 +136,13 @@ function Uses({ done, newSite }) {
           <ul className="space-y-3">{pages.map((p) => <PageRow key={p.id} page={p} />)}</ul>
         </section>
       )}
+      {made.map(([kind, title]) => (
+        <section key={kind}>
+          <h3 className="mb-3 text-base font-semibold text-strong">{title}</h3>
+          <ul className="space-y-3">{done[kind].map((x) => <MadeRow key={x.id} kind={kind} item={x} />)}</ul>
+        </section>
+      ))}
+      {changes.length > 0 && <p className="text-sm text-muted">Ads, pictures and videos that don't show an old detail aren't listed. They stay as they are.</p>}
       {newSite && (
         <section>
           <h3 className="mb-3 text-base font-semibold text-strong">Your new website</h3>
@@ -145,6 +154,67 @@ function Uses({ done, newSite }) {
         <Link to="/app" className="btn-ghost">Go to Home</Link>
       </div>
     </div>
+  );
+}
+
+const MADE = [["calls", "Your call assistant"], ["ads", "Your ads"], ["pictures", "Your pictures"], ["videos", "Your videos"]];
+const OPEN = { calls: () => "/app/calls", ads: () => "/app/campaigns", pictures: (id) => `/app/pictures?asset=${id}`, videos: (id) => `/app/videos?asset=${id}` };
+
+/** An ad, picture, video or the call assistant: see old and new, then choose. A picture or video is a copy beside the
+ *  old one and a launched ad gets a draft beside it, so those have nothing to go back from. */
+function MadeRow({ kind, item }) {
+  const [seen, setSeen] = useState(null);
+  const [used, setUsed] = useState(null);  // {back} or {draft}
+  const [busy, run] = useAction();
+  const copy = kind === "pictures" || kind === "videos";
+  const look = () => run(async () => setSeen(await post(`/api/new/${kind}/${item.id}`)));
+  const use = () => run(async () => setUsed(await post(`/api/new/${kind}/${item.id}/use`)));
+  const back = () => run(async () => { await post(`/api/versions/${used.back}/restore`); setUsed(null); });
+  const open = <Link className="font-medium text-brand hover:underline" to={OPEN[kind](seen?.id || item.id)}>Open it</Link>;
+  const byHand = item.by_hand || seen?.same;
+  return (
+    <li className="rounded-2xl bg-surface p-4 ring-1 ring-line">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="flex min-w-0 items-center gap-3 font-medium text-strong">
+          {item.by_hand && (kind === "videos" ? <video src={item.url} muted playsInline preload="metadata" className="size-12 rounded-lg object-cover" /> : <img src={item.url} alt="" className="size-12 rounded-lg object-cover" />)}
+          <span className="truncate">{item.name}</span>{item.live && <Chip tone="success">{kind === "ads" ? "Running" : "On"}</Chip>}
+        </p>
+        {byHand ? <span className="text-sm">{open}</span>
+          : !seen ? <Button size="sm" busy={busy} onClick={look}>Show me the new version</Button>
+            : copy ? <span className="flex items-center gap-3 text-sm text-success"><Check className="size-4" aria-hidden /> Saved beside the old one {open}</span>
+              : !used ? <Button size="sm" busy={busy} onClick={use}>{item.launched ? "Make it a new draft" : "Use the new one"}</Button>
+                : used.draft ? <span className="flex items-center gap-3 text-sm text-success"><Check className="size-4" aria-hidden /> Draft ready {open}</span>
+                  : <span className="flex items-center gap-3 text-sm text-success"><Check className="size-4" aria-hidden /> Using the new one <Button size="sm" variant="ghost" busy={busy} onClick={back}>Go back to the old one</Button></span>}
+      </div>
+      {item.by_hand && <p className="mt-2 text-sm text-warm">This may still show an old detail. Its words are part of the {kind === "videos" ? "video" : "picture"}, so check it yourself.</p>}
+      {item.launched && !byHand && <p className="mt-2 text-sm text-muted">{used?.draft ? "Launch the draft when you're ready, then pause the old ad." : "This ad was already launched, so it stays as it is. The new one is a draft, and nothing is spent until you launch it."}</p>}
+      {seen?.left?.length > 0 && <p className="mt-2 text-sm text-warm">It still says {seen.left.map((x) => `“${x}”`).join(", ")}, which isn't in your services now. {!byHand && !copy && open}</p>}
+      {seen?.painted && <p className="mt-2 text-sm text-warm">Its picture may still show an old detail, so check it yourself.</p>}
+      {seen?.media && (
+        <div className="mt-4 grid grid-cols-2 gap-4">
+          {[["old", "Old"], ["new", "New"]].map(([k, n]) => (
+            <figure key={k}>
+              <figcaption className="mb-1.5 text-xs text-muted">{n}</figcaption>
+              {seen.media.kind === "video" ? <video src={seen.media[k]} controls playsInline preload="metadata" className="w-full rounded-xl ring-1 ring-line" />
+                : <img src={seen.media[k]} alt={`${n} version of ${item.name}`} className="w-full rounded-xl ring-1 ring-line" />}
+            </figure>
+          ))}
+        </div>
+      )}
+      {seen?.lines?.length > 0 && (
+        <dl className="mt-4 divide-y divide-line text-sm">
+          {seen.lines.map((x) => (
+            <div key={x.what} className="py-3">
+              <dt className="mb-1 text-xs text-muted">{x.what}</dt>
+              <dd className="grid gap-1 sm:grid-cols-2 sm:gap-4">
+                <span className="break-words text-muted"><span className="sr-only">Old: </span><s>{x.old || "Nothing"}</s></span>
+                <span className="break-words font-medium text-strong"><span className="sr-only">New: </span>{x.new}</span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </li>
   );
 }
 
