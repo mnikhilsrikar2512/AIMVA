@@ -78,8 +78,6 @@ def pages():
 
 def pictures(shots: Path):
     from PIL import Image
-    for name, photo in (("who-salon", "beauty-hero"), ("who-tutor", "education-g1")):  # "Who it's for"
-        Image.open(ROOT / "backend/app/stock" / f"{photo}.webp").convert("RGB").save(OUT / f"{name}.webp", quality=74, method=6)
     for key in SITES:
         wide, phone = (Image.open(shots / f"{key}-{x}.png").convert("RGB") for x in ("wide", "phone"))
         for name, im, size, crop in (("wide", wide, 960, None), ("full", phone, 480, None), ("d", wide, 960, 10 / 16), ("m", phone, 560, 1212 / 560)):

@@ -31,7 +31,7 @@ const LINKS = [
   { to: "/tour", label: "Product tour" },
   { to: "/use-cases", label: "Use cases" },
   { to: "/pricing", label: "Pricing" },
-  { to: "/#features", label: "Features" },
+  { to: "/#how", label: "How it works" },
   { to: "/#faq", label: "FAQ" },
 ];
 
@@ -71,7 +71,7 @@ function TopBar({ from, dark = false }) {
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-4 sm:h-16 sm:gap-4 sm:px-6">
         <Logo dark={dark} />
         <nav className="hidden items-center gap-1 text-sm font-medium md:flex" aria-label="Main">
-          {/* Section links (/#features, /#faq) are plain links: as NavLinks they counted as "this page" on the home page
+          {/* Section links (/#how, /#faq) are plain links: as NavLinks they counted as "this page" on the home page
               and both kept their underline all the time. */}
           {LINKS.map((l) => l.to.includes("#") ? (
             <Link key={l.to} to={l.to} className="mk-nav rounded-full px-3 py-1.5 text-muted transition hover:text-strong">{l.label}</Link>
@@ -115,7 +115,7 @@ function Footer({ from, dark = false }) {
           <Logo dark={dark} />
           <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted">Pages, ads, calls and WhatsApp replies, and every lead in one list. Free during early access.</p>
         </div>
-        {col("Product", [["/tour", "Product tour"], ["/pricing", "Pricing"], ["/#features", "Features"], ["/#faq", "Questions"]])}
+        {col("Product", [["/tour", "Product tour"], ["/pricing", "Pricing"], ["/#how", "How it works"], ["/#faq", "Questions"]])}
         {col("Use cases", USE_CASES.map((u) => [`/use-cases/${u.slug}`, u.short]))}
         {col("Account", user ? [["/app", "Open app"]] : [["/login", "Log in"], [signupHref(from), "Start free"]])}
       </div>

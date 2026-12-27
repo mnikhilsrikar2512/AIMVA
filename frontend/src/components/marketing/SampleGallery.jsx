@@ -3,7 +3,7 @@
 // the centre (one transform per card per frame, written directly, no React re-render).
 // Real published sites from /api/public/showcase are shown when there are any; the built-in samples otherwise.
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, ArrowUpRight } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { SAMPLES, sampleImg, sampleUrl } from "./samples";
 import { DeviceGroup, siteKind, siteMeta, useShowcase } from "./showcase";
 import { prefersReducedMotion, richMotion } from "./device";
@@ -74,20 +74,21 @@ export default function SampleGallery() {
           );
         })}
       </div>
-      <p className="px-4 text-center text-sm" aria-live="polite">
-        <span className="font-semibold text-strong">{items[Math.min(active, items.length - 1)].kind}</span>
-        <span className="text-muted"> · {items[Math.min(active, items.length - 1)].meta}</span>
-      </p>
-      <div className="mt-1 flex items-center justify-center gap-2">
-        <button type="button" className="btn-subtle size-10 rounded-full p-0" onClick={() => go(active - 1)} disabled={active === 0} aria-label="Previous sample"><ArrowLeft className="size-4" /></button>
-        <div className="flex gap-1.5" aria-hidden>
-          {items.map((s, n) => <span key={s.key} className={cx("h-1.5 rounded-full transition-all duration-300", n === active ? "w-6 bg-brand-on-dark" : "w-1.5 bg-line-strong")} />)}
-        </div>
-        <button type="button" className="btn-subtle size-10 rounded-full p-0" onClick={() => go(active + 1)} disabled={active === items.length - 1} aria-label="Next sample"><ArrowRight className="size-4" /></button>
-        <a href={items[Math.min(active, items.length - 1)].href} target="_blank" rel="noopener" className="mk-go ml-2 inline-flex h-10 items-center gap-1 rounded-full px-3 text-sm font-semibold text-brand hover:bg-accent-soft/60">
+      {/* Named by kind of business, so owners find their own. */}
+      <div className="flex flex-wrap items-center justify-center gap-1.5 px-4" role="group" aria-label="Kinds of business">
+        {items.map((it, n) => (
+          <button key={it.key} type="button" aria-pressed={n === active} onClick={() => go(n)}
+            className={cx("min-h-10 rounded-full px-3.5 text-sm font-semibold transition-colors", n === active ? "bg-strong text-[#03060b]" : "text-muted ring-1 ring-line hover:text-strong")}>
+            {it.kind}
+          </button>
+        ))}
+      </div>
+      <p className="mt-2 px-4 text-center text-sm text-muted" aria-live="polite">
+        {items[Math.min(active, items.length - 1)].meta}
+        <a href={items[Math.min(active, items.length - 1)].href} target="_blank" rel="noopener" className="mk-go ml-1 inline-flex min-h-10 items-center gap-1 px-2 font-semibold text-brand hover:underline">
           Open it <ArrowUpRight className="size-4" />
         </a>
-      </div>
+      </p>
     </div>
   );
 }

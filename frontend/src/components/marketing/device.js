@@ -15,14 +15,3 @@ export function richMotion() {
   if (navigator.hardwareConcurrency && navigator.hardwareConcurrency < 4) return false;
   return true;
 }
-
-/** WebGL scenes need everything above plus a working GPU context. */
-export function canWebGL() {
-  if (!richMotion()) return false;
-  try {
-    const c = document.createElement("canvas");
-    return !!(c.getContext("webgl2") || c.getContext("webgl"));
-  } catch {
-    return false;
-  }
-}
