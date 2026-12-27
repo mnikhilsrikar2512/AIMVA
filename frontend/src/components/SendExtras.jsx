@@ -12,13 +12,29 @@ const NONE = { files: [], links: [], made: [] };
 /** Adds words on their own lines, below what is already typed. */
 export const addLine = (text, more) => (text.trim() ? `${text.trimEnd()}\n${more}` : more);
 
-/** A sent message with its web addresses clickable. A shared file (backend: routers/share.py) shows as its name. */
+// What a customer sent, kept privately for the owner (backend: app/wa_media.py).
+const KEPT = /\n?📎 ([^\n]+)\n(\/api\/files\/\d+\/received\/[0-9a-f]{32}\.\w{2,5})\s*$/;
+
+/** A chat message on one line, without file addresses. */
+export const plainLine = (body) => String(body || "").replace(KEPT, " 📎 $1").trim();
+
+function Received({ name, url }) {
+  if (/\.(jpg|png|webp|gif)$/.test(url)) return <a href={url} target="_blank" rel="noopener noreferrer" className="mt-1 block"><img src={url} alt={name} loading="lazy" className="max-h-56 rounded-md" /></a>;
+  if (/\.(ogg|mp3|m4a)$/.test(url)) return <audio controls preload="none" src={url} aria-label={name} className="mt-1 block h-10 w-60 max-w-full" />;
+  return <a href={url} target="_blank" rel="noopener noreferrer" className="block font-medium text-brand underline break-words">📎 {name}</a>;
+}
+
+/** A message with its web addresses clickable. A shared file (backend: routers/share.py) shows as its name, a received
+ *  photo as the photo, and a voice note as a player under its words. */
 export function MessageText({ children }) {
-  return String(children || "").split(/(📎 .+\nhttps?:\/\/\S+|https?:\/\/[^\s<>"]+)/).map((part, i) => {
+  const text = String(children || "");
+  const kept = text.match(KEPT);
+  const parts = text.replace(KEPT, "").split(/(📎 .+\nhttps?:\/\/\S+|https?:\/\/[^\s<>"]+)/).map((part, i) => {
     if (i % 2 === 0) return part;
     const [name, url] = part.startsWith("📎") ? part.split("\n") : [part, part];
     return <a key={i} href={url} target="_blank" rel="noopener noreferrer" className="font-medium text-brand underline break-words">{name}</a>;
   });
+  return <>{parts}{kept && <Received name={kept[1]} url={kept[2]} />}</>;
 }
 
 /** The file waiting to go with the message. */

@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
-from .. import call_hours, lead_quality, lead_reply, live, opt_out
+from .. import call_hours, lead_quality, lead_reply, live, opt_out, wa_media
 from ..db import SessionLocal, get_db
 from ..provider_errors import refused
 from ..models import Lead, LeadEvent, User, WaMessage, utcnow
@@ -376,7 +376,9 @@ def delete_lead(lead_id: int, user: User = Depends(current_user), db: Session = 
             select(Lead.phone).where(Lead.user_id == user.id, Lead.id != lead.id, Lead.phone != "")))
         db.execute(delete(Call).where(Call.user_id == user.id, Call.lead_id == lead.id))
         if contacts and not shared:
-            db.execute(delete(WaMessage).where(WaMessage.user_id == user.id, WaMessage.contact.in_(contacts)))
+            theirs = (WaMessage.user_id == user.id, WaMessage.contact.in_(contacts))
+            wa_media.forget(user.id, db.scalars(select(WaMessage.body).where(*theirs, WaMessage.body.contains("/received/"))).all())
+            db.execute(delete(WaMessage).where(*theirs))
             db.execute(delete(WaScheduled).where(WaScheduled.user_id == user.id, WaScheduled.contact.in_(contacts)))
             digits = "".join(ch for ch in lead.phone if ch.isdigit())
             if len(digits) >= 10:
@@ -473,12 +475,13 @@ def with_translations(db: Session, bg, user: User, request: Request, view: dict)
     from .. import owner_lang
     lang = owner_lang.reading_language(getattr(request.state, "person", None) or user)
     items = view.get("timeline") or []
-    texts = [view.get("message") or ""] + [i.get("body") or "" for i in items if i.get("kind") in ("whatsapp", "form", "ad", "created")]
+    texts = [view.get("message") or ""] + [wa_media.words(i.get("body")) for i in items if i.get("kind") in ("whatsapp", "form", "ad", "created")]
     tr = owner_lang.shown(db, bg, user.id, lang, texts)
     wait = owner_lang.pending(texts, tr, lang)
     for i in items:
-        if i.get("body") in tr and i.get("kind") in ("whatsapp", "form", "ad", "created"):
-            i["translation"] = tr[i["body"]]
+        said = wa_media.words(i.get("body"))
+        if said in tr and i.get("kind") in ("whatsapp", "form", "ad", "created"):
+            i["translation"] = tr[said]
     view["translating"] = bool(wait)
     view["message_translation"] = tr.get(view.get("message") or "")
     return view
