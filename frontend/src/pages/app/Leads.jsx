@@ -10,6 +10,7 @@ import { del, patch, post } from "../../lib/api";
 import { timeAgo, useAction, useApi } from "../../lib/hooks";
 import { SOURCE_TONE } from "./Dashboard";
 import LeadPanel, { LeadMark } from "../../components/LeadPanel";
+import { LeadCalls } from "../../components/LeadCalls";
 import { LEAD_TONE } from "../../lib/tone";
 import { DownloadMenu } from "../../components/DownloadMenu";
 import { useLeadEvents } from "../../lib/live";
@@ -203,6 +204,7 @@ export default function Leads() {
       <DaySummary />
       {!isClient && <SheetsNudge user={user} google={integrations.find((i) => i.provider === "google")} leadCount={leads.length} />}
       {!loading && !colour && !switchInList && autoReply && <div className="mb-6">{autoReply}</div>}
+      {!isClient && !colour && <LeadCalls onOpen={openLead} onChanged={reload} />}
       {/* After Attio: one edge-to-edge table, no card around it; the row opens the drawer, which has its own URL. */}
       <div className="-mx-4 sm:-mx-6 lg:-mx-8">
         <div className="flex flex-wrap items-center gap-2 border-y border-line px-4 py-2 sm:px-6 lg:px-8">
