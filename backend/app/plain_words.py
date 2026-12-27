@@ -39,7 +39,7 @@ CONTACT = {"Telugu": ("సంప్రదించండి", "మాకు స�
 # When the AI can't answer: what the owner's rough words point to, and correct plain words for it. First match wins.
 # (trade, words to look for, label, offer, two headlines, services to tick)
 RULES = [
-    ("clinic", r"\bdant|dent[ai]|teeth|tooth", "Dental Clinic", "Dental care for the whole family", ("Dental care near you", "Book your dental visit"), "Check-up, Cleaning, Fillings, Root canal, Braces"),
+    ("clinic", r"\bdant|dent[ai]|teeth|tooth|\bbraces\b|\broot canal|\bimplants?\b", "Dental Clinic", "Dental care for the whole family", ("Dental care near you", "Book your dental visit"), "Check-up, Cleaning, Fillings, Root canal, Braces"),
     ("repairs", r"\ba\.?c\b|air ?con|fridge|refrig|washing machine", "AC and Appliance Repair", "AC and appliance repair at your home", ("AC not cooling well?", "Repairs at your home"), "AC service, AC repair, AC installation, Fridge repair, Washing machine repair"),
     ("repairs", r"plumb|pipe|leak|bathroom|tap repair", "Plumbing Services", "Plumbing, leak repair and bathroom fitting", ("Pipe leaking at home?", "Plumbing work for your home"), "Leak repair, Pipe fitting, Bathroom fitting, Tap repair, Water tank work"),
     ("repairs", r"electric|wiring", "Electrical Services", "Electrical repairs and wiring for homes and shops", ("Need an electrician?", "Wiring and repairs at home"), "Wiring, Fan fitting, Light fitting, Switch repair, Inverter fitting"),

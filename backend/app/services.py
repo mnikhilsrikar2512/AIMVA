@@ -116,7 +116,7 @@ def _gemini_once(model: str, prompt: str, system: str, max_tokens: int, key: str
 
 # Someone selling to the owner, not buying. A customer rarely says "we offer" or sends a link to click. It only lowers
 # the colour and score: the lead stays, and is never called fake for it.
-SELLING = re.compile(r"\b(?:we (?:can |also |are )?|i (?:also |am )?)(?:offer|provide|speciali[sz]e|guarantee)(?:ing)?\b"
+SELLING = re.compile(r"\bwe (?:can |also |are )?(?:offer|provide|speciali[sz]e|guarantee)(?:ing)?\b"
                      r"|\b(?:click|apply|visit)\b[^.\n]{0,40}https?://", re.I)
 
 

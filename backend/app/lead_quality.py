@@ -168,6 +168,8 @@ def grades(db: Session, user_id: int, leads: list, now: Optional[datetime] = Non
             why = "person"
         elif call == "call_ready":
             why = call
+        elif selling:
+            why = "selling"
         elif l.source == "whatsapp":
             why = "messaged"
         elif l.id in first_in:
@@ -184,8 +186,6 @@ def grades(db: Session, user_id: int, leads: list, now: Optional[datetime] = Non
             why = "no_answer"
         elif asked:
             why = "asked"
-        elif selling:
-            why = "selling"
         elif call == "call_missed":
             why = call
         else:

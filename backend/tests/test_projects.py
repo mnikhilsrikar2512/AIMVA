@@ -382,3 +382,9 @@ def test_checklist_progress_merges_and_phone_reaches_the_page(auth_client, db, m
 def test_the_name_is_read_from_how_owners_write_it():
     assert idea_sense.find_name("Lotus Dental Care, a dental clinic in Kukatpally") == "Lotus Dental Care"
     assert idea_sense.find_name('<b class="quotes">gym</b> in Pune') != "quotes"
+
+
+def test_a_one_letter_name_still_gets_its_page(auth_client, db):
+    start = auth_client.post("/api/start", json={"idea": "gym", "link": "", "hold": True}).json()
+    assert auth_client.post("/api/start/name", json={"name": "A", "project_id": start["project_id"]}).status_code == 200
+    assert db.scalar(select(Site).where(Site.user_id == start["project_id"]))

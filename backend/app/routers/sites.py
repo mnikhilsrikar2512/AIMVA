@@ -121,7 +121,7 @@ class Distance(BaseModel):
 
 
 class Brief(BaseModel):
-    business: str = Field(min_length=2, max_length=120)
+    business: str = Field(min_length=1, max_length=120)
     headline: str = Field("", max_length=200)
     subheadline: str = Field("", max_length=300)
     industry: str = Field("", max_length=80)

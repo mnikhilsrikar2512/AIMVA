@@ -240,8 +240,8 @@ def test_deleting_a_lead_erases_their_messages_and_calls(auth_client, db):
 
 def test_messages_stay_when_another_lead_has_the_same_number(auth_client, db):
     first = _lead(auth_client)
-    _lead(auth_client, name="Pri second", phone="+91 98765 43210")
     me = _me(db)
+    db.add(Lead(user_id=me.id, name="Pri second", phone="+91 98765 43210"))  # an old pair, from before leads were joined by number
     db.add(WaMessage(user_id=me.id, contact="919876543210", direction="in", body="Price?"))
     db.commit()
     auth_client.delete(f"/api/leads/{first['id']}")

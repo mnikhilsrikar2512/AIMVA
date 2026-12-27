@@ -63,9 +63,16 @@ def create_lead(db: Session, user_id: int, bg: Optional[BackgroundTasks] = None,
     `consent` says what the person saw and agreed to (app/consent.py); every new lead gets a consent row.
     """
     email = (fields.get("email") or "").strip().lower()
-    phone = (fields.get("phone") or "").strip()
+    phone = one_phone((fields.get("phone") or "").strip())
+    if phone:
+        fields["phone"] = phone
     conds = [c for c in [Lead.email == email if email else None, Lead.phone == phone if phone else None] if c is not None]
     lead = db.scalar(select(Lead).where(Lead.user_id == user_id, or_(*conds))) if conds else None
+    if not lead and phone:  # "98480 22338" on the form, "+919848022338" on WhatsApp or the booking page: one person
+        same = lead_reply._contacts(phone)
+        found = next((i for i, p in db.execute(select(Lead.id, Lead.phone).where(Lead.user_id == user_id, Lead.phone != "").order_by(Lead.id))
+                      if lead_reply._contacts(p) & same), None)
+        lead = db.get(Lead, found) if found else None
     if lead:  # dedupe: enrich the existing record instead of inserting a copy
         for k in ("name", "email", "phone", "product_id", "campaign_id"):
             if not getattr(lead, k) and fields.get(k):

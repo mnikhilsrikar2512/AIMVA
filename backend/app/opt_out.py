@@ -36,7 +36,8 @@ STOP_WORDS = {
 }
 STOP_PHRASES = {  # multi-word opt-outs whose words are too common to be STOP_WORDS on their own
     "opt out", "do not message", "dont message", "don't message", "do not contact", "dont contact", "don't contact",
-    "no more messages", "remove me", "mat bhejo", "message mat bhejo", "msg mat bhejo", "message mat karo", "msg mat karo",
+    "no more messages", "remove me", "remove my number", "delete my number", "delete my contact", "take me off",
+    *(f"{no} want {w}messages" for no in ("dont", "don't", "do not") for w in ("", "any ", "any more ", "your ", "these ", "more ")), "mat bhejo", "message mat bhejo", "msg mat bhejo", "message mat karo", "msg mat karo",
     "मैसेज मत भेजो", "मैसेज मत भेजिए", "मत भेजो", "संदेश मत भेजो", "إلغاء الاشتراك", "الغاء الاشتراك",
 }
 START_WORDS = {"start", "unstop", "subscribe", "resume", "शुरू", "shuru"}
@@ -44,6 +45,7 @@ FILLER = {
     "please", "pls", "plz", "pl", "now", "it", "all", "me", "my", "number", "this", "here", "thanks", "thank", "you",
     "msg", "msgs", "message", "messages", "messaging", "texting", "texts", "sending", "calls", "calling", "whatsapp",
     "promotions", "promotion", "promo", "promos", "offers", "updates", "marketing", "ads",
+    "and", "any", "these", "i", "am", "i'm", "im", "your", "details", "contact", "data", "at", "once", "immediately",
     "kindly", "sir", "madam", "ji", "bhai", "to", "from", "list", "the", "again", "anymore", "more",
     # Hinglish / Hindi fillers around "band"
     "karo", "kar", "kardo", "karde", "karein", "karen", "kijiye", "karna", "do", "dijiye", "ye", "yeh", "mujhe",
@@ -72,12 +74,19 @@ def _norm(words: set) -> set:
 STOP_WORDS, STOP_PHRASES, START_WORDS, FILLER = map(_norm, (STOP_WORDS, STOP_PHRASES, START_WORDS, FILLER))
 
 
+# Said along with a stop ("not interested, stop messaging me"). On their own they are not one.
+ASIDES = _norm({"not interested", "no interest", "who gave you", "how did you get", "leave me alone", "you people"})
+
+
 def _only(words: list, triggers: set) -> bool:
-    return bool(words) and len(words) <= 8 and any(w in triggers for w in words) and all(w in triggers or w in FILLER for w in words)
+    return bool(words) and len(words) <= 16 and any(w in triggers for w in words) and all(w in triggers or w in FILLER for w in words)
 
 
 def wants_out(text: str) -> bool:
-    words = _words(text)
+    joined = f" {' '.join(_words(text))} "
+    for aside in ASIDES:
+        joined = joined.replace(f" {aside} ", " ")
+    words = joined.split()
     if _only(words, STOP_WORDS):
         return True
     joined = " ".join(words)
