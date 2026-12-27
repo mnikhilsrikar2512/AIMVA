@@ -16,6 +16,7 @@ import { useLeadEvents } from "../lib/live";
 import { useIsClient } from "../lib/auth";
 import { FollowUps } from "./Agents";
 import { CallNotes } from "./CallNotes";
+import { AttachedFile, MessageText, SendExtras, addLine } from "./SendExtras";
 import { useTranslations } from "../lib/translations";
 import { LEAD_TONE } from "../lib/tone";
 
@@ -134,7 +135,7 @@ function TimelineItem({ item }) {
           <p className={cx(
             "mt-1.5 whitespace-pre-wrap rounded-xl px-3 py-2 text-sm",
             item.kind === "whatsapp" ? (inbound ? "bg-surface-2 text-ink" : "bg-accent-soft text-brand") : "bg-ink/[0.03] text-muted"
-          )}>{item.body}{item.translation && <span className="mt-1 block border-t border-line/60 pt-1 text-xs text-muted">{item.translation}</span>}</p>
+          )}><MessageText>{item.body}</MessageText>{item.translation && <span className="mt-1 block border-t border-line/60 pt-1 text-xs text-muted">{item.translation}</span>}</p>
         )}
         {transcript.length > 0 && !item.meta?.notes && (
           <>
@@ -185,6 +186,7 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
   const [filter, setFilter] = useState("all");
   const [composer, setComposer] = useState(null); // "whatsapp" | "note" | null
   const [text, setText] = useState("");
+  const [file, setFile] = useState(null);
   const [busy, setBusy] = useState("");
   const [draft, setDraft] = useState(null);  // {text, language_name, intent, needs_template, template, note}
   const [intent, setIntent] = useState("auto");
@@ -226,7 +228,7 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
 
   useEffect(() => {
     setLead(null);
-    setComposer(null);
+    setComposer(null); setFile(null);
     setDraft(null);
     setFilter("all");
     load();
@@ -299,21 +301,22 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
   const ownAppFirst = composer === "whatsapp" && !!draft && (draft.needs_template || !draft.connected);
   const submitComposer = async (e) => {
     e.preventDefault();
-    if (!text.trim()) return;
+    if (!text.trim() && !file) return;
     if (ownAppFirst) return sendFromOwnApp();
     const ok = composer === "whatsapp"
-      ? await act("send", () => post(`/api/leads/${lead.id}/reply`, { text, intent }), `Sent.${nextHint}`)
+      ? await act("send", () => post(`/api/leads/${lead.id}/reply`, { text, intent, file_id: file?.id }), `Sent.${nextHint}`)
       : await act("note", () => post(`/api/leads/${lead.id}/notes`, { body: text }), "Note added");
-    if (ok) { setText(""); setComposer(null); setDraft(null); }
+    if (ok) { setText(""); setFile(null); setComposer(null); setDraft(null); }
   };
   // Opens the business's own WhatsApp with the draft filled in. Opened synchronously from the click so browsers
   // don't block it; AIMVA then records it on the lead (it can't see the message leave the phone).
   const sendFromOwnApp = async () => {
     const number = draft?.wa_number;
-    if (!number || !text.trim()) return;
-    window.open(`https://wa.me/${number}?text=${encodeURIComponent(text.trim())}`, "_blank", "noopener");
-    const ok = await act("own", () => post(`/api/leads/${lead.id}/reply`, { text, intent, own_app: true }), `Opened in your WhatsApp and noted here.${nextHint}`);
-    if (ok) { setText(""); setComposer(null); setDraft(null); }
+    const words = file ? addLine(text, file.text) : text;  // a wa.me link carries words only, so the file goes as its link
+    if (!number || !words.trim()) return;
+    window.open(`https://wa.me/${number}?text=${encodeURIComponent(words.trim())}`, "_blank", "noopener");
+    const ok = await act("own", () => post(`/api/leads/${lead.id}/reply`, { text: words, intent, own_app: true }), `Opened in your WhatsApp and noted here.${nextHint}`);
+    if (ok) { setText(""); setFile(null); setComposer(null); setDraft(null); }
   };
   const sendTemplate = async () => {
     const ok = await act("send", () => post(`/api/leads/${lead.id}/reply`, { template: true, intent }), `Approved template sent.${nextHint}`);
@@ -477,29 +480,30 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
                   <textarea className="input" rows={3} autoFocus value={text} onChange={(e) => setText(e.target.value)}
                     placeholder={composer === "whatsapp" ? `Message ${firstName} on WhatsApp…` : "Add a private note…"}
                     onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) submitComposer(e); }} />
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-2 text-xs text-muted">
+                  {composer === "whatsapp" && <AttachedFile file={file} onRemove={() => setFile(null)} />}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="flex items-center gap-2 whitespace-nowrap text-xs text-muted">
+                      {composer === "whatsapp" && <SendExtras onText={(x) => setText((v) => addLine(v, x))} onFile={setFile} />}
                       {composer === "whatsapp" && draft && <>
                         <span>In {draft.language_name}</span>
                         <button type="button" className="inline-flex items-center gap-1 text-brand hover:underline" onClick={() => fetchDraft(intent)} disabled={busy === "draft"}>
                           <RefreshCw className="size-3" /> Redraft
                         </button>
-                        <span aria-hidden>·</span>
                       </>}
-                      ⌘/Ctrl + Enter to send
+                      {composer !== "whatsapp" && "⌘/Ctrl + Enter to send"}
                     </span>
                     {ownAppFirst ? (
-                      <Button type="button" size="sm" busy={busy === "own"} disabled={!text.trim()} onClick={sendFromOwnApp}
+                      <Button type="button" size="sm" busy={busy === "own"} disabled={!text.trim() && !file} onClick={sendFromOwnApp}
                         title="Opens WhatsApp on this device with the message filled in. You press send.">
                         <MessageCircle className="size-3.5" /> Send from my WhatsApp
                       </Button>
                     ) : (
                       <span className="flex items-center gap-1">
                         {composer === "whatsapp" && draft?.wa_number && (
-                          <Button type="button" size="sm" variant="ghost" busy={busy === "own"} disabled={!text.trim()} onClick={sendFromOwnApp}
+                          <Button type="button" size="sm" variant="ghost" busy={busy === "own"} disabled={!text.trim() && !file} onClick={sendFromOwnApp}
                             title="Send from your own WhatsApp instead"><Phone className="size-3.5" /><span className="sr-only">Send from my WhatsApp</span></Button>
                         )}
-                        <Button type="submit" size="sm" busy={busy === "send" || busy === "note"} disabled={!text.trim()}>
+                        <Button type="submit" size="sm" busy={busy === "send" || busy === "note"} disabled={!text.trim() && !(file && composer === "whatsapp")}>
                           <Send className="size-3.5" /> {composer === "whatsapp" ? "Send" : "Save note"}
                         </Button>
                       </span>

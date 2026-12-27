@@ -512,6 +512,7 @@ def reply_draft(lead_id: int, body: DraftIn, user: User = Depends(current_user),
 class ReplyIn(BaseModel):
     text: str = Field("", max_length=4096)
     template: bool = False  # send the approved template (outside WhatsApp's 24-hour window)
+    file_id: Optional[int] = None  # a file from /api/share, sent with `text`
     own_app: bool = False  # the business sent `text` from their own WhatsApp (wa.me link): just record it
     intent: Literal["auto", "welcome", "reply", "follow_up", "visit", "pricing"] = "auto"
 
@@ -543,11 +544,13 @@ def reply(lead_id: int, body: ReplyIn, user: User = Depends(current_user), db: S
         send_whatsapp(db, user.id, lead.phone, "", lead.name, tpl["name"], tpl["lang"],
                       [lead_reply.first_name(lead)] if tpl["with_name"] else None)
     else:
-        if not body.text.strip():
+        from .share import own_file
+        file = own_file(db, user.id, body.file_id) if body.file_id else None
+        if not file and not body.text.strip():
             raise HTTPException(400, "Write a message first.")
         if state["needs_template"]:
             raise HTTPException(409, CLOSED_WINDOW)
-        send_whatsapp(db, user.id, lead.phone, body.text.strip(), lead.name)
+        send_whatsapp(db, user.id, lead.phone, body.text.strip(), lead.name, file=file)
     if lead.stage == "new":
         add_event(db, lead, "stage", "Stage: new → contacted", previous="new", stage="contacted")
         lead.stage = "contacted"

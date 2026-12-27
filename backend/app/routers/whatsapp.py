@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
+from ..brand import UPLOADS
 from ..config import settings
 from ..provider_errors import refused
 from ..db import SessionLocal, get_db
@@ -63,8 +64,9 @@ def messages(contact: str, request: Request, bg: BackgroundTasks, user: User = D
 
 class SendIn(BaseModel):
     to: str = Field(min_length=6, max_length=20)
-    body: str = Field(min_length=1, max_length=4096)
+    body: str = Field("", max_length=4096)
     name: str = ""
+    file_id: Optional[int] = None  # a file from /api/share
 
 
 def _param(p) -> str:
@@ -74,13 +76,20 @@ def _param(p) -> str:
 
 
 def send_whatsapp(db: Session, user_id: int, to: str, text: str, name: str = "", template: str = "",
-                  template_lang: str = "en", params: Optional[list] = None, sent_by: str = "") -> WaMessage:
+                  template_lang: str = "en", params: Optional[list] = None, sent_by: str = "", file=None) -> WaMessage:
     """Send (or, without a connected number, simulate) a WhatsApp text, or an approved template when `template` is set.
     `params` fill the template's body variables ({{1}}, {{2}}...). Raises HTTPException(502) if WhatsApp refuses it,
     and HTTPException(409) without sending anything if the person replied STOP (every send in AIMVA comes through here)."""
     opt_out.guard(db, user_id, to)
     to = wa_number(to)
     integ = get_integration(db, user_id, "whatsapp")
+    if file is not None:  # a file from routers/share.py: itself when WhatsApp takes that kind, else its link in the text
+        from . import share
+        kind = share.native(file)
+        if integ and kind and text and (kind == "audio" or len(text) > share.CAPTION):
+            send_whatsapp(db, user_id, to, text, name, sent_by=sent_by)  # no room under the file: the words go first
+            text = ""
+        words, text = text, f"{text}\n{share.note(file)}".strip()
     m = WaMessage(user_id=user_id, contact=to, contact_name=name, direction="out", sent_by=sent_by,
                   body=f"[template: {template}]" if template else text)
     if integ:
@@ -89,6 +98,9 @@ def send_whatsapp(db: Session, user_id: int, to: str, text: str, name: str = "",
         if params:
             tpl["components"] = [{"type": "body", "parameters": [{"type": "text", "text": _param(p)} for p in params]}]
         payload = {"type": "template", "template": tpl} if template else {"type": "text", "text": {"body": text}}
+        if file is not None and kind:
+            payload = {"type": kind, kind: {"id": _upload(integ, token, file), **({"caption": words} if words else {}),
+                                            **({"filename": file.filename} if kind == "document" else {})}}
         r = httpx.post(f"{GRAPH}/{integ.meta.get('phone_number_id')}/messages",
                        headers={"Authorization": f"Bearer {token}"}, timeout=30,
                        json={"messaging_product": "whatsapp", "to": to, **payload})
@@ -105,16 +117,30 @@ def send_whatsapp(db: Session, user_id: int, to: str, text: str, name: str = "",
     return m
 
 
+def _upload(integ: Integration, token: str, file) -> str:
+    """Give WhatsApp the file and get the id a message carries."""
+    with open(UPLOADS / file.path, "rb") as f:
+        r = httpx.post(f"{GRAPH}/{integ.meta.get('phone_number_id')}/media", headers={"Authorization": f"Bearer {token}"}, timeout=90,
+                       data={"messaging_product": "whatsapp", "type": file.content_type}, files={"file": (file.filename, f, file.content_type)})
+    if r.status_code >= 400 or not r.json().get("id"):
+        raise refused("WhatsApp", r, "the file")
+    return str(r.json()["id"])
+
+
 CLOSED_WINDOW = ("This customer hasn't messaged you in the last 24 hours, so WhatsApp only delivers an approved template. "
                  "Send your approved template from the lead, or call them.")
 
 
 @router.post("/api/whatsapp/send")
 def send(body: SendIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    from .share import own_file
+    file = own_file(db, user.id, body.file_id) if body.file_id else None
+    if not file and not body.body.strip():
+        raise HTTPException(422, "Write a message or add a file first.")
     # Free text outside the 24-hour window is refused by WhatsApp anyway; say why before trying.
     if get_integration(db, user.id, "whatsapp") and not window_open(db, user.id, body.to):
         raise HTTPException(409, CLOSED_WINDOW)
-    return msg_out(send_whatsapp(db, user.id, body.to, body.body, body.name))
+    return msg_out(send_whatsapp(db, user.id, body.to, body.body, body.name, file=file))
 
 
 # ---- Scheduled messages -------------------------------------------------------------------------------

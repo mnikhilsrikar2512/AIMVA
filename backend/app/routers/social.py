@@ -169,7 +169,12 @@ def public_media(token: str):
     return FileResponse(f, headers=headers)
 
 
-def _as_jpeg(f, fit: bool = False) -> bytes:
+def as_jpeg(f, longest: int = 0) -> bytes:
+    """A JPEG of any picture, no longer than `longest` pixels a side."""
+    return _as_jpeg(f, longest=longest)
+
+
+def _as_jpeg(f, fit: bool = False, longest: int = 0) -> bytes:
     import io
     from PIL import Image
     img = Image.open(f)
@@ -181,6 +186,8 @@ def _as_jpeg(f, fit: bool = False) -> bytes:
         img = flat
     if fit:
         img = _ig_shape(img.convert("RGB"))
+    if longest:
+        img.thumbnail((longest, longest))
     buf = io.BytesIO()
     img.convert("RGB").save(buf, "JPEG", quality=92)
     return buf.getvalue()
