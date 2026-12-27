@@ -517,7 +517,7 @@ h1,h2,h3,.big,.statement,.brand{{font-family:{p['display']},Georgia,serif;color:
 img{{max-width:100%;display:block}}a{{color:inherit}}
 .wrap{{width:min(1180px,100% - 40px);margin-inline:auto}}.narrow{{width:min(760px,100% - 40px)}}
 header.top{{position:relative;z-index:2}}.top .wrap{{display:flex;justify-content:space-between;align-items:center;padding:22px 0}}
-.brand{{font-size:1.35rem;font-weight:700}}.logo{{max-height:46px;width:auto}}
+.brand{{font-size:1.35rem;font-weight:700}}.top .brand{{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:break-word}}.top .btn{{white-space:nowrap;flex-shrink:0}}.logo{{max-height:46px;width:auto}}
 .btn{{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:52px;padding:14px 26px;border-radius:min(var(--r),14px);
 background:var(--ink);color:#fff;font-weight:600;text-decoration:none;border:2px solid var(--ink);cursor:pointer;font:inherit;font-weight:600}}
 .btn.ghost{{background:transparent;color:var(--ink)}}.btn.wide{{width:100%}}

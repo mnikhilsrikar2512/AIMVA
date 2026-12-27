@@ -295,3 +295,12 @@ def test_poll_backs_up_missed_webhooks_and_sync_counts_only_new(auth_client, db,
     mock_http.get(f"{GRAPH}/C1/insights").respond(json={"data": []})
     r = auth_client.post(f"/api/campaigns/{c.id}/sync")
     assert r.status_code == 200 and r.json()["new_leads"] == 0
+
+
+def test_a_seller_on_whatsapp_is_not_an_interested_customer(auth_client, client, mock_http, monkeypatch):
+    setup_wa(auth_client, mock_http)
+    ai(monkeypatch)
+    inbound(client, "Hello, we offer SEO services at the best price")
+    inbound(client, "I offer 20 lakhs for the flat", wid="wamid.in2", contact="919876500011", name="Asha")
+    colours = {x["name"]: x["quality"]["colour"] for x in auth_client.get("/api/leads").json()}
+    assert colours == {"Ravi": "orange", "Asha": "yellow"}

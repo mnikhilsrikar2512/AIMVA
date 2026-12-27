@@ -502,6 +502,12 @@ _NOISE = re.compile(r"\b(?:₹|rs\.?|inr)?\s*[\d,]+\s*(?:k)?\s*(?:a|per)?\s*(?:d
                     r"\b(?:within|in|around|near)\s+\d+\s*km\b.*$", re.I)
 
 
+# A goal ("get more patients this month") or talk ("tell me a joke"): not something a customer can buy, so never the headline.
+_NOT_OFFER = re.compile(r"\s*(?:(?:(?:i|we) (?:want|need)(?: to)?|help me|please|to)\s+)*(?:"
+                        r"(?:get|bring|find|increase|grow|boost|more|need)\b.{0,40}\b(?:leads?|customers?|patients?|clients?|members?|students?|people|sales|"
+                        r"enquir\w+|bookings?|business)\b|(?:tell|who|what|why|when|hi|hello|hey|i am|i'm|(?:can|could) you|how(?! to))\b)", re.I)
+
+
 def offer_in(prompt: str) -> str:
     """What the owner wants advertised, from their own sentence: "Run an ad for our Sankranti offer: 20% off membership"
     -> "Sankranti offer: 20% off membership". Empty when the sentence only asks for an ad ("run ads", "₹500 ad this week")."""
@@ -511,10 +517,15 @@ def offer_in(prompt: str) -> str:
         return ""  # "an ad that brings people to my page": about where it goes, not what is offered
     if re.match(r"\s*(?:in|at|near|around|within|across)\b", t, re.I):
         return ""  # "ads in Kukatpally": a place, read separately by place_in
+    if _NOT_OFFER.match(t):
+        return ""
+    if len(t) > 120:  # a long message: its first sentence, never cut inside a word
+        t = re.split(r"(?<=[.!?])\s|\n", t.strip())[0]
+        t = t if len(t) <= 120 else t[:120].rsplit(" ", 1)[0]
     t = re.sub(r"^\s*(?:our|my|the)\s+", "", t, flags=re.I).strip(" .,:;-")
     t = re.sub(r"\s+(?:ads?|campaigns?)\s*$", "", t, flags=re.I)
     words = [w for w in re.findall(r"[^\W\d_]{2,}", t) if w.lower() not in {"run", "make", "an", "ad", "ads", "rupees", "rs", "inr", "please"}]
-    return t[:120] if len(words) >= 2 else ""
+    return t if len(words) >= 2 else ""
 
 
 def draft_campaign(db: Session, user: User, prompt: str, platform: str, asset_id: Optional[int] = None,

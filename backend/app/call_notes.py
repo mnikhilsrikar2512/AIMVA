@@ -179,12 +179,12 @@ def _parse(raw: Optional[str], reads: str = "en") -> Optional[dict]:
         return None
     wanted, nxt = str(data.get("wanted") or "").strip()[:300], str(data.get("next") or "").strip()[:300]
     details = []
-    for d in data.get("details") or []:
+    for d in data["details"] if isinstance(data.get("details"), list) else []:
         if isinstance(d, dict) and str(d.get("label") or "").strip() and str(d.get("value") or "").strip():
             details.append({"label": str(d["label"]).strip()[:40], "value": str(d["value"]).strip()[:200]})
     out = {"wanted": wanted, "details": details[:6], "next": nxt}
-    if data.get("lead") in SAYS:
-        out["lead"] = data["lead"]
+    if (says := str(data.get("lead")).strip().lower()) in SAYS:
+        out["lead"] = says
     shown = " ".join([wanted, nxt] + [d["label"] + " " + d["value"] for d in details])
     readable = in_owner_language(shown) if reads == "en" else not _owner_lang.needs_translation(shown, reads)
     if not wanted or not readable:

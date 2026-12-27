@@ -39,7 +39,7 @@ CONTACT = {"Telugu": ("సంప్రదించండి", "మాకు స�
 # When the AI can't answer: what the owner's rough words point to, and correct plain words for it. First match wins.
 # (trade, words to look for, label, offer, two headlines, services to tick)
 RULES = [
-    ("clinic", r"\bdant|dent[ai]|teeth|tooth", "Dental Clinic", "Dental care for the whole family", ("Dental care near you", "Book your dental visit"), "Check-up, Cleaning, Fillings, Root canal, Braces"),
+    ("clinic", r"\bdant|dent[ai]|teeth|tooth|\bbraces\b|\broot canal|\bimplants?\b", "Dental Clinic", "Dental care for the whole family", ("Dental care near you", "Book your dental visit"), "Check-up, Cleaning, Fillings, Root canal, Braces"),
     ("repairs", r"\ba\.?c\b|air ?con|fridge|refrig|washing machine", "AC and Appliance Repair", "AC and appliance repair at your home", ("AC not cooling well?", "Repairs at your home"), "AC service, AC repair, AC installation, Fridge repair, Washing machine repair"),
     ("repairs", r"plumb|pipe|leak|bathroom|tap repair", "Plumbing Services", "Plumbing, leak repair and bathroom fitting", ("Pipe leaking at home?", "Plumbing work for your home"), "Leak repair, Pipe fitting, Bathroom fitting, Tap repair, Water tank work"),
     ("repairs", r"electric|wiring", "Electrical Services", "Electrical repairs and wiring for homes and shops", ("Need an electrician?", "Wiring and repairs at home"), "Wiring, Fan fitting, Light fitting, Switch repair, Inverter fitting"),
@@ -138,6 +138,10 @@ def _named(text: str, services: str) -> list:
             if mine <= typed or any(w in typed and w not in _COMMON and sum(w in other for _, other in every) == 1 for w in mine)]
 
 
+# Talking to us, not describing the business ("I am bored. also my brother runs a gym"): never printed as it is.
+_CHAT = re.compile(r"[.?!]\s|^(?:i|i'm|my|what|how|why|can|could|please|hi|hello|hey)\b", re.I)
+
+
 def by_rules(idea: str) -> dict:
     """The same answer as `understand` without the AI: correct words for the trade, never the rough message itself.
     Words that already read well, or are in an Indian script, are kept. Nothing found: "clear" is False, so the trade is asked."""
@@ -154,7 +158,7 @@ def by_rules(idea: str) -> dict:
     handle = re.sub(r"[^a-z]", "", label.lower())
     if native:  # correct already, in their own language: English beside it would look broken
         label, offer, hooks, services = _line(own, 40), own, (_line(own, 48),), ""
-    elif text[:1].isupper() and not tapped and 3 <= len(own.split()) <= 14:
+    elif text[:1].isupper() and not tapped and 3 <= len(own.split()) <= 14 and not _CHAT.search(own):
         offer, hooks = own, (hooks if len(own) > 48 else (own, hooks[1]))
     return {"clear": True, "trade": tapped if tapped not in ("", "other") else trade, "offer": offer, "label": label, "names": [], "said": _named(own, services),
             "suggested": [x for x in services.split(", ") if x], "hooks": list(hooks), "handle": handle, "rules": True}
@@ -165,7 +169,7 @@ def understand(write, idea: str) -> dict:
     if not idea.strip():
         return {}
     for _ in range(2 if write else 0):  # one slow or broken answer shouldn't put the raw message on the owner's page
-        raw = write(ASK.format(idea=json.dumps(idea[:1000], ensure_ascii=False), trades=list(TRADES)), max_tokens=900) or ""
+        raw = write(ASK.format(idea=json.dumps(idea[:4000], ensure_ascii=False), trades=list(TRADES)), max_tokens=900) or ""
         m = re.search(r"\{.*\}", raw, re.S)
         try:
             got = json.loads(m.group(0)) if m else {}

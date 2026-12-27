@@ -399,3 +399,11 @@ def test_a_leaked_calendar_link_can_be_reset(auth_client, client, db):
     assert new != old
     assert client.get(old[old.index("/api/"):]).status_code == 404
     assert client.get(new[new.index("/api/"):]).status_code == 200
+
+
+@pytest.mark.parametrize("typed", ["098480 22338", "98480 22338 / 98480 22339", "+91 98480 22338"])
+def test_booking_reads_the_number_however_it_is_typed(auth_client, client, db, typed):
+    key = turn_on(auth_client)["page_url"].rsplit("/", 1)[-1]
+    at = client.get(f"/api/public/book/{key}").json()["days"][0]["times"][0]["at"]
+    assert client.post(f"/api/public/book/{key}", json={"at": at, "name": "Asha", "phone": typed}).status_code == 200
+    assert db.scalar(select(Lead.phone)) == "+919848022338"

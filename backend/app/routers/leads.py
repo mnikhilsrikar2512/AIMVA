@@ -16,7 +16,7 @@ from ..db import SessionLocal, get_db
 from ..provider_errors import refused
 from ..models import Lead, LeadEvent, User, WaMessage, utcnow
 from ..security import current_user
-from ..services import get_integration, score_lead
+from ..services import get_integration, one_phone, score_lead
 from .integrations import oauth_access_token
 
 router = APIRouter(prefix="/api/leads", tags=["leads"])
@@ -63,9 +63,16 @@ def create_lead(db: Session, user_id: int, bg: Optional[BackgroundTasks] = None,
     `consent` says what the person saw and agreed to (app/consent.py); every new lead gets a consent row.
     """
     email = (fields.get("email") or "").strip().lower()
-    phone = (fields.get("phone") or "").strip()
+    phone = one_phone((fields.get("phone") or "").strip())
+    if phone:
+        fields["phone"] = phone
     conds = [c for c in [Lead.email == email if email else None, Lead.phone == phone if phone else None] if c is not None]
     lead = db.scalar(select(Lead).where(Lead.user_id == user_id, or_(*conds))) if conds else None
+    if not lead and phone:  # "98480 22338" on the form, "+919848022338" on WhatsApp or the booking page: one person
+        same = lead_reply._contacts(phone)
+        found = next((i for i, p in db.execute(select(Lead.id, Lead.phone).where(Lead.user_id == user_id, Lead.phone != "").order_by(Lead.id))
+                      if lead_reply._contacts(p) & same), None)
+        lead = db.get(Lead, found) if found else None
     if lead:  # dedupe: enrich the existing record instead of inserting a copy
         for k in ("name", "email", "phone", "product_id", "campaign_id"):
             if not getattr(lead, k) and fields.get(k):
@@ -181,7 +188,7 @@ class LeadIn(BaseModel):
     name: str = ""
     email: str = ""
     phone: str = ""
-    message: str = ""
+    message: str = Field("", max_length=20_000)
     source: str = "manual"
     value: float = 0
 
@@ -300,6 +307,7 @@ def lead_calls(user: User = Depends(current_user), db: Session = Depends(get_db)
 def add_lead(body: LeadIn, bg: BackgroundTasks, user: User = Depends(current_user), db: Session = Depends(get_db)):
     if not (body.email or body.phone):
         raise HTTPException(400, "A lead needs an email or phone number.")
+    body.phone = one_phone(body.phone)
     if body.phone.strip() and not 8 <= len(_digits(body.phone)) <= 15:
         raise HTTPException(400, "Check the phone number: it looks too short or too long.")
     return lead_out(create_lead(db, user.id, bg, **body.model_dump()))

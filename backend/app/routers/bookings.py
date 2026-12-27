@@ -11,10 +11,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import booking as B
+from .. import booking as B, lead_reply
 from ..db import get_db
 from ..models import Booking, BookingBlock, Lead, User, utcnow
 from ..security import client_ip, current_user, rate_limit
+from ..services import one_phone
 
 router = APIRouter(tags=["bookings"])
 
@@ -151,7 +152,7 @@ def create_booking(body: BookIn, user: User = Depends(current_user), db: Session
 
 def _tell(db: Session, user: User, b: Booking, key: str) -> str:
     """Tell the lead on WhatsApp: sent, drafted on the lead (no WhatsApp, or the 24-hour window is closed) or ""."""
-    from .. import lead_reply, opt_out
+    from .. import opt_out
     from ..services import get_integration
     from .whatsapp import send_whatsapp
     lead = db.get(Lead, b.lead_id) if b.lead_id else None
@@ -273,7 +274,7 @@ def public_page(key: str, request: Request, db: Session = Depends(get_db)):
 class PublicBookIn(BaseModel):
     at: str
     name: str = Field(min_length=1, max_length=160)
-    phone: str = Field(min_length=6, max_length=40)
+    phone: str = Field(min_length=6, max_length=80)
     note: str = Field("", max_length=500)
     website: str = Field("", max_length=200)  # honeypot
     captcha: str = Field("", max_length=2048)  # Turnstile answer (app/captcha.py); ignored while it's off
@@ -289,10 +290,10 @@ def public_book(key: str, body: PublicBookIn, request: Request, bg: BackgroundTa
         return {"ok": True, "label": ""}
     from .. import captcha
     captcha.verify(body.captcha, ip)
-    digits = re.sub(r"\D", "", body.phone)
-    if len(digits) < 10:
+    digits = lead_reply.wa_number(one_phone(body.phone))
+    if not 10 <= len(digits) <= 15:
         raise HTTPException(400, "Enter your phone number with its area code.")
-    phone = "+91" + digits if len(digits) == 10 else "+" + digits
+    phone = "+" + digits
     rate_limit(f"book-num:{key}:{digits[-10:]}", 3, 86400)
     at = _utc(body.at)
     if not B.is_free(db, user.id, "visit", at):

@@ -262,3 +262,10 @@ def test_public_form_cannot_spam_one_phone_number(auth_client, client, monkeypat
     codes = [client.post(f"/api/public/sites/{s['slug']}/lead", data={"phone": p}).status_code
              for p in ("+91 98123 45678", "098123 45678", "9812345678", "+919812345678")]
     assert codes == [200, 200, 200, 429]
+
+
+def test_one_person_is_one_lead_however_the_number_is_written(auth_client, db):
+    for phone in ("98480 22338", "+919848022338", "098480 22338", "9848022338 / 9848022339"):
+        auth_client.post("/api/leads", json={"name": "Asha", "phone": phone})
+    auth_client.post("/api/leads", json={"name": "Ravi", "phone": "98480 22999"})
+    assert sorted(x["name"] for x in auth_client.get("/api/leads").json()) == ["Asha", "Ravi"]

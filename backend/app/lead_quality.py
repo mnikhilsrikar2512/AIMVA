@@ -33,6 +33,7 @@ from . import call_notes
 from .config import settings
 from .lead_reply import _contacts
 from .models import Booking, Call, Campaign, CampaignStat, Integration, Lead, Site, User, WaMessage, utcnow
+from .services import SELLING
 
 log = logging.getLogger("aimva.lead_quality")
 GRAPH = settings.meta_graph
@@ -60,6 +61,7 @@ WHY = {
     "callback": "Asked for a call back",
     "person": "Asked to speak to a person",
     "asked": "Asked about price or a visit",
+    "selling": "Reads like someone selling to you",
     "new": "Just arrived",
     "quiet": "No answer from them yet",
 }
@@ -69,7 +71,7 @@ WORD_OF = {"green": "Ready", "yellow": "Interested", "orange": "Not sure yet", "
 COLOUR_OF = {"stage": "green", "booked": "green", "callback": "green", "person": "green", "call_ready": "green",
              "call_unsure": "orange", "call_no": "orange", "call_cut": "orange", "call_busy": "orange", "call_missed": "orange",
              "replied": "yellow", "messaged": "yellow", "talked": "yellow", "asked": "yellow",
-             "no_whatsapp": "orange", "no_answer": "orange", "new": "orange", "quiet": "orange",
+             "no_whatsapp": "orange", "no_answer": "orange", "selling": "orange", "new": "orange", "quiet": "orange",
              "fake_number": "red", "marked_fake": "red"}
 # Only read on page forms, where it is the person's own words or a box they filled in ("Budget: 5 lakh").
 _ASKED = re.compile(r"\b(price|pricing|cost|quote|budget|buy|book|booking|visit|appointment|demo|preferred date)\b", re.I)
@@ -150,7 +152,8 @@ def grades(db: Session, user_id: int, leads: list, now: Optional[datetime] = Non
     out = {}
     for l in leads:
         call, called_at = said.get(l.id, (None, None))
-        asked = l.source == "website" and _ASKED.search((l.message or "").split("\nCame from: ")[0])
+        selling = bool(SELLING.search(l.message or ""))
+        asked = l.source == "website" and not selling and _ASKED.search((l.message or "").split("\nCame from: ")[0])
         if l.stage in ("qualified", "won"):
             why = "stage"
         elif owner_says(l) == "fake":
@@ -165,6 +168,8 @@ def grades(db: Session, user_id: int, leads: list, now: Optional[datetime] = Non
             why = "person"
         elif call == "call_ready":
             why = call
+        elif selling:
+            why = "selling"
         elif l.source == "whatsapp":
             why = "messaged"
         elif l.id in first_in:

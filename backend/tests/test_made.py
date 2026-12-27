@@ -306,3 +306,12 @@ def test_bare_daily_budget_is_read():
     assert budget_in("15,000 a month") == 500
     assert budget_in("women 18 to 45 daily") is None
     assert budget_in("within 5 km") is None
+
+
+def test_a_goal_or_chatter_is_never_the_ad_headline():
+    from app.made import offer_in
+    for text in ("Get more braces patients this month", "tell me a joke", "I want more customers", "who won the match", "how are you doing"):
+        assert offer_in(text) == "", text
+    assert offer_in("Get 20% off membership") == "Get 20% off membership"
+    assert offer_in("How to bake bread workshop") == "How to bake bread workshop"
+    assert offer_in("We do braces and implants. " * 30) == "We do braces and implants"

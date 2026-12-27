@@ -110,3 +110,8 @@ def test_the_first_ad_reads_naturally_without_the_ai(auth_client, idea, name, ba
 def test_the_guide_names_a_category_to_choose():
     assert P.category("clinic", "Dental care for the whole family") == "Dentist" and P.category("clinic", "Physio at home") == "Medical"
     assert P.category("other", "Groceries and daily needs") == "Grocery store" and P.category("", "") == "Local business"
+
+
+def test_chatter_is_never_printed_as_the_offer():
+    got = P.understand(lambda *a, **k: None, "I am bored. also my brother runs a gym in Pune")
+    assert "bored" not in json.dumps(got) and got["trade"] == "fitness"

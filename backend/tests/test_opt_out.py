@@ -22,6 +22,8 @@ CONTACT = "919876543210"
     "STOP", "stop", "Stop.", " STOP!!! ", "STOP🛑", "Please stop", "stop messaging me", "Stop sending messages please", "Stop promotions",
     "STOP ALL", "stopall", "Unsubscribe", "unsubscribe me", "opt out", "Opt-out", "Do not message me",
     "please don't contact me again", "remove me from the list", "no more messages",
+    "please stop messaging me, remove my number", "I am not interested, stop messaging me", "who gave you my number? stop calling me",
+    "I don't want any more messages", "remove my number and stop these messages at once", "delete my number please",
     "बंद", "बंद करो", "कृपया मैसेज बंद करें", "मैसेज मत भेजो", "band karo", "Band kar do please", "msg mat bhejo",
     "message band karo bhai", "நிறுத்து", "நிறுத்துங்கள்", "ఆపండి", "aapu", "ನಿಲ್ಲಿಸಿ", "നിർത്തുക", "നിര്‍ത്തുക",
     "বন্ধ করুন", "બંધ કરો", "ਬੰਦ ਕਰੋ", "ବନ୍ଦ", "توقف", "إلغاء الاشتراك",
@@ -34,7 +36,8 @@ def test_opt_out_words(text):
     "Can you stop by on Saturday?", "Don't stop the offer, I want it", "What time does the bus stop?",
     "Stop. Call me tomorrow at 5", "Is the price final or will it go down?", "Band baja baraat booking for December",
     "I want to unsubscribe from my old plan and take the new one", "", "Hi", "start", "Please send the brochure",
-    "do not call after 9pm", "stop calling after 9pm",
+    "do not call after 9pm", "stop calling after 9pm", "I am not interested", "I don't want it", "Don't call me, message me",
+    "remove my number from the 5 pm slot", "who gave you my number?",
 ])
 def test_ordinary_messages_do_not_opt_out(text):
     assert not opt_out.wants_out(text), text

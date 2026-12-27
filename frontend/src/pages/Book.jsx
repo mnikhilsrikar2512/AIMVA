@@ -76,7 +76,7 @@ export default function BookPage() {
               <form onSubmit={book} className="mt-6 space-y-3">
                 <p className="text-sm text-ink">{current.label}, {chosen?.time} · {page.minutes} minutes</p>
                 <Field label="Your name"><input className="input" required maxLength={160} autoComplete="name" value={form.name} onChange={set("name")} /></Field>
-                <Field label="Phone (WhatsApp)"><input className="input" required inputMode="tel" autoComplete="tel" maxLength={40} value={form.phone} onChange={set("phone")} /></Field>
+                <Field label="Phone (WhatsApp)"><input className="input" required inputMode="tel" autoComplete="tel" maxLength={80} value={form.phone} onChange={set("phone")} /></Field>
                 <Field label="Anything we should know? (optional)"><input className="input" maxLength={500} value={form.note} onChange={set("note")} /></Field>
                 <input type="text" tabIndex={-1} autoComplete="off" aria-hidden className="hidden" value={form.website} onChange={set("website")} />
                 {error && <p className="text-sm text-danger">{error}</p>}
