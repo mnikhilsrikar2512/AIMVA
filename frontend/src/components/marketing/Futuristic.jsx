@@ -3,7 +3,7 @@
 // - AuroraBackdrop: ONE fixed light-field behind the whole page, so there are no seams or gaps between sections.
 //   Its colour drifts with page scroll (cyan at the top, marigold near the end).
 // - Hero: the promise beside its proof, one short message turning into a page and an ad.
-// - Steps: the mascot's speech bubble made of light particles, woven like silk: it folds under a moving mouse and settles back.
+// - Steps: the mascot's speech bubble made of light particles, floating in a liquid: a moving mouse stirs whirlpools and they settle back.
 import { useRef } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
@@ -182,9 +182,12 @@ function weave(draw, count, size = 256) {
 }
 
 const DOTS_VS = `
-uniform float t; uniform float px; uniform float calm; attribute float seed; attribute float sheen; attribute float gold; varying float vSeed; varying float vLit; varying float vGold;
+uniform float t; uniform float px; uniform float calm; attribute float seed; attribute float band; attribute float gold; attribute vec3 stirred; varying float vSeed; varying float vLit; varying float vGold;
 void main(){
-  vec3 p=position; p.xy+=vec2(sin(t*.8+seed*20.),cos(t*.6+seed*13.))*.005*calm;
+  vec3 p=position; float sheen=band+stirred.z;
+  // Three slow whirlpools. Each turns a disc about its middle, so it can't leave gaps. rest() below is the same sum.
+  for(int i=0;i<3;i++){ float v=float(i); vec2 c=vec2((v-1.)*.34,.125), d=p.xy-c; float a=exp(-dot(d,d)*17.)*(i==1?-1.:1.)*(3.4+1.6*sin(t*.32+v*2.1)); p.xy=c+mat2(cos(a),sin(a),-sin(a),cos(a))*d; }
+  p.xy+=stirred.xy+vec2(sin(t*.8+seed*20.),cos(t*.6+seed*13.))*.005*calm;
   gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
   vSeed=seed; vLit=sheen; vGold=gold;
   gl_PointSize=px*(1.5+seed*1.5)*(.75+sheen*.5);
@@ -197,55 +200,55 @@ void main(){ float d=length(gl_PointCoord-.5); if(d>.5)discard;
   float core=exp(-d*d*34.), halo=(1.-d*2.)*.42; // a bright grain with its own soft glow
   gl_FragColor=vec4(mix(c,vec3(1.),clamp(vLit-.7,0.,.7)*(1.-vGold*.7)+core*.15),(core+halo)*(clamp(.1+vLit*.95,.1,1.35)+vGold*.35)); }`;
 
-// The dots are woven into one sheet of silk (owner 2026-12-27). A coarse cloth underneath holds a height and a sideways
-// pull at each knot; a moving mouse drags the cloth and raises folds across its path, neighbours pass them on, and it all
-// smooths out again. Dots only ride the cloth, so they bunch on a fold and thin beside it, and never open a hole.
-// Mouse only (owner 2026-12-27: "no touching just hovering"), so on phones the bubble simply keeps its shape.
-const KNOTS = 56, REACH = 0.3, GOLD = [-0.34, 0, 0.34];
+// The dots float in a liquid (owner 2026-12-27: "Vortex & Fluid Swirls"). A moving mouse stirs it; the current curls into
+// whirlpools behind the mouse, carries the dots round, and dies down while each dot drifts home. A liquid can't be
+// squeezed, so the dots never pile up or leave a hole. At rest three slow whirlpools turn around the typing dots.
+// Mouse only (owner 2026-12-27: "no touching just hovering"), so on phones only the slow whirlpools move.
+const CELLS = 64, EDGE = 1.25, STIR = 0.2, GOLD = [-0.34, 0, 0.34], GOLD_Y = 0.125;
 
-function silk() {
-  const n = KNOTS * KNOTS, h = new Float32Array(n), hv = new Float32Array(n), ux = new Float32Array(n), uy = new Float32Array(n), sx = new Float32Array(n), sy = new Float32Array(n);
-  const at = (k) => (k / (KNOTS - 1)) * 2.4 - 1.2; // the cloth reaches a little past the bubble on every side
-  const near = (v) => Math.max(1, Math.min(KNOTS - 3, ((v + 1.2) / 2.4) * (KNOTS - 1)));
+function liquid() {
+  const n = CELLS * CELLS, C = CELLS;
+  let vx = new Float32Array(n), vy = new Float32Array(n), wx = new Float32Array(n), wy = new Float32Array(n);
+  const p = new Float32Array(n), div = new Float32Array(n), spin = new Float32Array(n);
+  const inner = (f) => { for (let j = 1; j < C - 1; j++) for (let i = 1; i < C - 1; i++) f(j * C + i, i, j); };
+  const clamp = (v) => Math.max(0, Math.min(C - 1.001, v));
+  const sample = (f, x, y) => {
+    const i = x | 0, j = y | 0, fx = x - i, fy = y - j, k = j * C + i;
+    return (f[k] * (1 - fx) + f[k + 1] * fx) * (1 - fy) + (f[k + C] * (1 - fx) + f[k + C + 1] * fx) * fy;
+  };
+  const cell = (v) => clamp(((v + EDGE) / (2 * EDGE)) * (C - 1));
+  let busy = 0; // frames left before the liquid is still again and needs no work
   return {
-    /** The mouse at (x, y) moved by (dx, dy) since the last frame. */
-    stroke(x, y, dx, dy) {
-      const fast = Math.hypot(dx, dy), v = Math.min(0.07, fast);
-      if (v < 0.0005) return;
-      const cx = dx / fast, cy = dy / fast;
-      for (let j = 1; j < KNOTS - 1; j++) for (let i = 1; i < KNOTS - 1; i++) {
-        const px = at(i) - x, py = at(j) - y, along = px * cx + py * cy, across = py * cx - px * cy;
-        const w = Math.exp(-(along * along) / (REACH * REACH) - (across * across) / (REACH * REACH * 2.6));
-        if (w < 0.01) continue;
-        const k = j * KNOTS + i;
-        ux[k] += cx * v * w * 0.13; uy[k] += cy * v * w * 0.13;
-        hv[k] += Math.sin(along * 12 + across * 3) * w * v * 0.24;
-      }
+    /** The mouse at (x, y) moved by (dx, dy) since the last frame. Speeds are in cells per frame. */
+    stir(x, y, dx, dy) {
+      const scale = (C - 1) / (2 * EDGE), fast = Math.hypot(dx, dy) * scale;
+      if (fast < 0.02) return;
+      busy = 400;
+      const g = Math.min(1, 1.6 / fast) * scale * 0.13, cx = cell(x), cy = cell(y), R = (STIR * scale) ** 2;
+      inner((k, i, j) => { const w = Math.exp(-((i - cx) ** 2 + (j - cy) ** 2) / R); if (w > 0.01) { vx[k] += dx * g * w; vy[k] += dy * g * w; } });
     },
     step() {
-      for (let j = 1; j < KNOTS - 1; j++) for (let i = 1; i < KNOTS - 1; i++) {
-        const k = j * KNOTS + i;
-        hv[k] = (hv[k] + (h[k - 1] + h[k + 1] + h[k - KNOTS] + h[k + KNOTS] - 4 * h[k]) * 0.05 - h[k] * 0.004) * 0.955;
-        ux[k] = (ux[k] + (ux[k - 1] + ux[k + 1] + ux[k - KNOTS] + ux[k + KNOTS] - 4 * ux[k]) * 0.08) * 0.965;
-        uy[k] = (uy[k] + (uy[k - 1] + uy[k + 1] + uy[k - KNOTS] + uy[k + KNOTS] - 4 * uy[k]) * 0.08) * 0.965;
-      }
-      for (let k = 0; k < n; k++) h[k] += hv[k];
-      for (let j = 1; j < KNOTS - 1; j++) for (let i = 1; i < KNOTS - 1; i++) {
-        const k = j * KNOTS + i;
-        sx[k] = (h[k + 1] - h[k - 1]) * 0.5; sy[k] = (h[k + KNOTS] - h[k - KNOTS]) * 0.5;
-      }
+      if (!busy) return false;
+      busy--;
+      // Keep the small whirlpools alive: push along the edge of each one.
+      inner((k) => { spin[k] = (vy[k + 1] - vy[k - 1] - vx[k + C] + vx[k - C]) * 0.5; });
+      inner((k) => {
+        const gx = Math.abs(spin[k + 1]) - Math.abs(spin[k - 1]), gy = Math.abs(spin[k + C]) - Math.abs(spin[k - C]), l = Math.hypot(gx, gy) + 1e-5;
+        vx[k] += (gy / l) * spin[k] * 0.07; vy[k] -= (gx / l) * spin[k] * 0.07;
+      });
+      // Nothing may be squeezed: solve for the pressure and take its push away.
+      inner((k) => { div[k] = (vx[k + 1] - vx[k - 1] + vy[k + C] - vy[k - C]) * 0.5; });
+      for (let q = 0; q < 14; q++) inner((k) => { p[k] = (p[k - 1] + p[k + 1] + p[k - C] + p[k + C] - div[k]) * 0.25; });
+      inner((k) => { vx[k] -= (p[k + 1] - p[k - 1]) * 0.5; vy[k] -= (p[k + C] - p[k - C]) * 0.5; });
+      // The current carries itself along, and slows a little.
+      inner((k, i, j) => { const x = clamp(i - vx[k]), y = clamp(j - vy[k]); wx[k] = sample(vx, x, y) * 0.972; wy[k] = sample(vy, x, y) * 0.972; });
+      [vx, wx] = [wx, vx]; [vy, wy] = [wy, vy];
+      return true;
     },
-    /** Where a dot whose place is (x, y) sits now, and how much light it catches, into out. */
-    read(x, y, t, out) {
-      const gx = near(x), gy = near(y), i = gx | 0, j = gy | 0, fx = gx - i, fy = gy - j, k = j * KNOTS + i;
-      const mix = (f) => (f[k] * (1 - fx) + f[k + 1] * fx) * (1 - fy) + (f[k + KNOTS] * (1 - fx) + f[k + KNOTS + 1] * fx) * fy;
-      const lx = mix(sx), ly = mix(sy);
-      // Long lazy folds that are always there, so it reads as silk before anyone touches it. Two sets cross at a slant.
-      const f = x * 3.4 + y * 5.2 + Math.sin(y * 2.4 - x * 1.7 + t * 0.3) * 1.5 + t * 0.35, g = x * 6.1 - y * 2.6 + Math.sin(x * 1.9 + y * 3.1 - t * 0.24) * 1.7 - t * 0.22;
-      const ridge = 0.5 + 0.5 * Math.cos(f), pleat = 0.5 + 0.5 * Math.cos(g);
-      out[0] = x + mix(ux) + lx * 1.2 - Math.sin(f) * 0.018 - Math.sin(g) * 0.012;
-      out[1] = y + mix(uy) + ly * 1.2 - Math.sin(f) * 0.026 + Math.sin(g) * 0.005;
-      out[2] = Math.max(0.24, Math.min(1.45, 0.26 + ridge * ridge * ridge * 0.6 + pleat * pleat * pleat * 0.26 + (lx * 0.7 - ly) * 13));
+    /** The current at (x, y), per frame, in the bubble's own units. */
+    at(x, y, out) {
+      const gx = cell(x), gy = cell(y), u = (2 * EDGE) / (C - 1);
+      out[0] = sample(vx, gx, gy) * u; out[1] = sample(vy, gx, gy) * u;
     },
   };
 }
@@ -258,22 +261,34 @@ function ParticleBubble() {
       g.beginPath(); g.moveTo(140, 330); g.lineTo(104, 462); g.lineTo(262, 340); g.fill();
       g.beginPath(); g.roundRect(36, 84, 440, 280, 96); g.fill();
     }, N);
-    const pos = home.slice(), lit = new Float32Array(N), cloth = silk(), out = [0, 0, 0];
+    // Light and dark streaks belong to the dots, like ink in water, so a whirlpool winds them into spirals.
+    const band = new Float32Array(N).map((_, i) => { const x = home[i * 3], y = home[i * 3 + 1], k = 0.5 + 0.5 * Math.sin(y * 15 + Math.sin(x * 3.4) * 1.6 + x * 2); return 0.26 + k * k * k * 0.72; });
+    const stirred = new Float32Array(N * 3), rest = home.slice(), pool = liquid(), flow = [0, 0];
     const geo = new THREE.BufferGeometry();
-    const place = new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage), sheen = new THREE.BufferAttribute(lit, 1).setUsage(THREE.DynamicDrawUsage);
-    geo.setAttribute("position", place);
-    geo.setAttribute("sheen", sheen);
+    const push = new THREE.BufferAttribute(stirred, 3).setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute("position", new THREE.BufferAttribute(home, 3));
+    geo.setAttribute("band", new THREE.BufferAttribute(band, 1));
+    geo.setAttribute("stirred", push);
     geo.setAttribute("seed", new THREE.BufferAttribute(new Float32Array(N).map(Math.random), 1));
-    // The three typing dots are woven in gold.
-    geo.setAttribute("gold", new THREE.BufferAttribute(new Float32Array(N).map((_, i) => (GOLD.some((x) => Math.hypot(home[i * 3] - x, home[i * 3 + 1] - 0.125) < 0.085) ? 1 : 0)), 1));
+    // The three typing dots are gold, at the heart of the whirlpools.
+    geo.setAttribute("gold", new THREE.BufferAttribute(new Float32Array(N).map((_, i) => (GOLD.some((x) => Math.hypot(home[i * 3] - x, home[i * 3 + 1] - GOLD_Y) < 0.075) ? 1 : 0)), 1));
     const u = { t: { value: 0 }, px: { value: renderer.getPixelRatio() }, calm: { value: prefersReduced() ? 0 : 1 } };
     const mat = new THREE.ShaderMaterial({ uniforms: u, vertexShader: DOTS_VS, fragmentShader: DOTS_FS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
     const pts = new THREE.Points(geo, mat), scene = new THREE.Scene();
     pts.frustumCulled = false;
     scene.add(pts);
-    // One unit is half the shorter side of the canvas, with room left around the bubble for the cloth to swing.
+    // One unit is half the shorter side of the canvas, with room left around the bubble for wisps that are stirred out.
     const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -5, 5), ROOM = 1.22;
-    let mouse = null, last = null;
+    // Where the whirlpools have carried a dot by time t: the same sum as in the shader, for the stirring to work from.
+    const settle = (a, t) => {
+      let x = home[a], y = home[a + 1];
+      for (let v = 0; v < 3; v++) {
+        const dx = x - GOLD[v], dy = y - GOLD_Y, turn = Math.exp(-(dx * dx + dy * dy) * 17) * (v === 1 ? -1 : 1) * (3.4 + 1.6 * Math.sin(t * 0.32 + v * 2.1)), c = Math.cos(turn), q = Math.sin(turn);
+        x = GOLD[v] + dx * c - dy * q; y = GOLD_Y + dx * q + dy * c;
+      }
+      rest[a] = x; rest[a + 1] = y;
+    };
+    let mouse = null, last = null, tick = 0;
     const move = (e) => { mouse = e.pointerType === "mouse" ? [e.clientX, e.clientY] : null; };
     const leave = () => { mouse = null; };
     if (!prefersReduced()) {
@@ -290,15 +305,20 @@ function ParticleBubble() {
         if (mouse) { // measured each frame, so scrolling under a still mouse counts too
           const r = renderer.domElement.getBoundingClientRect();
           const x = (((mouse[0] - r.left) / r.width) * 2 - 1) * cam.right, y = (1 - ((mouse[1] - r.top) / r.height) * 2) * cam.top;
-          if (last) cloth.stroke(x, y, x - last[0], y - last[1]);
+          if (last) pool.stir(x, y, x - last[0], y - last[1]);
           last = [x, y];
         } else last = null;
-        cloth.step();
-        for (let i = 0; i < N; i++) {
-          cloth.read(home[i * 3], home[i * 3 + 1], t, out);
-          pos[i * 3] = out[0]; pos[i * 3 + 1] = out[1]; lit[i] = out[2];
+        if (pool.step()) {
+          tick++;
+          for (let i = 0; i < N; i++) {
+            const a = i * 3;
+            if ((i + tick) % 6 === 0) settle(a, t); // the whirlpools turn slowly: a sixth of the dots a frame is plenty
+            pool.at(rest[a] + stirred[a], rest[a + 1] + stirred[a + 1], flow);
+            stirred[a] = (stirred[a] + flow[0]) * 0.95; stirred[a + 1] = (stirred[a + 1] + flow[1]) * 0.95;
+            stirred[a + 2] = Math.min(0.55, Math.sqrt(flow[0] * flow[0] + flow[1] * flow[1]) * 26);
+          }
+          push.needsUpdate = true;
         }
-        place.needsUpdate = sheen.needsUpdate = true;
         u.t.value = t;
         renderer.render(scene, cam);
       },
