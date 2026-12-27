@@ -7,7 +7,7 @@ the user accepts (safe actions run in one click), snoozes or dismisses each, and
 """
 import calendar
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 from statistics import median
 from typing import Literal, Optional
@@ -26,6 +26,7 @@ from ..lead_reply import _contacts
 from ..models import Booking, Call, Campaign, CampaignStat, Decision, Lead, Product, Site, User, VoiceAgent, WaMessage, utcnow
 from ..security import current_user, rate_limit
 from .campaigns import CampaignPatch, campaign_out, record_stat, update_campaign
+from .leads import AD_SOURCES
 from .providers import writer
 
 router = APIRouter(tags=["command"])
@@ -215,7 +216,8 @@ def compute(db: Session, user: User, days: int) -> dict:
     # otherwise the ad bringing the most fake form fills looks like the cheapest (app/lead_quality.py).
     from ..lead_quality import grades
     graded = in_period + in_prev
-    junk_ids = {i for i, g in grades(db, user.id, graded, now).items() if g["grade"] == "junk"} if graded else set()
+    marks = grades(db, user.id, graded, now) if graded else {}
+    junk_ids = {i for i, g in marks.items() if g["grade"] == "junk"}
 
     def lead_stats(rows, product_id=None):
         junk = sum(l.id in junk_ids for l in rows)
@@ -296,7 +298,7 @@ def compute(db: Session, user: User, days: int) -> dict:
     kpis["hot"] = sum(l.score >= HOT and l.stage == "new" for l in leads)  # every hot lead still waiting, however old
     return {"days": days, "kpis": kpis, "products": out_products, "unassigned": unassigned, "campaigns": camp,
             "account_cpl": account_cpl, "leads": leads, "sites": sites, "now": now, "raw_products": products,
-            "raw_campaigns": campaigns, "junk_ids": junk_ids}
+            "raw_campaigns": campaigns, "junk_ids": junk_ids, "marks": marks}
 
 
 def _page(s: Site) -> dict:
@@ -638,11 +640,13 @@ def funnel(db: Session, user: User, ctx: dict) -> dict:
     """The period's result in one fixed order: ad seen, clicked, lead, got a reply, called, booked, won.
 
     Every number covers the same days (leads made in the period and what has happened to them since). Ad steps are
-    None when no campaign reports them, so the page can say "not tracked" instead of showing a fake zero."""
+    None when no campaign reports them, so the page can say "not tracked" instead of showing a fake zero.
+    Fake leads are left out of every step, as on the Leads page, and counted once in `junk`."""
     now, d = ctx["now"], ctx["days"]
     since, prev_since = now - timedelta(days=d), now - timedelta(days=d * 2)
-    rows = [l for l in ctx["leads"] if l.created_at >= since]
-    prev = [l for l in ctx["leads"] if prev_since <= l.created_at < since]
+    real = [l for l in ctx["leads"] if l.id not in ctx["junk_ids"]]
+    rows = [l for l in real if l.created_at >= since]
+    prev = [l for l in real if prev_since <= l.created_at < since]
     camps = list(ctx["campaigns"].values())
     tracked = [c for c in camps if c["tracked"]]
     seen = sum(c["period_impressions"] for c in tracked) if any(c["impressions"] for c in tracked) else None
@@ -652,17 +656,21 @@ def funnel(db: Session, user: User, ctx: dict) -> dict:
     spend = k["spend"]
     prev_spend = round(sum(c["prev_spend"] for c in camps), 2)
     # Cost per lead and per customer count only real leads that came from the ads (compute.ad_stats).
-    paid = lambda ls: [l for l in ls if l.campaign_id and l.id not in ctx["junk_ids"]]  # noqa: E731
+    paid = lambda ls: [l for l in ls if l.campaign_id]  # noqa: E731
     booked_paid = _journey(db, user, paid(rows))["booked"] if spend else 0
     prev_booked_paid = _journey(db, user, paid(prev))["booked"] if prev_spend else 0
+    # An ad made outside AIMVA (its lead form comes in, but there is no campaign here to match it to).
+    other_ads = sum(not l.campaign_id and l.source in AD_SOURCES for l in rows)
     steps = reading(ctx, seen, clicked, len(rows), now_j)
+    colours = Counter(ctx["marks"][l.id]["colour"] for l in rows)
     return {
         "days": d, "since": since.date().isoformat(), "until": now.date().isoformat(),
         "has_ads": bool(camps), "spend_tracked": bool(tracked), "any_leads": bool(ctx["leads"]),
         "seen": seen, "clicked": clicked, "leads": len(rows), **now_j,
         "revenue": k["revenue"], "spend": spend,
         # No spend means "not known", not ₹0 a lead.
-        "ad_leads": k["ad_leads"], "junk": k["junk"],
+        "ad_leads": k["ad_leads"], "ad_won": k["ad_won"], "other_ads": other_ads, "junk": k["junk"],
+        "colours": {c: colours[c] for c in ("green", "yellow", "orange")},  # lost and opted-out leads have none
         "per_lead": k["cpl"] if spend else None, "per_booking": _rate(spend, booked_paid) if spend else None,
         "prev": {"leads": len(prev), "booked": prev_j["booked"], "won": prev_j["won"], "spend": prev_spend,
                  "per_lead": k["prev_cpl"] if prev_spend else None,
@@ -679,7 +687,9 @@ def reading(ctx: dict, seen, clicked, leads: int, j: dict) -> list:
     d, spend = ctx["days"], ctx["kpis"]["spend"]
     out = []
     if not leads:
-        if spend:
+        if fakes := ctx["kpis"]["junk"]:
+            out.append((f"Only fake leads came in these {d} days ({fakes}). Check them, and ask one more question on your form to put fakes off.", "See the fake ones", "/app/leads?colour=red"))
+        elif spend:
             out.append((f"You spent {money(spend)} in these {d} days but got no leads. Check that the ad's form or page still works.", "Check the ad", "/app/campaigns"))
         elif ctx["raw_campaigns"] and all(c.status == "draft" for c in ctx["raw_campaigns"]):
             out.append((f"No leads in these {d} days. Your ad isn't running yet: post it, or share your page.", "Open your ad", "/app/campaigns"))
@@ -693,8 +703,9 @@ def reading(ctx: dict, seen, clicked, leads: int, j: dict) -> list:
         out.append((f"{unreplied} of {leads} lead{'s' if leads != 1 else ''} never got a reply. Reply to them today, newest first.", "Reply now", "/app/leads"))
     if j["replied"] and not j["booked"] and not j["won"]:
         out.append((f"{j['replied']} {'person' if j['replied'] == 1 else 'people'} got a reply but nobody booked yet. Offer a time in your reply, or call them.", "Open these leads", "/app/leads?stage=contacted"))
-    if clicked and clicked >= 20 and leads / clicked < 0.05:
-        out.append((f"{clicked:,} people clicked your ads but only {leads} left their details. Try a shorter form or a clearer offer.", "Open your ads", "/app/campaigns"))
+    from_ads = ctx["kpis"]["ad_leads"]  # walk-ins and people who found the page on their own didn't click an ad
+    if clicked and clicked >= 20 and from_ads / clicked < 0.05:
+        out.append((f"{clicked:,} people clicked your ads but {f'only {from_ads}' if from_ads else 'nobody'} left their details. Try a shorter form or a clearer offer.", "Open your ads", "/app/campaigns"))
     elif seen and seen >= 1000 and clicked is not None and clicked / seen < 0.005:
         out.append((f"{seen:,} people saw your ads but few clicked. Try a new picture or headline.", "Change the ad", "/app/campaigns"))
     if not out:

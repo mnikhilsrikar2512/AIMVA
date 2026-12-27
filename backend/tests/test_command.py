@@ -265,14 +265,14 @@ def test_results_funnel_counts_one_period_in_order(auth_client, db):
     """Results' journey: leads made in the period, then how many got a reply, a call, a booking or a sale."""
     from datetime import timedelta
     from app.models import Lead, WaMessage, utcnow
-    a = auth_client.post("/api/leads", json={"phone": "+919800000001", "name": "A"}).json()
-    b = auth_client.post("/api/leads", json={"phone": "+919800000002", "name": "B"}).json()
-    auth_client.post("/api/leads", json={"phone": "+919800000003", "name": "C"})
-    old = auth_client.post("/api/leads", json={"phone": "+919800000004", "name": "Old"}).json()
+    a = auth_client.post("/api/leads", json={"phone": "+919812345701", "name": "A"}).json()
+    b = auth_client.post("/api/leads", json={"phone": "+919812345702", "name": "B"}).json()
+    auth_client.post("/api/leads", json={"phone": "+919812345703", "name": "C"})
+    old = auth_client.post("/api/leads", json={"phone": "+919812345704", "name": "Old"}).json()
     row = db.get(Lead, old["id"])
     row.created_at = utcnow() - timedelta(days=10)  # outside a 7-day window, inside the 7 days before it
     lead_a = db.get(Lead, a["id"])
-    db.add(WaMessage(user_id=lead_a.user_id, contact="919800000001", direction="out", body="Hi"))
+    db.add(WaMessage(user_id=lead_a.user_id, contact="919812345701", direction="out", body="Hi"))
     db.commit()
     auth_client.patch(f"/api/leads/{b['id']}", json={"stage": "won", "value": 500})
     f = auth_client.get("/api/command/overview?days=7").json()["funnel"]
@@ -282,6 +282,33 @@ def test_results_funnel_counts_one_period_in_order(auth_client, db):
     assert f["per_booking"] is None and f["spend"] == 0
     assert any("1 of 3 leads never got a reply" in t for t in f["reading"])
     assert f["next"] == {"text": f["reading"][0], "label": "Reply now", "to": "/app/leads"}  # the one thing to do next, with its button
+
+
+def test_results_leave_fakes_out_and_show_the_rest_by_colour(auth_client, db):
+    from app.models import Campaign, Lead
+    camp = auth_client.post("/api/campaigns", json={"name": "Ad", "platform": "linkedin", "goal": "leads", "audience": "x", "daily_budget": 100}).json()
+    auth_client.post(f"/api/campaigns/{camp['id']}/results", json={"spend": 900, "impressions": 5000, "clicks": 100})
+    uid = db.get(Campaign, camp["id"]).user_id
+    db.add_all([Lead(user_id=uid, name="Fake", phone="9999999999", campaign_id=camp["id"]),
+                Lead(user_id=uid, name="Won", phone="+919812345601", stage="won", value=700),  # came on their own, not from the ad
+                Lead(user_id=uid, name="New", phone="+919812345602"),
+                Lead(user_id=uid, name="Lost", phone="+919812345603", stage="lost")])
+    db.add(Lead(user_id=uid, name="Other ad", phone="+919812345604", source="meta"))  # an ad made outside AIMVA
+    db.commit()
+    f = auth_client.get("/api/command/overview?days=7").json()["funnel"]
+    assert (f["leads"], f["junk"], f["ad_leads"], f["won"], f["ad_won"]) == (4, 1, 0, 1, 0)
+    assert f["other_ads"] == 1
+    assert f["colours"] == {"green": 1, "yellow": 0, "orange": 2}
+    assert f["reading"][0].startswith("3 of 4 leads never got a reply")  # never "reply to the fake one"
+    assert any("100 people clicked your ads but nobody left their details" in t for t in f["reading"])
+    chart = auth_client.get("/api/analytics/overview?days=7").json()
+    assert chart["kpis"]["leads"] == 4 == sum(d["leads"] for d in chart["series"])  # the chart agrees with the count
+
+
+def test_results_say_so_when_every_lead_is_fake(auth_client):
+    auth_client.post("/api/leads", json={"phone": "9999999999", "name": "X"})
+    f = auth_client.get("/api/command/overview?days=7").json()["funnel"]
+    assert f["leads"] == 0 and f["junk"] == 1 and f["next"]["to"] == "/app/leads?colour=red"
 
 
 def test_results_funnel_empty_is_honest(auth_client):

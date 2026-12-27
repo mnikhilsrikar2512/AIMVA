@@ -17,7 +17,7 @@ export async function resultsReport({ data, days, business, filename }) {
     { label: "Leads", value: num(k.leads), note: change(k.leads_change, "vs period before"), tone: k.leads_change > 0 ? "good" : k.leads_change < 0 ? "bad" : null },
     { label: "Cost per lead", value: k.cpl ? inr(k.cpl) : "—" },
     { label: "Sales won", value: inr(k.revenue), note: k.won ? `${k.won} deal${k.won === 1 ? "" : "s"}` : null, tone: "good" },
-    { label: "Return on spend", value: k.spend > 0 ? `${(k.revenue / k.spend).toFixed(1)}×` : "—" },
+    { label: "Return on spend", value: k.spend > 0 ? `${(k.ad_revenue / k.spend).toFixed(1)}×` : "—" },
   ]);
 
   const withLeads = campaigns.filter((c) => c.leads > 0 && c.period_spend > 0);
@@ -31,7 +31,7 @@ export async function resultsReport({ data, days, business, filename }) {
     topSpend && k.spend > 0 ? `“${topSpend.name}” took ${pct(topSpend.period_spend, k.spend)}% of the spend (${inr(topSpend.period_spend)}) and brought ${topSpend.leads} lead${topSpend.leads === 1 ? "" : "s"}.` : "",
     best ? `Cheapest leads: “${best.name}” at ${inr(best.cpl)} a lead${data.account_cpl && best.cpl < data.account_cpl ? `, below your usual ${inr(data.account_cpl)}` : ""}.` : "",
     wasting ? `“${wasting.name}” spent ${inr(wasting.period_spend)} with no leads.` : "",
-    k.revenue > 0 && k.spend > 0 ? `Every ₹1 spent brought back ₹${(k.revenue / k.spend).toFixed(2)} in won sales.` : k.spend > 0 && !k.won ? "No sale is marked won yet in this period. Mark won leads in Leads to see the return." : "",
+    k.ad_revenue > 0 && k.spend > 0 ? `Every ₹1 spent on ads brought back ₹${(k.ad_revenue / k.spend).toFixed(2)} in won sales.` : k.spend > 0 && !k.won ? "No sale is marked won yet in this period. Mark won leads in Leads to see the return." : "",
     k.hot ? `${k.hot} hot lead${k.hot === 1 ? " is" : "s are"} waiting for a call.` : "",
   ]);
 
