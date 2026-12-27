@@ -159,57 +159,93 @@ export function Hero({ user }) {
 // One enquiry in four shapes (owner 2026-12-27): a message, AIMVA's orb, a phone call, a rupee, and round again. Each
 // holds still, then its dots flow into the next. A mouse smears the dots the way it moves, with no swirl, and they come back once it is out.
 // Mouse only ("no touching just hovering"). Between changes nothing is drawn, so it costs next to nothing.
+// They are built as glass: grains of light gather on the edges and thin out across the faces, and each piece has a front,
+// a back and sides, seen from an angle.
+const COOL = [[0.72, 0.99, 1], [0.2, 0.84, 0.92], [0.04, 0.5, 0.62]], WARM = [[1, 0.8, 0.46], [1, 0.62, 0.17], [0.9, 0.42, 0.07]];
+const round = (x, y, w, h, r) => (g) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
 const SHAPES = [
-  ["A customer writes to you.", (g) => {
-    g.fillStyle = shade(g, 0, 100, 0, 420, ["#c9fbff", "#4fdfe6", "#0f9c98"]);
-    g.beginPath(); g.roundRect(46, 92, 420, 270, 84); g.fill();
-    g.beginPath(); g.moveTo(112, 330); g.quadraticCurveTo(112, 410, 66, 446); g.quadraticCurveTo(170, 436, 216, 350); g.fill();
-    g.fillStyle = "#04262c"; g.globalCompositeOperation = "destination-out";
-    [160, 256, 352].forEach((x) => { g.beginPath(); g.arc(x, 227, 35, 0, 7); g.fill(); });
-    g.globalCompositeOperation = "source-over"; g.fillStyle = "#ffb63d";
-    [160, 256, 352].forEach((x) => { g.beginPath(); g.arc(x, 227, 24, 0, 7); g.fill(); });
-  }],
-  ["AIMVA works out the answer.", (g) => {
-    const ring = (from, to) => { g.lineWidth = 15; g.strokeStyle = shade(g, 20, 0, 490, 0, ["#ffd98a", "#f59a1b", "#ffd98a"]); g.beginPath(); g.ellipse(256, 262, 236, 62, -0.3, from, to); g.stroke(); };
-    ring(Math.PI, Math.PI * 2);
-    g.globalCompositeOperation = "destination-out"; g.beginPath(); g.arc(256, 256, 172, 0, 7); g.fill(); g.globalCompositeOperation = "source-over";
-    const ball = g.createRadialGradient(196, 176, 8, 256, 256, 164);
-    [[0, "#ffffff"], [0.22, "#b5f8fb"], [0.55, "#35cdd3"], [0.85, "#0b6f76"], [1, "#2aa7ad"]].forEach(([k, c]) => ball.addColorStop(k, c));
-    g.fillStyle = ball; g.beginPath(); g.arc(256, 256, 162, 0, 7); g.fill();
-    g.globalCompositeOperation = "destination-out"; g.lineWidth = 31; g.beginPath(); g.ellipse(256, 262, 236, 62, -0.3, 0.12, Math.PI - 0.12); g.stroke(); g.globalCompositeOperation = "source-over";
-    ring(0, Math.PI);
-  }],
-  ["It calls them back.", (g) => {
-    g.lineWidth = 26; g.strokeStyle = shade(g, 0, 20, 0, 492, ["#c9fbff", "#4fdfe6", "#0f9c98"]);
-    g.beginPath(); g.roundRect(129, 25, 254, 462, 60); g.stroke();
-    g.fillStyle = "#8ff1f4"; g.beginPath(); g.roundRect(218, 62, 76, 15, 8); g.fill();
-    g.fillStyle = shade(g, 0, 150, 0, 360, ["#ffd98a", "#f7a427", "#ffd98a"]);
-    [46, 104, 168, 212, 150, 92, 40].forEach((h, i) => { g.beginPath(); g.roundRect(165 + i * 27, 256 - h / 2, 17, h, 8); g.fill(); });
-  }],
-  ["You make the sale.", (g) => {
-    g.fillStyle = shade(g, 100, 60, 400, 450, ["#fff0c2", "#ffc14d", "#ef8d12"]);
-    g.font = `700 500px ${getComputedStyle(document.body).fontFamily}`; g.textAlign = "center"; g.textBaseline = "alphabetic";
-    const m = g.measureText("₹"); g.fillText("₹", 256, 256 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
-  }],
+  ["A customer writes to you.", () => [
+    { draw: (g) => { g.beginPath(); g.roundRect(56, 100, 400, 262, 96); g.fill(); g.beginPath(); g.moveTo(120, 320); g.quadraticCurveTo(122, 404, 84, 438); g.quadraticCurveTo(180, 424, 226, 350); g.fill(); }, tint: COOL, deep: 0.17, share: 0.8 },
+    { draw: (g) => [168, 256, 344].forEach((x) => { g.beginPath(); g.arc(x, 231, 22, 0, 7); g.fill(); }), tint: WARM, deep: 0.05, z: 0.12, face: 0.8, share: 0.2 },
+  ]],
+  ["AIMVA works out the answer.", null], // the orb is a ball, not a cut-out: see orb()
+  ["It calls them back.", () => [
+    { draw: round(134, 26, 244, 460, 56), tint: COOL, deep: 0.1, share: 0.68 },
+    { draw: round(216, 52, 80, 20, 10), tint: COOL, deep: 0.01, z: 0.06, face: 0.7, share: 0.05 },
+    { draw: (g) => [30, 74, 128, 190, 236, 176, 212, 120, 66, 28].forEach((h, i) => round(170 + i * 18, 262 - h / 2, 9, h, 4.5)(g)), tint: WARM, deep: 0.03, z: 0.1, face: 0.9, share: 0.27 },
+  ]],
+  ["You make the sale.", () => [
+    { draw: (g) => { g.beginPath(); g.arc(256, 256, 214, 0, 7); g.fill(); }, tint: COOL, deep: 0.15, share: 0.55 },
+    { draw: (g) => {
+      g.font = `600 300px ${getComputedStyle(document.body).fontFamily}`; g.textAlign = "center";
+      const m = g.measureText("₹"); g.fillText("₹", 256, 256 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
+    }, tint: WARM, deep: 0.1, z: 0.12, face: 0.55, share: 0.45 },
+  ]],
 ];
-const shade = (g, x0, y0, x1, y1, colours) => { const f = g.createLinearGradient(x0, y0, x1, y1); colours.forEach((c, i) => f.addColorStop(i / (colours.length - 1), c)); return f; };
+const YAW = 0.46, PITCH = 0.2;
+
+// Every grain is [x, y, red, green, blue, strength], with x and y from -1 to 1.
+function grain(out, x, y, z, tint, strength) {
+  const x1 = x * Math.cos(YAW) + z * Math.sin(YAW), z1 = z * Math.cos(YAW) - x * Math.sin(YAW);
+  const y1 = y * Math.cos(PITCH) - z1 * Math.sin(PITCH), near = 1 / (1 - 0.22 * (z1 * Math.cos(PITCH) + y * Math.sin(PITCH)));
+  const k = Math.max(0, Math.min(1.999, 1 + (x - y) * 0.75)), a = tint[k | 0], b = tint[(k | 0) + 1], f = k % 1;
+  out.push([x1 * near, y1 * near, a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, strength * near]);
+}
+
+function cutOut(out, n, { draw, tint, deep, z = 0, face = 0.16 }) {
+  const M = 360, c = document.createElement("canvas"); c.width = c.height = M;
+  const g = c.getContext("2d", { willReadFrequently: true }); g.scale(M / 512, M / 512); draw(g);
+  const d = g.getImageData(0, 0, M, M).data, far = new Float32Array(M * M), total = new Float32Array(M * M), edge = [];
+  // How far each pixel is from the outline, in two sweeps.
+  for (let i = 0; i < M * M; i++) far[i] = d[i * 4 + 3] > 128 ? 999 : 0;
+  for (let y = 1; y < M - 1; y++) for (let x = 1; x < M - 1; x++) { const i = y * M + x; far[i] = Math.min(far[i], far[i - 1] + 1, far[i - M] + 1, far[i - M - 1] + 1.41, far[i - M + 1] + 1.41); }
+  for (let y = M - 2; y > 0; y--) for (let x = M - 2; x > 0; x--) { const i = y * M + x; far[i] = Math.min(far[i], far[i + 1] + 1, far[i + M] + 1, far[i + M + 1] + 1.41, far[i + M - 1] + 1.41); }
+  let sum = 0;
+  for (let i = 0; i < M * M; i++) {
+    if (far[i] > 0) sum += 1.6 * Math.exp(-far[i] / 1.6) + 0.5 * Math.exp(-far[i] / 11) + face * (1.3 - (i / M / M));
+    if (far[i] > 0 && far[i] < 1.5) edge.push(i);
+    total[i] = sum;
+  }
+  const at = (i) => [((i % M) + Math.random()) / M * 2 - 1, 1 - ((i / M | 0) + Math.random()) / M * 2];
+  for (let k = 0; k < n; k++) {
+    const part = k / n;
+    if (part < 0.2) { const [x, y] = at(edge[(Math.random() * edge.length) | 0]); grain(out, x, y, z + (Math.random() - 0.5) * deep, tint, 0.45); continue; } // the sides
+    let lo = 0, hi = M * M - 1; const want = Math.random() * sum;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (total[mid] < want) lo = mid + 1; else hi = mid; }
+    const [x, y] = at(lo), back = part > 0.78;
+    grain(out, x, y, z + (back ? -deep / 2 : deep / 2), tint, back ? 0.35 : 0.85);
+  }
+}
+
+// AIMVA's orb: a ball of light with waves flowing across it, brighter at the rim, the middle wave in gold.
+function orb(out, n) {
+  while (out.length < n) {
+    const v = Math.random() * 2 - 1, th = Math.random() * 6.2832, q = Math.sqrt(1 - v * v), x = q * Math.cos(th), z = q * Math.sin(th);
+    const front = z * Math.cos(YAW) - x * Math.sin(YAW), side = x * Math.cos(YAW) + z * Math.sin(YAW); // as seen from the page
+    const wave = v * 8.5 + 1.5 * Math.sin(side * 2.6 + v * 1.4) + 0.5 * Math.sin(side * 5 - v * 2);
+    const ribbon = (0.5 + 0.5 * Math.cos(wave)) ** 4, rim = (1 - Math.abs(front)) ** 3;
+    if (Math.random() > (front > 0 ? 0.04 + ribbon * 0.75 : 0.05) + rim * 0.7) continue;
+    const warm = front > 0 && Math.abs(wave) < 3.14 && Math.random() < ribbon * (1 - rim) * 1.2; // the middle ribbon glows gold
+    grain(out, x * 0.76, v * 0.76, z * 0.76, warm ? WARM : COOL, front > 0 ? 0.8 : 0.3);
+  }
+}
 const HOLD = 2.6, CHANGE = 1.7; // seconds
 
 const DOTS_VS = `
 uniform vec2 view; uniform float dotSize, change; uniform sampler2D stir;
-attribute vec3 from, to; attribute float seed; varying vec3 vCol;
-vec3 colour(float n){ return vec3(floor(n/65536.),floor(mod(n,65536.)/256.),mod(n,256.))/255.; }
+attribute vec2 from, to; attribute vec4 fromCol, toCol; attribute float seed; varying vec4 vCol;
 void main(){
   // The change sweeps across from the left; on the way each dot strays a little to its own side.
   float late=clamp(from.x/view.x+.5,0.,1.)*.3+seed*.15, e=smoothstep(late,late+.55,change), fly=sin(e*3.14159);
-  vec2 p=mix(from.xy,to.xy,e)+vec2(fract(seed*57.)-.5,fract(seed*91.)-.5)*fly*46.;
+  vec2 p=mix(from,to,e)+vec2(fract(seed*57.)-.5,fract(seed*91.)-.5)*fly*46.;
   // Under the mouse a dot goes the way the mouse went, some further than others.
   p+=texture2D(stir,p/view+.5).xy*(.35+.8*seed);
   gl_Position=vec4(p/view*2.,0.,1.);
-  vCol=mix(colour(from.z),colour(to.z),e)+fly*.08;
-  gl_PointSize=dotSize*(1.-fly*.25*seed);
+  vCol=mix(fromCol,toCol,e);
+  // Mostly fine grains; a few larger ones sparkle.
+  gl_PointSize=dotSize*(.8+.5*seed+step(.985,seed)*1.3);
 }`;
-const DOTS_FS = "precision mediump float; varying vec3 vCol; void main(){ float d=length(gl_PointCoord-.5); gl_FragColor=vec4(vCol,smoothstep(.52,.36,d)); }";
+const DOTS_FS = "precision mediump float; varying vec4 vCol; void main(){ float d=length(gl_PointCoord-.5); gl_FragColor=vec4(vCol.rgb,vCol.a*smoothstep(.5,.1,d)); }";
 
 const CELLS = 64; // a coarse map of how far the mouse has pushed each part of the shape, and which way
 
@@ -220,42 +256,41 @@ function ParticleShapes({ onShape }) {
     const map = new THREE.DataTexture(half, CELLS, CELLS, THREE.RGBAFormat, THREE.HalfFloatType);
     map.magFilter = map.minFilter = THREE.LinearFilter; map.needsUpdate = true;
     const u = { view: { value: new THREE.Vector2(1, 1) }, dotSize: { value: 2 }, change: { value: 0 }, stir: { value: map } };
-    const mat = new THREE.ShaderMaterial({ uniforms: u, vertexShader: DOTS_VS, fragmentShader: DOTS_FS, transparent: true, depthTest: false, depthWrite: false });
+    const mat = new THREE.ShaderMaterial({ uniforms: u, vertexShader: DOTS_VS, fragmentShader: DOTS_FS, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending });
     const geo = new THREE.BufferGeometry(), scene = new THREE.Scene(), cam = new THREE.Camera();
     const points = new THREE.Points(geo, mat); points.frustumCulled = false; scene.add(points);
     let gone = false, ready = false, dirty = true, mouse = null, last = null, awake = false, size = 1, shapes = [], now = -1, said = 0, clock = 0, before = 0;
-    const show = (i) => { now = i; geo.setAttribute("from", shapes[i]); geo.setAttribute("to", shapes[(i + 1) % SHAPES.length]); };
+    const show = (i) => { now = i; const next = (i + 1) % SHAPES.length; [["from", i], ["to", next]].forEach(([k, j]) => { geo.setAttribute(k, shapes[j].at); geo.setAttribute(`${k}Col`, shapes[j].colour); }); };
 
-    // Dots sit exactly on the screen's pixels: any other spacing shows as stripes across the shape.
+    const N = window.innerWidth < 768 ? 22000 : 60000;
+    const grains = [];
+    // One shape at a time with a pause between, so making them never holds up the page.
+    const make = async () => {
+      for (const [, parts] of SHAPES) {
+        await new Promise((go) => setTimeout(go, 30));
+        if (gone) return;
+        const out = [];
+        if (parts) parts().forEach((p) => cutOut(out, Math.round(N * p.share), p)); else orb(out, N);
+        while (out.length < N) out.push(out[(Math.random() * out.length) | 0]);
+        out.length = N;
+        out.forEach((o) => { o.push(o[0] + Math.random() * 0.5); });
+        grains.push(out.sort((a, b) => a[6] - b[6])); // left goes to left, so the change flows and does not explode
+      }
+    };
     const build = () => {
-      const px = renderer.getPixelRatio(), step = Math.max(3, Math.round(2.2 * px)), M = Math.round((size * px) / step);
-      const left = Math.round((el.width - M * step) / 2), top = Math.round((el.height - M * step) / 2);
-      const found = SHAPES.map(([, draw]) => {
-        const c = document.createElement("canvas"); c.width = c.height = M;
-        const g = c.getContext("2d", { willReadFrequently: true }); g.scale(M / 512, M / 512); draw(g);
-        const d = g.getImageData(0, 0, M, M).data, dots = [], deep = Math.round(M / 28);
-        const solid = (x, y) => (x >= 0 && y >= 0 && x < M && y < M && d[(y * M + x) * 4 + 3] > 128 ? 1 : 0);
-        for (let y = 0; y < M; y++) for (let x = 0; x < M; x++) {
-          const i = (y * M + x) * 4;
-          if (d[i + 3] <= 128) continue;
-          // Edges facing up and left catch the light, the others fall into shade, so a flat shape looks solid.
-          let light = 0;
-          for (let o = 1; o <= deep; o++) light += solid(x + o, y + o) - solid(x - o, y - o);
-          light = (light / deep) * 0.5;
-          const lit = (v) => Math.round(light > 0 ? v + (255 - v) * light : v * (1 + light));
-          dots.push([(left + (x + 0.5) * step - el.width / 2) / px, (el.height / 2 - top - (y + 0.5) * step) / px, lit(d[i]) * 65536 + lit(d[i + 1]) * 256 + lit(d[i + 2]), x + Math.random() * M * 0.25]);
-        }
-        return dots.sort((a, b) => a[3] - b[3]); // left goes to left, so the change flows and does not explode
-      });
-      const N = Math.max(...found.map((f) => f.length));
       geo.dispose();
-      shapes = found.map((f) => { const a = new Float32Array(N * 3); for (let i = 0; i < N; i++) a.set(f[Math.floor((i * f.length) / N)].slice(0, 3), i * 3); return new THREE.BufferAttribute(a, 3); });
+      shapes = grains.map((f) => {
+        const xy = new Float32Array(N * 2), colour = new Float32Array(N * 4);
+        f.forEach((o, i) => { xy[i * 2] = (o[0] * size) / 2; xy[i * 2 + 1] = (o[1] * size) / 2; colour.set(o.slice(2, 6), i * 4); });
+        return { at: new THREE.BufferAttribute(xy, 2), colour: new THREE.BufferAttribute(colour, 4) };
+      });
       geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(N * 3), 3));
       geo.setAttribute("seed", new THREE.BufferAttribute(new Float32Array(N).map(() => Math.random()), 1));
-      u.dotSize.value = step; u.view.value.set(el.width / px, el.height / px);
+      const px = renderer.getPixelRatio();
+      u.dotSize.value = 1.9 * Math.max(px, 1.15) * Math.max(0.75, Math.min(1.1, size / 440)); u.view.value.set(el.width / px, el.height / px);
       show(Math.max(0, now));
     };
-    (document.fonts?.ready || Promise.resolve()).then(() => { if (!gone) { ready = true; build(); renderer.render(scene, cam); } });
+    (document.fonts?.ready || Promise.resolve()).then(make).then(() => { if (!gone) { ready = true; build(); renderer.render(scene, cam); } });
 
     const move = (e) => { mouse = e.pointerType === "mouse" ? [e.clientX, e.clientY] : null; };
     const leave = () => { mouse = null; };
