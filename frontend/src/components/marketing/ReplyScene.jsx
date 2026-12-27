@@ -58,8 +58,8 @@ export default function ReplyScene() {
   }, [i, still, visible]);
 
   return (
-    <div ref={ref}>
-      <div className="mk-wa rounded-2xl p-3 sm:p-4" style={{ background: "linear-gradient(180deg, #e9eeeb, #e2ebe6)" }} aria-live={picked ? "polite" : "off"}>
+    <div ref={ref} className="h-full">
+      <div className="mk-wa h-full rounded-2xl p-3 sm:p-4" style={{ background: "linear-gradient(180deg, #e9eeeb, #e2ebe6)" }} aria-live={picked ? "polite" : "off"}>
         <div className="flex flex-col gap-2 pb-3">
           <p className="whitespace-nowrap text-center text-xs text-muted">Example conversation</p>
           {/* One letter from each script: shows the range without naming a language. Tap to pick one. */}

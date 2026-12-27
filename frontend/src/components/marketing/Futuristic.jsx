@@ -3,7 +3,7 @@
 // - AuroraBackdrop: ONE fixed light-field behind the whole page, so there are no seams or gaps between sections.
 //   Its colour drifts with page scroll (cyan at the top, marigold near the end).
 // - Hero: the promise beside its proof, one short message turning into a page and an ad.
-// - Steps: the mascot's speech bubble made of light particles. They part under the mouse and drift back when it leaves.
+// - Steps: the mascot's speech bubble made of light particles, woven like silk: it folds under a moving mouse and settles back.
 import { useRef } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
@@ -156,70 +156,124 @@ export function Hero({ user }) {
 }
 
 /* ---------------- Three steps, beside the particle bubble ---------------- */
-function sampleShape(draw, count, size = 512) {
+/** Dots spread evenly over a shape drawn on a scratch canvas, thinning out towards its edge so there is no hard border. */
+function weave(draw, count, size = 256) {
   const c = document.createElement("canvas");
   c.width = c.height = size;
   const g = c.getContext("2d", { willReadFrequently: true });
-  g.fillStyle = "#fff"; g.strokeStyle = "#fff";
-  draw(g, size);
-  const d = g.getImageData(0, 0, size, size).data, pts = [];
-  for (let y = 0; y < size; y += 2) for (let x = 0; x < size; x += 2) if (d[(y * size + x) * 4 + 3] > 128) pts.push((x / size - 0.5) * 2, -(y / size - 0.5) * 2);
-  const out = new Float32Array(count * 3), m = pts.length / 2;
+  g.scale(size / 512, size / 512);
+  draw(g);
+  const d = g.getImageData(0, 0, size, size).data;
+  let soft = Float32Array.from({ length: size * size }, (_, i) => d[i * 4 + 3] / 255);
+  const R = 5;
+  for (const step of [1, size, 1, size]) { // two box blurs each way: 1 well inside, a half on the edge
+    const from = soft;
+    soft = from.map((_, i) => { let sum = 0; for (let k = -R; k <= R; k++) sum += from[i + k * step] || 0; return sum / (2 * R + 1); });
+  }
+  const pts = [];
+  for (let i = 0; i < size * size; i++) if (Math.random() < Math.max(0, soft[i] - 0.42) * 2.1) pts.push(i);
+  const out = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) {
-    const k = ((Math.random() * m) | 0) * 2;
-    out[i * 3] = (pts[k] || 0) + (Math.random() - 0.5) * 0.01;
-    out[i * 3 + 1] = (pts[k + 1] || 0) + (Math.random() - 0.5) * 0.01;
-    out[i * 3 + 2] = (Math.random() - 0.5) * 0.15;
+    const p = pts[Math.floor(((i + Math.random()) / count) * pts.length)];
+    out[i * 3] = ((p % size) + Math.random()) / size * 2 - 1;
+    out[i * 3 + 1] = 1 - ((Math.floor(p / size) + Math.random()) / size) * 2;
   }
   return out;
 }
 
 const DOTS_VS = `
-uniform float t; uniform float px; uniform float calm; attribute float seed; varying float vSeed; varying float vNear;
+uniform float t; uniform float px; uniform float calm; attribute float seed; attribute float sheen; attribute float gold; varying float vSeed; varying float vLit; varying float vGold;
 void main(){
-  vec3 p=position; p.xy+=vec2(sin(t*.8+seed*20.),cos(t*.6+seed*13.))*.008*calm;
-  vec4 mv=modelViewMatrix*vec4(p,1.); gl_Position=projectionMatrix*mv;
-  vSeed=seed; vNear=smoothstep(-.2,.2,position.z);
-  gl_PointSize=px*(1.9+seed*2.3)*(.8+vNear*.4);
+  vec3 p=position; p.xy+=vec2(sin(t*.8+seed*20.),cos(t*.6+seed*13.))*.005*calm;
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+  vSeed=seed; vLit=sheen; vGold=gold;
+  gl_PointSize=px*(1.5+seed*1.5)*(.75+sheen*.5);
 }`;
 const DOTS_FS = `
-precision mediump float; varying float vSeed; varying float vNear;
+precision mediump float; varying float vSeed; varying float vLit; varying float vGold;
 void main(){ float d=length(gl_PointCoord-.5); if(d>.5)discard;
   vec3 cyan=vec3(.37,.89,.94), teal=vec3(.06,.71,.68), mari=vec3(.96,.63,.11);
-  vec3 c=vSeed>.93?mari:mix(cyan,teal,vSeed);
+  vec3 c=mix(mix(teal,cyan,clamp(vLit*.9+vSeed*.2,0.,1.)),mari,max(vGold,step(.975,vSeed)));
   float core=exp(-d*d*34.), halo=(1.-d*2.)*.42; // a bright grain with its own soft glow
-  gl_FragColor=vec4(mix(c,vec3(1.),core*.3),(core+halo)*(.65+.5*vNear)); }`;
+  gl_FragColor=vec4(mix(c,vec3(1.),clamp(vLit-.7,0.,.7)*(1.-vGold*.7)+core*.15),(core+halo)*(clamp(.1+vLit*.95,.1,1.35)+vGold*.35)); }`;
 
-// Each dot remembers its place. The mouse throws the dots around it off, each by its own amount and direction, so they
-// scatter instead of opening a neat hole. Once the mouse moves off, a soft spring brings them home.
+// The dots are woven into one sheet of silk (owner 2026-12-27). A coarse cloth underneath holds a height and a sideways
+// pull at each knot; a moving mouse drags the cloth and raises folds across its path, neighbours pass them on, and it all
+// smooths out again. Dots only ride the cloth, so they bunch on a fold and thin beside it, and never open a hole.
 // Mouse only (owner 2026-12-27: "no touching just hovering"), so on phones the bubble simply keeps its shape.
-const REACH = 0.55, THROW = 0.75, OUT = 0.03, HOME = 0.008, DRAG = 0.88;
+const KNOTS = 56, REACH = 0.3, GOLD = [-0.34, 0, 0.34];
+
+function silk() {
+  const n = KNOTS * KNOTS, h = new Float32Array(n), hv = new Float32Array(n), ux = new Float32Array(n), uy = new Float32Array(n), sx = new Float32Array(n), sy = new Float32Array(n);
+  const at = (k) => (k / (KNOTS - 1)) * 2.4 - 1.2; // the cloth reaches a little past the bubble on every side
+  const near = (v) => Math.max(1, Math.min(KNOTS - 3, ((v + 1.2) / 2.4) * (KNOTS - 1)));
+  return {
+    /** The mouse at (x, y) moved by (dx, dy) since the last frame. */
+    stroke(x, y, dx, dy) {
+      const fast = Math.hypot(dx, dy), v = Math.min(0.07, fast);
+      if (v < 0.0005) return;
+      const cx = dx / fast, cy = dy / fast;
+      for (let j = 1; j < KNOTS - 1; j++) for (let i = 1; i < KNOTS - 1; i++) {
+        const px = at(i) - x, py = at(j) - y, along = px * cx + py * cy, across = py * cx - px * cy;
+        const w = Math.exp(-(along * along) / (REACH * REACH) - (across * across) / (REACH * REACH * 2.6));
+        if (w < 0.01) continue;
+        const k = j * KNOTS + i;
+        ux[k] += cx * v * w * 0.3; uy[k] += cy * v * w * 0.3;
+        hv[k] += Math.sin(along * 12 + across * 3) * w * v * 0.3;
+      }
+    },
+    step() {
+      for (let j = 1; j < KNOTS - 1; j++) for (let i = 1; i < KNOTS - 1; i++) {
+        const k = j * KNOTS + i;
+        hv[k] = (hv[k] + (h[k - 1] + h[k + 1] + h[k - KNOTS] + h[k + KNOTS] - 4 * h[k]) * 0.05 - h[k] * 0.004) * 0.955;
+        ux[k] = (ux[k] + (ux[k - 1] + ux[k + 1] + ux[k - KNOTS] + ux[k + KNOTS] - 4 * ux[k]) * 0.08) * 0.965;
+        uy[k] = (uy[k] + (uy[k - 1] + uy[k + 1] + uy[k - KNOTS] + uy[k + KNOTS] - 4 * uy[k]) * 0.08) * 0.965;
+      }
+      for (let k = 0; k < n; k++) h[k] += hv[k];
+      for (let j = 1; j < KNOTS - 1; j++) for (let i = 1; i < KNOTS - 1; i++) {
+        const k = j * KNOTS + i;
+        sx[k] = (h[k + 1] - h[k - 1]) * 0.5; sy[k] = (h[k + KNOTS] - h[k - KNOTS]) * 0.5;
+      }
+    },
+    /** Where a dot whose place is (x, y) sits now, and how much light it catches, into out. */
+    read(x, y, t, out) {
+      const gx = near(x), gy = near(y), i = gx | 0, j = gy | 0, fx = gx - i, fy = gy - j, k = j * KNOTS + i;
+      const mix = (f) => (f[k] * (1 - fx) + f[k + 1] * fx) * (1 - fy) + (f[k + KNOTS] * (1 - fx) + f[k + KNOTS + 1] * fx) * fy;
+      const lx = mix(sx), ly = mix(sy);
+      // Long lazy folds that are always there, so it reads as silk before anyone touches it. Two sets cross at a slant.
+      const f = x * 3.4 + y * 5.2 + Math.sin(y * 2.4 - x * 1.7 + t * 0.3) * 1.5 + t * 0.35, g = x * 6.1 - y * 2.6 + Math.sin(x * 1.9 + y * 3.1 - t * 0.24) * 1.7 - t * 0.22;
+      const ridge = 0.5 + 0.5 * Math.cos(f), pleat = 0.5 + 0.5 * Math.cos(g);
+      out[0] = x + mix(ux) + lx * 1.2 - Math.sin(f) * 0.018 - Math.sin(g) * 0.012;
+      out[1] = y + mix(uy) + ly * 1.2 - Math.sin(f) * 0.026 + Math.sin(g) * 0.005;
+      out[2] = Math.max(0, Math.min(1.45, 0.26 + ridge * ridge * ridge * 0.6 + pleat * pleat * pleat * 0.26 + (lx * 0.7 - ly) * 13));
+    },
+  };
+}
 
 function ParticleBubble() {
   const ref = useRef(null);
   const ok = useGL(ref, (renderer) => {
-    const N = window.innerWidth < 768 ? 9000 : 24000;
-    const edge = Math.round(N * 0.45);
-    const bubble = (g) => { g.beginPath(); g.moveTo(150, 340); g.lineTo(118, 446); g.lineTo(236, 356); g.roundRect(46, 96, 420, 262, 84); };
-    const home = new Float32Array(N * 3);
-    home.set(sampleShape((g) => { bubble(g); g.lineWidth = 9; g.stroke(); g.globalCompositeOperation = "destination-out"; g.beginPath(); g.moveTo(158, 340); g.lineTo(134, 424); g.lineTo(224, 346); g.fill(); g.fillRect(140, 330, 86, 24); }, edge));
-    home.set(sampleShape((g) => {
-      bubble(g); g.fill();
-      g.globalCompositeOperation = "destination-out";
-      [166, 256, 346].forEach((x) => { g.beginPath(); g.arc(x, 227, 27, 0, 7); g.fill(); });
-    }, N - edge), edge * 3);
-    const pos = home.slice(), vel = new Float32Array(N * 2), seed = new Float32Array(N).map(Math.random);
-    const geo = new THREE.BufferGeometry(), at = new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage);
-    geo.setAttribute("position", at);
-    geo.setAttribute("seed", new THREE.BufferAttribute(seed, 1));
+    const N = window.innerWidth < 768 ? 14000 : 42000;
+    const home = weave((g) => {
+      g.beginPath(); g.moveTo(140, 330); g.lineTo(104, 462); g.lineTo(262, 340); g.fill();
+      g.beginPath(); g.roundRect(36, 84, 440, 280, 96); g.fill();
+    }, N);
+    const pos = home.slice(), lit = new Float32Array(N), cloth = silk(), out = [0, 0, 0];
+    const geo = new THREE.BufferGeometry();
+    const place = new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage), sheen = new THREE.BufferAttribute(lit, 1).setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute("position", place);
+    geo.setAttribute("sheen", sheen);
+    geo.setAttribute("seed", new THREE.BufferAttribute(new Float32Array(N).map(Math.random), 1));
+    // The three typing dots are woven in gold.
+    geo.setAttribute("gold", new THREE.BufferAttribute(new Float32Array(N).map((_, i) => (GOLD.some((x) => Math.hypot(home[i * 3] - x, home[i * 3 + 1] - 0.125) < 0.085) ? 1 : 0)), 1));
     const u = { t: { value: 0 }, px: { value: renderer.getPixelRatio() }, calm: { value: prefersReduced() ? 0 : 1 } };
     const mat = new THREE.ShaderMaterial({ uniforms: u, vertexShader: DOTS_VS, fragmentShader: DOTS_FS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
     const pts = new THREE.Points(geo, mat), scene = new THREE.Scene();
     pts.frustumCulled = false;
     scene.add(pts);
-    // One unit is half the shorter side of the canvas, with room left around the bubble for dots that are pushed out.
+    // One unit is half the shorter side of the canvas, with room left around the bubble for the cloth to swing.
     const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -5, 5), ROOM = 1.22;
-    let mouse = null;
+    let mouse = null, last = null;
     const move = (e) => { mouse = e.pointerType === "mouse" ? [e.clientX, e.clientY] : null; };
     const leave = () => { mouse = null; };
     if (!prefersReduced()) {
@@ -233,22 +287,18 @@ function ParticleBubble() {
         cam.updateProjectionMatrix();
       },
       frame: (t) => {
-        let mx = 99, my = 99;
         if (mouse) { // measured each frame, so scrolling under a still mouse counts too
           const r = renderer.domElement.getBoundingClientRect();
-          mx = (((mouse[0] - r.left) / r.width) * 2 - 1) * cam.right; my = (1 - ((mouse[1] - r.top) / r.height) * 2) * cam.top;
-        }
+          const x = (((mouse[0] - r.left) / r.width) * 2 - 1) * cam.right, y = (1 - ((mouse[1] - r.top) / r.height) * 2) * cam.top;
+          if (last) cloth.stroke(x, y, x - last[0], y - last[1]);
+          last = [x, y];
+        } else last = null;
+        cloth.step();
         for (let i = 0; i < N; i++) {
-          const a = i * 3, b = i * 2, dx = home[a] - mx, dy = home[a + 1] - my, d = Math.hypot(dx, dy);
-          let x = home[a], y = home[a + 1], pull = HOME;
-          if (d < REACH) {
-            const far = THROW * (1 - d / REACH) * (0.15 + seed[i]), turn = Math.atan2(dy, dx) + ((seed[i] * 97) % 1 - 0.5) * 2.4;
-            x += Math.cos(turn) * far; y += Math.sin(turn) * far; pull = OUT;
-          }
-          vel[b] = (vel[b] + (x - pos[a]) * pull) * DRAG; vel[b + 1] = (vel[b + 1] + (y - pos[a + 1]) * pull) * DRAG;
-          pos[a] += vel[b]; pos[a + 1] += vel[b + 1];
+          cloth.read(home[i * 3], home[i * 3 + 1], t, out);
+          pos[i * 3] = out[0]; pos[i * 3 + 1] = out[1]; lit[i] = out[2];
         }
-        at.needsUpdate = true;
+        place.needsUpdate = sheen.needsUpdate = true;
         u.t.value = t;
         renderer.render(scene, cam);
       },

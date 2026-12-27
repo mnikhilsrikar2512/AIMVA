@@ -8,6 +8,7 @@ import { Heading, MarketingLayout, useSeo } from "../components/marketing/Site";
 import { useAuth } from "../lib/auth";
 import { AuroraBackdrop, Hero, StartButton, Steps } from "../components/marketing/Futuristic";
 import ReplyScene from "../components/marketing/ReplyScene";
+import { BookedVisit, FakePanel, LaunchPanel, LeadColours } from "../components/marketing/Panels";
 import SampleGallery from "../components/marketing/SampleGallery";
 
 const FAQ = [
@@ -44,11 +45,6 @@ function Faq() {
   );
 }
 
-/** A photograph of AIMVA's own screen, filled with sample leads. */
-function Screen({ name, w, h, alt, className = "" }) {
-  return <img src={`/samples/app-${name}.webp`} width={w} height={h} alt={alt} loading="lazy" decoding="async" className={`block h-auto w-full rounded-xl ring-1 ring-white/15 ${className}`} />;
-}
-
 const Point = ({ title, children }) => (
   <>
     <h3 className="text-title font-semibold text-strong">{title}</h3>
@@ -72,23 +68,20 @@ export default function Landing() {
           <div className="mx-auto mk-fit-in max-w-6xl px-4 sm:px-6">
             <Heading wide label="What happens next" title="Someone asks. AIMVA answers and books the visit." />
             <ol className="mk-gap grid gap-10 md:grid-cols-2 md:gap-8 lg:grid-cols-3 lg:gap-10">
-              <li>
+              <li className="flex flex-col">
                 <Point title="It replies in their language">Within seconds, day or night. Pick a letter to see another language.</Point>
-                <div className="mt-4"><ReplyScene /></div>
+                <div className="mt-4 grow"><ReplyScene /></div>
               </li>
-              <li>
+              <li className="flex flex-col">
                 <Point title="The lead gets a colour">Green is ready, yellow is interested, orange is not sure yet.</Point>
-                <Screen name="leads" w={882} h={976} className="mt-4" alt="AIMVA's leads list: Lakshmi is green, Ready, booked a visit. Priya is yellow, Interested." />
+                <div className="mt-4 grow"><LeadColours /></div>
               </li>
-              <li className="md:max-lg:col-span-2 md:max-lg:grid md:max-lg:grid-cols-2 md:max-lg:items-center md:max-lg:gap-8">
-                <div>
+              <li className="flex flex-col md:max-lg:col-span-2">
                 <Point title="The visit is booked">On WhatsApp or on a call back, and only at times you've opened.</Point>
-                <Screen name="booking" w={882} h={180} className="mt-4" alt="AIMVA's calendar: Saturday 2 January, 11:00 am, Lakshmi, booked on WhatsApp, free check-up" />
-                </div>
-                <div className="mt-4 flex justify-center"><MascotSpot mood="calling" size={180} label="AIMVA's assistant on a call" /></div>
+                <div className="mt-4 grow"><BookedVisit /></div>
               </li>
             </ol>
-            <p className="mt-4 text-xs text-muted">AIMVA's own screens, with example leads.</p>
+            <p className="mt-4 text-xs text-muted">Example business and leads.</p>
           </div>
           </Scene>
         </section>
@@ -111,17 +104,17 @@ export default function Landing() {
           <Scene>
           <div className="mx-auto mk-fit-in max-w-6xl px-4 sm:px-6">
             <Heading wide label="You stay in control" title="Nothing is spent until you say so." />
-            <div className="mk-gap grid items-start gap-12 md:grid-cols-2 md:gap-10 lg:gap-16">
-              <div>
+            <div className="mk-gap grid gap-12 md:grid-cols-2 md:gap-8 lg:gap-12">
+              <div className="flex flex-col">
                 <Point title="You launch every ad yourself">You see the full daily cost first. Meta bills you directly, and you can pause any time.</Point>
-                <Screen name="launch" w={1008} h={678} className="mt-5" alt="AIMVA's launch box: ad spend 300 rupees a day, GST 54, charged by Meta 354 a day, with the buttons Not now and Spend 354 a day" />
+                <div className="mt-5 grow md:min-h-[320px]"><LaunchPanel /></div>
               </div>
-              <div>
-                <Point title="Fake leads don't count">AIMVA sets them aside and leaves them out of your totals. If it's wrong, one press brings a lead back.</Point>
-                <Screen name="fakes" w={882} h={512} className="mt-5" alt="AIMVA's fake leads list: a lead whose number can't be real, with a Not fake button. 4 leads, 2 fake, not counted." />
+              <div className="flex flex-col">
+                <Point title="Fake leads don't count">AIMVA sets them aside. If it's wrong, one press brings a lead back.</Point>
+                <div className="mt-5 grow md:min-h-[320px]"><FakePanel /></div>
               </div>
             </div>
-            <p className="mt-4 text-xs text-muted">AIMVA's own screens, with example numbers and leads.</p>
+            <p className="mt-4 text-xs text-muted">Example numbers and leads. Try the buttons.</p>
           </div>
           </Scene>
         </section>
