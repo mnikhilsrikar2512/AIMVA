@@ -217,9 +217,9 @@ void main(){
   vec4 mv=modelViewMatrix*vec4(p*2.2,1.);
   gl_Position=projectionMatrix*mv;
   vNear=smoothstep(8.6,5.6,-mv.z); // haze: dots at the back are dimmer and smaller, so round shapes look round
-  // A slim trail under the mouse: only the dots it passes over go its way, some a little further than others.
+  // A slim trail under the mouse: only the dots it passes over go its way, and some of them fly far.
   vec2 ndc=gl_Position.xy/gl_Position.w, way=texture2D(stir,ndc*.5+.5).xy;
-  gl_Position.xy+=(way*(.5+.8*seed)+own*length(way)*.7)*2./view*gl_Position.w;
+  gl_Position.xy+=(way*(.15+1.25*seed*seed)+own*length(way)*.45)*2./view*gl_Position.w;
   vec2 rim=abs(gl_Position.xy/gl_Position.w); vFade=smoothstep(1.,.88,max(rim.x,rim.y)); // no straight cut where the canvas ends
   gl_PointSize=px*(1.4+seed*1.8)*(.75+vNear*.6)/-mv.z*6.6;
 }`;
@@ -269,9 +269,9 @@ function StoryParticles({ onStory }) {
         const f = c * 2, near = at ? Math.exp(-(((i + 0.5) * w / CELLS - at[0]) ** 2 + ((j + 0.5) * h / CELLS - at[1]) ** 2) / 1300) : 0;
         // Only a slim trail: it stays pushed right under the mouse and closes again behind it.
         const keep = near > 0.3 ? 0.985 : 0.93;
-        let x = push[f] * keep + dx * near * 1.2, y = push[f + 1] * keep + dy * near * 1.2;
+        let x = push[f] * keep + dx * near * 3.2, y = push[f + 1] * keep + dy * near * 3.2;
         const far = Math.hypot(x, y);
-        if (far > 64) { x *= 64 / far; y *= 64 / far; }
+        if (far > 190) { x *= 190 / far; y *= 190 / far; }
         if (far < 0.15) x = y = 0; else awake = true;
         push[f] = x; push[f + 1] = y; half[c * 4] = H(x); half[c * 4 + 1] = H(y);
       }
