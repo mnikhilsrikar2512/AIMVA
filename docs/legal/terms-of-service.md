@@ -29,7 +29,7 @@ change. Some features are marked "beta" or "coming soon" and come with no promis
 
 - Prices are shown on the Pricing page in Indian rupees **plus 18% GST** unless stated otherwise.
 - **Monthly and yearly plans** renew automatically at the end of each period until you cancel. Yearly plans are priced
-  at 10 months for 12. Usage allowances (pictures, videos, call minutes, AI runs) reset every 30 days and do not carry
+  at 10 months for 12. Usage allowances (pictures, videos, call minutes) reset every 30 days and do not carry
   over.
 - **Pay as you go**: no fixed fee; you buy packs, which expire after the period shown (for example 60 days).
 - **Enterprise**: priced in a separate order form, which wins over these Terms where they differ.

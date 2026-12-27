@@ -50,32 +50,33 @@ METERS = {
     "images": "AI images and image edits",
     "videos": "AI videos",
     "voice_minutes": "AI voice call minutes",
-    "ai_actions": "AI writing and agent runs",
 }
 # Standing counts (how many exist right now), not monthly usage: never recorded as UsageEvents.
 STANDING = {"projects", "seats", "sites"}
 # price_inr is per month, plus GST. None = unlimited. Sample prices (owner 2026-11-23: keep them, plans and limits proper).
 # Not metered on any plan, on purpose: answering leads (WhatsApp replies, lead list, follow-ups) is the product's edge,
 # and each reply costs well under a rupee. Limits sit on the expensive work: pictures, video and voice minutes.
+# Listening to a customer's voice note is free too (about Rs 0.50 a minute; owner, 2026-12-27). Writing is unlimited on
+# every plan (same day): ai_actions stays in `limits` as None only so the pricing page can say so; it is not a meter.
 PLANS = {
     "trial":   {"name": "Free trial", "price_inr": 0, "public": False,
-                "limits": {"projects": 1, "seats": 1, "sites": 1, "images": 30, "videos": 2, "voice_minutes": 15, "ai_actions": 100}},
+                "limits": {"projects": 1, "seats": 1, "sites": 1, "images": 30, "videos": 2, "voice_minutes": 15, "ai_actions": None}},
     "starter": {"name": "Starter", "price_inr": 1999, "public": True,
-                "limits": {"projects": 1, "seats": 1, "sites": 3, "images": 150, "videos": 5, "voice_minutes": 60, "ai_actions": 1000}},
+                "limits": {"projects": 1, "seats": 1, "sites": 3, "images": 150, "videos": 5, "voice_minutes": 60, "ai_actions": None}},
     "growth":  {"name": "Growth", "price_inr": 4999, "public": True,
-                "limits": {"projects": 3, "seats": 1, "sites": 10, "images": 600, "videos": 25, "voice_minutes": 300, "ai_actions": 5000}},
+                "limits": {"projects": 3, "seats": 1, "sites": 10, "images": 600, "videos": 25, "voice_minutes": 300, "ai_actions": None}},
     # Key stays "agency" (RAZORPAY_PLAN_AGENCY, existing subscriptions); there is no agency product since 2026-11-15.
     "agency":  {"name": "Pro", "price_inr": 12999, "public": True,
                 "limits": {"projects": 10, "seats": 1, "sites": 50, "images": 2000, "videos": 100, "voice_minutes": 1000, "ai_actions": None}},
     # Owner only, no monthly fee: pictures, videos and call minutes are bought as packs (ADDONS) and spent per use.
     "payg":    {"name": "Pay as you go", "price_inr": 0, "public": True,
-                "limits": {"projects": 1, "seats": 1, "sites": 1, "images": 0, "videos": 0, "voice_minutes": 0, "ai_actions": 100}},
+                "limits": {"projects": 1, "seats": 1, "sites": 1, "images": 0, "videos": 0, "voice_minutes": 0, "ai_actions": None}},
     # Teams: admin, editor and client roles plus client approvals. Priced per deal (price_inr None = contact us);
     # an admin puts the customer on it (set_plan), there is no self-serve checkout.
     "enterprise": {"name": "Enterprise", "price_inr": None, "public": True,
                    "limits": {"projects": None, "seats": None, "sites": None, "images": 5000, "videos": 250, "voice_minutes": 3000, "ai_actions": None}},
     "expired": {"name": "No active plan", "price_inr": 0, "public": False,
-                "limits": {"projects": 1, "seats": 1, "sites": 1, "images": 0, "videos": 0, "voice_minutes": 0, "ai_actions": 20}},
+                "limits": {"projects": 1, "seats": 1, "sites": 1, "images": 0, "videos": 0, "voice_minutes": 0, "ai_actions": None}},
 }
 
 # Add-ons sit on top of a paid plan (sample prices, plus GST). Each one becomes a CreditGrant on its meter, so it is
@@ -85,7 +86,6 @@ ADDONS = {
     "pictures_100": {"name": "100 more pictures", "meter": "images", "quantity": 100, "price_inr": 599, "kind": "pack", "days": 60},
     "videos_10":    {"name": "10 more videos", "meter": "videos", "quantity": 10, "price_inr": 999, "kind": "pack", "days": 60},
     "minutes_100":  {"name": "100 more call minutes", "meter": "voice_minutes", "quantity": 100, "price_inr": 899, "kind": "pack", "days": 60},
-    "ai_2000":      {"name": "2,000 more AI runs", "meter": "ai_actions", "quantity": 2000, "price_inr": 299, "kind": "pack", "days": 60},
     "business_1":   {"name": "One more business", "meter": "projects", "quantity": 1, "price_inr": 999, "kind": "monthly", "days": 30},
     "seat_1":       {"name": "One helper (editor)", "meter": "seats", "quantity": 1, "price_inr": 299, "kind": "monthly", "days": 30},
     "pages_5":      {"name": "5 more live pages", "meter": "sites", "quantity": 5, "price_inr": 499, "kind": "monthly", "days": 30},
@@ -230,6 +230,15 @@ def charge(db: Session, user: User, meter: str, quantity: int = 1, ref: str = ""
     if meter not in STANDING:
         db.add(UsageEvent(user_id=user.id, meter=meter, quantity=quantity, ref=ref[:120]))
         db.commit()
+
+
+def check_business(db: Session, person: User) -> None:
+    """Before a new business (project): it needs room on its owner's plan (when enforced). Existing ones always stay."""
+    a = allowance(db, person.id, "projects")
+    if enforce() and a["remaining"] is not None and a["remaining"] < 1:
+        n = a["limit"]
+        raise HTTPException(402, f"Your plan covers {n} business{'' if n == 1 else 'es'}, and you have {a['used']}. "
+                                 "To add another, choose a bigger plan in Settings → Plan and usage, or ask us to add one more business.")
 
 
 # ---- Teams: Enterprise only ---------------------------------------------------------------------------------

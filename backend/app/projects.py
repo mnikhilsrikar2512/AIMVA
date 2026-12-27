@@ -154,6 +154,8 @@ def create_project(body: ProjectIn, request: Request, response: Response, person
                                                                           Membership.role == "owner")) or 0
     if owned >= MAX_WORKSPACES:
         raise HTTPException(400, f"You can run up to {MAX_WORKSPACES} projects.")
+    from .billing import check_business
+    check_business(db, person)
     rate_limit(f"new-project:{person.id}", 20, 3600)
     name = body.name.strip() or "New project"
     ws = User(name=name, company=name if body.name.strip() else "", kind="workspace", is_verified=True, password_hash="!",

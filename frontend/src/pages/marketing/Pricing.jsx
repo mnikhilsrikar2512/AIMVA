@@ -9,17 +9,16 @@ import { useAuth } from "../../lib/auth";
 import { get } from "../../lib/api";
 
 const FALLBACK = [
-  { id: "starter", name: "Starter", price_inr: 1999, limits: { projects: 1, seats: 1, sites: 3, images: 150, videos: 5, voice_minutes: 60, ai_actions: 1000 } },
-  { id: "growth", name: "Growth", price_inr: 4999, limits: { projects: 3, seats: 1, sites: 10, images: 600, videos: 25, voice_minutes: 300, ai_actions: 5000 } },
+  { id: "starter", name: "Starter", price_inr: 1999, limits: { projects: 1, seats: 1, sites: 3, images: 150, videos: 5, voice_minutes: 60, ai_actions: null } },
+  { id: "growth", name: "Growth", price_inr: 4999, limits: { projects: 3, seats: 1, sites: 10, images: 600, videos: 25, voice_minutes: 300, ai_actions: null } },
   { id: "agency", name: "Pro", price_inr: 12999, limits: { projects: 10, seats: 1, sites: 50, images: 2000, videos: 100, voice_minutes: 1000, ai_actions: null } },
-  { id: "payg", name: "Pay as you go", price_inr: 0, limits: { projects: 1, seats: 1, sites: 1, images: 0, videos: 0, voice_minutes: 0, ai_actions: 100 } },
+  { id: "payg", name: "Pay as you go", price_inr: 0, limits: { projects: 1, seats: 1, sites: 1, images: 0, videos: 0, voice_minutes: 0, ai_actions: null } },
   { id: "enterprise", name: "Enterprise", price_inr: null, limits: { projects: null, seats: null, sites: null, images: 5000, videos: 250, voice_minutes: 3000, ai_actions: null } },
 ];
 const ADDONS_FALLBACK = [
   { id: "pictures_100", name: "100 more pictures", price_inr: 599, kind: "pack" },
   { id: "videos_10", name: "10 more videos", price_inr: 999, kind: "pack" },
   { id: "minutes_100", name: "100 more call minutes", price_inr: 899, kind: "pack" },
-  { id: "ai_2000", name: "2,000 more AI runs", price_inr: 299, kind: "pack" },
   { id: "business_1", name: "One more business", price_inr: 999, kind: "monthly" },
   { id: "seat_1", name: "One helper (editor)", price_inr: 299, kind: "monthly" },
   { id: "pages_5", name: "5 more live pages", price_inr: 499, kind: "monthly" },
@@ -39,23 +38,27 @@ const RECOMMENDED = "growth";
 const ROWS = [
   ["projects", ["business", "businesses"], false],
   ["seats", ["person on the team", "people on the team"], false],
-  ["sites", "live pages", false],
+  ["sites", ["live page", "live pages"], false],
   ["images", "AI pictures and edits", true],
   ["videos", "AI videos", true],
   ["voice_minutes", "call assistant minutes", true],
-  ["ai_actions", "pages, ads and messages written for you", true],
+  ["ai_actions", "pages, ads and messages written for you", false],
 ];
 
 const EVERY_PLAN = [
   "No cap on WhatsApp replies: every new lead is welcomed in seconds, in 10 Indian languages",
   "Every lead from every ad, page and call in one list",
   "Ad drafts for Facebook and Instagram",
-  "Invite your team to any project as Admin or Editor",
+  "WhatsApp voice notes from customers heard and answered",
+  "Send brochures, files, coupons and links to customers",
+  "One results page: what came in, what it cost and what to do next",
+  "Connect Google Sheets, Google Calendar and the form on your own website",
   "One bill for all your businesses, with what each one used",
   "Download your leads as Excel, CSV or PDF any time",
 ];
 
 const FAQ = [
+  ["Can someone else work with me?", "Yes. Starter, Growth and Pro are for you, the owner, and you can add one helper for ₹299 a month. Pay as you go is just you. For a full team with admin, editor and client logins, choose Enterprise."],
   ["Is AIMVA free right now?", "Yes. While AIMVA is in early access everything is free and nothing asks for a card. The prices on this page apply once paid plans start, and we'll tell you at least 30 days before that happens."],
   ["Does one plan cover more than one business?", "Yes. Starter covers one business, Growth three and Pro ten. They share one allowance and one bill, and you see what each one used."],
   ["What happens when I run out?", "The thing you ran out of, say pictures or call minutes, pauses until your month resets, you add a pack, or you move up a plan. Your pages stay live and new leads keep coming in."],

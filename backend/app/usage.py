@@ -5,6 +5,7 @@ Two limits, checked before the work starts and counted only after it succeeds (a
 1. Fair-use caps, ALWAYS on, plan or no plan, early access or not. They stop one account (or one stolen login, or a
    script) from running up the AI bill overnight. Per paying account (all of an owner's projects together), over the
    last 24 hours and over the plan period. Generous for a real business; tune with USAGE_CAP_* in backend/.env.
+   A paid plan that promises more than a cap raises it (paid_caps), so nobody is stopped before their plan is used.
 2. Plan limits (billing.PLANS), only once BILLING_ENFORCE=true.
 
 Work done on the customer's own connection (their own image or video provider key) is free to AIMVA and not counted.
@@ -33,6 +34,13 @@ def caps(meter: str) -> tuple:
     day, month = DEFAULT_CAPS[meter]
     env = lambda k, d: int(os.getenv(f"USAGE_CAP_{meter.upper()}_{k}", str(d)) or d)  # noqa: E731
     return env("DAY", day), env("MONTH", month)
+
+
+def paid_caps(s, meter: str) -> tuple:
+    """caps(), raised for a paid plan: the month fits the whole plan, and a day fits a tenth of it."""
+    day, month = caps(meter)
+    promised = (billing.PLANS[s.plan]["limits"].get(meter) or 0) if s.status == "active" else 0
+    return max(day, math.ceil(promised / 10)), max(month, promised)
 
 
 def _used_since(db: Session, ids: list, meter: str, since) -> int:
@@ -65,7 +73,7 @@ def windows(db: Session, user: User, meter: str, now=None) -> list:
     s = billing.subscription(db, p.id, now)
     since = billing.usage_since(s, now)
     month_end = min(since + billing.PERIOD, s.period_end) if s.period_end > since else since + billing.PERIOD
-    day_cap, month_cap = caps(meter)
+    day_cap, month_cap = paid_caps(s, meter)
     out = []
     used = _used_since(db, ids, meter, now - timedelta(hours=24))
     out.append({"window": "day", "used": used, "limit": day_cap,

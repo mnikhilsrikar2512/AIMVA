@@ -77,7 +77,7 @@ def test_admin_plans_and_credits(auth_client, other_client, db, admin):
     b = auth_client.post(f"/api/admin/billing/{other.id}/credits", json={"meter": "videos", "quantity": 25}).json()
     assert next(u for u in b["usage"] if u["meter"] == "videos")["limit"] == billing.PLANS["growth"]["limits"]["videos"] + 25
     agency = auth_client.post(f"/api/admin/billing/{other.id}/plan", json={"plan": "agency"}).json()
-    assert next(u for u in agency["usage"] if u["meter"] == "ai_actions")["limit"] is None
+    assert next(u for u in agency["usage"] if u["meter"] == "projects")["limit"] == 10
     s = billing.subscription(db, other.id, utcnow() + timedelta(days=65))  # invoiced plans roll on
     assert s.status == "active" and s.period_end > utcnow() + timedelta(days=65)
 
@@ -206,3 +206,27 @@ def test_yearly_costs_ten_months_and_limits_still_reset_monthly(client, auth_cli
     db.add(billing.UsageEvent(user_id=u.id, meter="images", quantity=40, created_at=utcnow() - timedelta(days=40)))
     db.commit()
     assert billing.allowance(db, u.id, "images")["used"] == 0  # last month's pictures don't count this month
+
+
+def test_writing_is_unlimited_on_every_plan(client):
+    assert all(p["limits"]["ai_actions"] is None for p in client.get("/api/billing/plans").json())
+    assert "ai_actions" not in billing.METERS and all(a["meter"] != "ai_actions" for a in billing.ADDONS.values())
+
+
+@pytest.mark.parametrize("path", ["/api/projects", "/api/workspaces"])
+def test_a_new_business_needs_room_on_the_plan(auth_client, db, monkeypatch, path):
+    new = lambda name: auth_client.post(path, json={"name": name})
+    assert new("Before limits").status_code == 200  # not enforced: free to add
+    monkeypatch.setenv("BILLING_ENFORCE", "true")
+    s = billing.subscription(db, me(db).id)
+    s.plan, s.status, s.processor = "growth", "active", "manual"  # three businesses, the owner's own one included
+    db.commit()
+    assert new("Third").status_code == 200
+    r = new("Fourth")
+    assert r.status_code == 402 and "covers 3 businesses" in r.json()["detail"]
+    db.add(billing.CreditGrant(user_id=me(db).id, meter="projects", quantity=1, expires_at=utcnow() + timedelta(days=30)))
+    db.commit()
+    assert new("Fourth").status_code == 200
+    s.plan = "starter"  # a smaller plan keeps what exists and only stops new ones
+    db.commit()
+    assert len(auth_client.get("/api/projects").json()) == 4 and new("Fifth").status_code == 402

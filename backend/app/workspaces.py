@@ -23,7 +23,7 @@ from .config import settings
 from .db import get_db
 from .models import Approval, Campaign, Invite, Lead, Membership, Site, Asset, User, utcnow
 from .security import WORKSPACE_COOKIE, current_person, current_user
-from .billing import agency_on, check_invite
+from .billing import agency_on, check_business, check_invite
 
 router = APIRouter(tags=["workspaces"])
 WORKSPACE_DOMAIN = "workspaces.aimva.invalid"  # workspaces never receive email directly: see member_emails()
@@ -114,6 +114,7 @@ def create_workspace(body: WorkspaceIn, person: User = Depends(current_person), 
                                                                           Membership.role == "owner")) or 0
     if owned >= MAX_WORKSPACES:
         raise HTTPException(400, f"You can run up to {MAX_WORKSPACES} client workspaces.")
+    check_business(db, person)
     ws = User(name=body.name.strip(), company=body.name.strip(), industry=body.industry, kind="workspace",
               email=f"ws-{uuid.uuid4().hex}@{WORKSPACE_DOMAIN}", password_hash="!", is_verified=True)
     db.add(ws)
