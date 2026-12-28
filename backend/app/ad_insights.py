@@ -4,6 +4,7 @@ Competitor ad libraries can't be used here: Google's Ads Transparency Center has
 Meta's Ad Library API only returns political ads for India. AIMVA's own results are better anyway: they show cost per
 lead, which no public ad library does. Only patterns are shared between customers (never words, names or numbers),
 and only when at least MIN_OWNERS different businesses stand behind them, so nobody's ad can be traced back.
+Meta ads are left out: Meta allows an advertiser's data to help that advertiser only (Developer Policies 10.7).
 """
 import re
 from datetime import date, timedelta
@@ -51,14 +52,14 @@ def tags(headline: str, text: str) -> set:
 
 
 def _ads(db: Session, industry: str) -> list:
-    """(owner, spend, leads, tags) for every campaign in this industry that has spent money."""
+    """(owner, spend, leads, tags) for every campaign in this industry that has spent money, except on Meta (see top)."""
     if not industry:
         return []
     leads = (select(Lead.campaign_id, func.count(Lead.id).label("n")).where(Lead.campaign_id.is_not(None), Lead.is_test.is_(false()))
              .group_by(Lead.campaign_id).subquery())
     rows = db.execute(select(Campaign.user_id, Campaign.spend, Campaign.creative, func.coalesce(leads.c.n, 0))
                       .join(User, User.id == Campaign.user_id).outerjoin(leads, leads.c.campaign_id == Campaign.id)
-                      .where(User.industry == industry, Campaign.spend > 0)).all()
+                      .where(User.industry == industry, Campaign.spend > 0, Campaign.platform != "meta")).all()
     out = []
     for uid, spend, creative, n in rows:
         c = creative or {}

@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from app import ad_insights, ad_library
 from app.config import settings
-from app.models import Campaign, User
+from app.models import Campaign, Lead, User
 
 GRAPH = "https://graph.facebook.com/v21.0"
 
@@ -76,3 +76,18 @@ def test_picture_hint_feels_local(auth_client, db, monkeypatch):
     db.commit()
     h = ad_insights.picture_hint(db, u)
     assert "India" in h and "price" in h  # no campaign yet: the install's time zone (IST) says India
+
+
+@pytest.mark.parametrize("platform, shared", [("meta", False), ("other", True)])
+def test_metas_numbers_never_reach_other_businesses(db, platform, shared):
+    for i in range(3):  # three businesses: ads with a price bring 10 leads, ads without bring 1
+        u = User(name="Shop", email=f"shop{i}@example.com", password_hash="x", industry="Dentist")
+        db.add(u)
+        db.flush()
+        for text, n in (("Cleaning from ₹499", 10), ("Your family clinic", 1)):
+            c = Campaign(user_id=u.id, platform=platform, name="Ad", spend=1000, creative={"headline": text})
+            db.add(c)
+            db.flush()
+            db.add_all([Lead(user_id=u.id, campaign_id=c.id, name=f"L{k}") for k in range(n)])
+    db.commit()
+    assert ("price" in dict(ad_insights.winning_patterns(db, "Dentist"))) is shared
