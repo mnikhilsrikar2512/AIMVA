@@ -314,7 +314,7 @@ function Integrations({ dev }) {
                   {i.provider === "meta" && <PastAdsNote />}
                 </div>
                 {i.connected ? (
-                  <Button variant="ghost" size="sm" onClick={() => confirm(`Disconnect ${i.label}? AIMVA stops using that account. Nothing is deleted there, and you can connect it again any time.`) && run(async () => { await del(`/api/integrations/${i.provider}`); reload(); }, "Disconnected")}>
+                  <Button variant="ghost" size="sm" onClick={() => confirm(`Disconnect ${i.label}? AIMVA stops using that account${i.provider === "meta" ? " and deletes what it learned from your past ads" : ""}. Nothing is deleted there, and you can connect it again any time.`) && run(async () => { await del(`/api/integrations/${i.provider}`); reload(); }, "Disconnected")}>
                     <Unplug className="size-3.5" /> Disconnect
                   </Button>
                 ) : (

@@ -22,11 +22,12 @@ from datetime import date, timedelta
 from typing import Optional
 
 import httpx
+from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from .ad_insights import BETTER, MIN_ADS, PATTERNS, tags
 from .config import settings
-from .models import User, utcnow
+from .models import Job, User, utcnow
 
 log = logging.getLogger("aimva.ad_history")
 DAYS = 365
@@ -304,10 +305,20 @@ def save(db: Session, user: User, account: str, lesson: dict) -> None:
     db.commit()
 
 
+def forget(db: Session, user: User) -> None:
+    """Meta disconnected: drop the lesson and its jobs, whose monthly key would stop a reconnect from reading again.
+    Meta lets an advertiser's data serve that advertiser only (Developer Policies 10.7), so none is kept for others."""
+    answers = dict(user.onboarding_answers or {})
+    answers.pop(KEY, None)
+    user.onboarding_answers = answers
+    db.execute(delete(Job).where(Job.user_id == user.id, Job.kind == "meta_history"))
+
+
 def run(user_id: int, account: str = "auto") -> None:
     """The job: read, learn, keep. A refusal or too little history leaves the previous lesson as it was."""
     from .db import SessionLocal
     from .routers.integrations import oauth_access_token
+    from .services import get_integration
     db = SessionLocal()
     try:
         user = db.get(User, user_id)
@@ -332,6 +343,9 @@ def run(user_id: int, account: str = "auto") -> None:
                 lesson["picture"] = note
         except httpx.HTTPError as e:
             log.info("ad_history: user %s not read (%s)", user_id, type(e).__name__)
+            return
+        db.expire_all()  # reading takes a while: Meta may have been disconnected meanwhile
+        if not get_integration(db, user_id, "meta"):
             return
         save(db, user, acct, lesson)
         log.info("ad_history: user %s learned from %s ads", user_id, lesson.get("ads"))

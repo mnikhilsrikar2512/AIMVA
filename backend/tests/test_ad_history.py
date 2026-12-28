@@ -158,3 +158,52 @@ def test_fetch_joins_insights_and_ads(monkeypatch):
     assert calls[0] == "act_123/insights"
     assert got == [{"id": "11", "spend": 250.5, "leads": 5, "chats": 0, "headline": "From ₹199", "text": "Book",
                     "video": False, "picture": "https://x/y.jpg", "targeting": {"age_min": 25}}]
+
+
+def test_disconnecting_meta_deletes_the_lesson_and_nothing_else(auth_client, monkeypatch):
+    from app import account
+    monkeypatch.setattr(account, "revoke_integration", lambda integ: True)
+    db = SessionLocal()
+    try:
+        connect(db, "owner@example.com", "meta", {"access_token": "t"})
+        u = _owner(db)
+        uid = u.id
+        u.onboarding_answers = {**(u.onboarding_answers or {}), "brand_book": {"tone": "warm"}}
+        ad_history.save(db, u, "act_5", ad_history.learn(ADS, PEOPLE))
+        ad_history.queue(db, uid, "act_5")
+        assert db.query(Job).filter_by(kind="meta_history", user_id=uid).count() == 1
+    finally:
+        db.close()
+    assert auth_client.delete("/api/integrations/meta").json()["ok"]
+    db = SessionLocal()
+    try:
+        u = db.get(User, uid)
+        assert ad_history.get(u) == {} and u.onboarding_answers["brand_book"] == {"tone": "warm"}
+        ad_history.queue(db, uid, "act_5")  # connected again in the same month: it may read again
+        assert db.query(Job).filter_by(kind="meta_history", user_id=uid).count() == 1
+    finally:
+        db.close()
+
+
+def test_a_read_that_ends_after_disconnecting_saves_nothing(auth_client, monkeypatch):
+    db = SessionLocal()
+    try:
+        connect(db, "owner@example.com", "meta", {"access_token": "t"})
+        uid = _owner(db).id
+    finally:
+        db.close()
+
+    def fetch(token, acct):
+        auth_client.delete("/api/integrations/meta")
+        return ADS
+    from app import account
+    monkeypatch.setattr(account, "revoke_integration", lambda integ: True)
+    monkeypatch.setattr(ad_history, "fetch", fetch)
+    monkeypatch.setattr(ad_history, "fetch_people", lambda token, acct: PEOPLE)
+    monkeypatch.setattr(ad_history, "picture_note", lambda ads: "")
+    ad_history.run(uid, "act_5")
+    db = SessionLocal()
+    try:
+        assert ad_history.get(db.get(User, uid)) == {}
+    finally:
+        db.close()
