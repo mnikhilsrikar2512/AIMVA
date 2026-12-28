@@ -522,5 +522,8 @@ def disconnect(provider: str, user: User = Depends(current_user), db: Session = 
     if integ:
         revoked = revoke_integration(integ)
         db.delete(integ)
+        if provider == "meta":
+            from ..ad_history import forget
+            forget(db, user)
         db.commit()
     return {"ok": True, "revoked": revoked}

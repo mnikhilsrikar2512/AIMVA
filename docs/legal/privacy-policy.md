@@ -103,8 +103,10 @@ We do not sell personal data.
   advertising, we do not sell it, and people at AIMVA read it only with your permission, for security, or when the law
   requires.
 - **Meta data:** we use data from Meta only to run the features you connected. To delete it, disconnect the account in
-  **Settings → Connections** (we delete the tokens and stop syncing at once) or delete your AIMVA account. You can also
-  remove AIMVA in your Facebook settings under *Apps and websites*. These are our data deletion instructions
+  **Settings → Connections** (we delete the tokens and stop syncing at once) or delete your AIMVA account. What AIMVA
+  learned from your past Meta ads is deleted at the same time. What you made in AIMVA stays in your account: your ads
+  and their results, pages, leads, and what AIMVA learned from your edits and choices. You can also remove AIMVA in your
+  Facebook settings under *Apps and websites*. These are our data deletion instructions
   ([/privacy#delete](/privacy#delete)).
 
 ## 6. How long we keep data
