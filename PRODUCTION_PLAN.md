@@ -131,4 +131,9 @@ Planned for later versions, not part of this launch. Build in this order:
    - **Results screen:** pull visits, top pages and traffic sources through the Analytics Data API into Results, next to leads and ad spend, e.g. "Instagram visitors turn into leads 3x more".
    - **Smarter ads:** feed the best-converting pages and sources into Autopilot and ad suggestions.
    - **Lead time:** Google OAuth app verification for these scopes takes a few weeks. Start it as soon as this is scheduled.
-
+4. **AIMVA's own shared tips.** What works for one business helps the next in the same trade, learned only from what happens inside AIMVA. Meta's numbers and Meta lead forms stay out: Meta allows an advertiser's data to help that advertiser only (Developer Policies 10.7; see `ad_insights.py`).
+   - **Learn from:** visits and enquiries on pages AIMVA made, how fast and in what words leads were answered, and which leads turned real or became sales (`Site.visits`, `Lead.stage`).
+   - **Example tip:** "Salon pages that show a price get more enquiries." It feeds the page, ad and reply writers.
+   - **Keep it anonymous:** only patterns, never names, words, prices or numbers, and only when enough different businesses stand behind them (today's rule is 3, `MIN_OWNERS`).
+   - **After an owner disconnects Meta:** these tips stay, because none of them comes from Meta.
+   - **Before building:** the privacy policy says AIMVA learns this way, the lawyer agrees, and Google's and LinkedIn's rules are checked too. It needs several active businesses in one trade before it can say anything.
