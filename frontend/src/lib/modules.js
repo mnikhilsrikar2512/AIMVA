@@ -2,7 +2,7 @@ import {
   AudioLines, BarChart3, CalendarClock, CalendarDays, Compass, Globe, Image, LayoutDashboard, MessageCircle, Megaphone,
   Palette, Search, Server, Settings, Sparkles, Users, Video,
 } from "lucide-react";
-import { Facebook, Linkedin } from "./brandIcons";
+import { Linkedin } from "./brandIcons";
 
 // Single source of truth for the app's modules. The rail keeps only the main jobs (2026-11-08 owner rule:
 // "main options only, no more no less"): Home, Leads, WhatsApp, Pages, Pictures, Videos, Campaigns, Results, Settings.
@@ -70,24 +70,3 @@ export function visibleNav(user) {
     && (!it.feature || user?.features?.[it.feature])) }))
     .filter((g) => g.items.length);
 }
-
-export const FEATURES = [
-  { title: "AI Voice Agent", icon: AudioLines, tone: "brand", to: "/app/calls",
-    text: "Multi-lingual voice calls that qualify leads, read sentiment in real time and hand off to a human when it matters.",
-    tags: ["Multi-lingual", "Sentiment AI", "Human handoff"] },
-  { title: "Content Creation", icon: Image, tone: "brand", to: "/app/pictures",
-    text: "Generate on-brand marketing images and videos in seconds with state-of-the-art open models.",
-    tags: ["Image gen", "Video gen", "Brand kit"] },
-  { title: "Campaign Management", icon: Megaphone, tone: "success", to: "/app/campaigns",
-    text: "Build Meta, Google and LinkedIn campaigns with lead forms and AI ad copy from one place.",
-    tags: ["Meta", "Google", "LinkedIn"] },
-  { title: "Web Dev & Hosting", icon: Globe, tone: "brand", to: "/app/pages",
-    text: "Generate a landing page from a brief and publish it instantly, or put it on your own hosting.",
-    tags: ["AI builder", "1-click deploy", "Custom domains"] },
-  { title: "Lead Syncing", icon: Users, tone: "attention", to: "/app/leads",
-    text: "Every lead lands in one CRM, deduplicated and scored, then syncs to Google Sheets or OneDrive.",
-    tags: ["Google Sheets", "OneDrive", "Dedupe"] },
-  { title: "AI Analytics", icon: BarChart3, tone: "brand", to: "/app/results",
-    text: "Live dashboards, predictive lead scores and AI insights that tell you where to put your budget.",
-    tags: ["Lead score", "ROI", "Insights"] },
-];

@@ -847,6 +847,7 @@ class StartIn(BaseModel):
 def start_call(aid: int, body: Optional[StartIn] = None, user: User = Depends(current_user), db: Session = Depends(get_db)):
     a = _agent(db, user, aid)
     from .. import usage
+    from . import voice_live
     usage.check_call(db, user)  # practice calls use the same voice and AI as real ones
     kind = body.kind if body and body.kind in CALL_TYPES else ("inbound" if body and body.incoming else "new_lead")
     first = _first_turn(db, a, kind, inbound=kind == "inbound")  # a practice call tries the type even when it's switched off
@@ -854,7 +855,7 @@ def start_call(aid: int, body: Optional[StartIn] = None, user: User = Depends(cu
     c = Call(user_id=user.id, agent_id=a.id, channel="browser", kind=kind, transcript=[first])
     db.add(c)
     db.commit()
-    return {"reply": greeting, "audio_url": _browser_audio(a, c, greeting), "listens": speech.listens(), "live": __import__("app.routers.voice_live", fromlist=["x"]).live_available(), "call": call_out(c)}
+    return {"reply": greeting, "audio_url": _browser_audio(a, c, greeting), "listens": speech.listens(), "live": voice_live.live_available(), "call": call_out(c)}
 
 
 class TurnIn(BaseModel):
@@ -1381,7 +1382,7 @@ def twilio_status(cid: int, bg: BackgroundTasks, CallStatus: str = Form(""), Cal
 
 
 def missed(db: Session, c: Call) -> None:
-    from .. import jobs, lead_reply, opt_out
+    from .. import jobs, opt_out
     from ..models import Lead
     from .leads import add_event
     said_busy = c.status == "busy"  # they picked up and said "not now": try later, no "missed you" message

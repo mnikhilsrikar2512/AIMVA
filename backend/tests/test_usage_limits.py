@@ -2,7 +2,7 @@
 from sqlalchemy import func, select
 
 from app import usage
-from app.models import Call, UsageEvent, User, VoiceAgent
+from app.models import Call, UsageEvent, User
 
 from .test_google_pictures import IMAGEN_URL, imagen_answer
 

@@ -180,4 +180,3 @@ def cancel(db: Session, lead_id: int, why: str) -> Optional[int]:
         f.status, f.note = "skipped", why
         n += 1
     return n
-

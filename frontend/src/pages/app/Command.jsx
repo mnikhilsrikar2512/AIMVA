@@ -492,10 +492,6 @@ function CampaignModal({ open, products, defaultProduct, onClose, onSaved }) {
 
 /* ---- one-screen board (owner 2026-12-04: "do the same for the results page": whole screen, no scroll) ---------- */
 const SRC_NAME = { meta: "Meta ads", google: "Google ads", linkedin: "LinkedIn ads", whatsapp: "WhatsApp", website: "Website form", voice: "Calls", manual: "Added by you" };
-const sumBy = (campaigns, key) => {
-  const n = Math.max(0, ...campaigns.map((c) => c.trend?.length || 0));
-  return [...Array(n)].map((_, i) => campaigns.reduce((s, c) => s + (c.trend?.[i]?.[key] || 0), 0));
-};
 
 function Tile({ label, value, delta, tip, tone }) {
   return (

@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import select
 
 from app.agents import concierge, scheduler
-from app.models import AgentSetting, FollowUp, Lead, User, WaMessage
+from app.models import AgentSetting, FollowUp, User, WaMessage
 
 from .helpers import connect
 

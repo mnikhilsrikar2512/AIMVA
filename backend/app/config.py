@@ -37,7 +37,6 @@ def _database_url() -> str:
     return url
 
 
-
 def hide_untested_default(environment: str) -> bool:
     """PILOT_HIDE_UNTESTED: hide modules never run against the live service. Default on in production only."""
     return _env("PILOT_HIDE_UNTESTED", "true" if environment == "production" else "false").lower() == "true"

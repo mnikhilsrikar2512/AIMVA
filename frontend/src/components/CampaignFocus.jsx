@@ -4,8 +4,6 @@ import { Link } from "react-router-dom";
 import { ArrowRight, Pencil, Users, Wrench } from "lucide-react";
 import { LeadsChart } from "./LeadsChart";
 
-const day = (iso) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
-
 /** Leads per day as bars (one series, one axis); the tooltip adds that day's spend. */
 
 const inr = (v) => `₹${Number(v || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;

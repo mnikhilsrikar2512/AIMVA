@@ -5,7 +5,7 @@ Text may use {business}, {industry} and {tagline}; they are filled from the user
 when templates are listed. WhatsApp templates keep {name}, which is the person being messaged.
 Industries use the playbook keys from app.quality (empty list = suits any business).
 """
-from typing import List, Literal, Optional
+from typing import List, Literal
 
 from pydantic import BaseModel, Field, ValidationError, field_validator
 

@@ -49,7 +49,7 @@ FILLER = {
     "kindly", "sir", "madam", "ji", "bhai", "to", "from", "list", "the", "again", "anymore", "more",
     # Hinglish / Hindi fillers around "band"
     "karo", "kar", "kardo", "karde", "karein", "karen", "kijiye", "karna", "do", "dijiye", "ye", "yeh", "mujhe",
-    "mera", "message", "करो", "करें", "करे", "कीजिए", "करिए", "कर", "दो", "दीजिए", "मैसेज", "प्लीज़", "प्लीज", "कृपया",
+    "mera", "करो", "करें", "करे", "कीजिए", "करिए", "कर", "दो", "दीजिए", "मैसेज", "प्लीज़", "प्लीज", "कृपया",
     "ये", "यह", "मुझे", "अब", "abhi", "ab",
     # other scripts' "please / do it" endings
     "করুন", "করো", "કરો", "ਕਰੋ", "କରନ୍ତୁ", "करा", "pannunga", "cheyyandi", "maadi", "cheyyu",

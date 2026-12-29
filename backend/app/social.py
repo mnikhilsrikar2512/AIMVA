@@ -24,7 +24,6 @@ log = logging.getLogger("aimva.social")
 MEDIA_TTL_S = 6 * 3600
 MEDIA_PURPOSE = "social-media"
 IG_WAIT_S = 90  # Instagram processes a video before it can be published; the job retries after this
-TARGETS = ("facebook", "instagram")
 
 RECONNECT = ("Meta needs your permission to post for you. Open Settings → Accounts, press Reconnect on Meta and allow "
              "posting to your page and Instagram, then try again.")
@@ -49,12 +48,6 @@ def media_claims(token: str) -> Optional[dict]:
     except jwt.PyJWTError:
         return None
     return d if d.get("p") == MEDIA_PURPOSE and d.get("f") else None
-
-
-def media_path(token: str) -> Optional[str]:
-    """The /api/files path a signed media link stands for, or None when it's wrong or expired."""
-    d = media_claims(token)
-    return d.get("f") if d else None
 
 
 def public_link(user_id: int, media_url: str, fit: bool = False) -> str:

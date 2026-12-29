@@ -15,7 +15,6 @@ import base64
 import io
 import os
 import random
-import re
 from dataclasses import dataclass
 from typing import Callable, List, Optional
 from urllib.parse import quote
@@ -130,14 +129,6 @@ def circle_mask(size, p: Pin) -> Image.Image:
     cx, cy, rad = p.x * w, p.y * h, max(4.0, p.r * min(w, h))
     ImageDraw.Draw(m).ellipse([cx - rad, cy - rad, cx + rad, cy + rad], fill=255)
     return m
-
-
-def mask_for(size, pins: List[Pin], feather: bool = True) -> Image.Image:
-    """Circles only (kept for callers that don't segment). White = may change."""
-    m = Image.new("L", size, 0)
-    for p in pins:
-        m = ImageChops.lighter(m, circle_mask(size, p))
-    return soften(m) if feather else m
 
 
 def soften(mask: Image.Image) -> Image.Image:

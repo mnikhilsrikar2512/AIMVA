@@ -51,8 +51,6 @@ TASKS = {
     "template_curator": {"name": "Template Curator", "does": "Drafts new templates that fit your business.", "module": "Templates",
                          "rules": "Learns from your edits, best campaigns and pages", "free": True, "memory": True},
 }
-ENGINE_LABELS = {"yours": "Your AI provider", "platform": "AIMVA shared key", "free": "AIMVA free AI", "memory": "Remembered answer",
-                 "rules": "Built-in rules"}
 MEMORY_DAYS = 7
 FREE_URL = "https://text.pollinations.ai/openai"
 
@@ -232,11 +230,6 @@ def remember(user_id, agent, key, answer):
         db.rollback()
     finally:
         db.close()
-
-
-def note_rules(user_id: Optional[int], agent: str) -> None:
-    """Record that an agent answered from its built-in rules (no AI was available or wanted)."""
-    _log(user_id, agent, "rules", True, 0)
 
 
 def agent_writer(db: Session, user_id: Optional[int], agent: str = "general", ref: str = "auto") -> Optional[Callable[..., Optional[str]]]:

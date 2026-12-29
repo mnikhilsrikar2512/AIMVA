@@ -4,7 +4,7 @@ Refs: "b:<key>" for built-in templates (app/templates_catalog.py) and "t:<id>" f
 """
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session

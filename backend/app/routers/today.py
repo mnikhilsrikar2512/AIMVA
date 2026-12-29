@@ -45,7 +45,6 @@ def _brief(l: Lead, act: dict) -> dict:
             "language_name": lead_reply.LANGUAGES.get(l.language or "", "") if l.language not in ("", "en") else ""}
 
 
-
 def _speed(db: Session, uid: int, now: datetime) -> dict:
     """Speed to lead: minutes from a lead arriving to the first message or call out (AIMVA's welcome counts),
     this week vs last week. A lead nobody has answered counts against the 5-minute share."""

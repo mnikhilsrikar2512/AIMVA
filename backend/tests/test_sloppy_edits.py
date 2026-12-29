@@ -7,7 +7,7 @@ from app import image_edit as IE
 from app.prompt_sense import edit_ask
 from app.routers import sites as S
 
-from .test_image_edit import PIN, make_image, pixel, png
+from .test_image_edit import PIN, make_image, png
 from .test_site_ai_edit import fake_writer
 from .test_sites_leads import make_site
 

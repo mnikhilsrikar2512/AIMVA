@@ -72,12 +72,6 @@ def on_new_lead(db: Session, lead: Lead, source: str, consent: Optional[dict] = 
         record(db, lead, "call", True, notice=c.get("call_notice") or CALL_CHECKBOX, **base)
 
 
-def on_call_request(db: Session, lead: Lead, source: str, notice: str, ref: str = "", ip: str = "",
-                    user_agent: str = "") -> None:
-    """An existing lead asked for a call back (they filled the form again and ticked the box)."""
-    record(db, lead, "call", True, source, notice, ref, ip, user_agent)
-
-
 def withdraw(db: Session, lead: Lead, source: str, note: str = "") -> None:
     notice = {"whatsapp": f"Replied “{note}” on WhatsApp." if note else "Asked to stop on WhatsApp.",
               "manual": "The business marked them as not to be contacted" + (f": {note}" if note else "."),

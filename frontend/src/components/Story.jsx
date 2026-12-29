@@ -101,22 +101,6 @@ export function StoryLine({ module, className }) {
   );
 }
 
-/** "In the Meta ad · 4 leads · 2 sales" under a picture or video, or nothing when it isn't used. */
-export function UsedIn({ assetId, className }) {
-  const d = useStory();
-  const uses = d?.uses?.[String(assetId)];
-  if (!uses?.length) return null;
-  const leads = uses.reduce((n, u) => n + u.leads, 0);
-  const won = uses.reduce((n, u) => n + u.won, 0);
-  const where = uses.map((u) => (u.kind === "page" ? "your page" : `the ${u.platform === "meta" ? "Meta" : u.platform === "google" ? "Google" : "LinkedIn"} ad`));
-  const label = [...new Set(where)].join(" and ");
-  return (
-    <p className={cx("truncate text-xs font-medium text-brand", className)} title={uses.map((u) => u.name).join(", ")}>
-      In {label} · {plural(leads, "lead")}{won ? ` · ${plural(won, "sale")}` : ""}
-    </p>
-  );
-}
-
 /** A campaign or page's own outcome line: "4 leads · 2 sales · ₹36,000". */
 export function Outcome({ kind, id, className }) {
   const d = useStory();

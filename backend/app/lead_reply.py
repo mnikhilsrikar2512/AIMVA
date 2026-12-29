@@ -55,7 +55,7 @@ _HINGLISH = {"hai", "hain", "kya", "kitna", "kitne", "kitni", "chahiye", "chahte
              "lagega", "lagegi", "lagenge", "jayega", "jayegi", "hoga", "hogi", "aaya", "aaunga", "aaungi", "aa", "kal",
              "aaj", "shaam", "subah", "jaldi", "thoda", "paise", "rupaye", "baat", "bolo", "samajh", "ghar", "yeh", "woh",
              "tha", "thi", "baar", "tak", "hoon", "bhara", "liye", "mein", "aur", "bhi", "zaroor", "kuch", "koi", "jaana",
-             "dekhna", "karunga", "karungi", "jaunga", "jaungi", "aaungi", "bataunga", "bhejunga", "milunga", "dekhunga",
+             "dekhna", "karunga", "karungi", "jaunga", "jaungi", "bataunga", "bhejunga", "milunga", "dekhunga",
              "bolunga", "rakhunga", "sochunga", "karenge", "thanda", "thandi"}
 # Count only next to a real Hindi word: short words that are also names, places or English ("Ka Nagar", "Ho Chi Minh").
 _HINGLISH_WEAK = {"bhai", "bhaiya", "ji", "sahab", "yaar", "plz", "sir", "madam", "ka", "ki", "ke", "ko", "ye", "sa", "pe",
@@ -156,10 +156,6 @@ def _latin(text: str) -> Optional[str]:
     if code != "hi-Latn" and sum(w in _ENGLISH for w in words) >= 4:
         return None
     return code if weak >= 1 or len(words) <= 6 else None
-
-
-def _hinglish(text: str) -> bool:
-    return _latin(text) == "hi-Latn"
 
 
 def wa_number(phone: str) -> str:

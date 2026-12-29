@@ -40,7 +40,7 @@ def _decrypt(body: bytes, ua_key, auth: bytes) -> bytes:
     from cryptography.hazmat.primitives.asymmetric import ec
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     from app.push import _hkdf, _raw_public
-    salt, (rs, idlen) = body[:16], struct.unpack("!IB", body[16:21])
+    salt, (_rs, idlen) = body[:16], struct.unpack("!IB", body[16:21])
     as_pub = body[21:21 + idlen]
     shared = ua_key.exchange(ec.ECDH(), ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), as_pub))
     ikm = _hkdf(auth, shared, b"WebPush: info\x00" + _raw_public(ua_key) + as_pub, 32)

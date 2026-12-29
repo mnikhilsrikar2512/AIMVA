@@ -175,8 +175,6 @@ function LiveLink({ url }) {
   );
 }
 
-const KIND_TONE = { launch: "bg-brand", concierge: "bg-brand", autopilot: "bg-brand", weekly_report: "bg-warm", page_fixer: "bg-brand", lead_alerts: "bg-danger/100" };
-
 /** What a switched-on agent still needs before it can send (server: agents.waiting_for). Used by every place that says "On". */
 export const WAITING = {
   whatsapp: { text: "Waiting for your WhatsApp number. Until then AIMVA writes each message and you send it from your phone.", label: "Connect WhatsApp",
@@ -252,8 +250,4 @@ export function FollowUps({ leadId }) {
       </ul>
     </div>
   );
-}
-
-export async function runAgent(kind, body) {
-  return post(`/api/agents/${kind}/run`, body || {});
 }

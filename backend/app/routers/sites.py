@@ -25,7 +25,7 @@ from PIL import Image
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, object_session
 
-from ..site_motion import add_motion, add_style, style_of
+from ..site_motion import add_style, style_of
 from .. import site_motion, site_looks
 from ..provider_errors import refused
 from ..config import settings
@@ -420,13 +420,13 @@ def _default_sub(b: Brief, headline: str) -> str:
 def _layout_css(layout: str, c: dict) -> str:
     """Per-layout structure. c holds the theme colours (bg, fg, muted, card, line, shadow)."""
     if layout == "centered":
-        return f"""
-.hero{{text-align:center;max-width:860px;margin:0 auto;padding:72px 0 56px}}.hero .sub{{margin-left:auto;margin-right:auto;max-width:640px}}
-.hero .row{{justify-content:center}}.hero-img{{max-width:1040px;display:block;margin:40px auto 0}}
-.form-sec{{max-width:560px;margin:0 auto;padding-bottom:80px}}
-.feats{{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:28px;text-align:center}}
-.feats .f{{background:none;border:0;padding:8px}}.tick{{width:44px;height:44px;border-radius:50%;margin:0 auto 12px;display:grid;place-items:center;
-background:color-mix(in srgb,var(--p) 14%,transparent);color:var(--p);font-weight:800}}"""
+        return """
+.hero{text-align:center;max-width:860px;margin:0 auto;padding:72px 0 56px}.hero .sub{margin-left:auto;margin-right:auto;max-width:640px}
+.hero .row{justify-content:center}.hero-img{max-width:1040px;display:block;margin:40px auto 0}
+.form-sec{max-width:560px;margin:0 auto;padding-bottom:80px}
+.feats{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:28px;text-align:center}
+.feats .f{background:none;border:0;padding:8px}.tick{width:44px;height:44px;border-radius:50%;margin:0 auto 12px;display:grid;place-items:center;
+background:color-mix(in srgb,var(--p) 14%,transparent);color:var(--p);font-weight:800}"""
     if layout == "immersive":
         return f"""
 .top{{background:linear-gradient(100deg,rgba(6,9,20,.86),rgba(6,9,20,.45)),var(--hero-img,linear-gradient(135deg,var(--p),var(--a)));
@@ -2138,9 +2138,6 @@ def publish(site_id: int, body: PublishIn, req: Request, user: User = Depends(cu
         s.published_at = utcnow()
     out = _deploy(site_id, DeployIn(target=body.target), user, db)
     return {**out, "checks": checks_now}
-
-
-
 
 
 @router.delete("/api/sites/{site_id}")

@@ -1,12 +1,12 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  ArrowRight, Briefcase, Copy, ImageUp, Loader2, Building2, CalendarCheck, Check, GraduationCap, Headphones, HeartPulse,
-  Megaphone, PartyPopper, Rocket, Scissors, ShoppingBag, Sparkles, Store, Wrench, X,
+  ArrowRight, Briefcase, Copy, Building2, CalendarCheck, Check, GraduationCap, Headphones, HeartPulse,
+  Megaphone, Scissors, ShoppingBag, Sparkles, Store, Wrench,
 } from "lucide-react";
 import { toast } from "sonner";
-import { Button, Card, Field, IconButton, Modal, cx } from "./ui";
-import { api, get, post, put } from "../lib/api";
+import { Button, Field, IconButton, cx } from "./ui";
+import { get, post } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { projectKey } from "../lib/projects";
 import { signupHint } from "../lib/signupHint";
@@ -22,41 +22,6 @@ const GOALS = [
   { value: "sell_online", label: "Sell online", icon: ShoppingBag },
   { value: "support", label: "Answer customers faster", icon: Headphones },
 ];
-
-function Tile({ active, icon: Icon, label, onClick }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={cx(
-        "flex items-center gap-3 rounded-2xl p-3 text-left text-sm font-medium transition cursor-pointer",
-        active ? "bg-accent-soft text-strong ring-2 ring-brand/60" : "bg-surface-2/70 text-ink hover:bg-surface-2"
-      )}
-    >
-      <Icon className={cx("size-5 shrink-0", active ? "text-brand" : "text-muted")} />
-      {label}
-    </button>
-  );
-}
-
-function ProgressRing({ pct }) {
-  const r = 20;
-  const c = 2 * Math.PI * r;
-  return (
-    <div className="relative size-14 shrink-0" role="img" aria-label={`${pct}% complete`}>
-      <svg viewBox="0 0 48 48" className="size-14 -rotate-90">
-        <circle cx="24" cy="24" r={r} fill="none" stroke="rgba(148,163,184,0.15)" strokeWidth="4" />
-        <circle cx="24" cy="24" r={r} fill="none" stroke="url(#ring)" strokeWidth="4" strokeLinecap="round"
-          strokeDasharray={c} strokeDashoffset={c * (1 - pct / 100)} style={{ transition: "stroke-dashoffset 600ms ease" }} />
-        <defs>
-          <linearGradient id="ring" x1="0" x2="1"><stop offset="0" stopColor="#7c6cff" /><stop offset="1" stopColor="#22d3ee" /></linearGradient>
-        </defs>
-      </svg>
-      <span className="absolute inset-0 grid place-items-center text-xs font-bold text-strong">{pct}%</span>
-    </div>
-  );
-}
 
 /* ---- The path to the first lead (design.md 4.2): inline on Home, one step open at a time, no pop-ups. ---------- */
 const SKIP_KEY = "aimva_path_skipped";
@@ -217,92 +182,5 @@ export function FirstLeadPath({ status, sites, onStatus, launch, website }) {
         ))}
       </ol>
     </section>
-  );
-}
-
-/* ---- Brand basics, asked once at sign-up so every picture, page and ad starts on-brand. Feeds the Brand kit. -- */
-const VOICES = [["friendly", "Friendly"], ["professional", "Professional"], ["bold", "Bold"], ["playful", "Playful"], ["luxury", "Premium"]];
-const DEFAULT_COLORS = ["#1e1913", "#a34d22", "#f7f4ee"];
-
-export function BrandBasicsForm({ company, onSaved, onSkip }) {
-  const [kit, setKit] = useState(null);
-  const [logo, setLogo] = useState(null);
-  const [colors, setColors] = useState(DEFAULT_COLORS);
-  const [voice, setVoice] = useState("friendly");
-  const [tagline, setTagline] = useState("");
-  const [audience, setAudience] = useState("");
-  const [uploading, setUploading] = useState(false);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    get("/api/brand").then((k) => {
-      setKit(k);
-      if (k.colors?.length) setColors(k.colors.slice(0, 3));
-      if (k.voice) setVoice(k.voice);
-      setTagline(k.tagline || ""); setAudience(k.audience || "");
-      if (k.logos?.[0]) setLogo(k.logos[0]);
-    }).catch(() => setKit({}));
-  }, []);
-
-  const upload = async (file) => {
-    if (!file) return;
-    setUploading(true);
-    try {
-      const form = new FormData();
-      form.append("file", file); form.append("kind", "logo");
-      const r = await api("/api/brand/assets", { method: "POST", form });
-      setLogo(r.asset);
-      if (r.suggested_colors?.length) { setColors(r.suggested_colors.slice(0, 3)); toast.success("Colours picked from your logo. Change any you like."); }
-    } catch (e) { toast.error(e.message); } finally { setUploading(false); }
-  };
-  const save = async (e) => {
-    e.preventDefault();
-    setBusy(true);
-    try {
-      const k = kit || {};
-      await put("/api/brand", { name: k.name || company || "", tagline: tagline.trim(), colors, voice, voice_notes: k.voice_notes || "",
-        style: k.style || [], audience: audience.trim(), avoid: k.avoid || "" });
-      toast.success("Brand saved. New pictures, pages and ads will use it.", { id: "brand-saved" });
-      onSaved?.();
-    } catch (err) { toast.error(err.message); } finally { setBusy(false); }
-  };
-  const chip = (on) => cx("h-8 rounded-full px-3 text-sm transition", on ? "bg-strong text-white" : "bg-surface-2 text-ink hover:bg-line-strong/40");
-  if (!kit) return <div className="h-40 max-w-xl animate-pulse rounded-lg bg-surface-2" />;
-  return (
-    <form onSubmit={save} className="max-w-xl space-y-6">
-      <div>
-        <span className="label">Logo <span className="font-normal text-muted">(optional)</span></span>
-        <label className={cx("flex cursor-pointer items-center gap-4 rounded-xl border border-dashed border-line-strong p-3 transition hover:bg-surface-2/60", uploading && "pointer-events-none opacity-70")}>
-          <span className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-lg bg-surface-2">
-            {uploading ? <Loader2 className="size-5 animate-spin text-muted" /> : logo ? <img src={logo.url} alt="" className="size-full object-contain" /> : <ImageUp className="size-5 text-muted" />}
-          </span>
-          <span className="text-sm"><span className="font-medium text-strong">{logo ? "Change logo" : "Upload your logo"}</span><span className="block text-xs text-muted">PNG, JPG or SVG. We'll pick your colours from it.</span></span>
-          <input type="file" accept="image/*" className="sr-only" onChange={(e) => upload(e.target.files?.[0])} />
-        </label>
-      </div>
-      <div>
-        <span className="label">Brand colours</span>
-        <div className="flex items-center gap-2">
-          {colors.map((c, i) => (
-            <label key={i} className="relative size-10 cursor-pointer overflow-hidden rounded-lg ring-1 ring-field" style={{ background: c }} title={c}>
-              <input type="color" value={c} aria-label={`Colour ${i + 1}`} className="absolute inset-0 cursor-pointer opacity-0"
-                onChange={(e) => setColors(colors.map((x, j) => (j === i ? e.target.value : x)))} />
-            </label>
-          ))}
-          <span className="ml-1 text-xs text-muted">Click a colour to change it.</span>
-        </div>
-      </div>
-      <div>
-        <span className="label">How should you sound?</span>
-        <div className="flex flex-wrap gap-1.5">{VOICES.map(([v, l]) => <button key={v} type="button" aria-pressed={voice === v} onClick={() => setVoice(v)} className={chip(voice === v)}>{l}</button>)}</div>
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Who do you sell to?"><input className="input" value={audience} onChange={(e) => setAudience(e.target.value)} maxLength={300} placeholder="Young families in Hyderabad" /></Field>
-        <Field label="Tagline (optional)"><input className="input" value={tagline} onChange={(e) => setTagline(e.target.value)} maxLength={200} placeholder="Homes that grow with you" /></Field>
-      </div>
-      <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" busy={busy}>Save my brand <ArrowRight className="size-4" /></Button>
-        {onSkip && <button type="button" className="btn-subtle" onClick={onSkip}>Do this later</button>}
-      </div>
-    </form>
   );
 }

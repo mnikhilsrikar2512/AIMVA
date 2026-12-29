@@ -288,32 +288,3 @@ export function Rate({ kind, id, initial, className }) {
     </div>
   );
 }
-
-/** "Improve prompt": rewrites a short idea into a detailed, brand-aware prompt the user can still edit (with undo). */
-export function EnhanceButton({ prompt, kind = "image", useBrand, onEnhanced }) {
-  const [busy, setBusy] = useState(false);
-  const [previous, setPrevious] = useState(null);
-  const go = async () => {
-    setBusy(true);
-    try {
-      const r = await post("/api/content/enhance", { prompt, kind, use_brand: !!useBrand });
-      setPrevious(prompt);
-      onEnhanced(r);
-      toast.success(r.source === "ai" ? "Prompt improved by your AI writer. Edit anything you like." : "Prompt improved. Edit anything you like.");
-    } catch (e) {
-      toast.error(e.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <span className="inline-flex items-center gap-2">
-      <button type="button" className="btn-ghost btn-sm" onClick={go} disabled={busy || prompt.trim().length < 3}>
-        {busy ? <Spinner className="size-3.5" /> : <Sparkles className="size-3.5 text-brand" />} Improve prompt
-      </button>
-      {previous !== null && (
-        <button type="button" className="text-xs font-medium text-muted hover:text-strong" onClick={() => { onEnhanced({ prompt: previous }); setPrevious(null); }}>Undo</button>
-      )}
-    </span>
-  );
-}

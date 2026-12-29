@@ -203,7 +203,6 @@ def lead_follow_ups(lead_id: int, user: User = Depends(current_user), db: Sessio
     return pending_for(db, lead_id)
 
 
-
 class UndoIn(BaseModel):
     force: bool = False
 

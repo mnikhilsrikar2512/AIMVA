@@ -6,7 +6,6 @@ import { parseServerDate } from "../hooks";
 
 export const BRAND = [0, 105, 107];  // deep cyan #00696B (Vivid Cyan is too light for print on white)
 const INK = [15, 40, 47], BODY = [30, 54, 61], MUTED = [82, 101, 106], LINE = [215, 225, 227], PANEL = [238, 243, 244];
-const TINT = [218, 250, 250]; // pale brand, for chart tracks and second series
 
 /* ---- numbers and dates, in the app's Indian format --------------------------------------------------- */
 export const num = (v) => (v === null || v === undefined || Number.isNaN(Number(v)) ? "—" : Math.round(Number(v)).toLocaleString("en-IN"));

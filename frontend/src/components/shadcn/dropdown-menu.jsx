@@ -4,7 +4,6 @@ import { cn } from "@/lib/utils";
 
 export const DropdownMenu = M.Root;
 export const DropdownMenuTrigger = M.Trigger;
-export const DropdownMenuGroup = M.Group;
 export function DropdownMenuContent({ className, sideOffset = 6, align = "end", ...props }) {
   return (
     <M.Portal>

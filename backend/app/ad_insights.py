@@ -99,7 +99,6 @@ def upcoming(today: Optional[date] = None, days: int = 21) -> list:
 
 # Country of the business -> how to adapt a European reference (owner, 2026-12-20: India gets an Indian feel, the US an
 # American one, the UK and EU need no change). Only tone, offers and imagery change; the structure stays.
-EU_UK = {"GB", "IE", "DE", "FR", "NL", "ES", "IT", "SE", "BE", "PL", "PT", "AT", "DK", "FI", "GR", "CZ", "RO", "HU"}
 FEEL = {"IN": "India: the way Indian customers talk and decide, rupee prices, local areas and landmarks, Indian festivals "
               "and family occasions, Indian people and places in any picture",
         "US": "the United States: the way American customers talk and decide, dollar prices, American neighborhoods, "

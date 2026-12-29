@@ -6,7 +6,7 @@ import { useUrlView } from "../../lib/nav";
 import { shareToWhatsApp } from "../../lib/utils";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Download, Send, LayoutGrid, MessageSquarePlus, MoreHorizontal, Pencil, Plus, SlidersHorizontal, Trash2, Video } from "lucide-react";
+import { Download, Send, LayoutGrid, MoreHorizontal, Pencil, Plus, SlidersHorizontal, Trash2, Video } from "lucide-react";
 import { PostButton } from "../../components/PostDialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../components/shadcn/dropdown-menu";
 import { Tooltip } from "../../components/shadcn/tooltip";

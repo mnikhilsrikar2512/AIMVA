@@ -100,7 +100,7 @@ def clean_hours(raw: dict) -> dict:
                 raise HTTPException(400, f"Check the hours on {d.title()}: the start must be before the end.")
             wins.append((a, b))
         wins.sort()
-        for (a1, b1), (a2, b2) in zip(wins, wins[1:]):
+        for (_, b1), (a2, _) in zip(wins, wins[1:]):
             if a2 < b1:
                 raise HTTPException(400, f"The hours on {d.title()} overlap.")
         if len(wins) > 3:

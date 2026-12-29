@@ -298,7 +298,6 @@ def test_planorahub_is_always_blocked(monkeypatch):
 def test_ready_shows_lead_terms_and_payment_links(db, auth_client, mock_http, monkeypatch):
     _flfb(monkeypatch)
     from app.security import encrypt_json
-    integ = db.scalar(select(Integration).where(Integration.provider == "meta"))
     from app.models import User
     user = db.scalar(select(User))
     db.add(Integration(user_id=user.id, provider="meta", secret=encrypt_json({"access_token": "BISU"}), connected_at=utcnow(),

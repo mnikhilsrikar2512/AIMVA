@@ -9,7 +9,6 @@ reviews and contact details come only from the brief.
 import html as H
 import json
 import re
-from typing import Optional
 
 from .site_showcase import icon
 
