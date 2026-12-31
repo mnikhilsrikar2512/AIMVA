@@ -5,8 +5,6 @@ import { cn } from "@/lib/utils";
 import { useFocusReturn } from "./dialog";
 
 export const Sheet = D.Root;
-export const SheetTrigger = D.Trigger;
-export const SheetClose = D.Close;
 export const SheetTitle = ({ className, ...p }) => <D.Title className={cn("text-sm font-semibold text-strong", className)} {...p} />;
 export const SheetDescription = ({ className, ...p }) => <D.Description className={cn("text-sm text-muted", className)} {...p} />;
 

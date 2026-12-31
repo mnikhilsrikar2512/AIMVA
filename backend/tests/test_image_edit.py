@@ -2,7 +2,6 @@
 import io
 from urllib.parse import parse_qs, unquote, urlparse
 
-import pytest
 from PIL import Image
 
 from app import image_edit as IE

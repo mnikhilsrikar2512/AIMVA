@@ -4,7 +4,6 @@ import hashlib
 import hmac
 import json
 
-from sqlalchemy import select
 
 from app.models import Campaign
 

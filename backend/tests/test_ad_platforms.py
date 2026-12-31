@@ -1,7 +1,6 @@
 """Google Ads and LinkedIn Ads: publish paused, switch on/off, sync results (HTTP mocked)."""
 import json
 
-import httpx
 import pytest
 
 from app import ad_platforms

@@ -4,7 +4,6 @@
 const mq = (q) => typeof window !== "undefined" && window.matchMedia?.(q).matches;
 
 export const prefersReducedMotion = () => !!mq("(prefers-reduced-motion: reduce)");
-export const finePointer = () => !!mq("(hover: hover) and (pointer: fine)");
 
 /** Enough memory, cores and bandwidth for continuous motion, and the person hasn't asked for less of it. */
 export function richMotion() {

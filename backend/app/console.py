@@ -329,7 +329,6 @@ def remove_member(mid: int, person: User = Depends(require_staff), db: Session =
 # - every change to the task itself sends the `version` the person was looking at; if someone else saved in
 #   between, the answer is 409 with the latest task, never a silent overwrite;
 # - progress notes go in an append-only thread (staff_task_updates), so people can post at the same time.
-TASK_STATUSES = ("open", "doing", "done", "cancelled")
 UPDATES_IN_LIST = 5  # newest notes shown with each task in the list; the task itself returns all
 
 

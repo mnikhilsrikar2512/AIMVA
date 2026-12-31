@@ -21,7 +21,6 @@ from .models import Translation, User
 log = logging.getLogger("aimva.owner_lang")
 
 READING = {"en": "English", "hi-IN": "Hindi", "te-IN": "Telugu", "ta-IN": "Tamil"}  # same choice as the setup screen
-UI_TO_READING = {"en": "en", "hi": "hi-IN", "te": "te-IN", "ta": "ta-IN"}
 MAX_PER_FILL = 20
 _NON_LATIN = re.compile(r"[^\x00-\u024f\u2000-\u2bff\U0001f000-\U0001faff\s]")
 

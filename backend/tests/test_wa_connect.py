@@ -1,5 +1,4 @@
 """One-tap WhatsApp connect (Meta Embedded Signup): dormant until configured, then code -> working number."""
-import httpx
 import pytest
 from sqlalchemy import select
 

@@ -24,7 +24,7 @@ from pathlib import Path
 BACKEND = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BACKEND))
 
-from sqlalchemy import MetaData, func, inspect, select, text  # noqa: E402
+from sqlalchemy import MetaData, inspect, select, text  # noqa: E402
 from sqlalchemy.engine import make_url  # noqa: E402
 
 from app.config import settings  # noqa: E402

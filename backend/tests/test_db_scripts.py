@@ -57,7 +57,7 @@ def test_seed_gives_every_role_working_access(db):
 
     solo = login("solo@aimva-demo.example.com")
     assert len(solo.get("/api/sites").json()) == 3
-    assert solo.get(f"/api/sites", headers={"X-AIMVA-Workspace": str(dental)}).status_code == 403
+    assert solo.get("/api/sites", headers={"X-AIMVA-Workspace": str(dental)}).status_code == 403
 
 
 def test_seeded_pages_serve_and_the_approved_one_can_publish(db):

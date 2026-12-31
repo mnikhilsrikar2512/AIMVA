@@ -3,7 +3,7 @@ from datetime import timedelta
 
 from app.config import settings
 from app.db import SessionLocal
-from app.models import CampaignStat, Lead, Site, User, utcnow
+from app.models import Lead, Site, User, utcnow
 
 
 def _uid(email="owner@example.com"):

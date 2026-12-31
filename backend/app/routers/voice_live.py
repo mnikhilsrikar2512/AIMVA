@@ -20,7 +20,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, WebSocke
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
-from .. import ai_registry, speech
+from .. import ai_registry
 from ..config import settings
 from ..db import SessionLocal, get_db
 from ..models import Call, User

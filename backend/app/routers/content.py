@@ -1,4 +1,3 @@
-import json
 """Image & video generation.
 
 Images: fal.ai models when a fal key is connected, otherwise the free, keyless Pollinations
@@ -642,7 +641,6 @@ def _start_sound(a: Asset, key: str, prompt: str) -> None:
     a.status = "queued"
 
 
-
 def _where(x: float, y: float) -> str:
     """Plain words for a spot on the frame, for a video model that can't take coordinates."""
     v = "top" if y < 0.34 else "bottom" if y > 0.66 else "middle"
@@ -1162,7 +1160,7 @@ def ad_copy(body: CopyIn, user: User = Depends(current_user), db: Session = Depe
         + " Use a festival or trend only if it fits this product. Every ad must be about the product and name it."), platform=body.platform)
     if variants:
         return {"variants": [{"headline": v["headline"][:60], "text": v["text"][:500]} for v in variants], "source": "ai"}
-    p, a = body.product, audience or "you"
+    p = body.product
     if kit and kit.tagline:
         p = f"{p}: {kit.tagline}" if kit.tagline.lower() not in p.lower() else p
     short = p if len(p) <= 40 else p[:38].rsplit(" ", 1)[0] + "…"
@@ -1537,7 +1535,7 @@ def edit_image(asset_id: int, body: EditIn, user: User = Depends(current_user), 
     if not body.pins and not body.style.strip() and body.instruction.strip():
         try:
             routed = _routed(asset_id, body.instruction.strip(), user, db)
-        except HTTPException as e:
+        except HTTPException:
             routed = None  # a tool that can't (already that size, not switched on...): edit the picture as usual
         if routed is not None:
             return routed

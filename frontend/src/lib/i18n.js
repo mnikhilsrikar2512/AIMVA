@@ -90,4 +90,3 @@ export function useT() {
 }
 
 export const APP_LANGS = [["en", "English"], ["hi", "हिन्दी"]];
-export const announceLang = () => window.dispatchEvent(new Event(EVENT));

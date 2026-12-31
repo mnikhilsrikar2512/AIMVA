@@ -17,11 +17,10 @@ from typing import Callable, Optional
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .models import Asset, BrandKit, Call, Campaign, Feedback, Lead, Site, Template, TemplateUse, User, VoiceAgent
+from .models import Asset, Call, Campaign, Feedback, Lead, Site, Template, TemplateUse, User, VoiceAgent
 from .quality import PLAYBOOKS, match_playbook
 from .templates_catalog import CATALOG, CATALOG_BY_KEY, MODULE_LABELS, MODULES, validate_payload
 
-TOKENS = ("{business}", "{industry}", "{tagline}")
 FIELD_NAMES = {"cta": "the button text", "creative.cta": "the button text", "creative.headline": "the headline", "creative.text": "the ad text",
                "daily_budget": "the daily budget", "form_title": "the form title", "form_fields": "the form fields", "body": "the message",
                "prompt": "the prompt", "negative_prompt": "what to avoid", "greeting": "the greeting", "questions": "the questions",

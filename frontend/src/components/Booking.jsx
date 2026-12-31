@@ -1,6 +1,6 @@
 // Shared pieces of booking: the free-time picker, the "Book a time" dialog and the weekly hours editor.
 // Times come from the server in UTC; they are shown in the business's time zone (the server sends its offset).
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Plus, X } from "lucide-react";
 import { Button, Field, Modal, Spinner, cx, Select } from "./ui";
@@ -180,5 +180,3 @@ export function hoursSummary(hours) {
   const days = run && open.length > 2 ? `${DAY_NAMES[open[0]].slice(0, 3)} to ${DAY_NAMES[open[open.length - 1]].slice(0, 3)}` : open.map((d) => DAY_NAMES[d].slice(0, 3)).join(", ");
   return same ? `${days}, ${wins}` : `${days}, hours vary`;
 }
-
-export const useTeam = (settings) => useMemo(() => settings?.team || [], [settings]);

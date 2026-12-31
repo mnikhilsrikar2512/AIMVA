@@ -548,7 +548,6 @@ class SchedulerLease(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime)
 
 
-
 class LiveEvent(Base):
     """A live update too large for a Postgres NOTIFY (about 8 kB). Other server processes read it by id and deliver it;
     rows are deleted after a few minutes (see app/live.py)."""

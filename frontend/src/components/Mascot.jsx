@@ -351,20 +351,6 @@ export function Mascot(props) {
   );
 }
 
-/** Lines with a bit of cheek, by situation. Never cheeky when someone is waiting, money is involved, or things broke. */
-export function homeLine({ waiting = 0, live = 0, leads = 0, hour = new Date().getHours(), taps = 0 }) {
-  if (waiting > 0) return { mood: "surprised", say: waiting === 1 ? "Someone's waiting for you. I'd reply first." : `${waiting} people are waiting. I'd reply first.` };
-  const lines = [];
-  if (!live) lines.push({ mood: "cheeky", say: "Nothing's live yet. I'm getting bored here." }, { mood: "pointing", say: "Type anything in that box. I dare you." });
-  else if (leads >= 10) lines.push({ mood: "happy", say: `${leads} leads this week. Show-off.` }, { mood: "wink", say: "Keep this up and I'll need a bigger desk." });
-  else if (leads > 0) lines.push({ mood: "happy", say: `${leads} ${leads === 1 ? "lead" : "leads"} this week. I want more.` }, { mood: "data", say: "Want to see where they came from? Results has it." }, { mood: "cheeky", say: "Not bad. A festival poster would help." });
-  if (live) lines.push({ mood: "sit", say: "Nothing urgent. I'll sit here and watch your ad." }, { mood: "calm", say: "All quiet. That's a good thing." });
-  else lines.push({ mood: "thinking", say: "Your ad is live. I'm watching it like a hawk." }, { mood: "cheeky", say: "Still waiting on lead number one. Patience is hard." });
-  if (hour >= 22 || hour < 5) lines.unshift({ mood: "sleepy", say: "Working late? Me too, sort of." });
-  lines.push({ mood: "wink", say: "Stop poking me. Go make something." }, { mood: "confused", say: "You keep poking. Is something wrong?" }, { mood: "cheer", say: "Fine, one jump. Happy now?" });
-  return lines[taps % lines.length];
-}
-
 /** Size for a centre-stage mascot: bigger on laptops, smaller on phones. */
 export const stageSize = (wide = 190, narrow = 125) => (typeof window !== "undefined" && window.innerWidth >= 768 ? wide : narrow);
 

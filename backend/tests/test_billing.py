@@ -4,12 +4,11 @@ import hmac
 import json
 from datetime import timedelta
 
-import httpx
 import pytest
 from sqlalchemy import select
 
 from app import billing
-from app.models import Subscription, User, utcnow
+from app.models import User, utcnow
 
 
 def me(db, email="owner@example.com"):

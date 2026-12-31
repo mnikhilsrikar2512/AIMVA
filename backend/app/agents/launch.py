@@ -10,7 +10,6 @@ Steps (each is recorded; a step that can't run is skipped with the reason, the r
   7. lead follow-up       the Lead Concierge is switched on for the new page's leads
 Nothing goes live on its own unless the user asked to publish: ads stay drafts until they press Publish.
 """
-import json
 import re
 from typing import List, Literal, Optional
 
@@ -22,7 +21,7 @@ from sqlalchemy.orm import Session
 from . import Job, setting
 from ..billing import agency_on
 from ..config import settings
-from ..models import AgentJob, Asset, BrandAsset, BrandKit, Campaign, Product, Site, User, VoiceAgent, utcnow
+from ..models import AgentJob, Asset, BrandAsset, Campaign, Product, Site, User, VoiceAgent, utcnow
 from ..quality import PLAYBOOKS, match_playbook
 
 CTA = {"real_estate": "Book now", "healthcare": "Book now", "education": "Sign up", "restaurant": "Book now", "beauty": "Book now"}

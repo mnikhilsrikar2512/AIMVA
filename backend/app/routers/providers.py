@@ -14,7 +14,7 @@ from ..config import settings
 from ..db import get_db
 from ..models import ProviderConnection, User
 from ..security import current_user, decrypt_json, encrypt_json, rate_limit
-from ..services import gemini_key, integration_secret, llm
+from ..services import gemini_key, integration_secret
 
 router = APIRouter(prefix="/api/providers", tags=["providers"])
 log = logging.getLogger("aimva.providers")

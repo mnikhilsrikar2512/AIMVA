@@ -1,17 +1,15 @@
 """What AIMVA shows about an ad or a post matches what Meta really has (ad-posting consistency pass, 2026-12-20)."""
 import io
-import json
 from datetime import timedelta
 
 import httpx
 from PIL import Image
-from sqlalchemy import select
 
 from app import meta_health, social
 from app.models import Campaign, SocialPost, utcnow
 
 from .helpers import connect
-from .test_meta_ads import ACT, GRAPH, _health_mocks, _owner, _published, form, mock_chain, new_campaign, setup_owner
+from .test_meta_ads import GRAPH, _health_mocks, _owner, _published, form, mock_chain, new_campaign, setup_owner
 from .test_owner_tools import meta_ready, picture
 from .test_meta_ads import no_downloads  # noqa: F401  (autouse: ad pictures load without files)
 
@@ -105,7 +103,7 @@ def test_chat_change_on_a_live_ad_sends_the_budget_and_keeps_the_words(auth_clie
 
 def test_preview_shows_the_button_and_hashtags_meta_gets(auth_client, db):
     setup_owner(db)
-    c = new_campaign(auth_client, creative={"headline": "H", "text": "Same day.", "cta": "Book an appointment",
+    new_campaign(auth_client, creative={"headline": "H", "text": "Same day.", "cta": "Book an appointment",
                                              "hashtags": ["#Dentist"], "image_url": "/api/files/1/ad.png"})
     shown = auth_client.get("/api/campaigns").json()[0]["shown"]
     assert shown["button"] == "Sign up"  # Meta refuses Book now with a lead form

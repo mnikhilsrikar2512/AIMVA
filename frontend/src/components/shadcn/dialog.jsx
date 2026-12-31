@@ -6,7 +6,6 @@ import { cn } from "@/lib/utils";
 
 export const Dialog = D.Root;
 export const DialogTrigger = D.Trigger;
-export const DialogClose = D.Close;
 
 /**
  * Focus goes back to whatever opened the dialog when it closes (WCAG 2.4.3). Radix only does this for a
@@ -63,7 +62,4 @@ export function DialogHeader({ className, ...props }) {
 }
 export function DialogTitle({ className, ...props }) {
   return <D.Title className={cn("text-base font-semibold text-strong", className)} {...props} />;
-}
-export function DialogDescription({ className, ...props }) {
-  return <D.Description className={cn("mt-1 text-sm text-muted", className)} {...props} />;
 }

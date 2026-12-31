@@ -15,7 +15,6 @@ ALLOW_USER_AI_KEYS is false (the default for this version), so a later version c
 """
 import os
 from dataclasses import dataclass
-from typing import Optional
 
 CAPABILITIES = ("text", "image", "image_edit", "video", "tts", "stt", "voice_call")
 

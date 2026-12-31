@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
-import { AudioLines, ChevronRight, Globe, Image as ImageIcon, Megaphone, MessageCircle, Phone, Plus, Search, Sparkles, User, Video } from "lucide-react";
-import { Modal, Stat, cx } from "../../components/ui";
+import { AudioLines, ChevronRight, Globe, Image as ImageIcon, Megaphone, MessageCircle, Phone, Plus, Sparkles, Video } from "lucide-react";
+import { Modal, cx } from "../../components/ui";
 import { useOnboarding, useProjectsContext } from "../../components/AppLayout";
 import { FirstLeadPath } from "../../components/Onboarding";
 import { patch, post } from "../../lib/api";
 import { useLeadEvents } from "../../lib/live";
 import { useAuth } from "../../lib/auth";
 import { moduleHref, projectKey } from "../../lib/projects";
-import { timeAgo, useApi, useVideoOn } from "../../lib/hooks";
+import { useApi, useVideoOn } from "../../lib/hooks";
 import { LaunchCard } from "../../components/Agents";
 import { answersFrom } from "../../lib/onboardingAnswers";
 import { LoadErrorBar } from "../../components/LoadError";
@@ -50,7 +50,6 @@ function sinceWords(iso, firstVisit, lang) {
 
 /** What came in, who is waiting, what AIMVA does by itself later. The 30-day numbers live on Results. */
 const daysSince = (iso) => (iso ? Math.max(0, Math.floor((Date.now() - Date.parse(iso.endsWith("Z") ? iso : iso + "Z")) / 864e5)) : 0);
-const SOURCE_ICON = { website: Globe, meta: Megaphone, google: Search, linkedin: Megaphone, whatsapp: MessageCircle, voice: Phone, manual: User };
 const PLATFORM = { meta: "Meta", google: "Google", linkedin: "LinkedIn" };
 const HEALTH = {
   great: ["Doing well", "bg-success"], ok: ["OK", "bg-warm"], learning: ["Learning", "bg-warm"], attention: ["Needs a look", "bg-danger"],

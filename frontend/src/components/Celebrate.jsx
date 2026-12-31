@@ -40,12 +40,6 @@ export const MILESTONES = [
     words: () => ({ title: pick([`${n} leads.`, `That's ${n} people who asked.`, `${n} and counting.`]), text: pick(["Every one of them is in Leads, scored and ready to call.", "Keep the pages and campaigns that brought them running."]) }) })),
 ];
 
-/** The next lead count to aim for, for a faint progress line on Home. */
-export function nextLeadMilestone(leads) {
-  const n = LEAD_STEPS.find((x) => x > leads);
-  return n ? { target: n, left: n - leads } : null;
-}
-
 const COOLDOWN = 4 * 60 * 60 * 1000;
 const RANK = { small: 0, medium: 1, big: 2 };
 const storeKey = (user) => `aimva_milestones_${user?.id ?? "x"}_${user?.workspace?.id ?? "own"}`;

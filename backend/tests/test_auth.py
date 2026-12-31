@@ -6,7 +6,7 @@ from sqlalchemy import select
 from app.models import EmailCode, User, utcnow
 from app.security import COOKIE_NAME
 
-from .conftest import PASSWORD, make_client, signup_and_verify
+from .conftest import PASSWORD, make_client
 
 
 def signup(client, email="new@example.com", password=PASSWORD, name="New User"):

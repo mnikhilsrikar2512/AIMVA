@@ -5,7 +5,6 @@ import json
 import os
 import subprocess
 import sys
-import threading
 import time
 from pathlib import Path
 
@@ -75,7 +74,6 @@ def test_every_response_has_request_id_and_security_headers(client):
 
 
 def test_server_errors_carry_the_request_id(client, monkeypatch):
-    from app.routers import onboarding
     from fastapi.testclient import TestClient
     from app.main import app
 

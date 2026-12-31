@@ -9,7 +9,6 @@ import pytest
 from PIL import Image
 from sqlalchemy import select
 
-from app import providers as P
 from app.config import settings
 from app.models import ProviderConnection
 

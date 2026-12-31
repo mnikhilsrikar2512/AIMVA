@@ -362,7 +362,7 @@ def test_junk_goes_to_meta_only_after_a_day(auth_client, db, mock_http):
     connect(db, "owner@example.com", "meta", {"access_token": "meta-tok"}, meta={"dataset_id": "555000111"})
     u = _owner(db)
     fresh = _lead(db, u, phone="9999999999", ref="7101")
-    old = _lead(db, u, phone="1234567890", ref="7102", created_at=utcnow() - timedelta(hours=30))
+    _lead(db, u, phone="1234567890", ref="7102", created_at=utcnow() - timedelta(hours=30))
     route = mock_http.post(f"{GRAPH}/555000111/events").mock(return_value=httpx.Response(200, json={}))
     assert lead_quality.send_quality(db, u) == 1
     data = json.loads(route.calls[0].request.content)["data"]

@@ -2,6 +2,7 @@
 import contextvars
 import json
 import logging
+import os
 import re
 import sys
 import time
@@ -73,7 +74,7 @@ def setup_sentry() -> bool:
 
     sentry_sdk.init(dsn=settings.sentry_dsn, environment=settings.environment, release=settings.release or None,
                     send_default_pii=False,  # no emails, cookies or IPs leave the server
-                    traces_sample_rate=float(__import__("os").getenv("SENTRY_TRACES_SAMPLE_RATE", "0") or 0))
+                    traces_sample_rate=float(os.getenv("SENTRY_TRACES_SAMPLE_RATE", "0") or 0))
     return True
 
 

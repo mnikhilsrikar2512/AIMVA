@@ -1,12 +1,11 @@
 """Bookings: hours, free slots without double-booking, WhatsApp booking and call backs, reminders, the booking page."""
-import json
 from datetime import datetime, timedelta
 
 import pytest
 from sqlalchemy import select
 
-from app import auto_reply, booking, jobs, lead_reply
-from app.models import Booking, Job, Lead, LeadEvent, User, WaMessage, utcnow
+from app import booking, lead_reply
+from app.models import Booking, Job, Lead, LeadEvent, User, WaMessage
 
 from .test_auto_reply import inbound, setup_wa
 

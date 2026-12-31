@@ -238,9 +238,7 @@ def test_owner_changes_a_teammates_role(owner, db):
 
 
 # ---- tasks and overview -----------------------------------------------------------------------------------------
-from datetime import date  # noqa: E402
 
-from app.models import StaffTask  # noqa: E402
 
 
 def test_owner_assigns_a_task_and_the_teammate_works_it(owner, support, customer, db):
@@ -296,7 +294,7 @@ def test_two_saves_at_once_dont_overwrite(owner, support, db):
 
 
 def test_manager_changes_who_is_on_a_task(owner, support, db):
-    dev = teammate(owner, "dev@example.com", "developer")
+    teammate(owner, "dev@example.com", "developer")
     t = owner.post("/api/console/tasks", json={"title": "Pilot list", "assignees": ["help@example.com"]}).json()
     t = owner.patch(f"/api/console/tasks/{t['id']}", json={"version": 1, "assignees": ["help@example.com", "dev@example.com", "owner@example.com"]}).json()
     assert len(t["assignees"]) == 3 and t["version"] == 2

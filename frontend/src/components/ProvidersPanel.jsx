@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { CheckCircle2, ExternalLink, FileJson, Image as ImageIcon, PenLine, Plus, Star, Trash2, Video, Zap } from "lucide-react";
 import { toast } from "sonner";
-import { Button, Card, Chip, Empty, Field, Modal, Spinner, Tabs, cx, ListSkeleton } from "./ui";
+import { Button, Chip, Empty, Field, Modal, Tabs, ListSkeleton } from "./ui";
 import { del, patch, post } from "../lib/api";
 import { LoadError } from "./LoadError";
 import { useAction, useApi } from "../lib/hooks";

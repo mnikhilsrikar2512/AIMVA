@@ -3,7 +3,7 @@ import io
 
 from sqlalchemy import select
 
-from app.models import Integration, Lead
+from app.models import Integration
 
 from .helpers import connect
 

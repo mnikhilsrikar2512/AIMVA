@@ -7,7 +7,7 @@ With TEAM_URL set (e.g. https://team.aimva.in):
 Sign-in cookies are per address, so a teammate signs in to the team app separately.
 The role checks in app/staff.py still run on every request: the address is an extra wall, not the only one.
 """
-from .config import BASE_DIR, settings
+from .config import BASE_DIR
 from .domains import team_host
 
 TEAM_DIST = BASE_DIR.parent / "frontend" / "dist-team"

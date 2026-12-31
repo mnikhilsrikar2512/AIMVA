@@ -2,7 +2,7 @@ import { Component, createContext, useContext, useEffect, useLayoutEffect, useRe
 import { Link, NavLink, Outlet, matchPath, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { toast } from "sonner";
 import { ForYou } from "./ForYou";
-import { ArrowLeft, Check, ChevronsUpDown, Compass, Gauge, LayoutDashboard, LogOut, Megaphone, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, SquareStack, Users, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronsUpDown, Compass, Gauge, LayoutDashboard, LogOut, Megaphone, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, SquareStack, Users } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "./shadcn/dialog";
 import { Sheet, SheetContent, SheetTitle } from "./shadcn/sheet";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "./shadcn/dropdown-menu";

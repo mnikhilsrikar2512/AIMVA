@@ -12,7 +12,6 @@ Ads, pictures, videos and the call assistant are in whats_new_uses.py.
 """
 import html as H
 import re
-from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import func, select

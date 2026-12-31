@@ -20,7 +20,6 @@ from ..models import Campaign, User
 from ..security import current_user
 from ..services import get_integration
 from .integrations import oauth_access_token
-from .leads import create_lead
 
 router = APIRouter(prefix="/api/campaigns", tags=["campaigns"])
 log = logging.getLogger("aimva.campaigns")

@@ -7,7 +7,6 @@ held-out *_test.tsv files: run `python scripts/prompt_bench.py`.
 """
 import re
 from difflib import get_close_matches
-from typing import Optional
 
 # ---- picture comments: remove or change -------------------------------------------------------------------
 REMOVE_EN = (r"remove|delete|erase|wipe|get rid of|(?:take|get|cut) (?:it |this |that |him |her |them )?(?:out|away|off)|eliminate|hide|"
@@ -152,9 +151,3 @@ def _button(p: str):
         return None, p
     text = next(g for g in m.groups() if g).strip()
     return text, (p[:m.start()] + p[m.end():]).strip()
-
-
-def format_hint(prompt: str, chosen: Optional[str]) -> Optional[str]:
-    """The format the prompt asks for, when it differs from the one picked."""
-    f = read_prompt(prompt)["format"]
-    return f if f and f != chosen else None
