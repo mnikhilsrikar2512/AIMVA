@@ -5,7 +5,7 @@ sent back to Meta. Its welcome and owner alert still go out, because checking th
 A lead is a test when:
 - Meta's Lead Ads Testing Tool made it: Meta fills every answer with "<test lead: dummy data for ...>";
 - its phone is one of the AIMVA team's test numbers (TEST_LEAD_PHONES, comma separated);
-- it came from the owner's own "Send yourself a test lead" link (the page link carries a signed aimva_test token);
+- it came from the "Send yourself a test lead" link, shown only to the AIMVA team during the pilot (the page link carries a signed aimva_test token);
 - the owner marked it as a test on the lead.
 """
 import hashlib
