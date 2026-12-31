@@ -88,6 +88,7 @@ export function ProfileForm({ status, onSaved, submitLabel = "Save and continue"
 }
 
 function ShareStep({ sites }) {
+  const { user } = useAuth();
   const live = sites.find((s) => s.published);
   const url = live ? (live.custom_domain ? `https://${live.custom_domain}` : live.deploy_url || live.url) : null;
   const copy = async () => { try { await navigator.clipboard.writeText(url); toast.success("Link copied."); } catch { toast.error("Couldn't copy. Select the link and copy it."); } };
@@ -102,7 +103,8 @@ function ShareStep({ sites }) {
           </div>
           <div className="flex flex-wrap gap-2">
             <a className="btn-primary" href={`https://wa.me/?text=${encodeURIComponent(url)}`} target="_blank" rel="noreferrer">Share on WhatsApp</a>
-            <a className="btn-ghost" href={`${url}${url.includes("?") ? "&" : "?"}aimva_test=${live.test_token || ""}`} target="_blank" rel="noreferrer">Send yourself a test lead</a>
+            {/* Pilot rule (owner, 2026-12-29): only the AIMVA team sends test leads, never a business owner. */}
+            {user?.staff_role && <a className="btn-ghost" href={`${url}${url.includes("?") ? "&" : "?"}aimva_test=${live.test_token || ""}`} target="_blank" rel="noreferrer">Send yourself a test lead</a>}
           </div>
         </>
       ) : <Link to="/app/pages" className="btn-primary">Publish your page first</Link>}
