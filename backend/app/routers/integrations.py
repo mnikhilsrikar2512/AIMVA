@@ -474,7 +474,8 @@ def oauth_access_token(db: Session, user_id: int, provider: str) -> Optional[str
     return tok.get("access_token")
 
 
-LOCKED_WA_META = {"phone_number_id", "waba_id", "via", "display_phone_number", "verified_name", "shared_with_app"}
+LOCKED_WA_META = {"phone_number_id", "waba_id", "via", "display_phone_number", "verified_name", "shared_with_app",
+                  "template_ready", "template_problem"}
 
 
 class MetaIn(BaseModel):

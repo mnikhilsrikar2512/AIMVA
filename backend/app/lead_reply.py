@@ -267,9 +267,17 @@ def template_for(integ, kind: str, language: str) -> Optional[dict]:
     name = (meta.get("follow_up_template") if kind == "follow_up" else None) or meta.get("first_message_template")
     if not name or not re.fullmatch(r"[a-z0-9_]{1,120}", str(name)):
         return None
-    langs = [str(x) for x in (meta.get("template_languages") or ["en"]) if x] or ["en"]
+    ours = name in (meta.get("template_ready") or {})
+    return {"name": name, "lang": _template_lang(meta, name, language),
+            "with_name": ours or meta.get("template_has_name", True) is not False}
+
+
+def _template_lang(meta: dict, name: str, language: str) -> str:
+    """The lead's language when this template is approved in it. AIMVA's own templates (app/wa_templates.py) know their
+    approved languages one by one; the owner's share the list they typed."""
+    langs = (meta.get("template_ready") or {}).get(name) or [str(x) for x in (meta.get("template_languages") or ["en"]) if x] or ["en"]
     base = "en" if language in LATIN else language.split("-")[0]
-    return {"name": name, "lang": base if base in langs else langs[0], "with_name": meta.get("template_has_name", True) is not False}
+    return base if base in langs else langs[0]
 
 
 def named_template(integ, key: str, language: str) -> Optional[dict]:
@@ -279,9 +287,7 @@ def named_template(integ, key: str, language: str) -> Optional[dict]:
     name = str(meta.get(key) or "")
     if not re.fullmatch(r"[a-z0-9_]{1,120}", name):
         return None
-    langs = [str(x) for x in (meta.get("template_languages") or ["en"]) if x] or ["en"]
-    base = "en" if language in LATIN else language.split("-")[0]
-    return {"name": name, "lang": base if base in langs else langs[0]}
+    return {"name": name, "lang": _template_lang(meta, name, language)}
 
 
 # ---- drafts -----------------------------------------------------------------------------------------------

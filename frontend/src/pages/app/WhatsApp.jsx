@@ -334,6 +334,42 @@ function OfferDialog({ open, onClose, onTemplates }) {
   );
 }
 
+const STATE_TEXT = { approved: "Approved", waiting: "Waiting for WhatsApp", refused: "Not accepted", stopped: "Stopped by WhatsApp", missing: "Not created" };
+const LANG_TEXT = { en: "English", hi: "Hindi", te: "Telugu", ta: "Tamil" };
+
+/** AIMVA's own templates: one press sends them to WhatsApp, and the approved ones are used by themselves. */
+function ReadyTemplates({ onSaved }) {
+  const { data, error, loading, reload } = useApi("/api/whatsapp/templates", null);
+  const [sent, setSent] = useState(false);
+  const [busy, run] = useAction();
+  if (loading && !data) return <p className="text-sm text-muted">Checking your templates…</p>;
+  if (error) return <p className="text-sm text-muted">{error.message || String(error)}</p>;
+  const all = data.templates.flatMap((t) => Object.values(t.states));
+  const missing = all.filter((s) => s === "missing").length;
+  return (
+    <section aria-labelledby="ready-h" className="rounded-2xl bg-surface-2/60 p-4">
+      <h3 id="ready-h" className="text-sm font-semibold text-strong">Ready-made by AIMVA</h3>
+      <p className="mt-1 text-sm text-muted">{all.filter((s) => s === "approved").length} of {all.length} approved. AIMVA uses each one as soon as WhatsApp approves it.</p>
+      <ul className="mt-3 divide-y divide-line">
+        {data.templates.map((t) => (
+          <li key={t.name} className="py-2 text-sm">
+            <details>
+              <summary className="cursor-pointer font-medium text-strong">{t.label}</summary>
+              <p className="mt-1 whitespace-pre-line text-muted">{t.text}</p>
+            </details>
+            <p className="mt-0.5 text-xs text-muted">{Object.entries(t.states).map(([l, s]) => `${LANG_TEXT[l]}: ${STATE_TEXT[s]}`).join(" · ")}</p>
+          </li>
+        ))}
+      </ul>
+      {data.problem && <p className="mt-2 text-sm text-danger">{data.problem}</p>}
+      <div className="mt-3 flex flex-wrap gap-2">
+        {missing > 0 && !sent && <Button type="button" size="sm" busy={busy} onClick={() => run(() => post("/api/whatsapp/templates"), "Sent to WhatsApp for approval").then((ok) => ok && setSent(true))}>Create {missing} templates</Button>}
+        <Button type="button" size="sm" variant="ghost" onClick={() => { setSent(false); reload(); onSaved?.(); }}>Check again</Button>
+      </div>
+    </section>
+  );
+}
+
 /** WhatsApp only lets a business start a chat (or write after 24 hours of silence) with a template Meta approved.
  *  The business names theirs here; AIMVA sends it to new form and ad leads in the lead's language when one exists. */
 function ApprovedTemplates({ open, onClose, meta, onSaved }) {
@@ -361,7 +397,8 @@ function ApprovedTemplates({ open, onClose, meta, onSaved }) {
           onSaved?.(); onClose();
         }, "Saved");
       }}>
-        <p className="text-sm text-muted">New leads from your page or ads haven't messaged you yet, so WhatsApp only delivers a template it approved. Copy the names from WhatsApp Manager.</p>
+        <p className="text-sm text-muted">New leads from your page or ads haven't messaged you yet, so WhatsApp only delivers a template it approved. Let AIMVA create them, or type the names of your own from WhatsApp Manager.</p>
+        {open && <ReadyTemplates onSaved={onSaved} />}
         <Field label="First message to a new lead" hint="For example lead_welcome">
           <input className="input" value={f.first || ""} onChange={(e) => setF({ ...f, first: e.target.value })} placeholder="lead_welcome" aria-invalid={!valid(f.first || "")} />
         </Field>
