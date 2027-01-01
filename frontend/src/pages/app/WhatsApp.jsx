@@ -334,6 +334,42 @@ function OfferDialog({ open, onClose, onTemplates }) {
   );
 }
 
+const STATE_TEXT = { approved: "Approved", waiting: "Waiting for WhatsApp", refused: "Not accepted", stopped: "Stopped by WhatsApp", missing: "Not created" };
+const LANG_TEXT = { en: "English", hi: "Hindi", te: "Telugu", ta: "Tamil" };
+
+/** AIMVA's own templates: one press sends them to WhatsApp, and the approved ones are used by themselves. */
+function ReadyTemplates({ onSaved }) {
+  const { data, error, loading, reload } = useApi("/api/whatsapp/templates", null);
+  const [sent, setSent] = useState(false);
+  const [busy, run] = useAction();
+  if (loading && !data) return <p className="text-sm text-muted">Checking your templates…</p>;
+  if (error) return <p className="text-sm text-muted">{error.message || String(error)}</p>;
+  const all = data.templates.flatMap((t) => Object.values(t.states));
+  const missing = all.filter((s) => s === "missing").length;
+  return (
+    <section aria-labelledby="ready-h" className="rounded-2xl bg-surface-2/60 p-4">
+      <h3 id="ready-h" className="text-sm font-semibold text-strong">Ready-made by AIMVA</h3>
+      <p className="mt-1 text-sm text-muted">{all.filter((s) => s === "approved").length} of {all.length} approved. AIMVA uses each one as soon as WhatsApp approves it.</p>
+      <ul className="mt-3 divide-y divide-line">
+        {data.templates.map((t) => (
+          <li key={t.name} className="py-2 text-sm">
+            <details>
+              <summary className="cursor-pointer font-medium text-strong">{t.label}</summary>
+              <p className="mt-1 whitespace-pre-line text-muted">{t.text}</p>
+            </details>
+            <p className="mt-0.5 text-xs text-muted">{Object.entries(t.states).map(([l, s]) => `${LANG_TEXT[l]}: ${STATE_TEXT[s]}`).join(" · ")}</p>
+          </li>
+        ))}
+      </ul>
+      {data.problem && <p className="mt-2 text-sm text-danger">{data.problem}</p>}
+      <div className="mt-3 flex flex-wrap gap-2">
+        {missing > 0 && !sent && <Button type="button" size="sm" busy={busy} onClick={() => run(() => post("/api/whatsapp/templates"), "Sent to WhatsApp for approval").then((ok) => ok && setSent(true))}>Create {missing} templates</Button>}
+        <Button type="button" size="sm" variant="ghost" onClick={() => { setSent(false); reload(); onSaved?.(); }}>Check again</Button>
+      </div>
+    </section>
+  );
+}
+
 /** WhatsApp only lets a business start a chat (or write after 24 hours of silence) with a template Meta approved.
  *  The business names theirs here; AIMVA sends it to new form and ad leads in the lead's language when one exists. */
 function ApprovedTemplates({ open, onClose, meta, onSaved }) {
@@ -341,6 +377,7 @@ function ApprovedTemplates({ open, onClose, meta, onSaved }) {
   const [busy, run] = useAction();
   useEffect(() => {
     if (open) setF({ first: meta.first_message_template || "", follow: meta.follow_up_template || "",
+      booked: meta.booking_template || "", remind: meta.reminder_template || "",
       review: meta.review_template || "", offer: meta.offer_template || "",
       langs: (meta.template_languages || ["en"]).join(", "), withName: meta.template_has_name !== false });
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -353,20 +390,28 @@ function ApprovedTemplates({ open, onClose, meta, onSaved }) {
         run(async () => {
           await patch("/api/integrations/whatsapp/meta", { meta: {
             first_message_template: clean(f.first || ""), follow_up_template: clean(f.follow || ""),
+            booking_template: clean(f.booked || ""), reminder_template: clean(f.remind || ""),
             review_template: clean(f.review || ""), offer_template: clean(f.offer || ""),
             template_languages: (f.langs || "en").split(",").map((x) => x.trim()).filter(Boolean),
             template_has_name: !!f.withName } });
           onSaved?.(); onClose();
         }, "Saved");
       }}>
-        <p className="text-sm text-muted">New leads from your page or ads haven't messaged you yet, so WhatsApp only delivers a template it approved. Copy the names from WhatsApp Manager.</p>
+        <p className="text-sm text-muted">New leads from your page or ads haven't messaged you yet, so WhatsApp only delivers a template it approved. Let AIMVA create them, or type the names of your own from WhatsApp Manager.</p>
+        {open && <ReadyTemplates onSaved={onSaved} />}
         <Field label="First message to a new lead" hint="For example lead_welcome">
           <input className="input" value={f.first || ""} onChange={(e) => setF({ ...f, first: e.target.value })} placeholder="lead_welcome" aria-invalid={!valid(f.first || "")} />
         </Field>
         <Field label="Follow-up (optional)" hint="Sent on day 2 and day 7 if they haven't replied">
           <input className="input" value={f.follow || ""} onChange={(e) => setF({ ...f, follow: e.target.value })} placeholder="lead_follow_up" aria-invalid={!valid(f.follow || "")} />
         </Field>
-        <Field label="Review request (optional)" hint="{{1}} first name, {{2}} your review link">
+        <Field label="Booking confirmation (optional)" hint="For people who book on your booking page: {{1}} first name, {{2}} day and time">
+          <input className="input" value={f.booked || ""} onChange={(e) => setF({ ...f, booked: e.target.value })} placeholder="booking_confirmed" aria-invalid={!valid(f.booked || "")} />
+        </Field>
+        <Field label="Booking reminder (optional)" hint="Sent the day before and 2 hours before: {{1}} first name, {{2}} day and time">
+          <input className="input" value={f.remind || ""} onChange={(e) => setF({ ...f, remind: e.target.value })} placeholder="booking_reminder" aria-invalid={!valid(f.remind || "")} />
+        </Field>
+        <Field label="Review request (optional)" hint="{{1}} first name, {{2}} your review link. Ask how the visit went and invite a private reply too. Don't ask only happy customers or offer a reward: review sites ban both.">
           <input className="input" value={f.review || ""} onChange={(e) => setF({ ...f, review: e.target.value })} placeholder="review_ask" aria-invalid={!valid(f.review || "")} />
         </Field>
         <Field label="Offers (optional)" hint="A marketing template: {{1}} first name, {{2}} the offer">
@@ -379,7 +424,7 @@ function ApprovedTemplates({ open, onClose, meta, onSaved }) {
           <input type="checkbox" checked={!!f.withName} onChange={(e) => setF({ ...f, withName: e.target.checked })} />
           The template starts with the lead's first name ({"{{1}}"})
         </label>
-        <Button type="submit" busy={busy} disabled={["first", "follow", "review", "offer"].some((k) => !valid(f[k] || ""))}>Save</Button>
+        <Button type="submit" busy={busy} disabled={["first", "follow", "booked", "remind", "review", "offer"].some((k) => !valid(f[k] || ""))}>Save</Button>
       </form>
     </Modal>
   );

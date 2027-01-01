@@ -769,6 +769,7 @@ class BookingSettings(Base):
     notice_minutes: Mapped[int] = mapped_column(Integer, default=120)  # earliest bookable time from now
     days_ahead: Mapped[int] = mapped_column(Integer, default=14)
     label: Mapped[str] = mapped_column(String(40), default="")  # "site visit", "appointment"... "" = from the industry
+    services: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)  # [{"name", "minutes"}]; NULL = the ones ticked at sign-up
     callback_by: Mapped[str] = mapped_column(String(10), default="team")  # team (a person calls) | ai (the voice agent calls)
     assignees: Mapped[list] = mapped_column(JSON, default=list)  # user ids who take bookings; [] = everyone on the team
     public_key: Mapped[str] = mapped_column(String(24), unique=True, index=True)  # the public booking page /book/<key>
@@ -807,6 +808,7 @@ class Booking(Base):
     source: Mapped[str] = mapped_column(String(20), default="app")  # whatsapp | page | app | call
     name: Mapped[str] = mapped_column(String(160), default="")
     phone: Mapped[str] = mapped_column(String(40), default="")
+    service: Mapped[str] = mapped_column(String(60), default="", server_default="")  # what they picked from the business's services
     note: Mapped[str] = mapped_column(String(500), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

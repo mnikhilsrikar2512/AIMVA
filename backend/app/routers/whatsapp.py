@@ -19,10 +19,10 @@ from ..brand import UPLOADS
 from ..config import settings
 from ..provider_errors import refused
 from ..db import SessionLocal, get_db
-from .. import lead_quality, opt_out, owner_lang, wa_media
+from .. import lead_quality, opt_out, owner_lang, wa_media, wa_templates
 from ..lead_reply import wa_number, window_open
 from ..models import Integration, OptOut, User, WaMessage, WaScheduled, utcnow
-from ..security import current_user, decrypt_json
+from ..security import current_user, decrypt_json, rate_limit
 from ..services import get_integration
 from ..webhooks import check_meta_signature
 from .leads import create_lead
@@ -60,6 +60,21 @@ def messages(contact: str, request: Request, bg: BackgroundTasks, user: User = D
     tr = owner_lang.shown(db, bg, user.id, lang, texts)
     wait = owner_lang.pending(texts, tr, lang)
     return [{**msg_out(m), "translation": tr.get(wa_media.words(m.body)), "translating": wa_media.words(m.body) in wait} for m in rows]
+
+
+@router.get("/api/whatsapp/templates")
+def list_templates(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """AIMVA's ready-made templates and where each stands with WhatsApp."""
+    rows = wa_templates.refresh(db, user.id)
+    return {"templates": rows, "problem": (get_integration(db, user.id, "whatsapp").meta or {}).get("template_problem", "")}
+
+
+@router.post("/api/whatsapp/templates")
+def create_templates(bg: BackgroundTasks, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The owner pressed Create: send the missing ones to WhatsApp for approval."""
+    rate_limit(f"wa-templates:{user.id}", 5, 3600)
+    wa_templates.start(db, user.id, bg)
+    return {"ok": True}
 
 
 class SendIn(BaseModel):

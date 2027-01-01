@@ -37,6 +37,7 @@ HANDLERS = {
     "call_retry": "app.routers.voice:retry_call",
     "call_handoff": "app.alerts:on_call_handoff",
     "review_ask": "app.reviews:ask",
+    "wa_templates": "app.wa_templates:run",
     "social_post": "app.social:run",
     "page_setup": "app.page_setup:run",
     "meta_setup": "app.meta_setup:run",

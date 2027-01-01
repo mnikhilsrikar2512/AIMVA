@@ -109,6 +109,24 @@ def clean_hours(raw: dict) -> dict:
     return out
 
 
+def services_for(user: User, s: BookingSettings) -> list:
+    """[{"name", "minutes"}] a customer can pick on the booking page: the owner's list, else what they ticked at sign-up."""
+    if s.services is not None:
+        return s.services
+    ticked = ((user.onboarding_answers or {}).get("profile") or {}).get("services") or []
+    return [{"name": str(n)[:60], "minutes": s.slot_minutes} for n in ticked if str(n).strip()]
+
+
+def find_service(user: User, s: BookingSettings, name: str) -> Optional[dict]:
+    """The service with this name, or None when none was picked. Raises for one the business doesn't offer."""
+    if not name:
+        return None
+    found = next((x for x in services_for(user, s) if x["name"] == name), None)
+    if not found:
+        raise HTTPException(400, "That service isn't offered any more. Pick another one.")
+    return found
+
+
 # ---- time helpers -------------------------------------------------------------------------------------------------
 def _off() -> timedelta:
     return timedelta(minutes=settings.tz_offset_minutes)
@@ -139,8 +157,13 @@ def label(at: datetime, ref: Optional[datetime] = None) -> str:
 
 
 # ---- free slots ---------------------------------------------------------------------------------------------------
-def _length(s: BookingSettings, kind: str) -> timedelta:
-    return timedelta(minutes=CALLBACK_MINUTES if kind == "callback" else s.slot_minutes)
+def _length(s: BookingSettings, kind: str, minutes: Optional[int] = None) -> timedelta:
+    return timedelta(minutes=CALLBACK_MINUTES if kind == "callback" else minutes or s.slot_minutes)
+
+
+def _kept_minutes(b: Optional[Booking]) -> Optional[int]:
+    """A booking for a service keeps its own length when it moves."""
+    return int((b.ends_at - b.starts_at).total_seconds() // 60) if b and b.service else None
 
 
 def _taken(db: Session, user_id: int, kind: str, start: datetime, end: datetime, skip_id: Optional[int] = None) -> int:
@@ -153,7 +176,7 @@ def _taken(db: Session, user_id: int, kind: str, start: datetime, end: datetime,
 
 
 def free_slots(db: Session, user_id: int, kind: str = "visit", start: Optional[datetime] = None, days: Optional[int] = None,
-               limit: int = 200, phone: str = "", skip_id: Optional[int] = None) -> list:
+               limit: int = 200, phone: str = "", skip_id: Optional[int] = None, minutes: Optional[int] = None) -> list:
     """Free start times (naive UTC, ascending) from `start` for `days` days. Empty until the owner confirmed hours."""
     s = db.scalar(select(BookingSettings).where(BookingSettings.user_id == user_id))
     if not s or not s.confirmed:
@@ -163,7 +186,9 @@ def free_slots(db: Session, user_id: int, kind: str = "visit", start: Optional[d
     horizon = to_local(t0).date() + timedelta(days=s.days_ahead)
     first_day = to_local(earliest).date()
     last_day = min(horizon, first_day + timedelta(days=days - 1)) if days else horizon
-    length = _length(s, kind)
+    if skip_id and not minutes:
+        minutes = _kept_minutes(db.scalar(select(Booking).where(Booking.id == skip_id, Booking.user_id == user_id)))
+    length = _length(s, kind, minutes)
     step = timedelta(minutes=s.slot_minutes)
     window_end_utc = to_utc(datetime.combine(last_day + timedelta(days=1), time()))
     blocks = list(db.execute(select(BookingBlock.starts_at, BookingBlock.ends_at).where(
@@ -190,8 +215,9 @@ def free_slots(db: Session, user_id: int, kind: str = "visit", start: Optional[d
     return out
 
 
-def is_free(db: Session, user_id: int, kind: str, at: datetime, phone: str = "", skip_id: Optional[int] = None) -> bool:
-    return at in free_slots(db, user_id, kind, start=at, days=1, phone=phone, skip_id=skip_id)
+def is_free(db: Session, user_id: int, kind: str, at: datetime, phone: str = "", skip_id: Optional[int] = None,
+            minutes: Optional[int] = None) -> bool:
+    return at in free_slots(db, user_id, kind, start=at, days=1, phone=phone, skip_id=skip_id, minutes=minutes)
 
 
 def spread(slots: list, n: int = 3) -> list:
@@ -245,21 +271,23 @@ def _event(db: Session, lead: Optional[Lead], title: str, body: str = "", **meta
 
 
 def book(db: Session, user: User, at: datetime, kind: str = "visit", lead: Optional[Lead] = None, source: str = "app",
-         name: str = "", phone: str = "", note: str = "", assigned_to: Optional[int] = None, check: bool = True) -> Booking:
+         name: str = "", phone: str = "", note: str = "", assigned_to: Optional[int] = None, check: bool = True, service: str = "") -> Booking:
     """Book `at` (naive UTC). Raises SlotTaken when it isn't free. Commits."""
     if kind not in ("visit", "callback"):
         raise ValueError(kind)
     s = get_settings(db, user.id)
     phone = phone or (lead.phone if lead else "")
-    if check and not is_free(db, user.id, kind, at, phone):
+    picked = find_service(user, s, service) if kind == "visit" else None
+    minutes = picked["minutes"] if picked else None
+    if check and not is_free(db, user.id, kind, at, phone, minutes=minutes):
         raise SlotTaken()
-    end = at + _length(s, kind)
+    end = at + _length(s, kind, minutes)
     cap = 1 if kind == "callback" else max(1, s.capacity)
     b = None
     for seat in range(cap):
         b = Booking(user_id=user.id, lead_id=lead.id if lead else None, kind=kind, starts_at=at, ends_at=end, seat=seat,
                     source=source, name=(name or (lead.name if lead else ""))[:160], phone=phone[:40], note=note[:500],
-                    assigned_to=assigned_to or pick_assignee(db, user, s, at))
+                    service=picked["name"] if picked else "", assigned_to=assigned_to or pick_assignee(db, user, s, at))
         sp = db.begin_nested()
         db.add(b)
         try:
@@ -275,7 +303,7 @@ def book(db: Session, user: User, at: datetime, kind: str = "visit", lead: Optio
         db.commit()
         raise SlotTaken()
     _event(db, lead, f"{'Call back' if kind == 'callback' else label_for(user, s).capitalize()} booked: {label(at)}",
-           note, booking_id=b.id, source=source)
+           "\n".join(x for x in (b.service, note) if x), booking_id=b.id, source=source)
     if lead:
         from .agents.concierge import cancel as stop_follow_ups
         stop_follow_ups(db, lead.id, "Booked a time")  # no "just following up" after they booked
@@ -307,13 +335,13 @@ def move(db: Session, user: User, b: Booking, at: datetime, by: str = "team") ->
     s = get_settings(db, user.id)
     if not is_free(db, user.id, b.kind, at, b.phone, skip_id=b.id):
         raise SlotTaken()
-    old = b.starts_at
+    old, length = b.starts_at, _length(s, b.kind, _kept_minutes(b))
     cap = 1 if b.kind == "callback" else max(1, s.capacity)
     b.seat = None
     db.flush()
     for seat in range(cap):
         sp = db.begin_nested()
-        b.starts_at, b.ends_at, b.seat = at, at + _length(s, b.kind), seat
+        b.starts_at, b.ends_at, b.seat = at, at + length, seat
         try:
             db.flush()
             sp.commit()
@@ -348,7 +376,7 @@ def booking_out(db: Session, b: Booking) -> dict:
     who = db.get(User, b.assigned_to) if b.assigned_to else None
     return {"id": b.id, "kind": b.kind, "starts_at": b.starts_at.isoformat() + "Z", "ends_at": b.ends_at.isoformat() + "Z",
             "label": label(b.starts_at), "status": b.status, "lead_id": b.lead_id, "name": b.name, "phone": b.phone,
-            "note": b.note, "source": b.source, "assigned_to": b.assigned_to,
+            "service": b.service, "note": b.note, "source": b.source, "assigned_to": b.assigned_to,
             "assignee": (who.name or who.email) if who else "", "created_at": b.created_at.isoformat() + "Z"}
 
 
@@ -434,7 +462,7 @@ def _remind_team(db: Session, user: User, b: Booking) -> None:
     person = b.name or b.phone or "a lead"
     subject = f"{what} with {person} at {label(b.starts_at).split(', ')[-1]}"
     lines = [f"{what} with {person}: {label(b.starts_at)}.", f"Phone: {b.phone}" if b.phone else "",
-             f"Note: {b.note}" if b.note else "", f"Open in AIMVA: {settings.frontend_url}/app/calendar?booking={b.id}"]
+             f"For: {b.service}" if b.service else "", f"Note: {b.note}" if b.note else "", f"Open in AIMVA: {settings.frontend_url}/app/calendar?booking={b.id}"]
     if lead:
         a = setting(db, user.id, "lead_alerts")
         db.commit()
@@ -558,7 +586,9 @@ TEXT = {  # {name} first name, {what} "site visit", {when} "Sat 29 Nov, 11:00 am
 
 
 def _what(user: User, s: BookingSettings, b: Optional[Booking] = None) -> str:
-    return "call back" if b is not None and b.kind == "callback" else label_for(user, s)
+    if b is not None and b.kind == "callback":
+        return "call back"
+    return f"{label_for(user, s)} ({b.service})" if b is not None and b.service else label_for(user, s)
 
 
 def numbered(slots: list) -> str:
