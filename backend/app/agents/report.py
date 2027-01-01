@@ -16,8 +16,8 @@ def build(db: Session, user: User) -> dict:
     recs = recommendations(db, user, ctx)
     since = utcnow() - timedelta(days=7)
     leads = db.scalar(select(func.count(Lead.id)).where(Lead.user_id == user.id, Lead.is_test.is_(false()), Lead.created_at >= since)) or 0
-    won = db.scalar(select(func.count(Lead.id)).where(Lead.user_id == user.id, Lead.is_test.is_(false()), Lead.created_at >= since, Lead.stage == "won")) or 0
     k = ctx["kpis"]
+    won = k["won"]  # sales closed this week, whenever the lead first asked
     text = summary(ctx, recs)
     from ..routers.providers import writer
     write = writer(db, user.id, agent="analyst")

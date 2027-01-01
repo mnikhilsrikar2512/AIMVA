@@ -1,11 +1,11 @@
 """Lead Concierge: no lead waits. A WhatsApp welcome within seconds, then day-2 and day-7 follow-ups that stop
-as soon as the lead replies, books or is closed. Without a connected WhatsApp number nothing is faked: the
+as soon as the lead replies, books or is closed. Someone who talked and then went quiet gets one check-in. Without a connected WhatsApp number nothing is faked: the
 message is drafted on the lead so the business can send it with one tap."""
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Optional
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from . import record, setting
@@ -20,6 +20,7 @@ DEFAULTS = {
     "welcome": "Hi {name}, thanks for your enquiry with {business}! {next} Reply here any time with questions.",
     "day2": "Hi {name}, just following up on your enquiry with {business}. Do you have any questions I can help with?",
     "day7": "Hi {name}, we're still happy to help with {business}. Should we keep you posted, or is now not the right time? Reply STOP and we won't message again.",
+    "quiet": "Hi {name}, just checking in from {business}. Would you like to go ahead, or is there anything else you'd like to know? Reply STOP and we won't message again.",
 }
 NEXT = {  # the welcome's suggested next step, by industry
     "real_estate": "Would you like to visit the site? Reply with a day and time that suits you (e.g. Sat 11am).",
@@ -29,6 +30,9 @@ NEXT = {  # the welcome's suggested next step, by industry
     "beauty": "Would you like to book an appointment? Reply with the service you'd like and a day and time that suits you.",
 }
 SCHEDULE = (("day2", timedelta(days=2)), ("day7", timedelta(days=7)))
+QUIET_AFTER = timedelta(days=3)  # no word from them since the business's last message
+QUIET_GIVE_UP = timedelta(days=30)
+LABEL = {"welcome": "Welcome message", "day2": "Day-2 follow-up", "day7": "Day-7 follow-up", "quiet": "Check-in"}
 
 
 def message(db: Session, user: User, lead: Lead, step: str) -> str:
@@ -41,7 +45,7 @@ def message(db: Session, user: User, lead: Lead, step: str) -> str:
         # language. Without an AI writer this falls through to the standard wording below.
         d = lead_reply.draft(db, user, lead, "welcome" if step == "welcome" else "follow_up")
         if d["by"] == "ai":
-            return d["text"] + ("\n\nReply STOP and we won't message again." if step == "day7" else "")
+            return d["text"] + ("\n\nReply STOP and we won't message again." if step in ("day7", "quiet") else "")
     english = _english(db, user, lead, step, custom)
     language = lead_reply.language_of(db, lead)
     if custom or language == "en":
@@ -50,7 +54,7 @@ def message(db: Session, user: User, lead: Lead, step: str) -> str:
     if translated:
         return translated
     text = lead_reply.ready_made(language, "welcome" if step == "welcome" else "follow_up", lead, user.company or "")
-    return text + ("\n\nReply STOP and we won't message again." if step == "day7" else "")
+    return text + ("\n\nReply STOP and we won't message again." if step in ("day7", "quiet") else "")
 
 
 def _english(db: Session, user: User, lead: Lead, step: str, custom: Optional[str]) -> str:
@@ -75,7 +79,7 @@ def _deliver(db: Session, user: User, lead: Lead, step: str) -> tuple:
     from ..routers.leads import add_event
     from ..routers.whatsapp import send_whatsapp
     text = message(db, user, lead, step)
-    label = {"welcome": "Welcome message", "day2": "Day-2 follow-up", "day7": "Day-7 follow-up"}[step]
+    label = LABEL[step]
     integ = get_integration(db, user.id, "whatsapp")
     from .. import consent
     if not lead_reply.window_open(db, user.id, lead.phone) and not consent.may_message(db, lead):
@@ -110,12 +114,14 @@ def _deliver(db: Session, user: User, lead: Lead, step: str) -> tuple:
     return "drafted", "WhatsApp isn't connected"
 
 
-def on_new_lead(db: Session, lead_id: int) -> None:
-    """Called once for each new lead (in the background, after the lead is saved)."""
+def on_new_lead(db: Session, lead_id: int, again: str = "") -> None:
+    """Called once for each new lead (in the background, after the lead is saved), and once more each time a past
+    customer or a lost lead fills a form `again` (when, as ISO text)."""
     lead = db.get(Lead, lead_id)
-    if not lead or lead.source not in ACT_ON or not lead.phone or opt_out.is_out(db, lead.user_id, lead.phone):
+    if not lead or not (again or lead.source in ACT_ON) or not lead.phone or opt_out.is_out(db, lead.user_id, lead.phone):
         return
-    if db.scalar(select(FollowUp.id).where(FollowUp.lead_id == lead.id, FollowUp.step == "welcome")):
+    welcomed = select(FollowUp.id).where(FollowUp.lead_id == lead.id, FollowUp.step == "welcome")
+    if db.scalar(welcomed.where(FollowUp.due_at >= datetime.fromisoformat(again)) if again else welcomed):
         return  # already welcomed (this is a retry of a job that got that far)
     user = db.get(User, lead.user_id)
     s = setting(db, user.id, "concierge")
@@ -124,15 +130,18 @@ def on_new_lead(db: Session, lead_id: int) -> None:
         return
     outcome, why = _deliver(db, user, lead, "welcome")
     now = utcnow()
+    if again:  # the steps from last time make way for this time's; what was sent stays on the timeline
+        db.execute(delete(FollowUp).where(FollowUp.lead_id == lead.id))
     # The welcome is kept as a finished step so the lead list can say whether it really went out.
     db.add(FollowUp(user_id=user.id, lead_id=lead.id, step="welcome", due_at=now, status=outcome, note=why[:300]))
-    for step, delay in SCHEDULE:
+    steps = () if lead.stage in CLOSED else SCHEDULE  # a past customer gets the hello, then the owner takes over
+    for step, delay in steps:
         db.add(FollowUp(user_id=user.id, lead_id=lead.id, step=step, due_at=now + delay))
     db.commit()
     who = lead.name or lead.phone
     record(db, user.id, "concierge", {"sent": f"Welcomed {who} on WhatsApp", "drafted": f"Drafted a welcome for {who}",
                                       "failed": f"Couldn't WhatsApp {who}"}[outcome],
-           {"lead_id": lead.id, "outcome": outcome, "follow_ups": [s for s, _ in SCHEDULE]})
+           {"lead_id": lead.id, "outcome": outcome, "follow_ups": [s for s, _ in steps]})
 
 
 def _replied(db: Session, lead: Lead) -> bool:
@@ -140,6 +149,39 @@ def _replied(db: Session, lead: Lead) -> bool:
     contacts = _contacts(lead.phone)
     return bool(contacts and db.scalar(select(WaMessage.id).where(WaMessage.user_id == lead.user_id, WaMessage.direction == "in",
                                                                  WaMessage.contact.in_(contacts), WaMessage.created_at > lead.created_at)))
+
+
+def watch_quiet(db: Session, lead: Lead, said: str) -> None:
+    """They wrote on WhatsApp: plan one check-in in case they go quiet. Every new message moves it on; a "no" drops it."""
+    from ..lead_quality import owner_says
+    from ..lead_reply import said_no
+    f = db.scalar(select(FollowUp).where(FollowUp.lead_id == lead.id, FollowUp.step == "quiet"))
+    if lead.stage in CLOSED or lead.opted_out_at or owner_says(lead) == "fake" or said_no(said):
+        if f and f.status == "pending":
+            f.status, f.note = "skipped", "They said no" if said_no(said) else "Not needed any more"
+        return
+    if not f:
+        f = FollowUp(user_id=lead.user_id, lead_id=lead.id, step="quiet")
+        db.add(f)
+    f.status, f.note, f.due_at = "pending", "", utcnow() + QUIET_AFTER
+
+
+def _quiet(db: Session, lead: Lead, now):
+    """Is it time to check in? True, a later time to look again, or the reason not to."""
+    from .. import lead_quality
+    from ..lead_reply import _contacts
+    last = dict(db.execute(select(WaMessage.direction, func.max(WaMessage.created_at)).where(
+        WaMessage.user_id == lead.user_id, WaMessage.contact.in_(_contacts(lead.phone)),
+        WaMessage.status.notin_(("failed", "undeliverable"))).group_by(WaMessage.direction)).all())
+    theirs, ours = last.get("in"), last.get("out")
+    if not theirs or theirs + QUIET_GIVE_UP < now:
+        return "Too long ago"
+    why = lead_quality.grade(db, lead)["why"]
+    if why in (lead_quality.WHY["booked"], lead_quality.WHY["callback"], lead_quality.WHY["call_no"]):
+        return why
+    if not ours or ours < theirs:
+        return now + timedelta(days=1)  # it's the business's turn: they're in "waiting on you"
+    return True if ours + QUIET_AFTER <= now else ours + QUIET_AFTER
 
 
 def run_due(db: Session, now=None) -> int:
@@ -157,13 +199,19 @@ def run_due(db: Session, now=None) -> int:
             f.status, f.note = "skipped", "The lead opted out"
         elif lead.stage in CLOSED:
             f.status, f.note = "skipped", f"Lead is {lead.stage}"
-        elif _replied(db, lead):
+        elif f.step == "quiet" and (ready := _quiet(db, lead, now)) is not True:
+            if isinstance(ready, str):
+                f.status, f.note = "skipped", ready
+            else:
+                f.due_at = ready
+        elif f.step != "quiet" and _replied(db, lead):
             f.status, f.note = "skipped", "The lead replied"
         else:
             outcome, _ = _deliver(db, user, lead, f.step)
             f.status, f.note = ("sent" if outcome == "sent" else "skipped"), outcome
+            when = {"day2": "day 2", "day7": "day 7"}.get(f.step, "went quiet")
             record(db, user.id, "concierge", f"{'Followed up with' if outcome == 'sent' else 'Drafted a follow-up for'} {lead.name or lead.phone}"
-                   f" ({'day 2' if f.step == 'day2' else 'day 7'})", {"lead_id": lead.id, "outcome": outcome})
+                   f" ({when})", {"lead_id": lead.id, "outcome": outcome})
             done += 1
         db.commit()
     return done

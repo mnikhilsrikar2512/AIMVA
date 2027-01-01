@@ -205,6 +205,48 @@ def language_of(db: Session, lead: Lead) -> str:
 
 
 # ---- who is waiting ------------------------------------------------------------------------------------
+NOT_ANSWERED = ("failed", "missed", "no_answer", "voicemail", "cancelled")  # Call.status when nobody spoke to them
+ASKED_AGAIN_FOR = timedelta(days=30)  # how long a returning customer is kept in the lists
+_JUST_POLITE = re.compile(r"(?:(?:ok(?:ay)?|k|thanks?|thank you|thank u|thx|ty|dhanyavaa?d|shukriya|nandri|dhanyavadalu|great|good|nice|"
+                          r"super|done|yes|no|fine|welcome|sure|so much|a lot|very|much|sir|madam|ji|bro)\W*)+", re.I)
+
+
+def said_no(text: str) -> bool:
+    from .routers.voice import NOT_INTERESTED
+    return bool(NOT_INTERESTED.search(text or ""))
+
+
+def asked_again(l: Lead) -> Optional[datetime]:
+    """When a past customer or a lost lead last came back with something new (routers/leads.create_lead)."""
+    at = ((l.synced or {}).get("asked_again") or {}).get("at")
+    return datetime.fromisoformat(at) if at else None
+
+
+def asked_lately(db: Session, user_id: int) -> list:
+    """Leads who came back in the last 30 days, however long ago they first asked."""
+    since = (utcnow() - ASKED_AGAIN_FOR).isoformat()
+    return list(db.scalars(select(Lead).where(Lead.user_id == user_id, Lead.synced[("asked_again", "at")].as_string() >= since)))
+
+
+def came_back(db: Session, lead: Lead, source: str, text: str) -> bool:
+    """Is a won or lost lead asking for something new? A form always is. On WhatsApp it takes real words that start a
+    new chat: "thanks", "not interested" or a line in a chat from the last 24 hours doesn't bring them back."""
+    from .lead_quality import owner_says
+    if lead.stage not in CLOSED or lead.opted_out_at or owner_says(lead) == "fake":
+        return False
+    now = utcnow()
+    if (last := asked_again(lead)) and last > now - timedelta(hours=1):
+        return False  # the same form sent twice
+    if source != "whatsapp":
+        return source in ("website", "meta", "google", "linkedin")
+    words = re.sub(r"^\W+", "", text or "")
+    if not words or re.fullmatch(r"\s*\[\w+\]\s*", text) or _JUST_POLITE.fullmatch(words) or said_no(words):
+        return False
+    recent = db.scalar(select(func.count(WaMessage.id)).where(
+        WaMessage.user_id == lead.user_id, WaMessage.contact.in_(_contacts(lead.phone)), WaMessage.created_at > now - WINDOW))
+    return recent <= 1  # only the message that just arrived
+
+
 def activity(db: Session, user_id: int, leads: list) -> dict:
     """{lead_id: {last_in_at, last_out_at, waiting_since, needs_reply}} for many leads in three queries."""
     by_contact = {}
@@ -225,7 +267,7 @@ def activity(db: Session, user_id: int, leads: list) -> dict:
     ids = [l.id for l in leads]
     if ids:
         for lid, at in db.execute(select(Call.lead_id, func.max(Call.created_at))
-                                  .where(Call.user_id == user_id, Call.lead_id.in_(ids), Call.status != "failed")
+                                  .where(Call.user_id == user_id, Call.lead_id.in_(ids), Call.status.notin_(NOT_ANSWERED))
                                   .group_by(Call.lead_id)).all():
             if at and (lid not in last_out or at > last_out[lid]):
                 last_out[lid] = at
@@ -240,6 +282,9 @@ def activity(db: Session, user_id: int, leads: list) -> dict:
                 since = i
             elif not i and not o and l.stage == "new" and not looks_fake(l):
                 since = l.created_at
+        back = asked_again(l)
+        if back and not since and (not o or o < back) and not l.opted_out_at and owner_says(l) != "fake":
+            since = back
         out[l.id] = {"last_in_at": i.isoformat() if i else None, "last_out_at": o.isoformat() if o else None,
                      "waiting_since": since.isoformat() if since else None, "needs_reply": since is not None}
     return out

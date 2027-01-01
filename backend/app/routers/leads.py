@@ -29,6 +29,7 @@ def lead_out(l: Lead) -> dict:
             "value": l.value, "synced": l.synced or {}, "language": l.language or "",
             "language_name": lead_reply.LANGUAGES.get(l.language or "", ""), "created_at": l.created_at.isoformat(),
             "opted_out": l.opted_out_at is not None, "is_test": bool(l.is_test),
+            "asked_again": (l.synced or {}).get("asked_again"),
             "opted_out_at": l.opted_out_at.isoformat() if l.opted_out_at else None}
 
 
@@ -105,8 +106,14 @@ def create_lead(db: Session, user_id: int, bg: Optional[BackgroundTasks] = None,
         add_event(db, lead, kind, title, fields.get("message") or "", source=source, ref=fields.get("source_ref", ""))
     elif source == "manual" and fields.get("message") and not is_new:
         add_event(db, lead, "note", "Note added", fields["message"])
+    back = not is_new and lead_reply.came_back(db, lead, source, fields.get("message") or "")
+    if back:
+        _welcome_back(db, lead, fields.get("message") or "")
+    if source == "whatsapp":
+        from ..agents import concierge
+        concierge.watch_quiet(db, lead, fields.get("message") or "")
     db.commit()
-    live.publish(user_id, "lead", {"type": "created" if is_new else "activity", "source": source,
+    live.publish(user_id, "lead", {"type": "created" if is_new else "again" if back else "activity", "source": source,
                                    "lead": lead_out(lead), "unseen": unseen_count(db, user_id)})
     if bg:
         bg.add_task(auto_sync, user_id, lead.id)
@@ -116,27 +123,43 @@ def create_lead(db: Session, user_id: int, bg: Optional[BackgroundTasks] = None,
             jobs.start(bg, db, "lead_welcome", {"lead_id": lead.id}, user_id=user_id, key=f"lead_welcome:{lead.id}")
             jobs.start(bg, db, "lead_alert", {"lead_id": lead.id}, user_id=user_id, key=f"lead_alert:{lead.id}",
                        max_attempts=2)
+        elif back:
+            from .. import jobs
+            at = lead.synced["asked_again"]["at"]
+            if source != "whatsapp":  # a WhatsApp message is answered in the chat itself (app/auto_reply.py)
+                jobs.start(bg, db, "lead_welcome", {"lead_id": lead.id, "again": at}, user_id=user_id, key=f"lead_welcome:{lead.id}:{at}")
+            jobs.start(bg, db, "lead_alert", {"lead_id": lead.id, "again": source}, user_id=user_id, key=f"lead_alert:{lead.id}:{at}",
+                       max_attempts=2)
     return lead
 
 
-def _alert(lead_id: int) -> None:
-    """New lead → email the owner at once (app/alerts.py)."""
+def _welcome_back(db: Session, lead: Lead, said: str) -> None:
+    """A past customer or a lost lead asked again. A lost lead is open again; a won one stays won, so the sale still counts."""
+    lead.synced = {**(lead.synced or {}), "asked_again": {"at": utcnow().isoformat(), "text": said[:400]}}
+    add_event(db, lead, "note", "Asked again")
+    if lead.stage == "lost":
+        add_event(db, lead, "stage", "Stage: lost → new", previous="lost", stage="new")
+        lead.stage = "new"
+
+
+def _alert(lead_id: int, again: str = "") -> None:
+    """New lead, or one who came back (`again` = where from) → email the owner at once (app/alerts.py)."""
     from ..alerts import on_new_lead
     db = SessionLocal()
     try:
-        on_new_lead(db, lead_id)
+        on_new_lead(db, lead_id, again)
     except Exception:
         logging.getLogger("aimva.alerts").exception("Lead alert failed for lead %s", lead_id)
     finally:
         db.close()
 
 
-def _concierge(lead_id: int) -> None:
+def _concierge(lead_id: int, again: str = "") -> None:
     """New lead → the Lead Concierge agent welcomes them and schedules follow-ups (see app/agents/concierge.py)."""
     from ..agents.concierge import on_new_lead
     db = SessionLocal()
     try:
-        on_new_lead(db, lead_id)  # an error is raised, so the job is retried (app/jobs.py)
+        on_new_lead(db, lead_id, again)  # an error is raised, so the job is retried (app/jobs.py)
     finally:
         db.close()
 
@@ -260,6 +283,9 @@ def list_leads(request: Request, bg: BackgroundTasks, q: str = "", source: str =
         like = f"%{q}%"
         stmt = stmt.where(or_(Lead.name.ilike(like), Lead.email.ilike(like), Lead.phone.ilike(like)))
     leads = list(db.scalars(stmt))
+    if not (q or source or stage):  # someone who came back can be older than the newest 500
+        have = {l.id for l in leads}
+        leads += [l for l in lead_reply.asked_lately(db, user.id) if l.id not in have]
     if sort == "needs":
         leads = lead_reply.needs_first(leads, lead_reply.activity(db, user.id, leads))
     rows = with_activity(db, user.id, leads)

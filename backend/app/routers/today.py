@@ -84,6 +84,8 @@ def today(since: Optional[str] = None, user: User = Depends(current_user), db: S
     open_leads = list(db.scalars(select(Lead).where(Lead.user_id == uid, Lead.is_test.is_(false()), Lead.stage.notin_(("won", "lost")),
                                                     Lead.opted_out_at.is_(None))
                                  .order_by(Lead.created_at.desc()).limit(300)))
+    have = {l.id for l in open_leads}  # past customers who asked again wait here too
+    open_leads += [l for l in lead_reply.asked_lately(db, uid) if l.id not in have and not l.is_test and not l.opted_out_at]
     act = lead_reply.activity(db, uid, open_leads)
     waiting = [l for l in lead_reply.needs_first(open_leads, act) if act[l.id]["needs_reply"]]
     # Nobody has written to them yet: the welcome is only a draft (WhatsApp not connected) or failed, and no

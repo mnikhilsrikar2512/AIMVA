@@ -40,7 +40,7 @@ export function Headline({ f, project }) {
     <div>
       <p className="text-xs font-semibold uppercase tracking-wider text-muted">{project && <span>{project} · </span>}{rangeLabel(f)}<span className="hidden sm:inline"> · {day(f.since)} to {day(f.until)}</span></p>
       <h2 className="mt-1.5 font-display text-xl font-bold leading-snug text-strong sm:text-3xl">
-        {f.leads ? <>{plural(f.leads, "person", "people")} asked, {num(f.booked)} booked or bought.</> : <>No leads in these {f.days} days.</>}
+        {f.leads ? <>{plural(f.leads, "person", "people")} asked, {num(f.booked)} of them booked or bought.</> : <>No leads in these {f.days} days.</>}
       </h2>
       {f.leads > 0 && v !== null && (
         <p className="mt-1.5 text-sm text-ink">{v === 0 ? <>The same as the {f.days} days before.</>
@@ -83,7 +83,7 @@ export function KeyNumbers({ f }) {
   const p = f.prev;
   // Only the money. Leads and bookings are already in the headline and in the journey below (owner: "too much").
   const items = [];
-  const sales = f.revenue > 0 && { label: "Sales", value: inr(f.revenue), d: <span className="text-xs text-muted">from {plural(f.won, "customer")}{f.spend > 0 && f.ad_won < f.won ? `, ${f.ad_won || "none"} from these ads` : ""}</span>, tip: "What the people who asked in these days bought." };
+  const sales = f.revenue > 0 && { label: "Sales", value: inr(f.revenue), d: <span className="text-xs text-muted">from {plural(f.won, "customer")}{f.won_earlier > 0 ? (f.won_earlier === f.won ? " who asked earlier" : `, ${num(f.won_earlier)} asked earlier`) : ""}{f.spend > 0 && f.ad_won < f.won ? `, ${f.ad_won || "none"} from these ads` : ""}</span>, tip: "Sales you marked as won in these days." };
   if (!f.has_ads && sales) items.push(sales);
   if (f.has_ads) {
     items.push({ label: "Spent on ads", value: f.spend_tracked ? inr(f.spend) : "Not tracked", d: f.spend_tracked ? <Delta now={f.spend} before={p.spend} invert days={f.days} /> : <span className="text-xs text-muted">connect ads</span>, tip: "Ad money spent in these days." });

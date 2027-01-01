@@ -1395,6 +1395,9 @@ def missed(db: Session, c: Call) -> None:
     db.commit()
     if not lead or opt_out.is_out(db, c.user_id, c.to_number or lead.phone or ""):
         return
+    if lead.stage == "contacted" and not said_busy and not db.scalar(select(LeadEvent.id).where(
+            LeadEvent.lead_id == lead.id, LeadEvent.kind == "stage", LeadEvent.title.like("%→ contacted")).limit(1)):
+        lead.stage = "new"  # only our own dialling had moved them on, and nobody spoke to them
     more = tries < MAX_TRIES
     add_event(db, lead, "call", f"Busy, asked us to call later (try {tries} of {MAX_TRIES})" if said_busy else
               f"Didn't pick up (try {tries} of {MAX_TRIES})",

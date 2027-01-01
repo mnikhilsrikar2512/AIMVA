@@ -7,7 +7,7 @@ import { Button, Chip, Empty, Field, Modal, PageHeader, cx, ListSkeleton, IconBu
 import { LoadError, LoadErrorBar } from "../../components/LoadError";
 import { AgentSwitch } from "../../components/Agents";
 import { del, patch, post } from "../../lib/api";
-import { timeAgo, useAction, useApi } from "../../lib/hooks";
+import { parseServerDate, timeAgo, useAction, useApi } from "../../lib/hooks";
 import { SOURCE_TONE } from "./Dashboard";
 import LeadPanel, { LeadMark } from "../../components/LeadPanel";
 import { LeadCalls } from "../../components/LeadCalls";
@@ -120,6 +120,11 @@ const LEAD_COLS = [
   { key: "created_at", label: "Arrived", get: (l) => (l.created_at || "").replace("T", " ").slice(0, 16) }, { key: "message", label: "Message" },
 ];
 
+/** A past customer or lost lead who asked for something new: marked until answered, and for a day after. */
+const justBack = (l) => l.asked_again && (l.needs_reply || Date.now() - parseServerDate(l.asked_again.at).getTime() < 86400000);
+const lastWords = (l) => (justBack(l) && l.asked_again.text) || l.message_translation || l.message;
+const AskedAgain = ({ l }) => (justBack(l) ? <span className="font-semibold text-brand" title="They bought or said no before, and came back">{tr("Asked again")}</span> : null);
+
 export default function Leads() {
   const { user } = useAuth();
   useT();
@@ -142,14 +147,14 @@ export default function Leads() {
   const fakes = count("red");
   const shown = leads.filter((l) => (colour ? l.quality?.colour === colour : l.quality?.colour !== "red"));
   // New on top, on its own (owner, 2026-12-07): waiting for an answer, or arrived in the last 24 hours. The rest is paged.
-  const isNew = (l) => colour !== "red" && (l.needs_reply || (l.stage === "new" && Date.now() - new Date(l.created_at).getTime() < 86400000));
+  const isNew = (l) => colour !== "red" && (l.needs_reply || justBack(l) || (l.stage === "new" && Date.now() - new Date(l.created_at).getTime() < 86400000));
   const newLeads = shown.filter(isNew);
   const earlier = usePaged(shown.filter((l) => !isNew(l)), 25, `${q}|${source}|${stage}|${sort}|${colour}`);
   const earlierCount = shown.length - newLeads.length;
   // The people come first (owner, 2026-12-23): the auto-reply switch sits under the new leads, or on top when there are none.
   const autoReply = isClient ? null : (
     <AgentSwitch kind="concierge" title={tr("Reply to new leads for me")}
-      text={tr("Welcomes every new lead on WhatsApp within seconds, then follows up on day 2 and day 7 until they reply.")} />
+      text={tr("Welcomes every new lead on WhatsApp within seconds, then follows up on day 2 and day 7 until they reply. If they reply and then go quiet, it checks in once more.")} />
   );
   const switchInList = !loading && newLeads.length > 0;
   const rows = [
@@ -298,6 +303,7 @@ export default function Leads() {
                       <button type="button" className="max-w-full truncate text-left font-medium text-strong hover:underline" onClick={(e) => { e.stopPropagation(); openLead(l.id); }}>{l.name || l.email || l.phone || "—"}</button>
                       {l.needs_reply && <span className="ml-2 hidden text-xs font-medium text-warm md:inline" title="Nobody has answered them yet">{waited(l.waiting_since)}</span>}
                       {l.opted_out && <span className="ml-2 text-xs font-medium text-danger" title="They replied STOP: no WhatsApp or calls">{tr("Opted out")}</span>}
+                      {justBack(l) && <span className="ml-2 text-xs"><AskedAgain l={l} /></span>}
                       {l.is_test && <span className="ml-2 text-xs font-medium text-muted" title="Sent to check leads reach you. Not counted anywhere.">{tr("Test")}</span>}
                       <div className="flex"><LeadMark q={l.quality} /></div>
                     </td>
@@ -308,7 +314,7 @@ export default function Leads() {
                     </td>
                     <td className="order-3 w-full truncate text-xs text-muted md:order-none md:w-auto md:text-sm md:text-ink">
                       <span className="md:hidden">{l.needs_reply ? <span className="font-medium text-warm">{waited(l.waiting_since)}</span> : STAGE_LABEL[l.stage] || l.stage} · {l.source} · </span>
-                      {l.message_translation ? <>{l.message_translation} <span className="text-muted">· {l.message}</span></> : l.message || <span className="text-muted">{tr("No message")}</span>}
+                      {justBack(l) && l.asked_again.text ? l.asked_again.text : l.message_translation ? <>{l.message_translation} <span className="text-muted">· {l.message}</span></> : l.message || <span className="text-muted">{tr("No message")}</span>}
                       <span className="ml-2 text-xs text-muted">{timeAgo(l.created_at)}</span>
                       <span className="ml-1 text-xs text-muted"><WelcomeNote w={l.welcome} /></span>
                     </td>
@@ -354,14 +360,15 @@ export default function Leads() {
                           </div>
                           <LeadMark q={l.quality} />
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                            <AskedAgain l={l} />
                             {l.needs_reply ? <span className="font-medium text-warm">{waited(l.waiting_since)}</span>
                               : <span className={cx(l.stage === "won" ? "font-medium text-brand" : "text-ink")}>{STAGE_LABEL[l.stage] || l.stage}{l.stage === "won" && l.value ? ` · ₹${Number(l.value).toLocaleString("en-IN")}` : ""}</span>}
                             <span className="text-muted">· {l.source}{l.language_name ? ` · ${l.language_name}` : ""}</span>
                             {l.is_test ? <span className="font-medium text-muted">{tr("Test")}</span> : l.opted_out && <span className="font-medium text-danger">{tr("Opted out")}</span>}
                           </div>
                           <div className="flex-1">
-                            <p className="line-clamp-2 text-sm text-ink">{l.message_translation || l.message || <span className="text-muted">{tr("No message")}</span>}</p>
-                            {l.message_translation && <p className="truncate text-xs text-muted">{l.message}</p>}
+                            <p className="line-clamp-2 text-sm text-ink">{lastWords(l) || <span className="text-muted">{tr("No message")}</span>}</p>
+                            {l.message_translation && !(justBack(l) && l.asked_again.text) && <p className="truncate text-xs text-muted">{l.message}</p>}
                           </div>
                           {!isClient && (
                             <div className="-mb-1 -mr-1 flex items-center justify-between gap-1 border-t border-line pt-2" onClick={(e) => e.stopPropagation()}>
