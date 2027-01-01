@@ -406,3 +406,68 @@ def test_booking_reads_the_number_however_it_is_typed(auth_client, client, db, t
     at = client.get(f"/api/public/book/{key}").json()["days"][0]["times"][0]["at"]
     assert client.post(f"/api/public/book/{key}", json={"at": at, "name": "Asha", "phone": typed}).status_code == 200
     assert db.scalar(select(Lead.phone)) == "+919848022338"
+
+
+# ---- services, and the confirmation for people who book on the page ------------------------------------------------
+SALON = [{"name": "Haircut", "minutes": 30}, {"name": "Bridal makeup", "minutes": 120}]
+
+
+def page_key(auth_client) -> str:
+    return auth_client.get("/api/bookings/settings").json()["page_url"].rsplit("/", 1)[-1]
+
+
+def test_services_start_from_sign_up_and_the_owner_can_change_them(auth_client, db):
+    owner(db).onboarding_answers = {"profile": {"services": ["Haircut", "Facial"]}}
+    db.commit()
+    assert turn_on(auth_client)["services"] == [{"name": "Haircut", "minutes": 30}, {"name": "Facial", "minutes": 30}]
+    assert turn_on(auth_client, services=SALON)["services"] == SALON
+    assert turn_on(auth_client, services=[])["services"] == []  # cleared, not back to the sign-up list
+    assert auth_client.put("/api/bookings/settings", json={"services": [{"name": "X", "minutes": 7}]}).status_code == 400
+
+
+def test_a_long_service_takes_its_whole_time(auth_client, client, db):
+    turn_on(auth_client, services=SALON)
+    key = page_key(auth_client)
+    booking.book(db, owner(db), ist(31, 12), name="Asha")  # 12:00 to 12:30 tomorrow
+    times = {d["label"]: [x["time"] for x in d["times"]] for d in
+             client.get(f"/api/public/book/{key}?service=Bridal makeup").json()["days"]}["Tomorrow"]
+    assert times[:2] == ["10:00 am", "12:30 pm"] and times[-1] == "5:00 pm"  # clear of 12:00, and done by closing at 7 pm
+    body = {"name": "Bala", "phone": "98765 43210", "service": "Bridal makeup"}
+    assert client.post(f"/api/public/book/{key}", json={**body, "at": ist(31, 11).isoformat() + "Z"}).status_code == 409
+    r = client.post(f"/api/public/book/{key}", json={**body, "at": ist(31, 14).isoformat() + "Z"})
+    assert r.status_code == 200 and r.json()["service"] == "Bridal makeup" and r.json()["told"] is False
+    b = db.scalar(select(Booking).where(Booking.name == "Bala"))
+    assert b.ends_at - b.starts_at == timedelta(hours=2)
+    assert not booking.is_free(db, owner(db).id, "visit", ist(31, 15))
+    booking.move(db, owner(db), b, ist(31, 15))  # overlaps only itself, and keeps its two hours
+    assert b.ends_at == ist(31, 17)
+    with pytest.raises(booking.SlotTaken):
+        booking.move(db, owner(db), b, ist(31, 18))  # would run past closing time
+
+
+def test_a_service_the_business_does_not_offer_is_refused(auth_client, client, db):
+    turn_on(auth_client, services=SALON)
+    key = page_key(auth_client)
+    r = client.post(f"/api/public/book/{key}", json={"at": ist(31, 14).isoformat() + "Z", "name": "B", "phone": "9876543210", "service": "Tattoo"})
+    assert r.status_code == 400 and not db.scalar(select(Booking.id))
+
+
+def test_booking_on_the_page_is_confirmed_with_the_approved_template(auth_client, client, db, mock_http):
+    import json
+    from .helpers import connect
+    turn_on(auth_client, services=SALON)
+    connect(db, "owner@example.com", "whatsapp", {"access_token": "t"}, {"phone_number_id": "PN1", "booking_template": "booking_done"})
+    sent = mock_http.post("https://graph.facebook.com/v21.0/PN1/messages").respond(json={"messages": [{"id": "wamid.1"}]})
+    r = client.post(f"/api/public/book/{page_key(auth_client)}", json={"at": ist(31, 14).isoformat() + "Z", "name": "Asha Rao",
+                                                                        "phone": "9876543210", "service": "Haircut"})
+    assert r.json()["told"] is True
+    tpl = json.loads(sent.calls[0].request.content)["template"]
+    assert tpl["name"] == "booking_done"
+    assert [x["text"] for x in tpl["components"][0]["parameters"]] == ["Asha", "Tomorrow, 2:00 pm"]
+
+
+def test_the_page_says_the_same_words_that_are_saved_as_consent():
+    from pathlib import Path
+    from app.consent import BOOKING_NOTICE
+    page = (Path(__file__).parents[2] / "frontend/src/pages/Book.jsx").read_text()
+    assert BOOKING_NOTICE.replace("{business}", "{page.business}") in page

@@ -24,8 +24,8 @@ export const timeText = (iso, offset) => {
 };
 
 /** Free times as day tabs and time buttons. `value` is the chosen ISO time. */
-export function SlotPicker({ kind = "visit", skip, phone = "", value, onChange }) {
-  const qs = new URLSearchParams({ kind, days: "14", ...(skip ? { skip: String(skip) } : {}), ...(phone ? { phone } : {}) });
+export function SlotPicker({ kind = "visit", service = "", skip, phone = "", value, onChange }) {
+  const qs = new URLSearchParams({ kind, days: "14", ...(skip ? { skip: String(skip) } : {}), ...(phone ? { phone } : {}), ...(service ? { service } : {}) });
   const { data, loading } = useApi(`/api/bookings/slots?${qs}`, { enabled: true, days: [] });
   const [day, setDay] = useState(null);
   const days = data?.days || [];
@@ -36,7 +36,7 @@ export function SlotPicker({ kind = "visit", skip, phone = "", value, onChange }
   if (!days.length) return <p className="py-6 text-center text-sm text-muted">No free times in the next two weeks. Open more hours or remove a closed day.</p>;
   return (
     <div>
-      <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-2" role="tablist" aria-label="Day">
+      <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-2 pt-1" role="tablist" aria-label="Day">
         {days.map((d) => (
           <button key={d.date} role="tab" aria-selected={current?.date === d.date} onClick={() => setDay(d.date)}
             className={cx("shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium ring-1 transition",
@@ -62,7 +62,7 @@ export function SlotPicker({ kind = "visit", skip, phone = "", value, onChange }
  * Book a time for a lead (or someone who phoned in), or move an existing booking (`booking`).
  * onDone(booking) is called with the saved booking.
  */
-export function BookDialog({ open, onClose, lead, booking, team = [], onDone }) {
+export function BookDialog({ open, onClose, lead, booking, team = [], services = [], onDone }) {
   const moving = Boolean(booking);
   const [kind, setKind] = useState(booking?.kind || "visit");
   const [at, setAt] = useState(null);
@@ -70,9 +70,10 @@ export function BookDialog({ open, onClose, lead, booking, team = [], onDone }) 
   const [phone, setPhone] = useState("");
   const [note, setNote] = useState("");
   const [who, setWho] = useState("");
+  const [service, setService] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => { if (open) { setAt(null); setError(""); setKind(booking?.kind || "visit"); } }, [open, booking]);
+  useEffect(() => { if (open) { setAt(null); setError(""); setService(""); setKind(booking?.kind || "visit"); } }, [open, booking]);
 
   const save = async () => {
     setBusy(true);
@@ -80,7 +81,7 @@ export function BookDialog({ open, onClose, lead, booking, team = [], onDone }) 
     try {
       const out = moving
         ? await patch(`/api/bookings/${booking.id}`, { at })
-        : await post("/api/bookings", { at, kind, lead_id: lead?.id, name: lead ? "" : name, phone: lead ? "" : phone, note,
+        : await post("/api/bookings", { at, kind, lead_id: lead?.id, name: lead ? "" : name, phone: lead ? "" : phone, note, service: kind === "visit" ? service : "",
           assigned_to: who ? Number(who) : null });
       onDone?.(out);
       onClose();
@@ -108,7 +109,15 @@ export function BookDialog({ open, onClose, lead, booking, team = [], onDone }) 
           <Field label="Phone"><input className="input" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" maxLength={40} /></Field>
         </div>
       )}
-      <SlotPicker kind={kind} skip={booking?.id} phone={lead?.phone || booking?.phone || phone} value={at} onChange={setAt} />
+      {!moving && kind === "visit" && services.length > 0 && (
+        <Field label="Service" className="mb-4">
+          <Select value={service} onChange={(e) => { setService(e.target.value); setAt(null); }}>
+            <option value="">Not listed</option>
+            {services.map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}
+          </Select>
+        </Field>
+      )}
+      <SlotPicker kind={kind} service={kind === "visit" ? service : ""} skip={booking?.id} phone={lead?.phone || booking?.phone || phone} value={at} onChange={setAt} />
       {!moving && (
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <Field label="Note (optional)"><input className="input" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} /></Field>

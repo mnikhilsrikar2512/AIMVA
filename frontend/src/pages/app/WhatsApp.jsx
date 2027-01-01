@@ -341,6 +341,7 @@ function ApprovedTemplates({ open, onClose, meta, onSaved }) {
   const [busy, run] = useAction();
   useEffect(() => {
     if (open) setF({ first: meta.first_message_template || "", follow: meta.follow_up_template || "",
+      booked: meta.booking_template || "", remind: meta.reminder_template || "",
       review: meta.review_template || "", offer: meta.offer_template || "",
       langs: (meta.template_languages || ["en"]).join(", "), withName: meta.template_has_name !== false });
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -353,6 +354,7 @@ function ApprovedTemplates({ open, onClose, meta, onSaved }) {
         run(async () => {
           await patch("/api/integrations/whatsapp/meta", { meta: {
             first_message_template: clean(f.first || ""), follow_up_template: clean(f.follow || ""),
+            booking_template: clean(f.booked || ""), reminder_template: clean(f.remind || ""),
             review_template: clean(f.review || ""), offer_template: clean(f.offer || ""),
             template_languages: (f.langs || "en").split(",").map((x) => x.trim()).filter(Boolean),
             template_has_name: !!f.withName } });
@@ -366,7 +368,13 @@ function ApprovedTemplates({ open, onClose, meta, onSaved }) {
         <Field label="Follow-up (optional)" hint="Sent on day 2 and day 7 if they haven't replied">
           <input className="input" value={f.follow || ""} onChange={(e) => setF({ ...f, follow: e.target.value })} placeholder="lead_follow_up" aria-invalid={!valid(f.follow || "")} />
         </Field>
-        <Field label="Review request (optional)" hint="{{1}} first name, {{2}} your review link">
+        <Field label="Booking confirmation (optional)" hint="For people who book on your booking page: {{1}} first name, {{2}} day and time">
+          <input className="input" value={f.booked || ""} onChange={(e) => setF({ ...f, booked: e.target.value })} placeholder="booking_confirmed" aria-invalid={!valid(f.booked || "")} />
+        </Field>
+        <Field label="Booking reminder (optional)" hint="Sent the day before and 2 hours before: {{1}} first name, {{2}} day and time">
+          <input className="input" value={f.remind || ""} onChange={(e) => setF({ ...f, remind: e.target.value })} placeholder="booking_reminder" aria-invalid={!valid(f.remind || "")} />
+        </Field>
+        <Field label="Review request (optional)" hint="{{1}} first name, {{2}} your review link. Ask how the visit went and invite a private reply too. Don't ask only happy customers or offer a reward: review sites ban both.">
           <input className="input" value={f.review || ""} onChange={(e) => setF({ ...f, review: e.target.value })} placeholder="review_ask" aria-invalid={!valid(f.review || "")} />
         </Field>
         <Field label="Offers (optional)" hint="A marketing template: {{1}} first name, {{2}} the offer">
@@ -379,7 +387,7 @@ function ApprovedTemplates({ open, onClose, meta, onSaved }) {
           <input type="checkbox" checked={!!f.withName} onChange={(e) => setF({ ...f, withName: e.target.checked })} />
           The template starts with the lead's first name ({"{{1}}"})
         </label>
-        <Button type="submit" busy={busy} disabled={["first", "follow", "review", "offer"].some((k) => !valid(f[k] || ""))}>Save</Button>
+        <Button type="submit" busy={busy} disabled={["first", "follow", "booked", "remind", "review", "offer"].some((k) => !valid(f[k] || ""))}>Save</Button>
       </form>
     </Modal>
   );

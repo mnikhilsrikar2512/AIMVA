@@ -88,6 +88,50 @@ def test_review_ask_skips_leads_no_longer_won(auth_client, db, mock_http):
     assert not events(db, l)
 
 
+def test_a_finished_visit_lines_up_the_review_ask_but_a_no_show_does_not(auth_client, db):
+    from app.models import Booking
+    auth_client.put("/api/agents/review_ask", json={"config": {"link": LINK}})
+    at = utcnow() - timedelta(hours=3)
+    came, missed = add_lead(db), add_lead(db, name="Bala", phone="+919876500000")
+    for n, (lead, status) in enumerate(((came, "done"), (missed, "no_show"))):
+        b = Booking(user_id=owner(db).id, lead_id=lead.id, starts_at=at, ends_at=at + timedelta(minutes=30), seat=n)
+        db.add(b)
+        db.commit()
+        assert auth_client.patch(f"/api/bookings/{b.id}", json={"status": status}).status_code == 200
+    assert [j.payload["lead_id"] for j in db.scalars(select(Job).where(Job.kind == "review_ask"))] == [came.id]
+    reviews.ask(owner(db).id, came.id)
+    reviews.ask(owner(db).id, came.id)  # once per customer, even if they come again
+    assert len([e for e in events(db, came) if (e.meta or {}).get("agent") == "reviews"]) == 1
+    reviews.ask(owner(db).id, missed.id)
+    assert not [e for e in events(db, missed) if (e.meta or {}).get("agent") == "reviews"]
+
+
+def test_review_wording_is_the_same_for_everyone():
+    """Google bars asking only happy customers, so no language may make the ask depend on a good visit."""
+    for lang, text in reviews.TEXT.items():
+        assert "{link}" in text and "\n" in text, lang  # the public link and the private reply, both for everyone
+        assert not any(w in text.lower() for w in ("if you were happy", "achhi lagi", "अच्छी लगी", "nachithe", "pidichirundha")), lang
+
+
+def test_a_reply_to_the_review_ask_goes_to_a_person(auth_client, db, mock_http, monkeypatch):
+    from app import alerts, auto_reply
+    connect(db, "owner@example.com", "whatsapp", {"access_token": "t"}, {"phone_number_id": "PN1"})
+    sent = mock_http.post(f"{GRAPH}/PN1/messages").respond(json={"messages": [{"id": "wamid.1"}]})
+    told = []
+    monkeypatch.setattr(alerts, "on_handoff", lambda db, lead, said, **k: told.append(said))
+    auth_client.put("/api/agents/review_ask", json={"config": {"link": LINK}})
+    l = add_lead(db, stage="won")
+    inbound(db)
+    reviews.ask(owner(db).id, l.id)
+    assert len(sent.calls) == 1
+    for words in ("The stylist was 40 minutes late", "and the floor was dirty"):
+        m = WaMessage(user_id=owner(db).id, contact="919876543210", direction="in", body=words)
+        db.add(m)
+        db.commit()
+        assert auto_reply.reply(db, owner(db).id, m.id) == "feedback"
+    assert told == ["The stylist was 40 minutes late"] and len(sent.calls) == 1  # one alert, and no automatic answer
+
+
 # ---- offers ------------------------------------------------------------------------------------------------
 def offer_ready(db, template="festive_offer"):
     connect(db, "owner@example.com", "whatsapp", {"access_token": "t"}, {"phone_number_id": "PN1", "offer_template": template})

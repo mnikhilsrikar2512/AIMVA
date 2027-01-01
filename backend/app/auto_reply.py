@@ -19,7 +19,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from . import lead_reply, opt_out, wa_media
+from . import lead_reply, opt_out, reviews, wa_media
 from .agents import record, setting
 from .agents.concierge import CLOSED
 from .db import SessionLocal
@@ -103,7 +103,8 @@ def reply(db: Session, user_id: int, message_id: int, lead_id: Optional[int] = N
         return "no open lead"
     if lead.stage in CLOSED:
         # A closed lead (often "qualified" after booking) can still move or cancel what they booked.
-        return _booking_only(db, user, lead, m) or "no open lead"
+        done = _booking_only(db, user, lead, m)
+        return done or ("feedback" if reviews.take_feedback(db, lead, wa_media.words(m.body)) else "no open lead")
     now = utcnow()
     if db.scalar(select(WaMessage.id).where(*mine, WaMessage.direction == "out", WaMessage.sent_by == "",
                                             WaMessage.created_at > now - HUMAN_QUIET).limit(1)):
@@ -151,6 +152,9 @@ def reply(db: Session, user_id: int, message_id: int, lead_id: Optional[int] = N
     if handled:
         text, outcome = handled
         return f"booking: {outcome}" if _send(db, user, lead, m, text, send_whatsapp) else "failed"
+
+    if reviews.take_feedback(db, lead, said):
+        return "feedback"  # a person answers, not the AI writer
 
     first_touch = not db.scalar(select(WaMessage.id).where(*mine, WaMessage.direction == "out").limit(1))
     if _send_asked(db, user, lead, m, language, business, mine, send_whatsapp) and len(said.split()) <= 10:

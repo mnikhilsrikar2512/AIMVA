@@ -160,6 +160,28 @@ function SetupHours({ settings, onSaved }) {
   );
 }
 
+/** What customers choose from on the booking page, each with its own length. None = the page asks for a time only. */
+function ServicesEditor({ services, choices, slot, onChange }) {
+  const set = (i, k, v) => onChange(services.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
+  return (
+    <div>
+      <p className="label mt-5">Services people can pick</p>
+      <ul className="space-y-2">
+        {services.map((x, i) => (
+          <li key={i} className="flex items-center gap-2">
+            <input className="input h-9 min-w-0 flex-1" value={x.name} maxLength={60} placeholder="Haircut" aria-label={`Service ${i + 1}`} onChange={(e) => set(i, "name", e.target.value)} />
+            <Select className="w-40 shrink-0" value={x.minutes} aria-label={`How long ${x.name || "it"} takes`} onChange={(e) => set(i, "minutes", Number(e.target.value))}>
+              {choices.map((m) => <option key={m} value={m}>{SLOT_TEXT(m)}</option>)}
+            </Select>
+            <IconButton label={`Remove ${x.name || "service"}`} onClick={() => onChange(services.filter((_, j) => j !== i))}><X className="size-4" /></IconButton>
+          </li>
+        ))}
+      </ul>
+      {services.length < 20 && <Button variant="ghost" size="sm" className="mt-2" onClick={() => onChange([...services, { name: "", minutes: slot }])}><Plus className="size-4" /> Add a service</Button>}
+    </div>
+  );
+}
+
 function SettingsDialog({ open, onClose, settings, onSaved, blocks, reload }) {
   const [s, setS] = useState(settings);
   const [busy, run] = useAction();
@@ -170,7 +192,7 @@ function SettingsDialog({ open, onClose, settings, onSaved, blocks, reload }) {
   const set = (k, v) => setS((x) => ({ ...x, [k]: v }));
   const save = () => run(() => put("/api/bookings/settings", {
     hours: s.hours, slot_minutes: s.slot_minutes, capacity: s.capacity, notice_minutes: s.notice_minutes, days_ahead: s.days_ahead,
-    label: s.label, callback_by: s.callback_by, assignees: s.assignees,
+    label: s.label, callback_by: s.callback_by, assignees: s.assignees, services: s.services.filter((x) => x.name.trim()),
   }), "Saved").then((out) => { if (out) { onSaved(out); onClose(); } });
   // A closed day or stretch, entered as business dates: whole days, from the start of `from` to the end of `to`.
   const toUtc = (d, endOfDay) => new Date(new Date(`${d}T00:00:00Z`).getTime() + (endOfDay ? 86400000 : 0) - offset * 60000).toISOString();
@@ -184,6 +206,7 @@ function SettingsDialog({ open, onClose, settings, onSaved, blocks, reload }) {
         <div>
           <p className="label">Weekly hours</p>
           <HoursEditor hours={s.hours} onChange={(h) => set("hours", h)} />
+          <ServicesEditor services={s.services} choices={settings.slot_choices} slot={s.slot_minutes} onChange={(v) => set("services", v)} />
           <p className="label mt-5">Closed days</p>
           <div className="flex flex-wrap items-end gap-2">
             <Field label="From"><input type="date" className="input h-9" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
@@ -257,7 +280,7 @@ function Item({ b, offset, onAct, busy, readOnly, what, solo }) {
         <p className="flex flex-wrap items-center gap-x-2 text-sm">
           {b.lead_id ? <Link to={`/app/leads?lead=${b.lead_id}`} className="font-medium text-strong hover:underline">{b.name || b.phone || "Lead"}</Link>
             : <span className="font-medium text-strong">{b.name || b.phone}</span>}
-          <span className={cx("text-xs", b.kind === "callback" ? "text-warm" : "text-brand")}>{b.kind === "callback" ? KIND_LABEL.callback : what}</span>
+          <span className={cx("text-xs", b.kind === "callback" ? "text-warm" : "text-brand")}>{b.kind === "callback" ? KIND_LABEL.callback : b.service || what}</span>
           {st && <Chip tone={st[1]}>{st[0]}</Chip>}
         </p>
         <p className="mt-0.5 truncate text-xs text-muted" title={b.note}>
@@ -311,6 +334,8 @@ export default function Calendar() {
     }
     return [...out.entries()];
   }, [data.bookings, offset, showCancelled]);
+  // Past visits nobody has marked yet: "Done" is also what sends the review request.
+  const unmarked = data.bookings.filter((b) => b.kind === "visit" && b.status === "booked" && new Date(b.ends_at) < new Date()).slice(-5).reverse();
   const cancelledCount = data.bookings.filter((b) => b.status === "cancelled").length;
   const todayKey = dayKey(new Date().toISOString(), offset);
   const dayTitle = (k) => {
@@ -363,6 +388,23 @@ export default function Calendar() {
       {google?.calendar?.available && google.app_configured && !google.calendar.on && (
         <div className="mb-4 rounded-2xl bg-surface-2/60 px-4"><CalendarRow google={google} reload={reloadInteg} back="/app/calendar" /></div>
       )}
+      {!isClient && unmarked.length > 0 && (
+        <section aria-labelledby="came-h" className="mb-4 rounded-2xl bg-surface-2/60 px-4 pt-3">
+          <h2 id="came-h" className="text-sm font-semibold text-strong">Did they come?</h2>
+          <ul className="divide-y divide-line">
+            {unmarked.map((b) => (
+              <li key={b.id} className="flex items-center gap-2 py-2.5">
+                <div className="min-w-0 flex-1 text-sm">
+                  <p className="truncate font-medium text-strong">{b.name || b.phone}</p>
+                  <p className="text-xs text-muted">{[b.label, b.service].filter(Boolean).join(" · ")}</p>
+                </div>
+                <Button size="sm" variant="ghost" aria-label={`Yes, ${b.name || b.phone} came`} busy={busy === `done${b.id}`} onClick={() => act(b, "done")}>Yes</Button>
+                <Button size="sm" variant="ghost" aria-label={`No, ${b.name || b.phone} didn't come`} busy={busy === `no_show${b.id}`} onClick={() => act(b, "no_show")}>No</Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="inline-flex rounded-lg bg-surface-2 p-0.5" role="tablist" aria-label="Calendar view">
           {[["month", "Month"], ["week", "Week"], ["list", "List"]].map(([k, l]) => (
@@ -414,7 +456,7 @@ export default function Calendar() {
           what={settings.label_shown.charAt(0).toUpperCase() + settings.label_shown.slice(1)} solo={settings.team.length <= 1} /></ul>}
       </Modal>
       <FeedDialog open={feedOpen} onClose={() => setFeedOpen(false)} google={google} reload={reloadInteg} />
-      <BookDialog open={booking} onClose={() => setBooking(false)} team={settings.team} onDone={(out) => done(out, "Booked")} />
+      <BookDialog open={booking} onClose={() => setBooking(false)} team={settings.team} services={settings.services} onDone={(out) => done(out, "Booked")} />
       <BookDialog open={Boolean(moving)} booking={moving} onClose={() => setMoving(null)} team={settings.team} onDone={(out) => done(out, "Moved")} />
       {params.get("settings") && <SettingsDialog open onClose={() => setParams({ settings: null })} settings={settings} blocks={data.blocks}
         onSaved={(s) => { setSettings(s); reload(); }} reload={reload} />}

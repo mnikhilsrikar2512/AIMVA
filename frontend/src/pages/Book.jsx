@@ -7,6 +7,8 @@ import { Button, Field, Spinner, cx } from "../components/ui";
 import { get, post } from "../lib/api";
 import { Captcha } from "../components/Captcha";
 
+const withArticle = (w) => `${/^[aeiou]/i.test(w) ? "an" : "a"} ${w}`;
+
 export default function BookPage() {
   const { key } = useParams();
   const [page, setPage] = useState(null);
@@ -18,15 +20,19 @@ export default function BookPage() {
   const [captcha, setCaptcha] = useState("");
   const [tries, setTries] = useState(0);
   const [done, setDone] = useState(null);
-  const load = () => get(`/api/public/book/${encodeURIComponent(key)}`).then(setPage).catch((e) => setError(e.message));
+  const [service, setService] = useState(null);  // null = not picked yet, "" = something else
+  const load = (name = service) => get(`/api/public/book/${encodeURIComponent(key)}${name ? `?service=${encodeURIComponent(name)}` : ""}`)
+    .then(setPage).catch((e) => setError(e.message));
   useEffect(() => { load(); }, [key]);  // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (page) document.title = `Book a ${page.what} · ${page.business}`; }, [page]);
+  // Each service has its own length, so the free times are read again for the one they pick.
+  const pick = (name) => { setService(name); setAt(null); setError(""); load(name); };
+  useEffect(() => { if (page) document.title = `Book ${withArticle(page.what)} · ${page.business}`; }, [page]);
 
   const book = async (e) => {
     e.preventDefault();
     setBusy(true);
     try {
-      setDone(await post(`/api/public/book/${encodeURIComponent(key)}`, { ...form, at, captcha }));
+      setDone(await post(`/api/public/book/${encodeURIComponent(key)}`, { ...form, service: service || "", at, captcha }));
     } catch (err) {
       setError(err.message);
       setCaptcha("");
@@ -50,15 +56,27 @@ export default function BookPage() {
           <div className="py-6 text-center">
             <CalendarCheck2 className="mx-auto size-10 text-brand" />
             <h1 className="serif-moment mt-3 text-2xl text-strong">You're booked</h1>
-            <p className="mt-2 text-muted">Your {done.what} at {done.business} is on <b className="text-strong">{done.label}</b>.</p>
-            <p className="mt-1 text-sm text-muted">We'll remind you on WhatsApp before.</p>
+            <p className="mt-2 text-muted">Your {done.what}{done.service && ` (${done.service})`} at {done.business} is on <b className="text-strong">{done.label}</b>.</p>
+            {done.told && <p className="mt-1 text-sm text-muted">We've sent the details to you on WhatsApp.</p>}
           </div>
         )}
         {page && !done && <>
           <p className="text-sm text-muted">{page.business}</p>
-          <h1 className="serif-moment mt-1 text-2xl text-strong sm:text-3xl">Book a {page.what}</h1>
-          {page.days.length === 0 ? <p className="mt-6 text-muted">There are no free times right now. Please message us and we'll find one.</p> : <>
-            <div className="-mx-1 mt-5 flex gap-1.5 overflow-x-auto px-1 pb-2" role="tablist" aria-label="Day">
+          <h1 className="serif-moment mt-1 text-2xl text-strong sm:text-3xl">Book {withArticle(page.what)}</h1>
+          {page.services.length > 0 && (
+            <fieldset className="mt-5">
+              <legend className="label">What would you like?</legend>
+              <div className="flex flex-wrap gap-1.5">
+                {[...page.services, { name: "" }].map((x) => (
+                  <button key={x.name} type="button" aria-pressed={service === x.name} onClick={() => pick(x.name)}
+                    className={cx("min-h-10 rounded-lg px-3 py-1.5 text-left text-sm ring-1 transition",
+                      service === x.name ? "bg-brand text-white ring-brand" : "text-ink ring-line hover:ring-field")}>{x.name || "Something else"}</button>
+                ))}
+              </div>
+            </fieldset>
+          )}
+          {page.services.length > 0 && service === null ? null : page.days.length === 0 ? <p className="mt-6 text-muted">There are no free times right now. Please message us and we'll find one.</p> : <>
+            <div className="-mx-1 mt-5 flex gap-1.5 overflow-x-auto px-1 pb-2 pt-1" role="tablist" aria-label="Day">
               {page.days.map((d) => (
                 <button key={d.date} role="tab" aria-selected={current?.date === d.date} onClick={() => { setDay(d.date); setAt(null); }}
                   className={cx("shrink-0 rounded-lg px-3 py-1.5 text-sm ring-1 transition",
@@ -74,7 +92,7 @@ export default function BookPage() {
             </div>
             {at && (
               <form onSubmit={book} className="mt-6 space-y-3">
-                <p className="text-sm text-ink">{current.label}, {chosen?.time} · {page.minutes} minutes</p>
+                <p className="text-sm text-ink">{current.label}, {chosen?.time} · {page.minutes === 60 ? "1 hour" : page.minutes > 60 ? `${page.minutes / 60} hours` : `${page.minutes} minutes`}</p>
                 <Field label="Your name"><input className="input" required maxLength={160} autoComplete="name" value={form.name} onChange={set("name")} /></Field>
                 <Field label="Phone (WhatsApp)"><input className="input" required inputMode="tel" autoComplete="tel" maxLength={80} value={form.phone} onChange={set("phone")} /></Field>
                 <Field label="Anything we should know? (optional)"><input className="input" maxLength={500} value={form.note} onChange={set("note")} /></Field>
@@ -83,7 +101,7 @@ export default function BookPage() {
                 <Captcha onToken={setCaptcha} resetKey={tries} />
                 <Button type="submit" busy={busy} className="h-11 w-full">Book {chosen?.time}</Button>
                 {/* The same words are saved as what they agreed to (backend app/consent.py BOOKING_NOTICE). */}
-                <p className="text-center text-xs text-muted">By booking, you agree that {page.business} may contact you about this booking on this number. Reply STOP on WhatsApp any time.</p>
+                <p className="text-center text-xs text-muted">By booking, you agree that {page.business} may contact you about this booking on this number, including a WhatsApp confirmation, a reminder, and one message after your visit asking how it went. Reply STOP on WhatsApp any time.</p>
               </form>
             )}
           </>}

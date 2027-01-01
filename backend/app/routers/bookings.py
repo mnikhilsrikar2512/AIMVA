@@ -36,7 +36,7 @@ def settings_out(db: Session, user: User) -> dict:
             "label_shown": B.label_for(user, s), "callback_by": s.callback_by, "assignees": s.assignees or [],
             "page_url": B.page_url(s), "tz_offset_minutes": B.settings.tz_offset_minutes,
             "team": [{"id": p.id, "name": p.name or p.email} for p in B.team(db, user)],
-            "slot_choices": list(B.SLOT_CHOICES)}
+            "slot_choices": list(B.SLOT_CHOICES), "services": B.services_for(user, s)}
 
 
 @router.get("/api/bookings/settings")
@@ -44,7 +44,13 @@ def get_booking_settings(user: User = Depends(current_user), db: Session = Depen
     return settings_out(db, user)
 
 
+class ServiceIn(BaseModel):
+    name: str = Field(max_length=60)
+    minutes: int
+
+
 class SettingsIn(BaseModel):
+    services: Optional[list[ServiceIn]] = Field(None, max_length=20)
     hours: Optional[dict] = None
     slot_minutes: Optional[int] = None
     capacity: Optional[int] = Field(None, ge=1, le=50)
@@ -68,6 +74,14 @@ def put_booking_settings(body: SettingsIn, user: User = Depends(current_user), d
     for k in ("capacity", "notice_minutes", "days_ahead", "callback_by", "confirmed"):
         if getattr(body, k) is not None:
             setattr(s, k, getattr(body, k))
+    if body.services is not None:
+        named = {}
+        for x in body.services:
+            if x.minutes not in B.SLOT_CHOICES:
+                raise HTTPException(400, "Pick how long each service takes from the list.")
+            if name := " ".join(x.name.split()):
+                named[name] = {"name": name, "minutes": x.minutes}
+        s.services = list(named.values())
     if body.label is not None:
         s.label = re.sub(r"\s+", " ", body.label).strip().lower()
     if body.assignees is not None:
@@ -80,10 +94,11 @@ def put_booking_settings(body: SettingsIn, user: User = Depends(current_user), d
 
 @router.get("/api/bookings/slots")
 def slots(kind: Literal["visit", "callback"] = "visit", start: str = "", days: int = 7, phone: str = "",
-          skip: Optional[int] = None, user: User = Depends(current_user), db: Session = Depends(get_db)):
+          skip: Optional[int] = None, service: str = "", user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Free times grouped by day, for the app's "Book a time" picker."""
+    picked = B.find_service(user, B.get_settings(db, user.id), service)
     free = B.free_slots(db, user.id, kind, start=_utc(start) if start else None, days=max(1, min(days, 31)),
-                        phone=phone, skip_id=skip)
+                        phone=phone, skip_id=skip, minutes=picked["minutes"] if picked else None)
     return {"enabled": B.is_on(db, user.id), "days": _by_day(free)}
 
 
@@ -119,6 +134,7 @@ class BookIn(BaseModel):
     name: str = Field("", max_length=160)
     phone: str = Field("", max_length=40)
     note: str = Field("", max_length=500)
+    service: str = Field("", max_length=60)
     assigned_to: Optional[int] = None
     tell_lead: bool = True  # send the confirmation on WhatsApp (or draft it)
 
@@ -143,7 +159,8 @@ def create_booking(body: BookIn, user: User = Depends(current_user), db: Session
         raise HTTPException(409, "Set your hours first, so bookings land on times you're open.")
     try:
         b = B.book(db, user, _utc(body.at), body.kind, lead, source="app", name=body.name.strip(),
-                   phone=body.phone.strip(), note=body.note.strip(), assigned_to=_assignee(db, user, body.assigned_to))
+                   phone=body.phone.strip(), note=body.note.strip(), service=body.service,
+                   assigned_to=_assignee(db, user, body.assigned_to))
     except B.SlotTaken:
         raise HTTPException(409, "That time was just taken. Pick another one.")
     told = _tell(db, user, b, "booked") if body.tell_lead and lead else ""
@@ -151,7 +168,8 @@ def create_booking(body: BookIn, user: User = Depends(current_user), db: Session
 
 
 def _tell(db: Session, user: User, b: Booking, key: str) -> str:
-    """Tell the lead on WhatsApp: sent, drafted on the lead (no WhatsApp, or the 24-hour window is closed) or ""."""
+    """Tell the lead on WhatsApp: sent, drafted on the lead (no WhatsApp, or the 24-hour window is closed and the
+    business has no approved confirmation template) or ""."""
     from .. import opt_out
     from ..services import get_integration
     from .whatsapp import send_whatsapp
@@ -163,12 +181,19 @@ def _tell(db: Session, user: User, b: Booking, key: str) -> str:
     if key == "booked" and b.kind == "callback":
         key = "booked_call"
     text = B.say(db, user, lead, language, key, when=B.label(b.starts_at), what=B._what(user, s, b))
-    if get_integration(db, user.id, "whatsapp") and lead_reply.window_open(db, user.id, lead.phone):
-        try:
+    integ = get_integration(db, user.id, "whatsapp")
+    try:
+        if integ and lead_reply.window_open(db, user.id, lead.phone):
             send_whatsapp(db, user.id, lead.phone, text, lead.name, sent_by="agent")
             return "sent"
-        except HTTPException:
-            pass
+        # Someone who booked on the page has never written to the business, so only an approved template reaches them.
+        tpl = lead_reply.named_template(integ, "booking_template", language) if key == "booked" else None
+        if tpl:
+            send_whatsapp(db, user.id, lead.phone, "", lead.name, tpl["name"], tpl["lang"],
+                          [lead_reply.first_name(lead), B.label(b.starts_at)], sent_by="agent")
+            return "sent"
+    except HTTPException:
+        pass
     B._event(db, lead, "Message ready to send", text, draft=True, booking_id=b.id)
     db.commit()
     return "drafted"
@@ -192,7 +217,7 @@ def _own(db: Session, user: User, bid: int) -> Booking:
 @router.patch("/api/bookings/{bid}")
 def patch_booking(bid: int, body: PatchIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     b = _own(db, user, bid)
-    told = ""
+    told, came = "", False
     if body.at:
         if b.status == "cancelled":
             raise HTTPException(400, "This booking was cancelled. Make a new one.")
@@ -212,11 +237,15 @@ def patch_booking(bid: int, body: PatchIn, user: User = Depends(current_user), d
         if body.status == "booked" and b.status == "cancelled":
             raise HTTPException(400, "A cancelled booking can't come back. Make a new one.")
         b.status = body.status
+        came = body.status == "done" and b.kind == "visit"
         if b.lead_id:
             B._event(db, db.get(Lead, b.lead_id), {"done": "Booking done", "no_show": "Didn't come",
                                                    "booked": "Booking reopened"}[body.status], "", booking_id=b.id)
     b.updated_at = utcnow()
     db.commit()
+    if came and b.lead_id:
+        from .. import reviews  # everyone who came is asked the same way, a couple of hours later
+        reviews.queue(None, db, user.id, db.get(Lead, b.lead_id))
     return {**B.booking_out(db, b), "told": told}
 
 
@@ -264,11 +293,13 @@ def _by_key(db: Session, key: str):
 
 
 @router.get("/api/public/book/{key}")
-def public_page(key: str, request: Request, db: Session = Depends(get_db)):
+def public_page(key: str, request: Request, service: str = "", db: Session = Depends(get_db)):
     rate_limit(f"book-view:{client_ip(request)}", 120, 600)
     s, user = _by_key(db, key)
-    return {"business": user.company or user.name, "what": B.label_for(user, s), "minutes": s.slot_minutes,
-            "days": _by_day(B.free_slots(db, user.id, "visit", limit=400))}
+    picked = B.find_service(user, s, service)
+    minutes = picked["minutes"] if picked else s.slot_minutes
+    return {"business": user.company or user.name, "what": B.label_for(user, s), "minutes": minutes,
+            "services": B.services_for(user, s), "days": _by_day(B.free_slots(db, user.id, "visit", limit=400, minutes=minutes))}
 
 
 class PublicBookIn(BaseModel):
@@ -276,6 +307,7 @@ class PublicBookIn(BaseModel):
     name: str = Field(min_length=1, max_length=160)
     phone: str = Field(min_length=6, max_length=80)
     note: str = Field("", max_length=500)
+    service: str = Field("", max_length=60)
     website: str = Field("", max_length=200)  # honeypot
     captcha: str = Field("", max_length=2048)  # Turnstile answer (app/captcha.py); ignored while it's off
 
@@ -296,7 +328,8 @@ def public_book(key: str, body: PublicBookIn, request: Request, bg: BackgroundTa
     phone = "+" + digits
     rate_limit(f"book-num:{key}:{digits[-10:]}", 3, 86400)
     at = _utc(body.at)
-    if not B.is_free(db, user.id, "visit", at):
+    picked = B.find_service(user, s, body.service)
+    if not B.is_free(db, user.id, "visit", at, minutes=picked["minutes"] if picked else None):
         raise HTTPException(409, "Sorry, that time was just taken. Pick another one.")
     from .leads import add_event, create_lead
     from .. import consent as C
@@ -308,13 +341,14 @@ def public_book(key: str, body: PublicBookIn, request: Request, bg: BackgroundTa
     add_event(db, lead, "form", "Booked on the booking page", body.note.strip(), source="booking")
     db.commit()
     try:
-        b = B.book(db, user, at, "visit", lead, source="page", note=body.note.strip())
+        b = B.book(db, user, at, "visit", lead, source="page", note=body.note.strip(), service=body.service)
     except B.SlotTaken:
         raise HTTPException(409, "Sorry, that time was just taken. Pick another one.")
     from .. import jobs
     jobs.start(bg, db, "lead_alert", {"lead_id": lead.id}, user_id=user.id, key=f"lead_alert:{lead.id}", max_attempts=2)
-    _tell(db, user, b, "booked")
-    return {"ok": True, "label": B.label(b.starts_at), "what": B.label_for(user, s), "business": user.company or user.name}
+    told = _tell(db, user, b, "booked")
+    return {"ok": True, "label": B.label(b.starts_at), "what": B.label_for(user, s), "business": user.company or user.name,
+            "service": b.service, "told": told == "sent"}
 
 
 # ---- calendar feed: AIMVA bookings in Google, Apple or Outlook calendars ---------------------------------------
@@ -371,7 +405,7 @@ def calendar_feed(token: str, db: Session = Depends(get_db)):
              "X-WR-CALNAME:AIMVA bookings", "REFRESH-INTERVAL;VALUE=DURATION:PT1H", "X-PUBLISHED-TTL:PT1H"]
     for b in rows:
         what = "Call back" if b.kind == "callback" else "Visit"
-        desc = " · ".join(x for x in (b.phone, b.note) if x)
+        desc = " · ".join(x for x in (b.service, b.phone, b.note) if x)
         lines += ["BEGIN:VEVENT", f"UID:aimva-booking-{b.id}@aimva", f"DTSTAMP:{_ics_time(b.created_at or now)}",
                   f"DTSTART:{_ics_time(b.starts_at)}", f"DTEND:{_ics_time(b.ends_at)}",
                   f"SUMMARY:{_ics_text(f'{what}: {b.name or b.phone or 'Lead'}')}",
