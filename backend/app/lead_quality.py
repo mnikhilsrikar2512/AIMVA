@@ -31,8 +31,8 @@ from sqlalchemy.orm import Session
 
 from . import call_notes
 from .config import settings
-from .lead_reply import _contacts
-from .models import Booking, Call, Campaign, CampaignStat, Integration, Lead, Site, User, WaMessage, utcnow
+from .lead_reply import _contacts, asked_again
+from .models import Booking, Call, Campaign, CampaignStat, Integration, Lead, LeadEvent, Site, User, WaMessage, utcnow
 from .services import SELLING
 
 log = logging.getLogger("aimva.lead_quality")
@@ -63,6 +63,7 @@ WHY = {
     "asked": "Asked about price or a visit",
     "selling": "Reads like someone selling to you",
     "new": "Just arrived",
+    "again": "Came back and asked again",
     "quiet": "No answer from them yet",
 }
 GRADE_OF = {"replied": "real", "messaged": "real", "talked": "real", "stage": "real", "booked": "real", "callback": "real",
@@ -70,7 +71,7 @@ GRADE_OF = {"replied": "real", "messaged": "real", "talked": "real", "stage": "r
 WORD_OF = {"green": "Ready", "yellow": "Interested", "orange": "Not sure yet", "red": "Fake"}  # as on the Leads page
 COLOUR_OF = {"stage": "green", "booked": "green", "callback": "green", "person": "green", "call_ready": "green",
              "call_unsure": "orange", "call_no": "orange", "call_cut": "orange", "call_busy": "orange", "call_missed": "orange",
-             "replied": "yellow", "messaged": "yellow", "talked": "yellow", "asked": "yellow",
+             "replied": "yellow", "messaged": "yellow", "talked": "yellow", "asked": "yellow", "again": "yellow",
              "no_whatsapp": "orange", "no_answer": "orange", "selling": "orange", "new": "orange", "quiet": "orange",
              "fake_number": "red", "marked_fake": "red"}
 # Only read on page forms, where it is the person's own words or a box they filled in ("Budget: 5 lakh").
@@ -180,6 +181,8 @@ def grades(db: Session, user_id: int, leads: list, now: Optional[datetime] = Non
             why = "talked"
         elif call in ("call_cut", "call_busy") and not asked:
             why = call
+        elif (back := asked_again(l)) and back + 3 * COLD_AFTER > now:
+            why = "again"
         elif l.id in undeliverable and l.id not in delivered:
             why = "no_whatsapp"
         elif l.id in delivered and delivered[l.id] + COLD_AFTER <= now:
@@ -421,14 +424,24 @@ def spend_today(db: Session, user_id: int, now: datetime) -> float:
     return total
 
 
+def won_at(db: Session, leads: list) -> dict:
+    """{lead_id: when it was marked won} for the won ones. Without a record of that, the day the lead arrived."""
+    won = {l.id: l.created_at for l in leads if l.stage == "won"}
+    if won:
+        won.update(db.execute(select(LeadEvent.lead_id, func.max(LeadEvent.created_at)).where(
+            LeadEvent.lead_id.in_(list(won)), LeadEvent.kind == "stage", LeadEvent.title.like("%→ won"))
+            .group_by(LeadEvent.lead_id)).all())
+    return won
+
+
 def day_numbers(db: Session, user: User, now: Optional[datetime] = None) -> dict:
     now = now or utcnow()
     start = local_day_start(now)
     today = list(db.scalars(select(Lead).where(Lead.user_id == user.id, Lead.is_test.is_(false()), Lead.created_at >= start)))
     g = grades(db, user.id, today, now)
     junk = sum(g[l.id]["grade"] == "junk" for l in today)
-    won = db.scalar(select(func.count(Lead.id)).where(Lead.user_id == user.id, Lead.is_test.is_(false()), Lead.stage == "won",
-                                                      Lead.created_at >= start - timedelta(days=6))) or 0
+    sold = won_at(db, list(db.scalars(select(Lead).where(Lead.user_id == user.id, Lead.is_test.is_(false()), Lead.stage == "won"))))
+    won = sum(at >= start - timedelta(days=6) for at in sold.values())
     return {"leads": len(today), "real": len(today) - junk, "junk": junk, "won_this_week": won, "spend": round(spend_today(db, user.id, now), 2)}
 
 

@@ -30,7 +30,7 @@ const HI = {
   // Leads
   Filters: "फ़िल्टर", on: "चालू", "All sources": "सभी स्रोत", "Any status": "कोई भी स्थिति", "Waiting first": "इंतज़ार वाले पहले", "Newest first": "नए पहले",
   Source: "स्रोत", Language: "भाषा", Status: "स्थिति", "Last message": "आख़िरी मैसेज", Name: "नाम", "No message": "कोई मैसेज नहीं",
-  Test: "टेस्ट", "Opted out": "मना कर दिया", "Clear filters": "फ़िल्टर हटाएँ", "Add lead": "लीड जोड़ें",
+  Test: "टेस्ट", "Asked again": "फिर से पूछा", "Opted out": "मना कर दिया", "Clear filters": "फ़िल्टर हटाएँ", "Add lead": "लीड जोड़ें",
   "Make a page with a lead form": "लीड फ़ॉर्म वाला पेज बनाएँ", "Mark as test": "टेस्ट के रूप में चिह्नित करें", "Not a test": "टेस्ट नहीं है",
   "Search name, email, phone": "नाम, ईमेल, फ़ोन से खोजें", Cards: "कार्ड", List: "सूची", "Done!": "हो गया!", Off: "बंद", On: "चालू",
   New: "नई", Contacted: "संपर्क हुआ", Qualified: "पक्की", Won: "बिक गया", Lost: "हाथ से गया",
@@ -50,7 +50,7 @@ const HI = {
   Make: "बनाएँ", Reach: "पहुँचें", Sales: "बिक्री",
   "Everyone who asks, from your pages, ads, WhatsApp or calls, lands here. Reply fast: the first business to answer usually wins.": "आपके पेज, विज्ञापन, WhatsApp या कॉल से पूछने वाला हर व्यक्ति यहाँ आता है। जल्दी जवाब दें: जो बिज़नेस पहले जवाब देता है, अक्सर वही जीतता है।",
   "Reply to new leads for me": "नई लीड को मेरी तरफ़ से जवाब दें",
-  "Welcomes every new lead on WhatsApp within seconds, then follows up on day 2 and day 7 until they reply.": "हर नई लीड को कुछ ही सेकंड में WhatsApp पर नमस्ते, फिर जवाब आने तक दूसरे और सातवें दिन याद दिलाना।",
+  "Welcomes every new lead on WhatsApp within seconds, then follows up on day 2 and day 7 until they reply. If they reply and then go quiet, it checks in once more.": "हर नई लीड को कुछ ही सेकंड में WhatsApp पर नमस्ते, फिर जवाब आने तक दूसरे और सातवें दिन याद दिलाना। जवाब देकर चुप हो जाएँ, तो एक बार और पूछना।",
   "Waiting for your WhatsApp number. Until then AIMVA writes each message and you send it from your phone.": "आपके WhatsApp नंबर का इंतज़ार है। तब तक AIMVA हर मैसेज लिखता है और आप उसे अपने फ़ोन से भेजते हैं।",
   "Waiting for an approved first message. WhatsApp needs one before a business can write first.": "पहले मैसेज की मंज़ूरी का इंतज़ार है। WhatsApp पर बिज़नेस तभी पहले लिख सकता है जब मैसेज मंज़ूर हो।",
   "Add your template": "अपना टेम्पलेट जोड़ें",

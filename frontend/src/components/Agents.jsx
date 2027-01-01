@@ -231,7 +231,7 @@ export function FollowUps({ leadId }) {
   const { data, error, reload } = useApi(`/api/agents/leads/${leadId}/follow-ups`, []);
   if (error && !data.length) return <LoadErrorBar what="planned follow-ups" onRetry={reload} className="mb-0" />;
   if (!data.length) return null;
-  const label = { welcome: "Welcome", day2: "Day-2 follow-up", day7: "Day-7 follow-up" };
+  const label = { welcome: "Welcome", day2: "Day-2 follow-up", day7: "Day-7 follow-up", quiet: "Check-in if they go quiet" };
   const done = { sent: "Sent", drafted: "Not sent yet", failed: "Not sent" };
   return (
     <div className="rounded-2xl bg-surface-2/60 px-3 py-2.5 text-xs">
