@@ -15,11 +15,11 @@ import unicodedata
 from datetime import datetime, timedelta
 from typing import Optional
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from .config import settings
-from .models import Call, Lead, User, WaMessage, utcnow
+from .models import Call, FollowUp, Lead, User, WaMessage, utcnow
 from .services import get_integration
 from .speech import SCRIPTS as _SCRIPTS
 
@@ -206,6 +206,8 @@ def language_of(db: Session, lead: Lead) -> str:
 
 # ---- who is waiting ------------------------------------------------------------------------------------
 NOT_ANSWERED = ("failed", "missed", "no_answer", "voicemail", "cancelled")  # Call.status when nobody spoke to them
+OWNER_STEP = "owner"  # FollowUp.step for a day the owner picked; the others are AIMVA's own messages (agents/concierge.py)
+OWNER_OPEN = ("pending", "sent")  # not due yet, or the owner has been reminded
 ASKED_AGAIN_FOR = timedelta(days=30)  # how long a returning customer is kept in the lists
 _JUST_POLITE = re.compile(r"(?:(?:ok(?:ay)?|k|thanks?|thank you|thank u|thx|ty|dhanyavaa?d|shukriya|nandri|dhanyavadalu|great|good|nice|"
                           r"super|done|yes|no|fine|welcome|sure|so much|a lot|very|much|sir|madam|ji|bro)\W*)+", re.I)
@@ -222,10 +224,14 @@ def asked_again(l: Lead) -> Optional[datetime]:
     return datetime.fromisoformat(at) if at else None
 
 
-def asked_lately(db: Session, user_id: int) -> list:
-    """Leads who came back in the last 30 days, however long ago they first asked."""
-    since = (utcnow() - ASKED_AGAIN_FOR).isoformat()
-    return list(db.scalars(select(Lead).where(Lead.user_id == user_id, Lead.synced[("asked_again", "at")].as_string() >= since)))
+def resurfaced(db: Session, user_id: int) -> list:
+    """Leads to show however long ago they first asked: they came back in the last 30 days, or the day the owner picked
+    to follow them up has come."""
+    now = utcnow()
+    due = select(FollowUp.lead_id).where(FollowUp.user_id == user_id, FollowUp.step == OWNER_STEP, FollowUp.status.in_(OWNER_OPEN),
+                                         FollowUp.due_at <= now)
+    return list(db.scalars(select(Lead).where(Lead.user_id == user_id, or_(
+        Lead.synced[("asked_again", "at")].as_string() >= (now - ASKED_AGAIN_FOR).isoformat(), Lead.id.in_(due)))))
 
 
 def came_back(db: Session, lead: Lead, source: str, text: str) -> bool:
@@ -248,7 +254,7 @@ def came_back(db: Session, lead: Lead, source: str, text: str) -> bool:
 
 
 def activity(db: Session, user_id: int, leads: list) -> dict:
-    """{lead_id: {last_in_at, last_out_at, waiting_since, needs_reply}} for many leads in three queries."""
+    """{lead_id: {last_in_at, last_out_at, waiting_since, needs_reply, reminder}} for many leads in four queries."""
     by_contact = {}
     for l in leads:
         for c in _contacts(l.phone):
@@ -271,6 +277,9 @@ def activity(db: Session, user_id: int, leads: list) -> dict:
                                   .group_by(Call.lead_id)).all():
             if at and (lid not in last_out or at > last_out[lid]):
                 last_out[lid] = at
+    picked = dict(db.execute(select(FollowUp.lead_id, FollowUp.due_at).where(
+        FollowUp.lead_id.in_(ids), FollowUp.step == OWNER_STEP, FollowUp.status.in_(OWNER_OPEN))).all()) if ids else {}
+    now = utcnow()
     from .lead_quality import looks_fake, owner_says
     out = {}
     for l in leads:
@@ -285,16 +294,26 @@ def activity(db: Session, user_id: int, leads: list) -> dict:
         back = asked_again(l)
         if back and not since and (not o or o < back) and not l.opted_out_at and owner_says(l) != "fake":
             since = back
+        day, reminder = picked.get(l.id), None
+        if day and not (o and o >= day) and not l.opted_out_at and owner_says(l) != "fake":  # contacted since: done
+            reminder = {"at": day.isoformat(), "due": day <= now}
+            since = since or (day if day <= now else None)
         out[l.id] = {"last_in_at": i.isoformat() if i else None, "last_out_at": o.isoformat() if o else None,
-                     "waiting_since": since.isoformat() if since else None, "needs_reply": since is not None}
+                     "waiting_since": since.isoformat() if since else None, "needs_reply": since is not None,
+                     "reminder": reminder}
     return out
 
 
-def needs_first(leads: list, act: dict) -> list:
-    """Leads waiting on the business first (hottest, then longest waiting), then everyone else newest first."""
+_READY = {"green": 1, "yellow": 2}  # everyone else after them
+
+
+def needs_first(leads: list, act: dict, quality: dict) -> list:
+    """Leads waiting on the business first, then everyone else newest first. Among the waiting: the ones the owner picked
+    today for, then by colour (lead_quality.grades), then longest waiting."""
     waiting = [l for l in leads if act[l.id]["needs_reply"]]
     rest = [l for l in leads if not act[l.id]["needs_reply"]]
-    waiting.sort(key=lambda l: (-l.score, act[l.id]["waiting_since"]))
+    waiting.sort(key=lambda l: (0 if (act[l.id]["reminder"] or {}).get("due") else _READY.get(quality[l.id]["colour"], 3),
+                                act[l.id]["waiting_since"]))
     rest.sort(key=lambda l: l.created_at, reverse=True)
     return waiting + rest
 

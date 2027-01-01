@@ -1,7 +1,8 @@
 import csv
 import io
 import logging
-from datetime import timedelta
+import re
+from datetime import date, datetime, time, timedelta
 from typing import Literal, Optional
 
 import httpx
@@ -16,20 +17,20 @@ from ..db import SessionLocal, get_db
 from ..provider_errors import refused
 from ..models import Lead, LeadEvent, User, WaMessage, utcnow
 from ..security import current_user
-from ..services import get_integration, one_phone, score_lead
+from ..services import get_integration, one_phone
 from .integrations import oauth_access_token
 
 router = APIRouter(prefix="/api/leads", tags=["leads"])
-COLUMNS = ["id", "created_at", "name", "email", "phone", "source", "stage", "score", "value", "message"]
+COLUMNS = ["id", "created_at", "name", "email", "phone", "source", "stage", "readiness", "value", "message"]
 
 
 def lead_out(l: Lead) -> dict:
     return {"id": l.id, "name": l.name, "email": l.email, "phone": l.phone, "message": l.message,
-            "source": l.source, "source_ref": l.source_ref, "score": l.score, "stage": l.stage,
+            "source": l.source, "source_ref": l.source_ref, "stage": l.stage,
             "value": l.value, "synced": l.synced or {}, "language": l.language or "",
             "language_name": lead_reply.LANGUAGES.get(l.language or "", ""), "created_at": l.created_at.isoformat(),
             "opted_out": l.opted_out_at is not None, "is_test": bool(l.is_test),
-            "asked_again": (l.synced or {}).get("asked_again"),
+            "asked_again": (l.synced or {}).get("asked_again"), "lost_reason": (l.synced or {}).get("lost_reason") or "",
             "opted_out_at": l.opted_out_at.isoformat() if l.opted_out_at else None}
 
 
@@ -39,9 +40,15 @@ def _cell(v) -> str:
     return "'" + s if s[:1] in ("=", "+", "-", "@", "\t", "\r") else s
 
 
-def _row(l: Lead) -> list:
-    d = lead_out(l)
-    return [_cell(d[c]) for c in COLUMNS]
+def _rows(db: Session, user_id: int) -> list:
+    """Every lead as a spreadsheet row, with the same word for its colour as the Leads page."""
+    leads = list(db.scalars(select(Lead).where(Lead.user_id == user_id).order_by(Lead.id)))
+    g = lead_quality.grades(db, user_id, leads)
+    out = []
+    for l in leads:
+        d = {**lead_out(l), "readiness": lead_quality.WORD_OF.get(g[l.id]["colour"], "")}
+        out.append([_cell(d[c]) for c in COLUMNS])
+    return out
 
 
 _SLACK = timedelta(minutes=1)  # the welcome row is written just after its message
@@ -58,7 +65,7 @@ def add_event(db: Session, lead: Lead, kind: str, title: str, body: str = "", **
 
 def create_lead(db: Session, user_id: int, bg: Optional[BackgroundTasks] = None, event: Optional[dict] = None,
                 consent: Optional[dict] = None, is_test: bool = False, **fields) -> Lead:
-    """Create (or merge into an existing duplicate by email/phone) and score a lead.
+    """Create (or merge into an existing duplicate by email/phone) a lead.
 
     `event` optionally overrides the timeline entry, e.g. {"title": "Lead form · Diwali campaign"}.
     `consent` says what the person saw and agreed to (app/consent.py); every new lead gets a consent row.
@@ -89,7 +96,6 @@ def create_lead(db: Session, user_id: int, bg: Optional[BackgroundTasks] = None,
     lead_reply.remember_language(lead, " ".join(filter(None, [fields.get("message"), fields.get("name")])))
     opt_out.mark_new_lead(db, lead)
     is_new = lead.id is None
-    lead.score = score_lead(lead)
     db.flush()
     source = fields.get("source", "manual")
     from .. import consent as C
@@ -133,9 +139,13 @@ def create_lead(db: Session, user_id: int, bg: Optional[BackgroundTasks] = None,
     return lead
 
 
+def _no_reason(lead: Lead) -> dict:
+    return {k: v for k, v in (lead.synced or {}).items() if k != "lost_reason"}
+
+
 def _welcome_back(db: Session, lead: Lead, said: str) -> None:
     """A past customer or a lost lead asked again. A lost lead is open again; a won one stays won, so the sale still counts."""
-    lead.synced = {**(lead.synced or {}), "asked_again": {"at": utcnow().isoformat(), "text": said[:400]}}
+    lead.synced = {**_no_reason(lead), "asked_again": {"at": utcnow().isoformat(), "text": said[:400]}}
     add_event(db, lead, "note", "Asked again")
     if lead.stage == "lost":
         add_event(db, lead, "stage", "Stage: lost → new", previous="lost", stage="new")
@@ -179,8 +189,7 @@ def _sync_onedrive(db: Session, user_id: int) -> str:
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(COLUMNS)
-    for l in db.scalars(select(Lead).where(Lead.user_id == user_id).order_by(Lead.id)):
-        w.writerow(_row(l))
+    w.writerows(_rows(db, user_id))
     r = httpx.put("https://graph.microsoft.com/v1.0/me/drive/root:/AIMVA/leads.csv:/content",
                   headers={"Authorization": f"Bearer {token}", "Content-Type": "text/csv"},
                   content=buf.getvalue().encode(), timeout=30)
@@ -219,7 +228,10 @@ class LeadIn(BaseModel):
 class LeadPatch(BaseModel):
     stage: Optional[Literal["new", "contacted", "qualified", "won", "lost"]] = None
     value: Optional[float] = None
-    name: Optional[str] = None
+    name: Optional[str] = Field(None, max_length=160)
+    phone: Optional[str] = Field(None, max_length=40)
+    email: Optional[str] = Field(None, max_length=255)
+    lost_reason: Optional[Literal["price", "elsewhere", "later", "no_answer", "other"]] = None  # only with stage "lost"
     language: Optional[str] = Field(None, max_length=12)
     fake: Optional[bool] = None  # the owner's word over AIMVA's: "Mark as fake" / "Not fake" (app/lead_quality.py)
     is_test: Optional[bool] = None  # "This was a test": kept and shown, never counted (app/test_leads.py)
@@ -255,10 +267,12 @@ def welcomes(db: Session, user_id: int, leads: list) -> dict:
     return out
 
 
-def with_activity(db: Session, user_id: int, leads: list) -> list:
+def with_activity(db: Session, user_id: int, leads: list, needs_first: bool = False) -> list:
     act = lead_reply.activity(db, user_id, leads)
     wel = welcomes(db, user_id, leads)
     quality = lead_quality.grades(db, user_id, leads)
+    if needs_first:
+        leads = lead_reply.needs_first(leads, act, quality)
     out = []
     for l in leads:
         row = {**lead_out(l), **act[l.id], "welcome": wel.get(l.id), "quality": quality[l.id]}
@@ -283,12 +297,10 @@ def list_leads(request: Request, bg: BackgroundTasks, q: str = "", source: str =
         like = f"%{q}%"
         stmt = stmt.where(or_(Lead.name.ilike(like), Lead.email.ilike(like), Lead.phone.ilike(like)))
     leads = list(db.scalars(stmt))
-    if not (q or source or stage):  # someone who came back can be older than the newest 500
+    if not (q or source or stage):  # someone who came back, or is due a follow-up, can be older than the newest 500
         have = {l.id for l in leads}
-        leads += [l for l in lead_reply.asked_lately(db, user.id) if l.id not in have]
-    if sort == "needs":
-        leads = lead_reply.needs_first(leads, lead_reply.activity(db, user.id, leads))
-    rows = with_activity(db, user.id, leads)
+        leads += [l for l in lead_reply.resurfaced(db, user.id) if l.id not in have]
+    rows = with_activity(db, user.id, leads, needs_first=sort == "needs")
     # Each lead's message in the language this person reads (the first screenful; the rest as they come back).
     from .. import owner_lang
     lang = owner_lang.reading_language(getattr(request.state, "person", None) or user)
@@ -358,6 +370,45 @@ def _say_fake(db: Session, lead: Lead, fake: bool) -> None:
                    .values(status="pending", note=""))
 
 
+LOST = {"price": "Too expensive", "elsewhere": "Bought elsewhere", "later": "Not now", "no_answer": "Never answered", "other": "Another reason"}
+
+
+def _contact(db: Session, lead: Lead, changes: dict) -> None:
+    """The owner corrects a phone number or email. Nothing already planned may still go to the old number."""
+    from ..models import Booking, Call, WaScheduled
+    if "email" in changes:
+        changes["email"] = changes["email"].strip().lower()
+        if changes["email"] and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", changes["email"]):
+            raise HTTPException(400, "Check the email address.")
+    if "phone" in changes:
+        changes["phone"] = one_phone(changes["phone"].strip())
+        if changes["phone"] and not 8 <= len(_digits(changes["phone"])) <= 15:
+            raise HTTPException(400, "Check the phone number: it looks too short or too long.")
+    phone, email = changes.get("phone", lead.phone), changes.get("email", lead.email)
+    if not (phone or email):
+        raise HTTPException(400, "A lead needs an email or phone number.")
+    old, new = lead_reply._contacts(lead.phone) if lead.phone else set(), lead_reply._contacts(phone) if phone else set()
+    others = db.execute(select(Lead.name, Lead.phone, Lead.email).where(Lead.user_id == lead.user_id, Lead.id != lead.id)).all()
+    for name, p, e in others:
+        if (new != old and p and lead_reply._contacts(p) & new) or (email != lead.email and email and e == email):
+            raise HTTPException(409, f"{name or p or e} already has this {'number' if p and lead_reply._contacts(p) & new else 'email'}. Open that lead instead.")
+    what = [w for w, a, b in (("phone", lead.phone, phone), ("email", lead.email, email)) if a != b]
+    if what:
+        add_event(db, lead, "note", "Corrected the " + " and ".join(what),
+                  "\n".join(f"{a or 'none'} → {b or 'none'}" for a, b in ((lead.phone, phone), (lead.email, email)) if a != b))
+    if new == old:
+        return
+    lead.phone = phone
+    opt_out.mark_new_lead(db, lead)  # a STOP from the new number counts; one from the old number stays too
+    db.execute(update(Call).where(Call.lead_id == lead.id, Call.status == "scheduled").values(status="cancelled"))
+    if old and not any(lead_reply._contacts(p) & old for _, p, _ in others if p):
+        db.execute(update(WaScheduled).where(WaScheduled.user_id == lead.user_id, WaScheduled.contact.in_(old),
+                                             WaScheduled.status == "scheduled").values(status="cancelled"))
+    for b in db.scalars(select(Booking).where(Booking.lead_id == lead.id, Booking.status == "booked")):
+        if b.phone and lead_reply._contacts(b.phone) & old:
+            b.phone = phone
+
+
 @router.patch("/{lead_id}")
 def patch_lead(lead_id: int, body: LeadPatch, bg: BackgroundTasks, user: User = Depends(current_user),
                db: Session = Depends(get_db)):
@@ -367,9 +418,17 @@ def patch_lead(lead_id: int, body: LeadPatch, bg: BackgroundTasks, user: User = 
     changes = body.model_dump(exclude_none=True)
     if "language" in changes and changes["language"] not in lead_reply.LANGUAGES and changes["language"] != "":
         raise HTTPException(400, "Pick one of the listed languages.")
+    if "phone" in changes or "email" in changes:
+        _contact(db, lead, changes)
+    reason = changes.pop("lost_reason", None)
+    if changes.get("stage", lead.stage) != "lost":
+        lead.synced = _no_reason(lead)
+    elif reason:
+        lead.synced = {**(lead.synced or {}), "lost_reason": reason}
     won_now = changes.get("stage") == "won" and lead.stage != "won"
     if "stage" in changes and changes["stage"] != lead.stage:
-        add_event(db, lead, "stage", f"Stage: {lead.stage} → {changes['stage']}", previous=lead.stage, stage=changes["stage"])
+        add_event(db, lead, "stage", f"Stage: {lead.stage} → {changes['stage']}",
+                  LOST.get(reason or "", "") if changes["stage"] == "lost" else "", previous=lead.stage, stage=changes["stage"])
     if "is_test" in changes and changes["is_test"] != bool(lead.is_test):
         add_event(db, lead, "note", "Marked as a test lead" if changes["is_test"] else "Marked as a real lead")
     if "value" in changes and changes["value"] != lead.value:
@@ -432,8 +491,7 @@ def export_csv(user: User = Depends(current_user), db: Session = Depends(get_db)
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(COLUMNS)
-    for l in db.scalars(select(Lead).where(Lead.user_id == user.id).order_by(Lead.id)):
-        w.writerow(_row(l))
+    w.writerows(_rows(db, user.id))
     return StreamingResponse(iter([buf.getvalue()]), media_type="text/csv",
                              headers={"Content-Disposition": "attachment; filename=aimva-leads.csv"})
 
@@ -586,6 +644,40 @@ def reply(lead_id: int, body: ReplyIn, user: User = Depends(current_user), db: S
     db.commit()
     live.publish(user.id, "lead", {"type": "activity", "source": "whatsapp", "lead": lead_out(lead),
                                    "unseen": unseen_count(db, user.id)})
+    return lead_view(db, lead)
+
+
+class RemindIn(BaseModel):
+    day: date
+
+
+@router.put("/{lead_id}/reminder")
+def remind(lead_id: int, body: RemindIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The owner picks a day to follow up. At 9 that morning they are told, and the lead waits at the top until contacted."""
+    from ..config import settings
+    from ..models import FollowUp
+    lead = _own(db, user, lead_id)
+    today = date.fromisoformat(lead_quality.local_today())
+    if not today < body.day <= today + timedelta(days=366):
+        raise HTTPException(400, "Pick a day from tomorrow, up to a year from now.")
+    if lead.opted_out_at:
+        raise HTTPException(409, opt_out.BLOCKED)
+    f = db.scalar(select(FollowUp).where(FollowUp.lead_id == lead.id, FollowUp.step == lead_reply.OWNER_STEP))
+    if not f:
+        f = FollowUp(user_id=user.id, lead_id=lead.id, step=lead_reply.OWNER_STEP)
+        db.add(f)
+    f.due_at = datetime.combine(body.day, time(9)) - timedelta(minutes=settings.tz_offset_minutes)
+    f.status, f.note = "pending", ""
+    db.commit()
+    return lead_view(db, lead)
+
+
+@router.delete("/{lead_id}/reminder")
+def forget_reminder(lead_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    from ..models import FollowUp
+    lead = _own(db, user, lead_id)
+    db.execute(delete(FollowUp).where(FollowUp.lead_id == lead.id, FollowUp.step == lead_reply.OWNER_STEP))
+    db.commit()
     return lead_view(db, lead)
 
 

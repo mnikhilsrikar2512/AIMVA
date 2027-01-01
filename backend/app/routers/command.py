@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from ..config import settings
 from ..db import get_db
 from ..judge import judge
-from ..lead_quality import local_today, looks_fake
+from ..lead_quality import local_today
 from ..lead_reply import _contacts
 from ..models import Booking, Call, Campaign, CampaignStat, Decision, Lead, Product, Site, User, VoiceAgent, WaMessage, utcnow
 from ..security import current_user, rate_limit
@@ -31,7 +31,6 @@ from .providers import writer
 
 router = APIRouter(tags=["command"])
 CUR = "₹"
-HOT = 70
 
 
 def money(v: float) -> str:
@@ -214,7 +213,7 @@ def compute(db: Session, user: User, days: int) -> dict:
 
     # Junk leads (a number that can't be real, or one WhatsApp can't reach) don't count towards cost per lead:
     # otherwise the ad bringing the most fake form fills looks like the cheapest (app/lead_quality.py).
-    from ..lead_quality import grades, won_at
+    from ..lead_quality import grades, keen_waiting, won_at
     graded = in_period + in_prev
     marks = grades(db, user.id, graded, now) if graded else {}
     junk_ids = {i for i, g in marks.items() if g["grade"] == "junk"}
@@ -230,7 +229,7 @@ def compute(db: Session, user: User, days: int) -> dict:
         rows = [l for l in rows if l.id not in junk_ids]
         revenue = sum(l.value or price.get(l.product_id or product_id, 0) for l in won)
         return {"leads": len(rows), "junk": junk, "qualified": sum(l.stage in ("qualified", "won") for l in rows), "won": len(won),
-                "revenue": round(revenue, 2), "hot": sum(l.score >= HOT and l.stage == "new" for l in rows)}
+                "revenue": round(revenue, 2)}
 
     def ad_stats(rows, won, spend, product_id=None) -> dict:
         """Cost per lead and per customer from the leads the ads brought: real ones only (no junk), and only those
@@ -302,10 +301,16 @@ def compute(db: Session, user: User, days: int) -> dict:
             "prev_cpl": prev_ad["cpl"], "prev_cpw": prev_ad["cpw"], "prev_won": len(sold_prev),
             "won_earlier": sum(l.created_at < since for l in sold),  # bought now, first asked before this period
             "active_campaigns": sum(c.status == "active" for c in campaigns)}
-    kpis["hot"] = sum(l.score >= HOT and l.stage == "new" for l in leads)  # every hot lead still waiting, however old
+    keen = keen_waiting(db, user.id, leads, now)
+    kpis["keen_waiting"] = len(keen)  # ready or interested (green, yellow) and still waiting, however old
     return {"days": days, "kpis": kpis, "products": out_products, "unassigned": unassigned, "campaigns": camp,
             "account_cpl": account_cpl, "leads": leads, "sites": sites, "now": now, "raw_products": products,
-            "raw_campaigns": campaigns, "junk_ids": junk_ids, "marks": marks}
+            "raw_campaigns": campaigns, "junk_ids": junk_ids, "marks": marks, "keen": keen}
+
+
+def _to_call(keen: list, now: datetime) -> list:
+    """Worth a call now: not someone who only just arrived and is getting the automatic hello."""
+    return [l for l in keen if now - l.created_at > timedelta(minutes=30)]
 
 
 def _page(s: Site) -> dict:
@@ -463,12 +468,12 @@ def recommendations(db: Session, user: User, ctx: dict) -> list:
     over_pace = {p["id"] for p in ctx["products"]
                  if p["status"] == "active" and p["monthly_budget"] and p["month_projection"] > 1.15 * p["monthly_budget"]}
 
-    # 1. Hot leads waiting: the fastest money on the table.
-    hot = [l for l in ctx["leads"] if l.score >= HOT and l.stage == "new" and now - l.created_at > timedelta(minutes=30)]
+    # 1. Ready and interested leads waiting: the fastest money on the table.
+    hot = _to_call(ctx["keen"], now)
     if hot:
         n = min(len(hot), 5)
-        out.append(rec(f"call_hot:{now.date()}", "high", f"Call your {n} hottest lead{'s' if n > 1 else ''} now",
-                       f"{len(hot)} lead{'s' if len(hot) > 1 else ''} scored {HOT}+ {'are' if len(hot) > 1 else 'is'} still marked new. "
+        out.append(rec(f"call_hot:{now.date()}", "high", f"Call your {n} readiest lead{'s' if n > 1 else ''} now",
+                       f"{len(hot)} ready or interested lead{'s are' if len(hot) > 1 else ' is'} still waiting for you. "
                        "Leads called within an hour are far more likely to buy.",
                        {"type": "call_hot_leads", "label": f"Voice agent calls the top {n}", "count": n},
                        impact=f"{len(hot)} waiting", group="leads"))
@@ -678,6 +683,7 @@ def funnel(db: Session, user: User, ctx: dict) -> dict:
         "revenue": k["revenue"], "spend": spend,
         # No spend means "not known", not ₹0 a lead.
         "ad_leads": k["ad_leads"], "ad_won": k["ad_won"], "other_ads": other_ads, "junk": k["junk"],
+        "lost_why": dict(Counter(r for l in rows if l.stage == "lost" and (r := (l.synced or {}).get("lost_reason"))).most_common()),
         "colours": {c: colours[c] for c in ("green", "yellow", "orange")},  # lost and opted-out leads have none
         "per_lead": k["cpl"] if spend else None, "per_booking": _rate(spend, booked_paid) if spend else None,
         "prev": {"leads": len(prev), "booked": prev_j["booked"], "won": k["prev_won"], "spend": prev_spend,
@@ -864,16 +870,17 @@ def execute(db: Session, user: User, r: dict) -> str:
         agent = db.scalar(select(VoiceAgent).where(VoiceAgent.user_id == user.id).order_by(VoiceAgent.id))
         if not agent:
             raise HTTPException(400, "Create a voice agent first (Voice Agent page), then try again.")
-        now = utcnow()
-        hot = [l for l in db.scalars(select(Lead).where(Lead.user_id == user.id, Lead.is_test.is_(false()), Lead.stage == "new", Lead.score >= HOT,
-                                                              Lead.opted_out_at.is_(None))
-                                     .order_by(Lead.score.desc())) if l.phone and not looks_fake(l) and now - l.created_at > timedelta(minutes=30)][:5]
+        from ..lead_quality import WHY, grades, keen_waiting
+        hot = [l for l in _to_call(keen_waiting(db, user.id, list(db.scalars(select(Lead).where(
+            Lead.user_id == user.id, Lead.is_test.is_(false()))))), utcnow()) if l.phone][:5]
         if not hot:
-            raise HTTPException(400, "None of the hot leads has a phone number. Open them in Leads to reach them another way.")
+            raise HTTPException(400, "None of these leads has a phone number. Open them in Leads to reach them another way.")
         from .. import consent
-        hot = [l for l in hot if consent.may_ring(db, l)]  # owner rule: the assistant rings only leads who said yes to a call
+        g = grades(db, user.id, hot)
+        # Owner rule: the assistant rings only leads who said yes to a call. Someone who asked for a person gets a person.
+        hot = [l for l in hot if consent.may_ring(db, l) and g[l.id]["why"] != WHY["person"]]
         if not hot:
-            raise HTTPException(400, "None of the hot leads agreed to an automated call. Call them yourself from Leads, "
+            raise HTTPException(400, "None of these leads agreed to an automated call. Call them yourself from Leads, "
                                      "or send them a WhatsApp.")
         placed = later = 0
         for l in hot:
@@ -881,15 +888,15 @@ def execute(db: Session, user: User, r: dict) -> str:
             if c.status == "scheduled":  # outside 9 am to 9 pm their time: placed when their hours open
                 later += 1
             else:
-                l.stage = "contacted"
+                l.stage = "contacted" if l.stage == "new" else l.stage
                 placed += 1
         db.commit()
         s = lambda n: "s" if n != 1 else ""
         if not later:
-            return f"{agent.name} is calling {placed} hot lead{s(placed)}."
+            return f"{agent.name} is calling {placed} ready lead{s(placed)}."
         from .. import call_hours
-        held = f"{later} hot lead{s(later)} will be called from 9 am their time (calls only go out {call_hours.window_text()})."
-        return f"{agent.name} is calling {placed} hot lead{s(placed)}. {held}" if placed else f"{agent.name}: {held}"
+        held = f"{later} ready lead{s(later)} will be called from 9 am their time (calls only go out {call_hours.window_text()})."
+        return f"{agent.name} is calling {placed} ready lead{s(placed)}. {held}" if placed else f"{agent.name}: {held}"
     return "Noted." if t == "ack" else "Opened."
 
 

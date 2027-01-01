@@ -13,11 +13,11 @@ def _uid(email="owner@example.com"):
     return uid
 
 
-def _leads(uid, n, campaign_id=None, product_id=None, stage="new", score=40, value=0, days_ago=1, phone=""):
+def _leads(uid, n, campaign_id=None, product_id=None, stage="new", value=0, days_ago=1, phone="", source="meta", message=""):
     db = SessionLocal()
     for i in range(n):
         db.add(Lead(user_id=uid, name=f"L{i}", email=f"l{campaign_id}-{i}-{stage}@x.com", phone=phone, campaign_id=campaign_id,
-                    product_id=product_id, stage=stage, score=score, value=value, source="meta",
+                    product_id=product_id, stage=stage, value=value, source=source, message=message,
                     created_at=utcnow() - timedelta(days=days_ago, hours=i)))
     db.commit()
     db.close()
@@ -135,7 +135,7 @@ def test_overspend_pace_trims_budgets(auth_client):
 
 
 def test_hot_leads_need_twilio_and_say_so(auth_client):
-    _leads(_uid(), 2, score=85, days_ago=1, phone="+919848022010")
+    _leads(_uid(), 2, source="website", message="What is the price?", days_ago=1, phone="+919848022010")
     r = next(r for r in auth_client.get("/api/command/overview").json()["recommendations"] if r["key"].startswith("call_hot"))
     out = auth_client.post(f"/api/command/recommendations/{r['key']}/decide", json={"decision": "accepted"})
     assert out.status_code == 400 and "voice agent" in out.json()["detail"]
@@ -234,9 +234,9 @@ def test_accepting_the_alternative_moves_budget(auth_client):
 
 
 def test_hot_leads_card_promises_what_it_does(auth_client):
-    _leads(_uid(), 9, score=90, days_ago=1, phone="+919876543210")
+    _leads(_uid(), 9, source="website", message="What is the price?", days_ago=1, phone="+919848022010")
     r = next(r for r in auth_client.get("/api/command/overview").json()["recommendations"] if r["key"].startswith("call_hot"))
-    assert r["title"] == "Call your 5 hottest leads now" and "9 leads" in r["why"] and r["group"] == "leads"
+    assert r["title"] == "Call your 5 readiest leads now" and "9 ready or interested leads" in r["why"] and r["group"] == "leads"
 
 
 def test_a_product_without_a_target_is_offered_its_break_even(auth_client):

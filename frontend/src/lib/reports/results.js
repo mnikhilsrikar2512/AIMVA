@@ -32,7 +32,7 @@ export async function resultsReport({ data, days, business, filename }) {
     best ? `Cheapest leads: “${best.name}” at ${inr(best.cpl)} a lead${data.account_cpl && best.cpl < data.account_cpl ? `, below your usual ${inr(data.account_cpl)}` : ""}.` : "",
     wasting ? `“${wasting.name}” spent ${inr(wasting.period_spend)} with no leads.` : "",
     k.ad_revenue > 0 && k.spend > 0 ? `Every ₹1 spent on ads brought back ₹${(k.ad_revenue / k.spend).toFixed(2)} in won sales.` : k.spend > 0 && !k.won ? "No sale is marked won yet in this period. Mark won leads in Leads to see the return." : "",
-    k.hot ? `${k.hot} hot lead${k.hot === 1 ? " is" : "s are"} waiting for a call.` : "",
+    k.keen_waiting ? `${k.keen_waiting} ready or interested lead${k.keen_waiting === 1 ? " is" : "s are"} waiting for you.` : "",
   ]);
 
   if (best || worst) {

@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ArrowDownRight, ArrowUpRight, ChevronDown, Lightbulb } from "lucide-react";
 import { cx } from "./ui";
 import { Tooltip } from "./shadcn/tooltip";
-import { LEAD_TONE, TONE, deltaTone } from "../lib/tone";
+import { LEAD_TONE, LOST_WHY, TONE, deltaTone } from "../lib/tone";
 
 /**
  * Results, read top to bottom (owner 2026-11-29: "it is not systematic and is not showing itself as a result"):
@@ -130,7 +130,7 @@ export function Journey({ f }) {
       )}
       <ol className="mt-3 space-y-2.5">
         <Step label="Leads" n={f.leads} of={f.leads} tip="Everyone who sent their details in these days. Fake leads are left out." first />
-        <Colours of={f.colours} leads={f.leads} />
+        <Colours of={f.colours} leads={f.leads} lost={f.lost_why} />
         {steps.map((s) => <Step key={s.label} {...s} of={f.leads} />)}
       </ol>
     </section>
@@ -138,7 +138,8 @@ export function Journey({ f }) {
 }
 
 /** Where those leads stand, in the colours of the Leads page. Each opens its list there. */
-function Colours({ of, leads }) {
+function Colours({ of, leads, lost = {} }) {
+  const why = Object.entries(lost).map(([r, n]) => `${LOST_WHY[r].toLowerCase()} ${num(n)}`).join(", ");
   const gone = leads - Object.values(of).reduce((a, n) => a + n, 0);
   return (
     <li className="flex flex-wrap gap-2 pb-1">
@@ -147,7 +148,7 @@ function Colours({ of, leads }) {
           <span className={cx("size-2.5 rounded-full", LEAD_TONE[c].dot)} aria-hidden />{LEAD_TONE[c].word} <b className="font-semibold tabular-nums text-strong">{num(n)}</b>
         </Link>
       ))}
-      {gone > 0 && <span className="self-center px-1 text-sm text-muted">{num(gone)} lost or opted out</span>}
+      {gone > 0 && <span className="self-center px-1 text-sm text-muted">{num(gone)} lost or opted out{why ? `: ${why}` : ""}</span>}
     </li>
   );
 }

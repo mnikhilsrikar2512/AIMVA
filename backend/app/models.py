@@ -127,7 +127,7 @@ class Lead(Base):
     message: Mapped[str] = mapped_column(Text, default="")
     source: Mapped[str] = mapped_column(String(40), default="manual")  # website | meta | google | linkedin | whatsapp | voice
     source_ref: Mapped[str] = mapped_column(String(120), default="")
-    score: Mapped[int] = mapped_column(Integer, default=0)
+    score: Mapped[int] = mapped_column(Integer, default=0)  # not used since 2027-01: the colour replaced it (app/lead_quality.py)
     stage: Mapped[str] = mapped_column(String(20), default="new")  # new | contacted | qualified | won | lost
     value: Mapped[float] = mapped_column(Float, default=0)
     product_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, index=True)  # attribution

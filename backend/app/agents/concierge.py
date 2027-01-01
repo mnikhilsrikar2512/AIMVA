@@ -1,6 +1,7 @@
 """Lead Concierge: no lead waits. A WhatsApp welcome within seconds, then day-2 and day-7 follow-ups that stop
 as soon as the lead replies, books or is closed. Someone who talked and then went quiet gets one check-in. Without a connected WhatsApp number nothing is faked: the
 message is drafted on the lead so the business can send it with one tap."""
+import logging
 from datetime import datetime, timedelta
 from typing import Optional
 
@@ -10,10 +11,12 @@ from sqlalchemy.orm import Session
 
 from . import record, setting
 from .. import opt_out
+from ..lead_reply import OWNER_STEP
 from ..models import FollowUp, Lead, User, WaMessage, utcnow
 from ..quality import match_playbook
 from ..services import get_integration
 
+log = logging.getLogger("aimva.agents")
 ACT_ON = {"website", "meta", "google", "linkedin", "manual"}  # leads who filled a form; WhatsApp/voice leads are already talking
 CLOSED = {"qualified", "won", "lost"}
 DEFAULTS = {
@@ -131,7 +134,7 @@ def on_new_lead(db: Session, lead_id: int, again: str = "") -> None:
     outcome, why = _deliver(db, user, lead, "welcome")
     now = utcnow()
     if again:  # the steps from last time make way for this time's; what was sent stays on the timeline
-        db.execute(delete(FollowUp).where(FollowUp.lead_id == lead.id))
+        db.execute(delete(FollowUp).where(FollowUp.lead_id == lead.id, FollowUp.step != OWNER_STEP))
     # The welcome is kept as a finished step so the lead list can say whether it really went out.
     db.add(FollowUp(user_id=user.id, lead_id=lead.id, step="welcome", due_at=now, status=outcome, note=why[:300]))
     steps = () if lead.stage in CLOSED else SCHEDULE  # a past customer gets the hello, then the owner takes over
@@ -184,6 +187,15 @@ def _quiet(db: Session, lead: Lead, now):
     return True if ours + QUIET_AFTER <= now else ours + QUIET_AFTER
 
 
+def _remind_owner(db: Session, lead: Lead) -> None:
+    from ..alerts import on_reminder
+    try:
+        on_reminder(db, lead)
+    except Exception:  # noqa: BLE001  (the lead is at the top of Leads either way, and the other follow-ups must go out)
+        db.rollback()
+        log.exception("Follow-up reminder failed for lead %s", lead.id)
+
+
 def run_due(db: Session, now=None) -> int:
     """Send follow-ups that are due. Skips leads who replied, were closed, or whose owner turned the concierge off."""
     now = now or utcnow()
@@ -192,6 +204,11 @@ def run_due(db: Session, now=None) -> int:
         lead, user = db.get(Lead, f.lead_id), db.get(User, f.user_id)
         if not lead or not user:
             f.status = "skipped"
+            continue
+        if f.step == OWNER_STEP:  # a day the owner picked: they are told, nothing goes to the customer
+            f.status = "sent"
+            db.commit()
+            _remind_owner(db, lead)
             continue
         if not setting(db, user.id, "concierge").enabled:
             f.status, f.note = "skipped", "Concierge was turned off"
@@ -219,12 +236,12 @@ def run_due(db: Session, now=None) -> int:
 
 def pending_for(db: Session, lead_id: int) -> list:
     return [{"step": f.step, "due_at": f.due_at.isoformat(), "status": f.status, "note": f.note}
-            for f in db.scalars(select(FollowUp).where(FollowUp.lead_id == lead_id).order_by(FollowUp.due_at))]
+            for f in db.scalars(select(FollowUp).where(FollowUp.lead_id == lead_id, FollowUp.step != OWNER_STEP).order_by(FollowUp.due_at))]
 
 
 def cancel(db: Session, lead_id: int, why: str) -> Optional[int]:
     n = 0
-    for f in db.scalars(select(FollowUp).where(FollowUp.lead_id == lead_id, FollowUp.status == "pending")):
+    for f in db.scalars(select(FollowUp).where(FollowUp.lead_id == lead_id, FollowUp.status == "pending", FollowUp.step != OWNER_STEP)):
         f.status, f.note = "skipped", why
         n += 1
     return n

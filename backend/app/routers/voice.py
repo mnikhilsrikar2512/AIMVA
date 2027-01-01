@@ -1446,7 +1446,7 @@ def _missed_message(db: Session, user_id: int, lead) -> None:
 def retry_call(lead_id: int, agent_id: Optional[int], number: str, tries: int, since: str) -> None:
     """Job entry point (kind call_retry): ring a lead who missed the last call, unless they've since got in touch."""
     from datetime import datetime
-    from .. import opt_out
+    from .. import lead_reply, opt_out
     from ..db import SessionLocal
     from ..models import Booking, Lead, WaMessage
     from .leads import add_event
@@ -1455,6 +1455,8 @@ def retry_call(lead_id: int, agent_id: Optional[int], number: str, tries: int, s
         lead = db.get(Lead, lead_id)
         if not lead or opt_out.is_out(db, lead.user_id, number) or lead.stage in ("won", "lost"):
             return
+        if not lead_reply._contacts(lead.phone) & lead_reply._contacts(number):
+            return  # the owner corrected the number since
         after, digits = datetime.fromisoformat(since), re.sub(r"\D", "", number)[-10:]
         replied = db.scalar(select(WaMessage.id).where(WaMessage.user_id == lead.user_id, WaMessage.direction == "in",
                                                        WaMessage.contact.like(f"%{digits}"),

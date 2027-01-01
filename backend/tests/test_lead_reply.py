@@ -44,7 +44,7 @@ def test_leads_waiting_on_you_come_first(auth_client, db):
     old = add(auth_client, name="Old", phone="+919848022001")
     replied = add(auth_client, name="Done", phone="+919848022002")
     auth_client.post(f"/api/leads/{replied['id']}/reply", json={"text": "Hi!"})
-    add(auth_client, name="Hot", phone="+919848022003", message="Ready to buy this week, budget 80 lakh, call me")
+    add(auth_client, name="Hot", phone="+919848022003", source="website", message="Ready to buy this week, budget 80 lakh, call me")
     rows = auth_client.get("/api/leads").json()
     assert [r["name"] for r in rows][:2] == ["Hot", "Old"] and rows[-1]["name"] == "Done"
     assert rows[0]["needs_reply"] and rows[0]["waiting_since"] and not rows[-1]["needs_reply"]

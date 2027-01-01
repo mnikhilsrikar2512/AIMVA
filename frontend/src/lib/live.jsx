@@ -103,7 +103,7 @@ export function LiveProvider({ children }) {
         }
         if (d.source === "manual" && onLeadsPage.current) return;  // they just typed it in, and it already says "Lead added"
         toast.success(`New lead: ${name}`, {
-          description: `From ${SOURCE_LABEL[d.source] || d.source} · score ${d.lead.score}`,
+          description: `From ${SOURCE_LABEL[d.source] || d.source}`,
           action: { label: "View", onClick: open },
           duration: 8000,
         });

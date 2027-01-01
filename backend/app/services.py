@@ -115,7 +115,7 @@ def _gemini_once(model: str, prompt: str, system: str, max_tokens: int, key: str
 
 
 # Someone selling to the owner, not buying. A customer rarely says "we offer" or sends a link to click. It only lowers
-# the colour and score: the lead stays, and is never called fake for it.
+# the colour: the lead stays, and is never called fake for it.
 SELLING = re.compile(r"\bwe (?:can |also |are )?(?:offer|provide|speciali[sz]e|guarantee)(?:ing)?\b"
                      r"|\b(?:click|apply|visit)\b[^.\n]{0,40}https?://", re.I)
 
@@ -126,27 +126,6 @@ def one_phone(text: str) -> str:
         return text
     parts = re.split(r"[/,;|&\n]|\bor\b|\band\b", text)
     return next((p.strip() for p in parts if 8 <= len(re.sub(r"\D", "", p)) <= 15), text)
-
-
-def score_lead(lead: Lead) -> int:
-    """Rule-based predictive score 0-100 from completeness, intent words and source quality."""
-    s = 10
-    if lead.email and re.match(r"[^@]+@[^@]+\.[^@]+", lead.email):
-        s += 15
-        if not re.search(r"@(gmail|yahoo|hotmail|outlook)\.", lead.email):
-            s += 10  # business domain
-    if lead.phone and len(re.sub(r"\D", "", lead.phone)) >= 10:
-        s += 20
-    msg = (lead.message or "").lower()
-    if SELLING.search(msg):
-        return s  # words like "best price" in a sales pitch don't make a customer
-    if len(msg) > 30:
-        s += 10
-    if re.search(r"\b(price|pricing|quote|buy|book|demo|visit|budget|asap|urgent|today|interested)\b", msg):
-        s += 20
-    s += {"voice": 10, "whatsapp": 8, "website": 6, "google": 6, "meta": 4, "linkedin": 8}.get(lead.source, 0)
-    s += int(sentiment(msg) * 5)
-    return max(0, min(100, s))
 
 
 def get_integration(db: Session, user_id: int, provider: str) -> Optional[Integration]:

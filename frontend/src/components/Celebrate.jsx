@@ -29,8 +29,8 @@ export const MILESTONES = [
     words: (f) => ({ title: pick(["Your first lead.", "Someone wants to hear from you.", "The first one is in."]),
       text: f.daysSinceSignup != null ? `${f.firstLeadName ? `${f.firstLeadName} asked to hear from you` : "It arrived"}, ${f.daysSinceSignup <= 0 ? "on the day you signed up" : `${f.daysSinceSignup} day${f.daysSinceSignup === 1 ? "" : "s"} after you signed up`}.` : "Call them while they're thinking about you.",
       action: f.firstLeadId ? { label: "Open the lead", to: `/app/leads?lead=${f.firstLeadId}` } : { label: "See leads", to: "/app/leads" } }) },
-  { id: "first_hot_lead", size: "medium", reached: (f) => f.hot > 0,
-    words: () => ({ title: pick(["A hot lead.", "This one looks serious."]), text: "Hot leads reply fastest in the first five minutes." }) },
+  { id: "first_hot_lead", size: "medium", reached: (f) => f.ready > 0,
+    words: () => ({ title: pick(["A lead who's ready.", "This one looks serious."]), text: "Ready leads are the green ones. Answer them first." }) },
   { id: "first_won", size: "big", reached: (f) => f.won > 0,
     words: () => ({ title: pick(["Your first sale.", "You closed one.", "First deal won."]), text: pick(["From an ad to a sale, all in AIMVA. That's the whole point.", "That one started as a click. Well done."]),
       action: { label: "See what worked", to: "/app/results" } }) },
@@ -62,7 +62,7 @@ async function readFacts(onboarding, user) {
   const signup = user?.created_at ? parseServerDate(user.created_at) : null;
   const firstAt = first ? parseServerDate(first.created_at) : null;
   return {
-    leads: leads.length, hot: leads.filter((l) => l.score >= 70).length, won: real.filter((l) => l.stage === "won").length,
+    leads: leads.length, ready: leads.filter((l) => l.quality?.colour === "green").length, won: real.filter((l) => l.stage === "won").length,
     pagesLive: s.publish ? 1 : 0, calls: s.voice ? 1 : 0, setupDone: !!onboarding?.all_done,
     firstLeadId: first?.id, firstLeadName: first?.name?.split(" ")[0], firstLeadMessage: first?.message || "",
     wonValue: real.filter((l) => l.stage === "won").reduce((t, l) => t + (Number(l.value) || 0), 0),

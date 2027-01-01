@@ -52,14 +52,14 @@ def test_publish_serve_and_count_visits(auth_client, client):
     assert auth_client.get("/api/sites").json()[0]["visits"] == 3
 
 
-def test_public_form_creates_scored_lead(auth_client, client):
+def test_public_form_creates_lead(auth_client, client):
     s = make_site(auth_client)
     r = client.post(f"/api/public/sites/{s['slug']}/lead",
                     data={"name": "Ravi", "phone": "+919812345678", "message": "Interested, want pricing ASAP"})
     assert r.json() == {"ok": True}
     leads = auth_client.get("/api/leads").json()
     assert len(leads) == 1 and leads[0]["source"] == "website" and leads[0]["source_ref"] == s["slug"]
-    assert leads[0]["score"] >= 50
+    assert leads[0]["quality"]["colour"] in ("green", "yellow")
 
 
 def test_public_form_ignores_empty_and_unknown(auth_client, client):
@@ -160,14 +160,6 @@ def test_duplicate_leads_are_merged(auth_client):
     l = leads[0]
     assert l["email"] == "asha@corp.com" and l["phone"] == "+919000000001"
     assert l["message"].split("\n") == ["first", "second", "third"]
-
-
-def test_lead_scoring_rewards_intent_and_contact(auth_client):
-    weak = auth_client.post("/api/leads", json={"email": "x@gmail.com"}).json()["score"]
-    strong = auth_client.post("/api/leads", json={"email": "cto@bigco.com", "phone": "+919876543210",
-                                                  "message": "We have budget and want a demo today, please send pricing",
-                                                  "source": "voice"}).json()["score"]
-    assert 0 <= weak < strong <= 100 and strong >= 70
 
 
 def test_filters_patch_delete(auth_client):

@@ -17,7 +17,7 @@ export async function analyticsReport({ data, days, business, filename }) {
   r.header();
   r.kpis([
     { label: "Leads", value: num(k.leads), note: k.leads_change === null || k.leads_change === undefined ? null : `${k.leads_change >= 0 ? "+" : ""}${k.leads_change}% vs period before`, tone: k.leads_change > 0 ? "good" : k.leads_change < 0 ? "bad" : null },
-    { label: "Hot leads", value: num(k.hot_leads), note: `Average score ${k.avg_score ?? "—"}` },
+    { label: "Ready leads", value: num(k.ready_leads), note: `${num(k.interested_leads)} more interested` },
     { label: "Cost per lead", value: k.cpl ? inr(k.cpl) : "—", note: k.spend ? `${inr(k.spend)} spent` : null },
     { label: "Calls answered", value: num(k.calls) },
     { label: "Page conversion", value: k.site_visits ? `${k.conversion}%` : "—", note: k.site_visits ? `${num(k.site_visits)} visits` : null },
