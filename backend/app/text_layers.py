@@ -296,7 +296,7 @@ def _accent(img: Image.Image, brand: Optional[List[str]]) -> str:
         rgb = _hex(c, None) if isinstance(c, str) else None
         if rgb and max(rgb) - min(rgb) > 40:
             return c.upper()
-    small = img.convert("RGB").resize((64, 64)).quantize(12).convert("RGB")
+    small = img.convert("RGB").resize((64, 64)).quantize(12, method=Image.Quantize.MEDIANCUT).convert("RGB")
     best, score = None, 0.0
     for count, (r, g, b) in small.getcolors(64 * 64) or []:
         hi, lo = max(r, g, b), min(r, g, b)

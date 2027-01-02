@@ -22,6 +22,7 @@ from urllib.parse import quote
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
 from . import providers as P
+from .pictures import OPENABLE
 
 # Default fal.ai model for each editing task. Swap any of them without touching code: set EDIT_MODEL_<TASK> in
 # backend/.env (e.g. EDIT_MODEL_REMOVE=fal-ai/some-better-eraser). A replacement must accept the same inputs:
@@ -84,7 +85,7 @@ class EditFailed(Exception):
 # ---- images and masks -----------------------------------------------------------------------------
 def open_rgb(data: bytes, max_side: int = MAX_SIDE) -> Image.Image:
     try:
-        img = Image.open(io.BytesIO(data))
+        img = Image.open(io.BytesIO(data), formats=OPENABLE)
         img.load()
     except (OSError, ValueError, Image.DecompressionBombError):
         raise EditFailed("That image couldn't be opened for editing. Try regenerating it.", 400)
@@ -155,7 +156,7 @@ def grow(mask: Image.Image, px: int) -> Image.Image:
 def as_mask(data: bytes, size) -> Optional[Image.Image]:
     """Read a mask a model returned: transparency if it has any, otherwise brightness. None if it's unusable."""
     try:
-        img = Image.open(io.BytesIO(data))
+        img = Image.open(io.BytesIO(data), formats=OPENABLE)
         img.load()
     except (OSError, ValueError):
         return None

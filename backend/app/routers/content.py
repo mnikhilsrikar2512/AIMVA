@@ -27,6 +27,7 @@ from .. import providers as P
 from ..brand import BadImage, brand_prompt, composite_logo, data_uri, fetch_image, primary_logo, save_generated, save_media
 from ..brand_book import effective_kit
 from ..models import Asset, BrandAsset, User
+from ..pictures import OPENABLE
 from ..security import current_user, rate_limit
 from ..services import integration_secret
 from .providers import http_error, resolve, writer
@@ -1354,7 +1355,7 @@ async def upload_image(file: UploadFile = File(...), description: str = Form("",
         raise HTTPException(413, "That file is over 20 MB. Export a smaller JPG or PNG and try again.")
     malware.scan(data, user.id)
     try:
-        img = Image.open(io.BytesIO(data))
+        img = Image.open(io.BytesIO(data), formats=OPENABLE)
         img.load()
         img = ImageOps.exif_transpose(img)
     except (OSError, ValueError, Image.DecompressionBombError):
