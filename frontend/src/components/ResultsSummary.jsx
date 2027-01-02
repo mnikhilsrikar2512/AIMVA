@@ -5,6 +5,7 @@ import { ArrowDownRight, ArrowUpRight, ChevronDown, Lightbulb } from "lucide-rea
 import { cx } from "./ui";
 import { Tooltip } from "./shadcn/tooltip";
 import { LEAD_TONE, LOST_WHY, TONE, deltaTone } from "../lib/tone";
+import { tr } from "../lib/i18n";
 
 /**
  * Results, read top to bottom (owner 2026-11-29: "it is not systematic and is not showing itself as a result"):
@@ -133,6 +134,9 @@ export function Journey({ f }) {
         <Colours of={f.colours} leads={f.leads} lost={f.lost_why} />
         {steps.map((s) => <Step key={s.label} {...s} of={f.leads} />)}
       </ol>
+      {Object.keys(f.coupons || {}).length > 0 && (
+        <p className="mt-3 text-sm text-muted">{tr("Coupons used:")} {Object.entries(f.coupons).map(([c, n]) => `${c} ${n === 1 ? tr("once") : tr("{n} times", { n: num(n) })}`).join(", ")}</p>
+      )}
     </section>
   );
 }

@@ -573,11 +573,11 @@ def journey(db: Session, since) -> dict:
         sites = db.execute(select(Site.published).where(Site.user_id.in_(ids))).scalars().all()
         reached["made_page"] += bool(sites)
         reached["published"] += any(sites)
-        first = db.scalar(select(func.min(Lead.created_at)).where(Lead.user_id.in_(ids)))
+        first = db.scalar(select(func.min(Lead.created_at)).where(Lead.user_id.in_(ids), Lead.source != "import"))
         if first:
             reached["first_lead"] += 1
             hours.append(max(0.0, (first - p.created_at).total_seconds() / 3600))
-        stages = set(db.scalars(select(Lead.stage).where(Lead.user_id.in_(ids)).distinct()))
+        stages = set(db.scalars(select(Lead.stage).where(Lead.user_id.in_(ids), Lead.source != "import").distinct()))
         reached["followed_up"] += bool(stages - {"new"})
         reached["won"] += "won" in stages
     hours.sort()

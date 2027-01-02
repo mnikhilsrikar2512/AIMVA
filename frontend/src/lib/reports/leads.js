@@ -54,14 +54,14 @@ export async function leadsReport({ leads, business, filters = {}, filename }) {
   r.section("Call these first", keenWaiting.length ? "Ready and interested leads who are waiting for you, readiest first." : null);
   r.table({
     columns: [{ label: "Name" }, { label: "Phone" }, { label: "Source" }, { label: "How ready" }, { label: "Stage" }, { label: "Arrived" }],
-    rows: keenWaiting.map((l) => [l.name || l.email || "—", l.phone || "—", cap(l.source), word(l), cap(l.stage), dateTime(l.created_at)]),
+    rows: keenWaiting.map((l) => [l.name || l.email || "—", l.phone || "—", l.source === "import" ? "Your list" : cap(l.source), word(l), cap(l.stage), l.source === "import" ? "" : dateTime(l.created_at)]),
     empty: keen.length ? "Nobody ready or interested is waiting. Nice work." : "No ready or interested leads yet.",
   });
 
   r.section(`All leads (${total})`, filtered.length ? "Only the leads that match the filters on screen." : "Newest first.");
   r.table({
     columns: [{ label: "Name" }, { label: "Phone" }, { label: "Source" }, { label: "How ready" }, { label: "Stage" }, { label: "Arrived" }],
-    rows: [...leads].sort((a, b) => at(b) - at(a)).map((l) => [l.name || l.email || "—", l.phone || l.email || "—", cap(l.source), word(l), cap(l.stage), dateTime(l.created_at)]),
+    rows: [...leads].sort((a, b) => at(b) - at(a)).map((l) => [l.name || l.email || "—", l.phone || l.email || "—", l.source === "import" ? "Your list" : cap(l.source), word(l), cap(l.stage), l.source === "import" ? "" : dateTime(l.created_at)]),
   });
   r.save(filename);
 }

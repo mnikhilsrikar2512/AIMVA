@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from .. import lead_reply
 from ..db import get_db
-from ..lead_quality import grades, looks_fake
+from ..lead_quality import grades, looks_fake, sales
 from ..models import Call, FollowUp, Lead, LeadEvent, User, WaMessage, utcnow
 from ..security import current_user
 from .leads import welcomes
@@ -101,9 +101,8 @@ def today(since: Optional[str] = None, user: User = Depends(current_user), db: S
     new = [l for l in new if not looks_fake(l)]
     wel = welcomes(db, uid, new)
     unsent = [l for l in new if (wel.get(l.id) or {}).get("status") in ("drafted", "failed")]
-    won_ids = set(db.scalars(select(LeadEvent.lead_id).where(LeadEvent.user_id == uid, LeadEvent.kind == "stage",
-                                                              LeadEvent.created_at >= t0, LeadEvent.title.like("%→ won"))))
-    won = [l for l in db.scalars(select(Lead).where(Lead.id.in_(won_ids), Lead.is_test.is_(false()))) if l.stage == "won"] if won_ids else []
+    customers = list(db.scalars(select(Lead).where(Lead.user_id == uid, Lead.is_test.is_(false()), Lead.stage == "won")))
+    won = {i: amounts for i, s in sales(db, customers).items() if (amounts := [a for at, a in s if at >= t0])}
     calls = db.scalar(select(func.count(Call.id)).where(Call.user_id == uid, Call.created_at >= t0,
                                                         Call.status.in_(("completed", "handoff")))) or 0
 
@@ -120,7 +119,7 @@ def today(since: Optional[str] = None, user: User = Depends(current_user), db: S
         "waiting": {"count": len(waiting), "leads": [_brief(l, act) for l in waiting[:8]]},
         "welcome_not_sent": {"count": len(unsent), "lead_id": unsent[0].id if unsent else None,
                              "why": (wel.get(unsent[0].id) or {}).get("note", "") if unsent else ""},
-        "won": {"count": len(won), "value": round(sum(l.value or 0 for l in won), 2)},
+        "won": {"count": len(won), "value": round(sum(map(sum, won.values())), 2)},
         "calls": calls,
         "later": {"follow_ups": due, "calls": scheduled_calls},
         "speed": _speed(db, uid, now),

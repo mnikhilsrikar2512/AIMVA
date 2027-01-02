@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..lead_quality import grades
+from ..lead_reply import only_on_list
 from ..models import Asset, Call, Campaign, Integration, Lead, Site, User, WaMessage, utcnow
 from ..security import current_user
 from .providers import writer
@@ -18,7 +19,7 @@ router = APIRouter(prefix="/api/analytics", tags=["analytics"])
 def overview(days: int = Query(30, ge=1, le=365), user: User = Depends(current_user), db: Session = Depends(get_db)):
     since = utcnow() - timedelta(days=days)
     uid = user.id
-    leads = list(db.scalars(select(Lead).where(Lead.user_id == uid, Lead.is_test.is_(false()))))
+    leads = [l for l in db.scalars(select(Lead).where(Lead.user_id == uid, Lead.is_test.is_(false()))) if not only_on_list(l)]
     recent = [l for l in leads if l.created_at >= since]
     prev = [l for l in leads if since - timedelta(days=days) <= l.created_at < since]
     # Fake leads are left out here too, so the chart agrees with the counts beside it (routers/command.funnel).
@@ -97,7 +98,7 @@ def insights(user: User = Depends(current_user), db: Session = Depends(get_db)):
     if ai:
         return {"source": "ai", "items": [plain_money(l.strip("-•* ").strip()) for l in ai.splitlines() if l.strip()][:3]}
     items = []
-    leads = list(db.scalars(select(Lead).where(Lead.user_id == user.id, Lead.is_test.is_(false()))))
+    leads = [l for l in db.scalars(select(Lead).where(Lead.user_id == user.id, Lead.is_test.is_(false()))) if not only_on_list(l)]
     if not leads:
         items.append("No leads yet. Publish a landing page or run a test call to start collecting them.")
     else:

@@ -15,7 +15,7 @@ export function DownloadMenu({ name, excel, pdf, csvHref, disabled, reason }) {
     try { await fn(); } catch (e) { toast.error(`Couldn't make the file: ${e.message}`); } finally { setBusy(false); }
   };
   const formats = [
-    excel && { key: "xlsx", label: "Excel (.xlsx)", icon: FileSpreadsheet, run: safe(() => { downloadBlob(toXlsx(excel()), `AIMVA ${name} ${stamp()}.xlsx`); toast.success("Excel file downloaded."); }) },
+    excel && { key: "xlsx", label: "Excel (.xlsx)", icon: FileSpreadsheet, run: safe(async () => { downloadBlob(toXlsx(await excel()), `AIMVA ${name} ${stamp()}.xlsx`); toast.success("Excel file downloaded."); }) },
     pdf && { key: "pdf", label: "PDF", icon: FileText, run: safe(async () => { await pdf(`AIMVA ${name} ${stamp()}.pdf`); toast.success("PDF downloaded."); }) },
     csvHref && { key: "csv", label: "CSV", icon: Sheet, href: csvHref },
   ].filter(Boolean);

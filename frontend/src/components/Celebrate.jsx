@@ -54,7 +54,7 @@ async function readFacts(onboarding, user) {
   const [all, sites] = await Promise.all([get("/api/leads").catch(() => null), get("/api/sites").catch(() => [])]);
   if (!all) return null;
   // A test lead is never a milestone (design.md 12.1a), nor is one the owner typed in: nobody "asked to hear from you".
-  const real = all.filter((l) => !l.is_test);
+  const real = all.filter((l) => !l.is_test && l.source !== "import");  // their own list isn't news either
   const leads = real.filter((l) => l.source !== "manual");
   const live = liveUrl((sites || []).find((x) => x.published));
   const s = Object.fromEntries((onboarding?.steps || []).map((x) => [x.key, x.done]));

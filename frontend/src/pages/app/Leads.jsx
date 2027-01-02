@@ -2,17 +2,18 @@ import { useState } from "react";
 import { tr, useT } from "../../lib/i18n";
 import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { SlidersHorizontal, BadgeCheck, LayoutGrid, List, MessageCircle, Phone, Plus, RefreshCw, Search, Users, Cloud, Volume2, Square } from "lucide-react";
+import { SlidersHorizontal, BadgeCheck, FileSpreadsheet, LayoutGrid, List, MessageCircle, Phone, Plus, RefreshCw, Search, Users, Cloud, Volume2, Square } from "lucide-react";
 import { Button, Chip, Empty, Field, Modal, PageHeader, cx, ListSkeleton, IconButton, Pager, usePaged } from "../../components/ui";
 import { LoadError, LoadErrorBar } from "../../components/LoadError";
 import { AgentSwitch } from "../../components/Agents";
-import { del, patch, post } from "../../lib/api";
+import { del, get, patch, post } from "../../lib/api";
 import { parseServerDate, timeAgo, useAction, useApi } from "../../lib/hooks";
 import { SOURCE_TONE } from "./Dashboard";
 import LeadPanel, { LeadMark } from "../../components/LeadPanel";
+import { CustomerList } from "../../components/CustomerList";
 import { CloseLead, dueToday } from "../../components/LeadActions";
 import { LeadCalls } from "../../components/LeadCalls";
-import { LEAD_TONE, LOST_WHY } from "../../lib/tone";
+import { LEAD_TONE, LOST_WHY, fromList } from "../../lib/tone";
 import { DownloadMenu } from "../../components/DownloadMenu";
 import { useLeadEvents } from "../../lib/live";
 import { useAuth, useIsClient } from "../../lib/auth";
@@ -23,11 +24,12 @@ import { GoogleCards, SheetsNudge, useGoogleReturn } from "../../components/Goog
 
 // The source filter in plain words. Ad platforms switched off for this install ("Coming soon") aren't offered.
 const SOURCE_LABEL = { website: "Your page", meta: "Meta ads", google: "Google ads", linkedin: "LinkedIn ads",
-  whatsapp: "WhatsApp", voice: "Calls", manual: "Added by hand" };
+  whatsapp: "WhatsApp", voice: "Calls", manual: "Added by hand", import: "Your customer list" };
 
 const STAGES = ["new", "contacted", "qualified", "won", "lost"];
 const STAGE_LABEL = { new: "New", contacted: "Contacted", qualified: "Qualified", won: "Won", lost: "Lost" };
 const SORT_KEY = "aimva:leads-sort";
+const MOST = 5000;  // routers/leads.list_leads
 const VIEW_KEY = "aimva:leads-view";  // "cards" (default, owner 2026-12-07) or "list"
 const FILTER = "h-8 rounded-md bg-transparent px-2 text-sm text-ink hover:bg-surface-2 focus:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand";
 const readSort = () => { try { return localStorage.getItem(SORT_KEY) || "needs"; } catch { return "needs"; } };
@@ -118,7 +120,7 @@ function SyncPanel({ integrations, reload, integError }) {
 const LEAD_COLS = [
   { key: "name", label: "Name" }, { key: "phone", label: "Phone" }, { key: "email", label: "Email" }, { key: "source", label: "Source" },
   { key: "stage", label: "Stage" }, { key: "quality", label: "How ready", get: (l) => LEAD_TONE[l.quality?.colour]?.word || "" }, { key: "value", label: "Value (₹)" },
-  { key: "created_at", label: "Arrived", get: (l) => (l.created_at || "").replace("T", " ").slice(0, 16) }, { key: "message", label: "Message" },
+  { key: "created_at", label: "Arrived", get: (l) => (fromList(l) ? "" : l.created_at || "").replace("T", " ").slice(0, 16) }, { key: "message", label: "Message" },
 ];
 
 /** A past customer or lost lead who asked for something new: marked until answered, and for a day after. */
@@ -142,7 +144,9 @@ export default function Leads() {
   const setSort = (v) => { setSortState(v); try { localStorage.setItem(SORT_KEY, v); } catch { /* private mode */ } };
   const { data: integrations, reload: reloadInteg, error: integError } = useApi(isClient ? null : "/api/integrations", []);
   useGoogleReturn(reloadInteg);
-  const { data: leads, setData, loading, reload, error } = useApi(`/api/leads?q=${encodeURIComponent(q)}&source=${source}&stage=${stage}&sort=${sort}`, []);
+  const [limit, setLimit] = useState(500);
+  const { data: leads, setData, loading, reload, error } = useApi(`/api/leads?q=${encodeURIComponent(q)}&source=${source}&stage=${stage}&sort=${sort}&limit=${limit}`, []);
+  const older = leads.length >= limit && limit < MOST;  // more than this many: the rest load on request
   const waiting = leads.filter((l) => l.needs_reply).length;
   // Fake leads stay out of the list: one red number opens them (owner, 2026-12-26).
   const [colour, setColour] = useState(() => { const c = new URLSearchParams(window.location.search).get("colour"); return LEAD_TONE[c] ? c : ""; });  // Results links here
@@ -167,6 +171,7 @@ export default function Leads() {
       sub: colour === "red" ? "Left out of your numbers. Is one of them real? Press Not fake." : undefined }, ...earlier.items] : []),
   ];
   const [adding, setAdding] = useState(false);
+  const [list, setList] = useState(false);  // "Add lead" is showing the customer list step
   const [bought, setBought] = useState(null);  // the lead being marked as won
   const [filtersOpen, setFiltersOpen] = useState(false);  // phones: the filters fold behind one button
   const [form, setForm] = useState({ name: "", email: "", phone: "", message: "" });
@@ -195,6 +200,7 @@ export default function Leads() {
     const t = setTimeout(() => { if (!undone) del(`/api/leads/${l.id}`).catch((e) => { toast.error(e.message); reload(); }); }, 5000);
     toast(`${l.name || "Lead"} deleted.`, { duration: 5000, action: { label: "Undo", onClick: () => { undone = true; clearTimeout(t); reload(); } } });
   };
+  const everyone = () => (older ? get(`/api/leads?q=${encodeURIComponent(q)}&source=${source}&stage=${stage}&sort=${sort}&limit=${MOST}`) : leads);  // a file has all of them
   const sold = async (body) => {
     try { const l = await patch(`/api/leads/${bought.id}`, body); setData((all) => all.map((x) => (x.id === l.id ? l : x))); toast.success(tr("Marked as won")); return true; } catch (e) { toast.error(e.message); return false; }
   };
@@ -208,8 +214,8 @@ export default function Leads() {
         subtitle={waiting ? tr(isClient ? "{n} waiting for a reply. They're at the top." : "{n} waiting on you. They're at the top.", { n: `${waiting} ${waiting === 1 ? tr("lead is") : tr("leads are")}` }) : tr("Everyone who asked, from every channel, in one list.")}
         actions={<>
           <DownloadMenu name="Leads" disabled={loading || !leads.length} reason={loading ? "Loading leads…" : q || source || stage ? "No leads match these filters" : undefined} csvHref="/api/leads/export.csv"
-            excel={() => [{ name: "Leads", columns: LEAD_COLS, rows: leads }]}
-            pdf={async (filename) => (await import("../../lib/reports/leads")).leadsReport({ leads, business, filters: { q, source, stage }, filename })} />
+            excel={async () => [{ name: "Leads", columns: LEAD_COLS, rows: await everyone() }]}
+            pdf={async (filename) => (await import("../../lib/reports/leads")).leadsReport({ leads: await everyone(), business, filters: { q, source, stage }, filename })} />
           {!isClient && <Button onClick={() => setAdding(true)}><Plus className="size-4" /> {tr("Add lead")}</Button>}
         </>} />
       <StoryLine module="leads" className="sm:-mt-6" />
@@ -259,7 +265,7 @@ export default function Leads() {
                   colour === c ? "border-strong bg-surface-2" : "border-line hover:border-line-strong")}>
                 <span aria-hidden className={cx("size-2.5 rounded-full", t.dot)} />
                 <span className="text-ink">{tr(t.word)}</span>
-                <span className={cx("font-semibold tabular-nums", c === "red" ? "text-danger" : "text-strong")}>{count(c)}</span>
+                <span className={cx("font-semibold tabular-nums", c === "red" ? "text-danger" : "text-strong")}>{count(c)}{older ? "+" : ""}</span>
               </button>
             ))}
           </div>
@@ -320,9 +326,9 @@ export default function Leads() {
                       <span className={cx(l.stage === "won" ? "font-medium text-brand" : "text-ink")}>{stageText(l)}</span>
                     </td>
                     <td className="order-3 w-full truncate text-xs text-muted md:order-none md:w-auto md:text-sm md:text-ink">
-                      <span className="md:hidden">{l.needs_reply ? <span className="font-medium text-warm">{waitingText(l)}</span> : STAGE_LABEL[l.stage] || l.stage} · {l.source} · </span>
+                      <span className="md:hidden">{l.needs_reply ? <span className="font-medium text-warm">{waitingText(l)}</span> : STAGE_LABEL[l.stage] || l.stage} · {fromList(l) ? tr("your list") : l.source} · </span>
                       {justBack(l) && l.asked_again.text ? l.asked_again.text : l.message_translation ? <>{l.message_translation} <span className="text-muted">· {l.message}</span></> : l.message || <span className="text-muted">{tr("No message")}</span>}
-                      <span className="ml-2 text-xs text-muted">{timeAgo(l.created_at)}</span>
+                      <span className="ml-2 text-xs text-muted">{fromList(l) ? "" : timeAgo(l.created_at)}</span>
                       <span className="ml-1 text-xs text-muted"><WelcomeNote w={l.welcome} /></span>
                     </td>
                     {!isClient && (
@@ -363,14 +369,14 @@ export default function Leads() {
                             LEAD_TONE[l.quality?.colour] && ["border-l-4", LEAD_TONE[l.quality.colour].edge], openId === l.id && "bg-accent-soft/60", fresh.has(l.id) && "bg-accent-soft/40")}>
                           <div className="flex items-start justify-between gap-2">
                             <button type="button" className="min-w-0 truncate text-left font-semibold text-strong hover:underline" onClick={(e) => { e.stopPropagation(); openLead(l.id); }}>{l.name || l.email || l.phone || "—"}</button>
-                            <span className="shrink-0 text-xs text-muted">{timeAgo(l.created_at)}</span>
+                            <span className="shrink-0 text-xs text-muted">{fromList(l) ? "" : timeAgo(l.created_at)}</span>
                           </div>
                           <LeadMark q={l.quality} />
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                             <AskedAgain l={l} />
                             {l.needs_reply ? <span className="font-medium text-warm">{waitingText(l)}</span>
                               : <span className={cx(l.stage === "won" ? "font-medium text-brand" : "text-ink")}>{stageText(l)}</span>}
-                            <span className="text-muted">· {l.source}{l.language_name ? ` · ${l.language_name}` : ""}</span>
+                            <span className="text-muted">· {fromList(l) ? tr("your list") : l.source}{l.language_name ? ` · ${l.language_name}` : ""}</span>
                             {l.is_test ? <span className="font-medium text-muted">{tr("Test")}</span> : l.opted_out && <span className="font-medium text-danger">{tr("Opted out")}</span>}
                           </div>
                           <div className="flex-1">
@@ -398,6 +404,7 @@ export default function Leads() {
               </div>
             )}
             <Pager {...earlier} />
+            {older && <div className="px-4 pt-3 sm:px-6 lg:px-8"><Button variant="ghost" onClick={() => setLimit(Math.min(limit + 1000, MOST))}>{tr("Show older leads")}</Button></div>}
             <p className="px-4 py-3 text-xs text-muted sm:px-6 lg:px-8">{leads.length - fakes} {leads.length - fakes === 1 ? "lead" : "leads"}{waiting ? ` · ${waiting} waiting` : ""}{fakes ? ` · ${fakes} fake, not counted` : ""}</p>
           </>
         )}
@@ -411,7 +418,11 @@ export default function Leads() {
       {openId && <LeadPanel leadId={openId} startReply={replying} onClose={closeLead} onChanged={reload} onDelete={(l) => { closeLead(); removeLead(l); }}
         ids={navIds.length ? navIds : shown.map((l) => l.id)} onNavigate={(id, reply) => openLead(id, reply, true)} />}
       {bought && <CloseLead lead={bought} stage="won" onClose={() => setBought(null)} onDone={sold} />}
-      <Modal open={adding} onClose={() => setAdding(false)} title="Add lead">
+      <Modal open={adding} onClose={() => { setAdding(false); setList(false); }} title={list ? tr("Add your customer list") : "Add lead"}>
+        {list ? <CustomerList onDone={() => { setAdding(false); setList(false); reload(); }} /> : <>
+        <button type="button" onClick={() => setList(true)} className="mb-4 flex min-h-11 w-full items-center gap-2 rounded-xl border border-line px-3 text-left text-sm text-ink hover:border-line-strong">
+          <FileSpreadsheet className="size-4 text-brand" aria-hidden /> {tr("Have a list already? Add it from Excel")}
+        </button>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); run(async () => { await post("/api/leads", form); setAdding(false); setForm({ name: "", email: "", phone: "", message: "" }); reload(); }, "Lead added"); }}>
           <Field label="Name"><input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -421,6 +432,7 @@ export default function Leads() {
           <Field label="Notes"><textarea className="input" rows={3} value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} /></Field>
           <Button type="submit" busy={busy}>{tr("Add lead")}</Button>
         </form>
+        </>}
       </Modal>
     </div>
   );
