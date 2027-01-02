@@ -239,3 +239,8 @@ html, body { overflow-x: clip; }
 @font-face { font-family: "AIMVA Friendly"; src: url("/fonts/Poppins-Black.ttf") format("truetype"); font-weight: 900; font-display: swap; }
 @font-face { font-family: "AIMVA Hand"; src: url("/fonts/Kalam-Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
 @font-face { font-family: "AIMVA Hand"; src: url("/fonts/Kalam-Bold.ttf") format("truetype"); font-weight: 700 900; font-display: swap; }
+
+/* A new line or box fades in (the mascot's words, each step of a launch). */
+.say-in { animation: say-in .25s ease-out backwards; }
+@keyframes say-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .say-in { animation: none; } }

@@ -240,7 +240,7 @@ def _small_picture(path: str, changed: int, width: int) -> Optional[bytes]:
             img = ImageOps.exif_transpose(img)
             img.thumbnail((width, width * 4))
             out = io.BytesIO()
-            img.convert("RGBA" if "A" in img.getbands() or "transparency" in img.info else "RGB").save(out, "WEBP", quality=82)
+            img.convert("RGBA" if "A" in img.getbands() or "transparency" in img.info else "RGB").save(out, "WEBP", quality=75)
             return out.getvalue()
     except Exception:  # noqa: BLE001  a picture we can't shrink is sent as it is
         return None
