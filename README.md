@@ -4,11 +4,20 @@
 
 One portal for content creation, ad campaigns, landing pages and hosting, WhatsApp, an AI voice agent, lead sync and analytics, all sharing one lead database.
 
+![Results: what the ads cost, what they brought in, and what to do next](docs/images/results.png)
+
+| Leads, with who is still waiting for a reply | A landing page AIMVA built |
+|---|---|
+| ![Leads page](docs/images/leads.png) | ![Landing page for a bakery](docs/images/page.jpg) |
+
+<img src="docs/images/phone.png" alt="Results on a phone" width="260">
+
+The screenshots show an invented bakery with made-up leads and numbers.
+
 ```
 backend/   FastAPI + SQLite (auth, modules, integrations)
 frontend/  React + Vite + Tailwind
 docs/      Integration setup guide
-legacy/    The original HTML prototype (kept for reference)
 ```
 
 ## Run it
@@ -19,14 +28,12 @@ legacy/    The original HTML prototype (kept for reference)
 
 Then open http://localhost:5173. The script starts the API on :8000 and the web app on :5173.
 
-First-time setup (already done on this Mac):
+First-time setup (needs Python 3 and Node.js):
 
 ```bash
 cd backend && python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 cd ../frontend && npm install
 ```
-
-Node.js lives in `~/.local/node`. Add it to your PATH with `export PATH=$HOME/.local/node/bin:$PATH`.
 
 ## Tests
 
@@ -47,7 +54,7 @@ Add `--cov=app` for a coverage report.
 
 ## Command Center
 
-**Command Center** (`/app/command`) shows every product, campaign and landing page in one place:
+**Command Center** (`/app/command`, which opens under **Results** in the app) shows every product, campaign and landing page in one place:
 - **Products** group what you sell. Campaigns (Meta, Google, LinkedIn or offline) and pages are linked to them.
 - **Attribution:** leads from ad lead forms are linked automatically. For landing pages, use each campaign's tracking link (`…/s/<page>?aimva_c=<campaign id>`).
 - **Results:** Google, LinkedIn and offline results can be entered by hand. Running totals are spread over the days the campaign ran.
