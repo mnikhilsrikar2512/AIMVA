@@ -140,7 +140,7 @@ function Coupon({ f, setF, onAdd }) {
   const add = (e) => {
     e.preventDefault();
     const till = f.till && new Date(`${f.till}T00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
-    onAdd([`🎁 ${f.offer.trim()}`, f.code.trim() && `Code: ${f.code.trim().toUpperCase()}`, till && `Valid till ${till}`, "Show this message to use it."].filter(Boolean).join("\n"));
+    onAdd([`🎁 ${f.offer.trim()}`, f.code.trim() && `Code: ${f.code.replace(/\s+/g, "").toUpperCase()}`, till && `Valid till ${till}`, "Show this message to use it."].filter(Boolean).join("\n"));
   };
   return (
     <form className="space-y-4" onSubmit={(e) => { e.stopPropagation(); add(e); }}>

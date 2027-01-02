@@ -40,7 +40,7 @@ MANUAL_NOTICE = "Added by the business by hand. The business is responsible for 
 
 PURPOSES = {"contact": "Contact about this enquiry", "call": "Automated call back", "all": "All contact"}
 SOURCES = {"website": "landing page form", "meta": "Meta lead form", "booking": "booking page",
-           "whatsapp": "WhatsApp", "voice": "phone call", "manual": "added by hand", "google": "Google lead form",
+           "whatsapp": "WhatsApp", "voice": "phone call", "manual": "added by hand", "import": "your customer list", "google": "Google lead form",
            "linkedin": "LinkedIn lead form"}
 _DEFAULT_NOTICE = {"website": FORM_NOTICE, "meta": META_NOTICE, "booking": BOOKING_NOTICE.format(business="the business"), "whatsapp": WHATSAPP_NOTICE,
                    "voice": VOICE_NOTICE, "manual": MANUAL_NOTICE}

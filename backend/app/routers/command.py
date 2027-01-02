@@ -213,21 +213,22 @@ def compute(db: Session, user: User, days: int) -> dict:
 
     # Junk leads (a number that can't be real, or one WhatsApp can't reach) don't count towards cost per lead:
     # otherwise the ad bringing the most fake form fills looks like the cheapest (app/lead_quality.py).
-    from ..lead_quality import grades, keen_waiting, won_at
+    from ..lead_quality import grades, keen_waiting, sales
     graded = in_period + in_prev
     marks = grades(db, user.id, graded, now) if graded else {}
     junk_ids = {i for i, g in marks.items() if g["grade"] == "junk"}
 
     # A sale counts on the day it was won, not the day the lead first asked: many buy weeks later.
-    sold_at = won_at(db, leads)
-    sold = [l for l in leads if sold_at.get(l.id) and sold_at[l.id] >= since]
-    sold_prev = [l for l in leads if sold_at.get(l.id) and prev_since <= sold_at[l.id] < since]
+    # Someone who bought twice in the period is one customer with both amounts.
+    bought_on = sales(db, leads)
+    sold = [l for l in leads if any(at >= since for at, _ in bought_on.get(l.id, []))]
+    sold_prev = [l for l in leads if any(prev_since <= at < since for at, _ in bought_on.get(l.id, []))]
 
     def lead_stats(rows, won, product_id=None):
         """`rows` asked in the period, `won` bought in it."""
         junk = sum(l.id in junk_ids for l in rows)
         rows = [l for l in rows if l.id not in junk_ids]
-        revenue = sum(l.value or price.get(l.product_id or product_id, 0) for l in won)
+        revenue = sum(amount or price.get(l.product_id or product_id, 0) for l in won for at, amount in bought_on[l.id] if at >= since)
         return {"leads": len(rows), "junk": junk, "qualified": sum(l.stage in ("qualified", "won") for l in rows), "won": len(won),
                 "revenue": round(revenue, 2)}
 
@@ -684,6 +685,8 @@ def funnel(db: Session, user: User, ctx: dict) -> dict:
         # No spend means "not known", not ₹0 a lead.
         "ad_leads": k["ad_leads"], "ad_won": k["ad_won"], "other_ads": other_ads, "junk": k["junk"],
         "lost_why": dict(Counter(r for l in rows if l.stage == "lost" and (r := (l.synced or {}).get("lost_reason"))).most_common()),
+        "coupons": dict(Counter(c["code"] for l in real if l.stage == "won" for c in (l.synced or {}).get("coupons") or []
+                                if c["at"] >= since.isoformat()).most_common(10)),
         "colours": {c: colours[c] for c in ("green", "yellow", "orange")},  # lost and opted-out leads have none
         "per_lead": k["cpl"] if spend else None, "per_booking": _rate(spend, booked_paid) if spend else None,
         "prev": {"leads": len(prev), "booked": prev_j["booked"], "won": k["prev_won"], "spend": prev_spend,

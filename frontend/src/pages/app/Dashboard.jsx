@@ -18,7 +18,7 @@ import { useT } from "../../lib/i18n";
 import { TONE, campaignTone } from "../../lib/tone";
 import { readSetup } from "../../lib/setupResume";
 
-export const SOURCE_TONE = { website: "brand", meta: "brand", google: "success", linkedin: "brand", whatsapp: "success", voice: "brand", manual: "neutral" };
+export const SOURCE_TONE = { website: "brand", meta: "brand", google: "success", linkedin: "brand", whatsapp: "success", voice: "brand", manual: "neutral", import: "neutral" };
 
 const inr = (v) => `₹${Number(v).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
 const SOURCE_WORD = { website: "your page", meta: "Meta ads", google: "Google ads", linkedin: "LinkedIn ads", whatsapp: "WhatsApp", voice: "calls", manual: "added by hand" };

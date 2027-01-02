@@ -19,7 +19,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from .config import settings
-from .models import Call, FollowUp, Lead, User, WaMessage, utcnow
+from .models import Call, FollowUp, Lead, User, WaMessage, WaScheduled, utcnow
 from .services import get_integration
 from .speech import SCRIPTS as _SCRIPTS
 
@@ -234,11 +234,33 @@ def resurfaced(db: Session, user_id: int) -> list:
         Lead.synced[("asked_again", "at")].as_string() >= (now - ASKED_AGAIN_FOR).isoformat(), Lead.id.in_(due)))))
 
 
+def only_on_list(l: Lead) -> bool:
+    """Brought in from the owner's own customer list (app/customer_list.py), and nothing has happened with them here yet."""
+    s = l.synced or {}
+    return bool(s.get("import")) and l.stage == s["import"].get("stage") and not s.get("asked_again") and not s.get("sales")
+
+
+_CODE = re.compile(r"\bCode: (\S{1,20})")  # as components/SendExtras.jsx writes a coupon
+
+
+def coupons_sent(db: Session, lead: Lead) -> list:
+    """The coupon codes this lead got on WhatsApp, newest first: in a chat, or in an offer to many."""
+    if not lead.phone:
+        return []
+    c = _contacts(lead.phone)
+    rows = [*db.execute(select(WaMessage.created_at, WaMessage.body).where(
+                WaMessage.user_id == lead.user_id, WaMessage.contact.in_(c), WaMessage.direction == "out",
+                WaMessage.status.notin_(("failed", "undeliverable")), WaMessage.body.contains("Code: "))),
+            *db.execute(select(WaScheduled.send_at, WaScheduled.body).where(
+                WaScheduled.user_id == lead.user_id, WaScheduled.contact.in_(c), WaScheduled.status == "sent", WaScheduled.body.contains("Code: ")))]
+    return list(dict.fromkeys(m.group(1) for _, body in sorted(rows, key=lambda r: r[0], reverse=True) for m in _CODE.finditer(body)))
+
+
 def came_back(db: Session, lead: Lead, source: str, text: str) -> bool:
-    """Is a won or lost lead asking for something new? A form always is. On WhatsApp it takes real words that start a
+    """Is a won or lost lead, or someone from the owner's own list, asking for something new? A form always is. On WhatsApp it takes real words that start a
     new chat: "thanks", "not interested" or a line in a chat from the last 24 hours doesn't bring them back."""
     from .lead_quality import owner_says
-    if lead.stage not in CLOSED or lead.opted_out_at or owner_says(lead) == "fake":
+    if (lead.stage not in CLOSED and not only_on_list(lead)) or lead.opted_out_at or owner_says(lead) == "fake":
         return False
     now = utcnow()
     if (last := asked_again(lead)) and last > now - timedelta(hours=1):

@@ -18,7 +18,7 @@ import { FollowUps } from "./Agents";
 import { CallNotes } from "./CallNotes";
 import { AttachedFile, MessageText, SendExtras, addLine } from "./SendExtras";
 import { useTranslations } from "../lib/translations";
-import { LEAD_TONE, LOST_WHY } from "../lib/tone";
+import { LEAD_TONE, LOST_WHY, fromList } from "../lib/tone";
 import { CloseLead, EditContact, FollowUpDay, dueToday } from "./LeadActions";
 
 /** A lead's colour, its word and the reason. Nothing for lost, opted-out and test leads. */
@@ -354,7 +354,7 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
                   <h2 className="truncate text-lg font-bold text-strong">{lead.name || lead.email || lead.phone}</h2>
                   <LeadMark q={lead.quality} className="mt-1 max-w-full [&>span:last-child]:whitespace-normal" />
                   <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
-                    <Chip tone={SOURCE_TONE[lead.source] || "neutral"}>{lead.source}</Chip>
+                    <Chip tone={SOURCE_TONE[lead.source] || "neutral"}>{fromList(lead) ? tr("your list") : lead.source}</Chip>
                     {lead.opted_out && <Chip tone="danger">Opted out</Chip>}
                     {lead.is_test && <Chip tone="neutral">{tr("Test")}</Chip>}
                     {!isClient && (
@@ -371,7 +371,7 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
                         {tr(lead.quality.colour === "red" ? "Not fake" : "Mark as fake")}
                       </button>
                     )}
-                    {lead.needs_reply ? <span className="font-semibold text-warm">{dueToday(lead) ? tr("Follow up today") : waitedText(lead.waiting_since)}</span> : <span>Added {timeAgo(lead.created_at)}</span>}
+                    {lead.needs_reply ? <span className="font-semibold text-warm">{dueToday(lead) ? tr("Follow up today") : waitedText(lead.waiting_since)}</span> : <span>{fromList(lead) ? tr("From your customer list") : <>Added {timeAgo(lead.created_at)}</>}</span>}
                     {isClient ? (lead.language_name && <span className="inline-flex items-center gap-1"><Languages className="size-3.5 text-muted" aria-hidden />{lead.language_name}</span>) : <label className="inline-flex items-center gap-1" title="The language replies are drafted in">
                       <Languages className="size-3.5 text-muted" aria-hidden />
                       <select aria-label="Language this lead writes in" className="cursor-pointer bg-transparent text-xs text-muted hover:text-ink"
@@ -534,7 +534,8 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
                 {lead.stage === "lost" && lead.lost_reason && <p className="mt-1.5 text-xs text-muted">{tr(LOST_WHY[lead.lost_reason])}</p>}
               </div>
               {closing && <CloseLead lead={lead} stage={closing} onClose={() => setClosing(null)}
-                onDone={(body) => act("stage", () => patch(`/api/leads/${lead.id}`, body), `Moved to ${closing}`)} />}
+                onDone={(body) => closing === "again" ? act("sale", () => post(`/api/leads/${lead.id}/sales`, body), tr("Sale added"))
+                  : act("stage", () => patch(`/api/leads/${lead.id}`, body), `Moved to ${closing}`)} />}
               <label className="mt-3 flex items-center gap-2 text-sm text-muted">
                 Deal value
                 <input type="number" min="0" className="input h-8 w-36 text-xs" defaultValue={lead.value || ""} placeholder="0" key={lead.value}
@@ -543,6 +544,22 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
                     if (v !== lead.value) act("value", () => patch(`/api/leads/${lead.id}`, { value: v }), "Value updated");
                   }} />
               </label>
+              {lead.stage === "won" && (
+                <div className="mt-2 text-sm">
+                  {lead.sales.length > 1 && (
+                    <ul className="mb-1.5 space-y-1">
+                      {lead.sales.filter((s) => s.amount > 0).map((s, i, all) => (
+                        <li key={s.at} className="flex items-center gap-3 text-ink">
+                          <span className="font-medium tabular-nums text-strong">₹{Number(s.amount).toLocaleString("en-IN")}</span>
+                          <span className="text-muted">{new Date(s.at).getFullYear() > 2000 ? parseServerDate(s.at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : ""}</span>
+                          {i === all.length - 1 && <button type="button" disabled={busy === "sale"} className="text-xs text-muted underline hover:text-ink" onClick={() => act("sale", () => del(`/api/leads/${lead.id}/sales/last`), tr("Sale removed"))}>{tr("Remove")}</button>}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <button type="button" className="min-h-9 font-medium text-brand hover:underline" onClick={() => setClosing("again")}>{tr("They bought again")}</button>
+                </div>
+              )}
               {onDelete && <button type="button" onClick={() => onDelete(lead)} className="mt-3 block text-xs text-muted underline-offset-2 hover:text-danger hover:underline">Delete this lead</button>}
               </>}
             </div>

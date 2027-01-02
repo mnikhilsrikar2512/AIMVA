@@ -37,7 +37,7 @@ HEADER = ["Name", "Phone", "Source", "Ad", "Language", "First message", "Status"
 LAST_COL = "J"  # HEADER has 10 columns; nothing right of J is ever touched
 STATUS = {"new": "New", "contacted": "Contacted", "qualified": "Qualified", "won": "Won", "lost": "Lost"}  # as on Leads
 SOURCE = {"meta": "Facebook / Instagram ad", "google": "Google ad", "linkedin": "LinkedIn ad", "website": "Website",
-          "whatsapp": "WhatsApp", "voice": "Phone call", "manual": "Added by you", "booking": "Booking page"}
+          "whatsapp": "WhatsApp", "voice": "Phone call", "manual": "Added by you", "import": "Your customer list", "booking": "Booking page"}
 # The Leads page's colours as light cell tints. The word is always in the cell too.
 TINT = {"green": (0.82, 0.94, 0.86), "yellow": (1.0, 0.95, 0.75), "orange": (1.0, 0.88, 0.78), "red": (0.98, 0.83, 0.82)}
 AD_SOURCES = ("meta", "google", "linkedin")
@@ -209,7 +209,7 @@ def build(db: Session, ws: User) -> dict:
         row = [l.name or "", l.phone or "", "Missed call" if is_missed else SOURCE.get(l.source, (l.source or "").title()),
                camps.get(l.campaign_id) or (l.source_ref if l.source in AD_SOURCES else "") or "",
                LANGUAGES.get(l.language or "", ""), shown.get(firsts[l.id], firsts[l.id]), status_txt,
-               _when(b.starts_at) if b else "", _when(l.created_at), _when(contact)]
+               _when(b.starts_at) if b else "", "" if l.source == "import" else _when(l.created_at), _when(contact)]
         tabs["All leads"].append(row)
         tab = ("Ads" if l.source in AD_SOURCES else "Website" if l.source == "website" else
                "WhatsApp" if l.source == "whatsapp" else "Missed calls" if is_missed else None)

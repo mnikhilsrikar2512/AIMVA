@@ -31,7 +31,7 @@ from sqlalchemy.orm import Session
 
 from . import call_notes
 from .config import settings
-from .lead_reply import _contacts, asked_again
+from .lead_reply import _contacts, asked_again, only_on_list
 from .models import Booking, Call, Campaign, CampaignStat, Integration, Lead, LeadEvent, Site, User, WaMessage, utcnow
 from .services import SELLING
 
@@ -64,6 +64,7 @@ WHY = {
     "selling": "Reads like someone selling to you",
     "new": "Just arrived",
     "again": "Came back and asked again",
+    "imported": "From your customer list",
     "quiet": "No answer from them yet",
 }
 GRADE_OF = {"replied": "real", "messaged": "real", "talked": "real", "stage": "real", "booked": "real", "callback": "real",
@@ -155,7 +156,9 @@ def grades(db: Session, user_id: int, leads: list, now: Optional[datetime] = Non
         call, called_at = said.get(l.id, (None, None))
         selling = bool(SELLING.search(l.message or ""))
         asked = l.source == "website" and not selling and _ASKED.search((l.message or "").split("\nCame from: ")[0])
-        if l.stage in ("qualified", "won"):
+        if only_on_list(l) and l.id not in first_in and l.id not in answered and l.id not in booked and not owner_says(l):
+            why = "imported"  # no colour: they didn't ask anything here
+        elif l.stage in ("qualified", "won"):
             why = "stage"
         elif owner_says(l) == "fake":
             why = "marked_fake"
@@ -194,7 +197,7 @@ def grades(db: Session, user_id: int, leads: list, now: Optional[datetime] = Non
         else:
             why = "new" if l.created_at + COLD_AFTER > now else "quiet"
         shown = l.stage != "lost" and not l.opted_out_at and not l.is_test
-        out[l.id] = {"grade": GRADE_OF.get(why), "colour": COLOUR_OF[why] if shown else None, "why": WHY[why]}
+        out[l.id] = {"grade": GRADE_OF.get(why), "colour": COLOUR_OF.get(why) if shown else None, "why": WHY[why]}
     return out
 
 
@@ -443,14 +446,24 @@ def won_at(db: Session, leads: list) -> dict:
     return won
 
 
+def sales(db: Session, leads: list) -> dict:
+    """{lead_id: [(when, amount)]} for the won ones, oldest first: one sale, or each of them when they bought again."""
+    by_id = {l.id: l for l in leads}
+    out = {}
+    for i, at in won_at(db, leads).items():
+        again = (by_id[i].synced or {}).get("sales") or []
+        out[i] = [(datetime.fromisoformat(s["at"]), s["amount"]) for s in again] or [(at, by_id[i].value or 0)]
+    return out
+
+
 def day_numbers(db: Session, user: User, now: Optional[datetime] = None) -> dict:
     now = now or utcnow()
     start = local_day_start(now)
     today = list(db.scalars(select(Lead).where(Lead.user_id == user.id, Lead.is_test.is_(false()), Lead.created_at >= start)))
     g = grades(db, user.id, today, now)
     junk = sum(g[l.id]["grade"] == "junk" for l in today)
-    sold = won_at(db, list(db.scalars(select(Lead).where(Lead.user_id == user.id, Lead.is_test.is_(false()), Lead.stage == "won"))))
-    won = sum(at >= start - timedelta(days=6) for at in sold.values())
+    sold = sales(db, list(db.scalars(select(Lead).where(Lead.user_id == user.id, Lead.is_test.is_(false()), Lead.stage == "won"))))
+    won = sum(any(at >= start - timedelta(days=6) for at, _ in s) for s in sold.values())
     return {"leads": len(today), "real": len(today) - junk, "junk": junk, "won_this_week": won, "spend": round(spend_today(db, user.id, now), 2)}
 
 

@@ -6,13 +6,13 @@ from datetime import date, datetime, time, timedelta
 from typing import Literal, Optional
 
 import httpx
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
-from .. import call_hours, lead_quality, lead_reply, live, opt_out, wa_media
+from .. import call_hours, customer_list, lead_quality, lead_reply, live, malware, opt_out, wa_media
 from ..db import SessionLocal, get_db
 from ..provider_errors import refused
 from ..models import Lead, LeadEvent, User, WaMessage, utcnow
@@ -30,7 +30,7 @@ def lead_out(l: Lead) -> dict:
             "value": l.value, "synced": l.synced or {}, "language": l.language or "",
             "language_name": lead_reply.LANGUAGES.get(l.language or "", ""), "created_at": l.created_at.isoformat(),
             "opted_out": l.opted_out_at is not None, "is_test": bool(l.is_test),
-            "asked_again": (l.synced or {}).get("asked_again"), "lost_reason": (l.synced or {}).get("lost_reason") or "",
+            "asked_again": (l.synced or {}).get("asked_again"), "lost_reason": (l.synced or {}).get("lost_reason") or "", "sales": (l.synced or {}).get("sales") or [],
             "opted_out_at": l.opted_out_at.isoformat() if l.opted_out_at else None}
 
 
@@ -46,14 +46,14 @@ def _rows(db: Session, user_id: int) -> list:
     g = lead_quality.grades(db, user_id, leads)
     out = []
     for l in leads:
-        d = {**lead_out(l), "readiness": lead_quality.WORD_OF.get(g[l.id]["colour"], "")}
+        d = {**lead_out(l), **({"created_at": ""} if l.source == customer_list.SOURCE else {}), "readiness": lead_quality.WORD_OF.get(g[l.id]["colour"], "")}
         out.append([_cell(d[c]) for c in COLUMNS])
     return out
 
 
 _SLACK = timedelta(minutes=1)  # the welcome row is written just after its message
 SOURCE_LABEL = {"website": "landing page", "meta": "Meta ads", "google": "Google ads", "linkedin": "LinkedIn ads",
-                "whatsapp": "WhatsApp", "voice": "voice call", "manual": "manual entry", "booking": "booking page"}
+                "whatsapp": "WhatsApp", "voice": "voice call", "manual": "manual entry", "import": "your customer list", "booking": "booking page"}
 AD_SOURCES = ("meta", "google", "linkedin")
 
 
@@ -232,6 +232,7 @@ class LeadPatch(BaseModel):
     phone: Optional[str] = Field(None, max_length=40)
     email: Optional[str] = Field(None, max_length=255)
     lost_reason: Optional[Literal["price", "elsewhere", "later", "no_answer", "other"]] = None  # only with stage "lost"
+    coupon: Optional[str] = Field(None, max_length=20)  # only with a sale: the code they used
     language: Optional[str] = Field(None, max_length=12)
     fake: Optional[bool] = None  # the owner's word over AIMVA's: "Mark as fake" / "Not fake" (app/lead_quality.py)
     is_test: Optional[bool] = None  # "This was a test": kept and shown, never counted (app/test_leads.py)
@@ -286,9 +287,9 @@ def with_activity(db: Session, user_id: int, leads: list, needs_first: bool = Fa
 
 @router.get("")
 def list_leads(request: Request, bg: BackgroundTasks, q: str = "", source: str = "", stage: str = "",
-               sort: Literal["needs", "newest"] = "needs", user: User = Depends(current_user), db: Session = Depends(get_db)):
+               sort: Literal["needs", "newest"] = "needs", limit: int = Query(500, ge=1, le=5000), user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Everyone who asked. sort=needs (default) puts leads waiting on you first; each row says who is waiting and since when."""
-    stmt = select(Lead).where(Lead.user_id == user.id).order_by(Lead.created_at.desc()).limit(500)
+    stmt = select(Lead).where(Lead.user_id == user.id).order_by(Lead.created_at.desc(), Lead.id.desc()).limit(limit)
     if source:
         stmt = stmt.where(Lead.source == source)
     if stage:
@@ -297,7 +298,7 @@ def list_leads(request: Request, bg: BackgroundTasks, q: str = "", source: str =
         like = f"%{q}%"
         stmt = stmt.where(or_(Lead.name.ilike(like), Lead.email.ilike(like), Lead.phone.ilike(like)))
     leads = list(db.scalars(stmt))
-    if not (q or source or stage):  # someone who came back, or is due a follow-up, can be older than the newest 500
+    if not (q or source or stage):  # someone who came back, or is due a follow-up, can be older than the newest ones
         have = {l.id for l in leads}
         leads += [l for l in lead_reply.resurfaced(db, user.id) if l.id not in have]
     rows = with_activity(db, user.id, leads, needs_first=sort == "needs")
@@ -412,6 +413,76 @@ def _contact(db: Session, lead: Lead, changes: dict) -> None:
             b.phone = phone
 
 
+NOT_THEIR_COUPON = "That coupon wasn't sent to this customer."
+
+
+def _last_sale(lead: Lead, total: float) -> None:
+    """The deal value is everything they bought. Changing it corrects the newest sale; the earlier ones stay as they are."""
+    sold = (lead.synced or {}).get("sales")
+    if not sold:
+        return
+    before = sum(s["amount"] for s in sold[:-1])
+    if total < before:
+        raise HTTPException(400, f"Their earlier sales already come to ₹{before:,.0f}.")
+    lead.synced = {**lead.synced, "sales": [*sold[:-1], {**sold[-1], "amount": round(total - before, 2)}]}
+
+
+class SaleIn(BaseModel):
+    amount: float = Field(gt=0, le=1e9)
+    coupon: Optional[str] = Field(None, max_length=20)
+
+
+@router.post("/{lead_id}/sales")
+def add_sale(lead_id: int, body: SaleIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """A customer bought again. Each sale counts on its own day; the deal value becomes all of them together."""
+    lead = _own(db, user, lead_id)
+    if lead.stage != "won":
+        raise HTTPException(409, "Mark them as won first.")
+    if body.coupon and body.coupon not in lead_reply.coupons_sent(db, lead):
+        raise HTTPException(400, NOT_THEIR_COUPON)
+    synced, now = dict(lead.synced or {}), utcnow().isoformat()
+    first = [{"at": at.isoformat(), "amount": amount} for at, amount in lead_quality.sales(db, [lead])[lead.id]]
+    synced["sales"] = [*first, {"at": now, "amount": body.amount}]
+    if body.coupon:
+        synced["coupons"] = [*(synced.get("coupons") or []), {"code": body.coupon, "at": now}]
+    synced.pop("asked_again", None)  # what they came back for is sold
+    lead.synced, lead.value = synced, (lead.value or 0) + body.amount
+    add_event(db, lead, "value", f"Bought again: ₹{body.amount:,.0f}", f"Used coupon {body.coupon}" if body.coupon else "", value=body.amount)
+    db.commit()
+    return lead_view(db, lead)
+
+
+@router.delete("/{lead_id}/sales/last")
+def drop_last_sale(lead_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Takes back a sale added by mistake. The first one goes by moving the lead to another stage."""
+    lead = _own(db, user, lead_id)
+    sold = (lead.synced or {}).get("sales") or []
+    if len(sold) < 2:
+        raise HTTPException(409, "There is no second sale to remove.")
+    *rest, gone = sold
+    lead.synced = {**lead.synced, "sales": rest, "coupons": [c for c in lead.synced.get("coupons") or [] if c["at"] != gone["at"]]}
+    lead.value = round(sum(s["amount"] for s in rest), 2)
+    add_event(db, lead, "value", f"Removed the sale of ₹{gone['amount']:,.0f}", value=lead.value)
+    db.commit()
+    return lead_view(db, lead)
+
+
+@router.post("/import")
+def import_list(file: UploadFile = File(...), bought: bool = Form(True), save: bool = Form(False),
+                user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The owner's own customer list. Without `save` it only says what is in the file. Nobody is messaged."""
+    data = file.file.read(customer_list.MAX_BYTES + 1)
+    if len(data) > customer_list.MAX_BYTES:
+        raise HTTPException(413, "That file is over 5 MB. Split it into smaller files.")
+    malware.scan(data, user.id)
+    return customer_list.bring_in(db, user, data, bought, save)
+
+
+@router.delete("/import/{batch}")
+def undo_import(batch: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return {"removed": customer_list.take_back(db, user, batch)}
+
+
 @router.patch("/{lead_id}")
 def patch_lead(lead_id: int, body: LeadPatch, bg: BackgroundTasks, user: User = Depends(current_user),
                db: Session = Depends(get_db)):
@@ -423,6 +494,9 @@ def patch_lead(lead_id: int, body: LeadPatch, bg: BackgroundTasks, user: User = 
         raise HTTPException(400, "Pick one of the listed languages.")
     if "phone" in changes or "email" in changes:
         _contact(db, lead, changes)
+    coupon = changes.pop("coupon", None)
+    if coupon and coupon not in lead_reply.coupons_sent(db, lead):
+        raise HTTPException(400, NOT_THEIR_COUPON)
     reason = changes.pop("lost_reason", None)
     if changes.get("stage", lead.stage) != "lost":
         lead.synced = _no_reason(lead)
@@ -435,7 +509,10 @@ def patch_lead(lead_id: int, body: LeadPatch, bg: BackgroundTasks, user: User = 
     if "is_test" in changes and changes["is_test"] != bool(lead.is_test):
         add_event(db, lead, "note", "Marked as a test lead" if changes["is_test"] else "Marked as a real lead")
     if "value" in changes and changes["value"] != lead.value:
+        _last_sale(lead, changes["value"])
         add_event(db, lead, "value", f"Deal value set to {changes['value']:,.0f}", value=changes["value"])
+    if won_now and not (lead.synced or {}).get("sales"):
+        lead.synced = {**(lead.synced or {}), "coupons": [{"code": coupon, "at": utcnow().isoformat()}] if coupon else []}
     if "fake" in changes:
         _say_fake(db, lead, changes.pop("fake"))
     for k, v in changes.items():
@@ -555,7 +632,8 @@ def lead_view(db: Session, lead: Lead) -> dict:
     nxt = booking.upcoming_for(db, lead.user_id, lead)
     from .. import consent
     return {**with_activity(db, lead.user_id, [lead])[0], "timeline": timeline(db, lead),
-            "booking": booking.booking_out(db, nxt) if nxt else None, "consents": consent.history(db, lead)}
+            "booking": booking.booking_out(db, nxt) if nxt else None, "consents": consent.history(db, lead),
+            "coupons": lead_reply.coupons_sent(db, lead)}
 
 
 def with_translations(db: Session, bg, user: User, request: Request, view: dict) -> dict:

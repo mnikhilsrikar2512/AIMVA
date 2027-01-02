@@ -1,35 +1,53 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BellRing, Pencil } from "lucide-react";
 import { Button, Field, Modal, cx } from "./ui";
 import { tr } from "../lib/i18n";
-import { del, patch, put } from "../lib/api";
+import { del, get, patch, put } from "../lib/api";
 import { parseServerDate } from "../lib/hooks";
 import { LOST_WHY } from "../lib/tone";
 
 /** What to show for a lead who is waiting: a follow-up day the owner picked says so. */
 export const dueToday = (l) => l.reminder?.due;
 
-/** Asked when a lead is closed: what the sale was worth, or why it was lost. Both can be left empty. */
+/** Asked when a lead is closed: what the sale was worth, or why it was lost. Both can be left empty.
+ *  stage "again" is one more sale to a customer, which needs its amount. */
 export function CloseLead({ lead, stage, onClose, onDone }) {
-  const [amount, setAmount] = useState(lead.value || "");
+  const again = stage === "again";
+  const [amount, setAmount] = useState(again ? "" : lead.value || "");
+  const [coupons, setCoupons] = useState(lead.coupons || []);
+  const [coupon, setCoupon] = useState("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
-  const won = stage === "won";
+  const won = stage === "won" || again;
+  useEffect(() => {  // the list of leads doesn't carry the coupons each one got
+    if (won && !lead.coupons) get(`/api/leads/${lead.id}`).then((l) => setCoupons(l.coupons || [])).catch(() => {});
+  }, [lead.id, lead.coupons, won]);
   const save = async (e) => {
     e.preventDefault();
     setBusy(true);
-    const ok = await onDone({ stage, ...(won ? (amount !== "" && { value: Number(amount) }) : (reason && { lost_reason: reason })) });
+    const ok = await onDone(again ? { amount: Number(amount), ...(coupon && { coupon }) } : { stage, ...(coupon && { coupon }), ...(won ? (amount !== "" && { value: Number(amount) }) : (reason && { lost_reason: reason })) });
     setBusy(false);
     if (ok) onClose();
   };
   return (
-    <Modal open onClose={onClose} title={tr(won ? "They bought" : "Why didn't they buy?")}>
+    <Modal open onClose={onClose} title={tr(again ? "They bought again" : won ? "They bought" : "Why didn't they buy?")}>
       <form className="space-y-4" onSubmit={save}>
-        {won ? (
+        {won ? <>
           <Field label={tr("How much was the sale? (₹)")} hint={tr("Your results use this to show what your ads earned.")}>
-            <input className="input" type="number" inputMode="decimal" min="0" step="any" autoFocus value={amount} onChange={(e) => setAmount(e.target.value)} />
+            <input className="input" type="number" inputMode="decimal" min={again ? "0.01" : "0"} required={again} step="any" autoFocus value={amount} onChange={(e) => setAmount(e.target.value)} />
           </Field>
-        ) : (
+          {coupons.length > 0 && (
+            <div role="group" aria-label={tr("Did they use a coupon?")}>
+              <p className="label">{tr("Did they use a coupon?")}</p>
+              <div className="flex flex-wrap gap-2">
+                {coupons.map((c) => (
+                  <button key={c} type="button" aria-pressed={coupon === c} onClick={() => setCoupon(coupon === c ? "" : c)}
+                    className={cx("min-h-10 rounded-lg border px-3 text-sm", coupon === c ? "border-strong bg-surface-2 font-medium text-strong" : "border-line text-ink hover:border-line-strong")}>{c}</button>
+                ))}
+              </div>
+            </div>
+          )}
+        </> : (
           <div role="radiogroup" aria-label={tr("Why didn't they buy?")} className="flex flex-wrap gap-2">
             {Object.entries(LOST_WHY).map(([k, label]) => (
               <button key={k} type="button" role="radio" aria-checked={reason === k} onClick={() => setReason(reason === k ? "" : k)}
@@ -37,7 +55,7 @@ export function CloseLead({ lead, stage, onClose, onDone }) {
             ))}
           </div>
         )}
-        <Button type="submit" busy={busy}>{tr(won ? "Mark as won" : "Mark as lost")}</Button>
+        <Button type="submit" busy={busy}>{tr(again ? "Add this sale" : won ? "Mark as won" : "Mark as lost")}</Button>
       </form>
     </Modal>
   );

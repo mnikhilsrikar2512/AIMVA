@@ -100,7 +100,7 @@ def _leads_csv(db: Session, account_id: int) -> str:
     cols = ("id", "name", "email", "phone", "message", "source", "stage", "value", "language", "created_at")
     w.writerow(cols)
     for lead in db.scalars(select(Lead).where(Lead.user_id == account_id).order_by(Lead.id)):
-        w.writerow([_plain(getattr(lead, c)) for c in cols])
+        w.writerow(["" if c == "created_at" and lead.source == "import" else _plain(getattr(lead, c)) for c in cols])
     return buf.getvalue()
 
 
