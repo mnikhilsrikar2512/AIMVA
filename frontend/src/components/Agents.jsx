@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { tr } from "../lib/i18n";
 import { Link } from "react-router-dom";
-import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, Bot, Check, CircleDashed, Clock, Globe, Minus, Rocket, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button, Card, Chip, cx, Select } from "./ui";
@@ -9,7 +8,6 @@ import { get, post, put } from "../lib/api";
 import { LoadErrorBar } from "./LoadError";
 import { parseServerDate, timeAgo, useApi } from "../lib/hooks";
 import { useAgentEvents } from "../lib/live";
-import { ease } from "./Motion";
 import { useAuth } from "../lib/auth";
 import { adPlatformOn } from "../lib/modules";
 
@@ -23,20 +21,18 @@ const STEP_ICON = { done: [Check, "bg-success text-white"], skipped: [Minus, "bg
 function Steps({ steps, running }) {
   return (
     <ol className="space-y-2.5">
-      <AnimatePresence initial={false}>
-        {steps.map((s, i) => {
-          const [Icon, tone] = STEP_ICON[s.status] || STEP_ICON.done;
-          return (
-            <motion.li key={i} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.35, ease }} className="flex gap-3">
-              <span className={cx("mt-0.5 grid size-5 shrink-0 place-items-center rounded-full", tone)}><Icon className="size-3" strokeWidth={3} /></span>
-              <span className="min-w-0 text-sm">
-                <span className="font-medium text-strong">{s.label}</span>
-                {s.detail && <span className="block text-xs text-muted">{s.detail}</span>}
-              </span>
-            </motion.li>
-          );
-        })}
-      </AnimatePresence>
+      {steps.map((s, i) => {
+        const [Icon, tone] = STEP_ICON[s.status] || STEP_ICON.done;
+        return (
+          <li key={i} className="say-in flex gap-3">
+            <span className={cx("mt-0.5 grid size-5 shrink-0 place-items-center rounded-full", tone)}><Icon className="size-3" strokeWidth={3} /></span>
+            <span className="min-w-0 text-sm">
+              <span className="font-medium text-strong">{s.label}</span>
+              {s.detail && <span className="block text-xs text-muted">{s.detail}</span>}
+            </span>
+          </li>
+        );
+      })}
       {running && (
         <li className="flex items-center gap-3 text-sm text-muted">
           <CircleDashed className="size-5 text-brand" /> Working on the next step…
@@ -139,7 +135,7 @@ export function LaunchCard({ initialWhat = "", bare = false } = {}) {
           <Steps steps={job.steps || []} running={running} />
           {job.status === "done" && job.result?.live && job.result?.site_url && <LiveLink url={job.result.site_url} />}
           {job.status === "done" && job.result?.next?.length > 0 && (
-            <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease }} className="mt-5 rounded-2xl bg-surface-2/70 p-4">
+            <div className="say-in mt-5 rounded-2xl bg-surface-2/70 p-4">
               <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Left for you</p>
               <ul className="space-y-1.5">
                 {job.result.next.map((n) => (
@@ -151,7 +147,7 @@ export function LaunchCard({ initialWhat = "", bare = false } = {}) {
                   </li>
                 ))}
               </ul>
-            </motion.div>
+            </div>
           )}
           {!running && <button type="button" className="btn-ghost btn-sm mt-4" onClick={() => setJob(null)}>Launch something else</button>}
         </div>

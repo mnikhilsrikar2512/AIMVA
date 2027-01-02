@@ -10,7 +10,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { MascotFlat } from "../Mascot";
+import { MascotFlat } from "../MascotFlat";
 import { hasWebGL } from "./gl";
 import { prefersReduced } from "./reduced";
 
