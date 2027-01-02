@@ -77,7 +77,8 @@ function Today({ t, error, onRetry, isClient, greeting, hasPage, modules }) {
   const navigate = useNavigate();
   const [paused, setPaused] = useState({});
   if (error && !t) return <LoadErrorBar what="today" onRetry={onRetry} className="max-w-3xl" />;
-  if (!t) return <div className="space-y-3" aria-label="Loading">{[0, 1].map((i) => <div key={i} className="h-6 max-w-xl animate-pulse rounded-full bg-surface-2" />)}</div>;
+  // The week's numbers and the draft ad join the top of the page, so wait for them too: nothing moves once it shows.
+  if (!t || ov.loading || metaAds.loading) return <div className="space-y-3" aria-label="Loading">{[0, 1].map((i) => <div key={i} className="h-6 max-w-xl animate-pulse rounded-full bg-surface-2" />)}</div>;
   const k = ov.data?.kpis || {};
   const campList = ov.data ? [...(ov.data.products || []).flatMap((p) => p.campaigns || []), ...(ov.data.unassigned?.campaigns || [])] : [];
   const attention = campList.filter((c) => c.status === "active" && !paused[c.id] && (c.verdict === "pause" || c.verdict === "fix" || c.health === "attention"))

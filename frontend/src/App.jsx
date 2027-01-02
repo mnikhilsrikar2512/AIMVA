@@ -4,7 +4,30 @@ import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "./lib/auth";
 
 // Everything is loaded per route, so the public pages don't download the app (and the app doesn't download them).
-const AppLayout = lazy(() => import("./components/AppLayout"));
+const loadLayout = () => import("./components/AppLayout");
+// The app's pages, by the word after /app/ in their address.
+const APP_PAGES = {
+  "": () => import("./pages/app/Dashboard"),
+  pictures: () => import("./pages/app/ImageGen"),
+  videos: () => import("./pages/app/VideoGen"),
+  pages: () => import("./pages/app/Websites"),
+  posts: () => import("./pages/app/Posts"),
+  "web-address": () => import("./pages/app/Hosting"),
+  campaigns: () => import("./pages/app/Ads"),
+  calls: () => import("./pages/app/VoiceAgent"),
+  whatsapp: () => import("./pages/app/WhatsApp"),
+  leads: () => import("./pages/app/Leads"),
+  settings: () => import("./pages/app/Settings"),
+  brand: () => import("./pages/app/Brand"),
+  results: () => import("./pages/app/Command"),
+  projects: () => import("./pages/app/Projects"),
+  new: () => import("./pages/app/SomethingNew"),
+  calendar: () => import("./pages/app/Calendar"),
+};
+// Opening an app address: fetch the frame and that page straight away, not one after the other once sign-in is checked.
+const opened = window.location.pathname.match(/^\/app(?:\/([a-z-]+))?/);
+if (opened) [loadLayout, APP_PAGES[opened[1] || ""]].forEach((load) => load?.().catch(() => {}));  // the real load reports a failure
+const AppLayout = lazy(loadLayout);
 const Landing = lazy(() => import("./pages/Landing"));
 const Tour = lazy(() => import("./pages/marketing/Tour"));
 const Pricing = lazy(() => import("./pages/marketing/Pricing"));
@@ -16,23 +39,23 @@ const AcceptableUsePage = legal("AcceptableUsePage"), CookiesPage = legal("Cooki
 const NotFound = lazy(() => import("./pages/marketing/NotFound"));
 const auth = (name) => lazy(() => import("./pages/Auth").then((m) => ({ default: m[name] })));
 const LoginPage = auth("LoginPage"), SignupPage = auth("SignupPage"), VerifyPage = auth("VerifyPage"), ForgotPage = auth("ForgotPage");
-const Dashboard = lazy(() => import("./pages/app/Dashboard"));
-const ImageGen = lazy(() => import("./pages/app/ImageGen"));
-const VideoGen = lazy(() => import("./pages/app/VideoGen"));
-const Websites = lazy(() => import("./pages/app/Websites"));
-const Posts = lazy(() => import("./pages/app/Posts"));
-const Hosting = lazy(() => import("./pages/app/Hosting"));
-const Ads = lazy(() => import("./pages/app/Ads"));
-const VoiceAgent = lazy(() => import("./pages/app/VoiceAgent"));
-const WhatsApp = lazy(() => import("./pages/app/WhatsApp"));
-const Leads = lazy(() => import("./pages/app/Leads"));
-const Settings = lazy(() => import("./pages/app/Settings"));
-const Brand = lazy(() => import("./pages/app/Brand"));
-const Command = lazy(() => import("./pages/app/Command"));
+const Dashboard = lazy(APP_PAGES[""]);
+const ImageGen = lazy(APP_PAGES.pictures);
+const VideoGen = lazy(APP_PAGES.videos);
+const Websites = lazy(APP_PAGES.pages);
+const Posts = lazy(APP_PAGES.posts);
+const Hosting = lazy(APP_PAGES["web-address"]);
+const Ads = lazy(APP_PAGES.campaigns);
+const VoiceAgent = lazy(APP_PAGES.calls);
+const WhatsApp = lazy(APP_PAGES.whatsapp);
+const Leads = lazy(APP_PAGES.leads);
+const Settings = lazy(APP_PAGES.settings);
+const Brand = lazy(APP_PAGES.brand);
+const Command = lazy(APP_PAGES.results);
 const Start = lazy(() => import("./pages/Start"));
-const Projects = lazy(() => import("./pages/app/Projects"));
-const SomethingNew = lazy(() => import("./pages/app/SomethingNew"));
-const Calendar = lazy(() => import("./pages/app/Calendar"));
+const Projects = lazy(APP_PAGES.projects);
+const SomethingNew = lazy(APP_PAGES.new);
+const Calendar = lazy(APP_PAGES.calendar);
 const BookPage = lazy(() => import("./pages/Book"));
 const SiteAnalytics = lazy(() => import("./components/marketing/SiteAnalytics"));
 

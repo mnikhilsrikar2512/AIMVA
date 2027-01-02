@@ -391,13 +391,13 @@ export default function Settings() {
 
 /** The Google review link the review ask sends (agent "review_ask", config.link). */
 function ReviewLink() {
-  const { data: agents, setData } = useApi("/api/agents", []);
+  const { data: agents, setData, loading } = useApi("/api/agents", []);
   const a = agents.find((x) => x.kind === "review_ask");
   const [link, setLink] = useState("");
   const [busy, run] = useAction();
   useEffect(() => { if (a) setLink(a.config?.link || ""); }, [a?.config?.link]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!a) return null;
-  const saved = (a.config?.link || "") === link.trim();
+  if (!a && !loading) return null;
+  const saved = (a?.config?.link || "") === link.trim();
   return (<>
     <form className="flex items-center gap-2 px-4 max-sm:px-0" onSubmit={(e) => {
       e.preventDefault();
@@ -407,10 +407,10 @@ function ReviewLink() {
       }, "Review link saved");
     }}>
       <input className="input h-9 flex-1 text-sm" type="url" inputMode="url" value={link} onChange={(e) => setLink(e.target.value)}
-        placeholder="Paste your Google review link" aria-label="Google review link" />
-      <Button type="submit" size="sm" busy={busy} disabled={saved}>Save</Button>
+        disabled={!a} placeholder="Paste your Google review link" aria-label="Google review link" />
+      <Button type="submit" size="sm" busy={busy} disabled={!a || saved}>Save</Button>
     </form>
-    {a.enabled && !a.config?.link && <p className="px-4 text-xs text-muted max-sm:px-0">Nothing goes out until you add your link.</p>}
+    {a?.enabled && !a.config?.link && <p className="px-4 text-xs text-muted max-sm:px-0">Nothing goes out until you add your link.</p>}
     </>
   );
 }

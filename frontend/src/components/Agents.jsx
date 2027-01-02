@@ -186,11 +186,12 @@ export const waitingLink = (w) => (w.to.endsWith("back=") ? w.to + encodeURIComp
 
 /** On/off (and suggest/auto) for one agent, shown on the page whose work it does. */
 export function AgentSwitch({ kind, title, text, modes }) {
-  const { data: agents, setData, error, reload } = useApi("/api/agents", []);
-  const a = agents.find((x) => x.kind === kind);
+  const { data: agents, setData, loading, error, reload } = useApi("/api/agents", []);
+  const found = agents.find((x) => x.kind === kind);
+  const a = found || {};  // while it loads the row keeps its place, with nothing chosen and nothing to press
   const [saving, setSaving] = useState(false);
-  if (!a && error) return <LoadErrorBar what={`the ${title} switch`} onRetry={reload} />;
-  if (!a) return null;
+  if (!found && error) return <LoadErrorBar what={`the ${title} switch`} onRetry={reload} />;
+  if (!found && !loading) return null;
   const save = async (patch) => {
     setSaving(true);
     try {
@@ -198,11 +199,11 @@ export function AgentSwitch({ kind, title, text, modes }) {
       setData((all) => all.map((x) => (x.kind === kind ? next : x)));
     } catch (e) { toast.error(e.message); } finally { setSaving(false); }
   };
-  const state = !a.enabled ? "off" : modes ? a.mode : "on";
+  const state = !found ? null : !a.enabled ? "off" : modes ? a.mode : "on";
   const options = modes ? [["off", "Off"], ["suggest", modes.suggest], ["auto", modes.auto]] : [["off", tr("Off")], ["on", tr("On")]];
   const wait = a.enabled ? WAITING[a.waiting_for] : null;
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-surface px-4 py-3 shadow-[var(--shadow-soft)] max-sm:-mx-4 max-sm:rounded-none max-sm:shadow-[0_-1px_0_var(--color-line),0_1px_0_var(--color-line)]">
+    <div className="flex flex-wrap items-center justify-between gap-3 sm:flex-nowrap rounded-2xl bg-surface px-4 py-3 shadow-[var(--shadow-soft)] max-sm:-mx-4 max-sm:rounded-none max-sm:shadow-[0_-1px_0_var(--color-line),0_1px_0_var(--color-line)]">
       <div className="flex min-w-0 items-center gap-3">
         <span className={cx("grid size-9 shrink-0 place-items-center rounded-xl", wait ? "bg-warm-soft text-warm" : a.enabled ? "bg-brand/15 text-brand" : "bg-surface-2 text-muted")}>
           <Bot className="size-4" />
@@ -215,9 +216,9 @@ export function AgentSwitch({ kind, title, text, modes }) {
           ) : <span className="block text-xs text-muted">{text}{a.last_run_at && <> · <Clock className="inline size-3" /> last ran {timeAgo(a.last_run_at)}</>}</span>}
         </span>
       </div>
-      <div role="radiogroup" aria-label={title} className={cx("flex rounded-full bg-surface-2 p-0.5", saving && "opacity-60")}>
+      <div role="radiogroup" aria-label={title} aria-busy={!found || undefined} className={cx("flex shrink-0 rounded-full bg-surface-2 p-0.5", (saving || !found) && "opacity-60")}>
         {options.map(([v, l]) => (
-          <button key={v} type="button" role="radio" aria-checked={state === v} disabled={saving}
+          <button key={v} type="button" role="radio" aria-checked={state === v} disabled={saving || !found}
             onClick={() => save(v === "off" ? { enabled: false } : modes ? { enabled: true, mode: v } : { enabled: true })}
             className={cx("rounded-full px-3 py-1 text-xs font-semibold transition", state === v ? "bg-white text-strong shadow-sm" : "text-muted hover:text-ink")}>{l}</button>
         ))}
