@@ -881,7 +881,7 @@ def execute(db: Session, user: User, r: dict) -> str:
         hot = [l for l in hot if consent.may_ring(db, l) and g[l.id]["why"] != WHY["person"]]
         if not hot:
             raise HTTPException(400, "None of these leads agreed to an automated call. Call them yourself from Leads, "
-                                     "or send them a WhatsApp.")
+                                     "or send them a WhatsApp message.")
         placed = later = 0
         for l in hot:
             c = place_phone_call(db, user, agent, l.phone, lead_id=l.id)  # raises a clear error if Twilio isn't connected

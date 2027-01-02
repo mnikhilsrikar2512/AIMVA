@@ -29,9 +29,9 @@ from .models import DndCheck, Lead, utcnow
 
 log = logging.getLogger("aimva.dnd")
 BLOCKED = ("This number is on India's Do Not Disturb list and they haven't asked for a call, so the call assistant "
-           "can't ring them. Send them a WhatsApp, or call them yourself.")
+           "can't ring them. Send them a WhatsApp message, or call them yourself.")
 UNAVAILABLE = ("We couldn't check this number against the Do Not Disturb list just now, and they haven't asked for a "
-               "call. Try again in a few minutes, or send them a WhatsApp.")
+               "call. Try again in a few minutes, or send them a WhatsApp message.")
 
 
 class LookupFailed(Exception):

@@ -121,7 +121,7 @@ def _after_miss(call: Call, t0: dict, act: dict) -> dict:
         return {"next": ""}  # they wrote back: no more calls (routers/voice.retry_call), and the chat says the rest
     wrote = (act.get("last_out_at") or "") > at
     ready = m.get("wa") == "ready" and not wrote
-    return {"whatsapp": "We sent them a WhatsApp." if m.get("wa") == "sent" else "A WhatsApp is ready for you to send." if ready else "",
+    return {"whatsapp": "We sent them a WhatsApp message." if m.get("wa") == "sent" else "A WhatsApp message is ready for you to send." if ready else "",
             "whatsapp_ready": ready,
             "next": ("" if wrote else "No more automatic calls. Call them yourself if they're worth it.") if not m.get("again")
             else "The assistant will call again." if utcnow() - call.created_at < timedelta(days=1) else ""}

@@ -106,7 +106,7 @@ def can_call(db: Session, lead: Lead) -> bool:
 
 
 MISSED_CALL_TITLE = "Called you and nobody answered"  # routers/voice.py MISSED_TITLE
-NO_CALL_CONSENT = ("They haven't agreed to an automated call, so the assistant won't ring them. Send them a WhatsApp, "
+NO_CALL_CONSENT = ("They haven't agreed to an automated call, so the assistant won't ring them. Send them a WhatsApp message, "
                    "or call them yourself.")
 
 

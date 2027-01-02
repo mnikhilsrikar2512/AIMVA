@@ -948,7 +948,7 @@ def _twilio(db: Session, user_id: int):
     tok = tw.get("auth_token") or settings.twilio_auth_token
     frm = (integ.meta or {}).get("from_number") if integ else settings.twilio_from_number
     if not (sid and tok and frm):
-        raise HTTPException(400, "Calls can't go out yet: your phone line isn't connected. Until it is, call them yourself or send a WhatsApp.")
+        raise HTTPException(400, "Calls can't go out yet: your phone line isn't connected. Until it is, call them yourself or send a WhatsApp message.")
     return sid, tok, frm
 
 
@@ -1347,7 +1347,7 @@ def twilio_start(cid: int, AnsweredBy: str = Form(""), tw: TwilioRequest = Depen
             from .leads import add_event
             lead = db.get(Lead, c.lead_id)
             if lead:
-                add_event(db, lead, "call", "Went to voicemail", "No message was left. Try again later or send a WhatsApp.")
+                add_event(db, lead, "call", "Went to voicemail", "No message was left. Try again later or send a WhatsApp message.")
         db.commit()
         return Response('<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>', media_type="application/xml")
     return _twiml(db.get(VoiceAgent, c.agent_id), c, c.transcript[0]["text"], True)

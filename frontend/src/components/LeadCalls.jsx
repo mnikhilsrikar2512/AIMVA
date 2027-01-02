@@ -51,7 +51,7 @@ export function LeadCalls({ onOpen, onChanged }) {
                 </>
               )}
             </button>
-            {r.whatsapp_ready && <button type="button" onClick={() => onOpen(r.lead_id, true)} className="-mt-1 mb-2 min-h-10 px-4 text-sm font-medium text-brand hover:underline">{tr("Open the WhatsApp")}</button>}
+            {r.whatsapp_ready && <button type="button" onClick={() => onOpen(r.lead_id, true)} className="-mt-1 mb-2 min-h-10 px-4 text-sm font-medium text-brand hover:underline">{tr("Open the WhatsApp message")}</button>}
           </li>
         ))}
       </ul>

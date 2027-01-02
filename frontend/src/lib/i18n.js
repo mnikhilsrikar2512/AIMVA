@@ -34,7 +34,7 @@ const HI = {
   "In 3 days": "3 दिन में", "In a week": "एक हफ़्ते में", "Pick a day": "दिन चुनें", "Edit contact details": "संपर्क जानकारी बदलें",
   "They bought": "इन्होंने ख़रीदा", "How much was the sale? (₹)": "बिक्री कितने की हुई? (₹)", "Why didn't they buy?": "इन्होंने क्यों नहीं ख़रीदा?",
   "Mark as won": "बिक्री हुई", "Mark as lost": "बिक्री नहीं हुई", "Too expensive": "बहुत महँगा", "Bought elsewhere": "कहीं और से ख़रीदा",
-  "Never answered": "जवाब नहीं दिया", "Another reason": "कोई और वजह", "We sent them a WhatsApp.": "हमने उन्हें WhatsApp भेजा।", "A WhatsApp is ready for you to send.": "आपके भेजने के लिए WhatsApp तैयार है।", "Open the WhatsApp": "WhatsApp खोलें",
+  "Never answered": "जवाब नहीं दिया", "Another reason": "कोई और वजह", "We sent them a WhatsApp message.": "हमने उन्हें WhatsApp मैसेज भेजा।", "A WhatsApp message is ready for you to send.": "आपके भेजने के लिए WhatsApp मैसेज तैयार है।", "Open the WhatsApp message": "WhatsApp मैसेज खोलें",
   "Tomorrow": "कल", "Change": "बदलें", "Remove": "हटाएँ", "Save": "सेव करें", "Cancel": "रद्द करें", "Phone": "फ़ोन", "Email": "ईमेल",
   "Contact details saved": "संपर्क जानकारी सेव हो गई", "Reminder removed": "याद दिलाना हटा दिया", "We'll remind you that morning": "हम उस सुबह आपको याद दिलाएँगे",
   "Your results use this to show what your ads earned.": "आपके विज्ञापनों से कितनी कमाई हुई, यह दिखाने में इसका इस्तेमाल होता है।",

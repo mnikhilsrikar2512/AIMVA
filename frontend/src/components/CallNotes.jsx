@@ -33,7 +33,7 @@ export function CallNotes({ notes, transcript = [], compact = false, onWhatsApp 
           {n.next && <span className="font-medium text-strong">Next: {n.next}</span>}
         </p>
       )}
-      {n.whatsapp_ready && onWhatsApp && <button type="button" className="text-sm font-medium text-brand hover:underline" onClick={onWhatsApp}>{tr18("Open the WhatsApp")}</button>}
+      {n.whatsapp_ready && onWhatsApp && <button type="button" className="text-sm font-medium text-brand hover:underline" onClick={onWhatsApp}>{tr18("Open the WhatsApp message")}</button>}
       {said.length > 0 && (
         <>
           <button type="button" className="text-xs font-medium text-brand hover:underline" aria-expanded={open}

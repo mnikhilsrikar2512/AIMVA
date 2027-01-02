@@ -524,7 +524,7 @@ def test_an_unanswered_call_is_followed_up_and_tried_again(auth_client, client, 
         note = next(i for i in auth_client.get(f"/api/leads/{lid}").json()["timeline"] if i["id"] == f"c{cid}")["meta"]["notes"]
         assert (row["whatsapp"], row["whatsapp_ready"], row["next"]) == (note["whatsapp"], note["whatsapp_ready"], note["next"])
         return row["whatsapp"], row["whatsapp_ready"], row["next"]
-    assert shown() == ("A WhatsApp is ready for you to send.", True, "The assistant will call again.")
+    assert shown() == ("A WhatsApp message is ready for you to send.", True, "The assistant will call again.")
     d = auth_client.post(f"/api/leads/{lid}/reply-draft", json={}).json()
     assert d["by"] == "missed_call" and "missed you" in d["text"]  # the button opens that message, not a new one
     auth_client.post(f"/api/leads/{lid}/reply", json={"text": d["text"], "own_app": True})
@@ -570,7 +570,7 @@ def test_a_missed_call_says_sent_only_when_it_was(auth_client, client, db, monke
     monkeypatch.setattr(voice, "_missed_message", lambda *a: ("sent", "Sorry we missed you"))
     tw_post(client, f"/api/public/voice/twilio/{cid}/status", {"CallStatus": "no-answer"})
     row = auth_client.get("/api/leads/calls").json()[0]
-    assert row["whatsapp"] == "We sent them a WhatsApp." and not row["whatsapp_ready"]
+    assert row["whatsapp"] == "We sent them a WhatsApp message." and not row["whatsapp_ready"]
 
 
 def test_an_answered_call_is_not_followed_up(auth_client, client, db):
