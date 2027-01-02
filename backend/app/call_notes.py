@@ -17,7 +17,7 @@ from typing import Optional
 from sqlalchemy.orm import Session
 
 from . import owner_lang as _owner_lang
-from .models import Call
+from .models import Call, utcnow
 
 log = logging.getLogger("aimva.call_notes")
 
@@ -44,10 +44,6 @@ OUTCOME = {
 NEXT = {
     "handoff": "Call them back yourself.",
     "ended": "Follow up with them on WhatsApp.",
-    "busy": "The assistant will try again later.",
-    "missed": "They get a WhatsApp, and the assistant tries again.",
-    "no_answer": "They get a WhatsApp, and the assistant tries again.",
-    "voicemail": "They get a WhatsApp, and the assistant tries again.",
 }
 
 
@@ -114,11 +110,28 @@ def from_call(call: Call) -> dict:
     return {"wanted": "", "details": details, "outcome": outcome, "next": nxt, "by": "call"}
 
 
-def notes(call: Call) -> dict:
+def _after_miss(call: Call, t0: dict, act: dict) -> dict:
+    """What really happened after a call nobody answered (written by routers/voice.missed), never what might happen.
+    `act`: the lead's entry from lead_reply.activity()."""
+    m = t0.get("missed")
+    if not isinstance(m, dict):
+        return {}
+    at = call.created_at.isoformat()
+    if (act.get("last_in_at") or "") > at:
+        return {"next": ""}  # they wrote back: no more calls (routers/voice.retry_call), and the chat says the rest
+    wrote = (act.get("last_out_at") or "") > at
+    ready = m.get("wa") == "ready" and not wrote
+    return {"whatsapp": "We sent them a WhatsApp." if m.get("wa") == "sent" else "A WhatsApp is ready for you to send." if ready else "",
+            "whatsapp_ready": ready,
+            "next": ("" if wrote else "No more automatic calls. Call them yourself if they're worth it.") if not m.get("again")
+            else "The assistant will call again." if utcnow() - call.created_at < timedelta(days=1) else ""}
+
+
+def notes(call: Call, act: Optional[dict] = None) -> dict:
     """The notes to show for a call: the AI's when written, else built from the call. The outcome follows the
     call's current status, so a call that ends after its notes were written still reads right."""
     t0 = (call.transcript[0] if call.transcript else {}) or {}
-    base = from_call(call)
+    base = {**from_call(call), **_after_miss(call, t0, act or {})}
     written = t0.get("notes")
     if not isinstance(written, dict):
         return base
@@ -135,7 +148,7 @@ def as_text(n: dict) -> str:
     """Plain text notes, for a lead's message or a timeline entry."""
     lines = [n.get("wanted") or ""]
     lines += [f"{d['label']}: {d['value']}" for d in n.get("details") or []]
-    lines += [n.get("outcome") or "", ("Next: " + n["next"]) if n.get("next") else ""]
+    lines += [n.get("outcome") or "", n.get("whatsapp") or "", ("Next: " + n["next"]) if n.get("next") else ""]
     return "\n".join(x for x in lines if x).strip()
 
 

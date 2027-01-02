@@ -328,16 +328,19 @@ def lead_calls(user: User = Depends(current_user), db: Session = Depends(get_db)
     from ..models import Call
     from .voice import scheduled_for
     now, rows, seen = utcnow(), [], set()
-    for c, l in db.execute(select(Call, Lead).join(Lead, Lead.id == Call.lead_id).where(
+    found = db.execute(select(Call, Lead).join(Lead, Lead.id == Call.lead_id).where(
             Call.user_id == user.id, Lead.user_id == user.id, Lead.is_test.is_(False), Lead.opted_out_at.is_(None),
-            Call.created_at >= now - timedelta(days=7), Call.status != "cancelled").order_by(Call.id.desc()).limit(200)):
+            Call.created_at >= now - timedelta(days=7), Call.status != "cancelled").order_by(Call.id.desc()).limit(200)).all()
+    act = lead_reply.activity(db, user.id, list({l.id: l for _, l in found}.values()))
+    for c, l in found:
         if l.id in seen or c.status == "active" and c.created_at < now - LIVE_FOR:
             continue
         seen.add(l.id)
-        n, when = call_notes.notes(c), scheduled_for(c)
+        n, when = call_notes.notes(c, act[l.id]), scheduled_for(c)
         rows.append({"id": c.id, "lead_id": l.id, "name": l.name or l.phone, "at": c.created_at.isoformat(),
                      "live": c.status == "active", "scheduled": call_hours.label(c.to_number, when) if when else None,
-                     "mark": lead_quality.call_mark(c), "wanted": n["wanted"], "outcome": n["outcome"], "next": n["next"]})
+                     "mark": lead_quality.call_mark(c), "wanted": n["wanted"], "outcome": n["outcome"], "next": n["next"],
+                     "whatsapp": n.get("whatsapp", ""), "whatsapp_ready": n.get("whatsapp_ready", False)})
     return rows
 
 
@@ -534,9 +537,10 @@ def timeline(db: Session, lead: Lead) -> list:
                           "title": "WhatsApp received" if m.direction == "in" else
                           "Sent from your WhatsApp" if m.status == "own_app" else "WhatsApp sent", "body": m.body,
                           "meta": {"direction": m.direction, "status": m.status}})
+    act = lead_reply.activity(db, lead.user_id, [lead])[lead.id]
     conds = [Call.lead_id == lead.id] + ([Call.to_number.contains(phone[-10:])] if len(phone) >= 10 else [])
     for c in db.scalars(select(Call).where(Call.user_id == lead.user_id, or_(*conds))):
-        notes = call_notes.notes(c)  # what was said, in the owner's language; the transcript stays as it was said
+        notes = call_notes.notes(c, act)  # what was said, in the owner's language; the transcript stays as it was said
         items.append({"id": f"c{c.id}", "kind": "call", "at": c.created_at.isoformat(),
                       "title": f"{'Phone' if c.channel == 'phone' else 'Voice agent'} call · "
                                + (f"set for {call_hours.label(c.to_number, call_hours.next_open(c.to_number, c.created_at))}" if c.status == "scheduled" else c.status),

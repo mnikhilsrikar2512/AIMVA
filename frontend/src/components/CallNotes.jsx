@@ -2,13 +2,14 @@
 // The notes lead; the conversation word for word, as it was said, stays one tap away.
 import { useState } from "react";
 import { cx } from "./ui";
+import { tr as tr18 } from "../lib/i18n";
 import { useTranslations } from "../lib/translations";
 
 export function callHeadline(c) {
   return c?.notes?.wanted || c?.notes?.outcome || "";
 }
 
-export function CallNotes({ notes, transcript = [], compact = false }) {
+export function CallNotes({ notes, transcript = [], compact = false, onWhatsApp }) {
   const [open, setOpen] = useState(false);
   const n = notes || {};
   const details = n.details || [];
@@ -26,12 +27,13 @@ export function CallNotes({ notes, transcript = [], compact = false }) {
           ))}
         </dl>
       )}
-      {(n.outcome || n.next) && (
+      {(n.outcome || n.whatsapp || n.next) && (
         <p className="text-ink">
-          {n.outcome}{n.outcome && n.next ? " " : ""}
+          {[n.outcome, n.whatsapp && tr18(n.whatsapp)].filter(Boolean).join(" ")}{(n.outcome || n.whatsapp) && n.next ? " " : ""}
           {n.next && <span className="font-medium text-strong">Next: {n.next}</span>}
         </p>
       )}
+      {n.whatsapp_ready && onWhatsApp && <button type="button" className="text-sm font-medium text-brand hover:underline" onClick={onWhatsApp}>{tr18("Open the WhatsApp")}</button>}
       {said.length > 0 && (
         <>
           <button type="button" className="text-xs font-medium text-brand hover:underline" aria-expanded={open}

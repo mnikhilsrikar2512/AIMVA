@@ -111,7 +111,7 @@ function dayLabel(iso) {
   return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
 
-function TimelineItem({ item }) {
+function TimelineItem({ item, onWhatsApp }) {
   const [open, setOpen] = useState(false);
   const k = KIND[item.kind] || KIND.note;
   const inbound = item.kind === "whatsapp" && item.meta.direction === "in";
@@ -132,7 +132,7 @@ function TimelineItem({ item }) {
           </div>
         )}
         {item.kind === "call" && item.meta?.notes ? (
-          <div className="mt-1.5 rounded-xl bg-ink/[0.03] px-3 py-2"><CallNotes notes={item.meta.notes} transcript={transcript} compact /></div>
+          <div className="mt-1.5 rounded-xl bg-ink/[0.03] px-3 py-2"><CallNotes notes={item.meta.notes} transcript={transcript} compact onWhatsApp={onWhatsApp} /></div>
         ) : item.body && (
           <div className={cx(
             "mt-1.5 whitespace-pre-wrap rounded-xl px-3 py-2 text-sm",
@@ -487,7 +487,7 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
                       {composer === "whatsapp" && <SendExtras onText={(x) => setText((v) => addLine(v, x))} onFile={setFile} />}
                       {composer === "whatsapp" && draft && <>
                         <span>In {draft.language_name}</span>
-                        <button type="button" className="inline-flex items-center gap-1 text-brand hover:underline" onClick={() => fetchDraft(intent)} disabled={busy === "draft"}>
+                        <button type="button" className="inline-flex items-center gap-1 text-brand hover:underline" onClick={() => fetchDraft(draft.by === "missed_call" ? "follow_up" : intent)} disabled={busy === "draft"}>
                           <RefreshCw className="size-3" /> Redraft
                         </button>
                       </>}
@@ -562,7 +562,7 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
               ) : Object.entries(groups).map(([day, list]) => (
                 <section key={day} className="mb-6 last:mb-0">
                   <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted">{day}</p>
-                  <motion.ol variants={stagger} initial="hidden" animate="show">{list.map((i) => <TimelineItem key={i.id} item={i} />)}</motion.ol>
+                  <motion.ol variants={stagger} initial="hidden" animate="show">{list.map((i) => <TimelineItem key={i.id} item={i} onWhatsApp={isClient || !lead.phone || lead.opted_out ? undefined : openWhatsApp} />)}</motion.ol>
                 </section>
               ))}
             </div>

@@ -3,6 +3,7 @@ import { PhoneCall } from "lucide-react";
 import { cx } from "./ui";
 import { LeadMark } from "./LeadPanel";
 import { LEAD_TONE } from "../lib/tone";
+import { tr } from "../lib/i18n";
 import { timeAgo, useApi } from "../lib/hooks";
 
 /** The assistant's calls to leads this week: who it is talking to now, how each call went and what to do next
@@ -45,10 +46,12 @@ export function LeadCalls({ onOpen, onChanged }) {
                 <>
                   {r.mark ? <LeadMark q={r.mark} className="mt-1" /> : <span className="mt-1 block text-sm text-muted">{r.outcome}</span>}
                   {r.wanted && <span className="mt-1 block text-sm text-ink">{r.wanted}</span>}
+                  {r.whatsapp && <span className="mt-0.5 block text-sm text-ink">{tr(r.whatsapp)}</span>}
                   {r.next && <span className="mt-0.5 block text-sm text-ink"><span className="font-medium text-strong">Next:</span> {r.next}</span>}
                 </>
               )}
             </button>
+            {r.whatsapp_ready && <button type="button" onClick={() => onOpen(r.lead_id, true)} className="-mt-1 mb-2 min-h-10 px-4 text-sm font-medium text-brand hover:underline">{tr("Open the WhatsApp")}</button>}
           </li>
         ))}
       </ul>

@@ -181,11 +181,11 @@ def _apply(a: VoiceAgent, body: AgentIn) -> None:
     a.call_types = merged or None
 
 
-def call_out(c: Call) -> dict:
+def call_out(c: Call, act: Optional[dict] = None) -> dict:
     return {"id": c.id, "agent_id": c.agent_id, "kind": call_kind(c), "lead_id": c.lead_id, "channel": c.channel, "to_number": c.to_number,
             "transcript": c.transcript, "sentiment": c.sentiment, "answers": c.answers, "status": c.status,
             "created_at": c.created_at.isoformat(), "incoming": bool(c.transcript and c.transcript[0].get("incoming")),
-            "notes": call_notes.notes(c),  # what was said, in the owner's language; the transcript stays as it was said
+            "notes": call_notes.notes(c, act),  # what was said, in the owner's language; the transcript stays as it was said
             "scheduled_for": (lambda t: t.isoformat() if t else None)(scheduled_for(c))}
 
 
@@ -928,7 +928,11 @@ def end_call(cid: int, bg: BackgroundTasks, user: User = Depends(current_user), 
 @router.get("/api/voice/calls")
 def list_calls(user: User = Depends(current_user), db: Session = Depends(get_db)):
     q = select(Call).where(Call.user_id == user.id).order_by(Call.id.desc()).limit(100)
-    return [call_out(c) for c in db.scalars(q)]
+    calls = list(db.scalars(q))
+    from .. import lead_reply
+    from ..models import Lead
+    act = lead_reply.activity(db, user.id, list(db.scalars(select(Lead).where(Lead.user_id == user.id, Lead.id.in_({c.lead_id for c in calls})))))
+    return [call_out(c, act.get(c.lead_id)) for c in calls]
 
 
 # ---- phone calls via Twilio ----------------------------------------------------
@@ -1403,8 +1407,12 @@ def missed(db: Session, c: Call) -> None:
               f"Didn't pick up (try {tries} of {MAX_TRIES})",
               "We'll try again later." if more else "No more automatic tries. Call them yourself if they're worth it.")
     db.commit()
-    if tries == 1 and not said_busy:
-        _missed_message(db, c.user_id, lead)
+    from .. import lead_reply
+    # A later try sends nothing new, but the first message may still be waiting for the owner.
+    wa, text = ("", "") if said_busy else _missed_message(db, c.user_id, lead) if tries == 1 else ("", lead_reply.missed_draft(db, lead))
+    if c.transcript:
+        _remember(c, missed={"wa": wa or ("ready" if text else ""), "text": text, "again": more})  # call_notes says this to the owner
+        db.commit()
     if more:
         jobs.enqueue(db, "call_retry", {"lead_id": lead.id, "agent_id": c.agent_id, "number": c.to_number, "tries": tries,
                                         "since": c.created_at.isoformat()},
@@ -1412,8 +1420,9 @@ def missed(db: Session, c: Call) -> None:
                      delay_s=RETRY_AFTER[tries - 1], max_attempts=2)
 
 
-def _missed_message(db: Session, user_id: int, lead) -> None:
-    """One WhatsApp straight after the first missed try: sent when the chat is open, otherwise drafted on the lead."""
+def _missed_message(db: Session, user_id: int, lead) -> tuple:
+    """One WhatsApp straight after the first missed try: sent when the chat is open, otherwise drafted on the lead.
+    Gives back ("sent" | "ready" | "", the message)."""
     from .. import booking as B, lead_reply
     from ..made import _business
     from ..services import get_integration
@@ -1421,7 +1430,7 @@ def _missed_message(db: Session, user_id: int, lead) -> None:
     from .whatsapp import send_whatsapp
     user = db.get(User, user_id)
     if not user or not lead.phone:
-        return
+        return "", ""
     first = (lead.name or "").split()[0] if (lead.name or "").strip() else ""
     link = B.page_url(B.get_settings(db, user_id)) if B.is_on(db, user_id) else ""
     text = (f"Hi{' ' + first if first else ''}, this is {_business(user)}. We just tried calling you about your enquiry "
@@ -1436,11 +1445,12 @@ def _missed_message(db: Session, user_id: int, lead) -> None:
             send_whatsapp(db, user_id, lead.phone, text, lead.name, sent_by="agent")
             add_event(db, lead, "call", "Sent a 'sorry we missed you' message", text[:300])
             db.commit()
-            return
+            return "sent", text
         except HTTPException:
             pass
     add_event(db, lead, "call", "Message ready to send", text, draft=True)
     db.commit()
+    return "ready", text
 
 
 def retry_call(lead_id: int, agent_id: Optional[int], number: str, tries: int, since: str) -> None:

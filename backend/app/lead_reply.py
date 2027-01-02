@@ -304,6 +304,17 @@ def activity(db: Session, user_id: int, leads: list) -> dict:
     return out
 
 
+def missed_draft(db: Session, lead: Lead) -> str:
+    """The "sorry we missed you" message still waiting for the owner to send, or ""."""
+    for c in db.scalars(select(Call).where(Call.lead_id == lead.id, Call.user_id == lead.user_id).order_by(Call.id.desc()).limit(5)):
+        m = (c.transcript[0] if c.transcript else {}).get("missed")
+        if m:
+            act, at = activity(db, lead.user_id, [lead])[lead.id], c.created_at.isoformat()
+            since = any((act[k] or "") > at for k in ("last_in_at", "last_out_at"))
+            return m.get("text", "") if m.get("wa") == "ready" and not since else ""
+    return ""
+
+
 _READY = {"green": 1, "yellow": 2}  # everyone else after them
 
 
@@ -570,7 +581,11 @@ def draft(db: Session, user: User, lead: Lead, intent: str = "auto") -> dict:
     """A short WhatsApp reply in the lead's language, plus whether WhatsApp will let it through."""
     language = language_of(db, lead)
     if intent not in INTENTS:
+        waiting = missed_draft(db, lead)
         intent = auto_intent(db, lead)
+        if waiting:  # already written after the call they missed: show that one, not a new one
+            return {"text": waiting, "language": language, "language_name": LANGUAGES.get(language, "English"), "intent": intent,
+                    "by": "missed_call", **send_state(db, user, lead, language, intent)}
     business = user.company or user.name or ""
     from .wa_media import words
     lines = [f"{'Lead' if m.direction == 'in' else 'Business'}: {words(m.body)[:400] or '(sent a file)'}" for m in history(db, lead)
