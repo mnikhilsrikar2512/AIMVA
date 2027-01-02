@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from .config import BASE_DIR
 from .models import BrandAsset, BrandKit
+from .pictures import OPENABLE
 
 UPLOADS = Path(os.getenv("UPLOADS_DIR") or BASE_DIR / "data" / "uploads")
 MAX_BYTES = 5 * 1024 * 1024
@@ -36,8 +37,8 @@ def read_image(data: bytes) -> Image.Image:
     if len(data) > MAX_BYTES:
         raise BadImage("Images must be 5 MB or smaller.")
     try:
-        Image.open(io.BytesIO(data)).verify()
-        img = Image.open(io.BytesIO(data))
+        Image.open(io.BytesIO(data), formats=tuple(FORMATS)).verify()
+        img = Image.open(io.BytesIO(data), formats=tuple(FORMATS))
         img.load()
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError, SyntaxError):
         raise BadImage("That file isn't a supported image. Use PNG, JPG or WebP.")
@@ -151,7 +152,7 @@ def save_media(user_id: int, data: bytes, kind: str = "image") -> str:
     """Store generated media privately. Images are verified with Pillow; videos must look like MP4/WebM/MOV."""
     if kind == "image":
         try:
-            img = Image.open(io.BytesIO(data))
+            img = Image.open(io.BytesIO(data), formats=OPENABLE)
             img.verify()
             ext = MEDIA_EXT.get(img.format)
         except (UnidentifiedImageError, OSError, Image.DecompressionBombError, SyntaxError):

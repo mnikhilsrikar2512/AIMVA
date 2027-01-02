@@ -24,6 +24,7 @@ from ..brand import UPLOADS
 from ..config import settings
 from ..db import get_db
 from ..models import Asset, BookingSettings, ReferenceFile, Site, User
+from ..pictures import OPENABLE
 from ..security import client_ip, current_user, rate_limit
 from .references import _save
 
@@ -46,10 +47,10 @@ def kind_of(filename: str, data: bytes) -> tuple:
     """(content type, extension), judged by what is inside, not only by the name."""
     ext = Path(filename).suffix.lower()
     try:
-        with Image.open(io.BytesIO(data)) as im:
+        with Image.open(io.BytesIO(data), formats=OPENABLE) as im:
             fmt = im.format
             im.verify()
-        if fmt in ("PNG", "JPEG", "WEBP", "GIF"):
+        if fmt in OPENABLE:
             return f"image/{fmt.lower()}", {"JPEG": "jpg"}.get(fmt, fmt.lower())
     except (UnidentifiedImageError, OSError, SyntaxError, ValueError, Image.DecompressionBombError):
         pass

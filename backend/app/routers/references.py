@@ -20,6 +20,7 @@ from .. import malware
 from ..brand import UPLOADS
 from ..db import get_db
 from ..models import ReferenceFile, User
+from ..pictures import OPENABLE
 from ..security import current_user, rate_limit
 
 router = APIRouter(prefix="/api/references", tags=["references"])
@@ -110,9 +111,9 @@ def classify(filename: str, data: bytes) -> dict:
     """Detect the real type from content (not just the extension) and extract what we need."""
     ext = Path(filename or "").suffix.lower()
     try:
-        img = Image.open(io.BytesIO(data))
+        img = Image.open(io.BytesIO(data), formats=OPENABLE)
         img.verify()
-        img = Image.open(io.BytesIO(data))
+        img = Image.open(io.BytesIO(data), formats=OPENABLE)
         if img.format in IMAGE_FORMATS:
             ctype, real_ext = IMAGE_FORMATS[img.format]
             return {"kind": "image", "content_type": ctype, "ext": real_ext, "width": img.width, "height": img.height, "text": ""}

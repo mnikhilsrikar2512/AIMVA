@@ -32,6 +32,7 @@ from ..config import settings
 from ..db import get_db
 from ..brand import UPLOADS, asset_bytes, primary_logo
 from ..models import Asset, BrandAsset, ReferenceFile, Site, SiteVersion, User, utcnow
+from ..pictures import OPENABLE
 from .. import providers as P
 from ..design_intel import AUTOFILL, FIELD_LINE, fonts_query, match_design, on_color, readable_on, writer_notes
 from ..quality import PLAYBOOKS, audit_page, match_playbook, playbook_ai_rules, playbook_out, readiness, review_brief
@@ -344,7 +345,7 @@ def _embed(db: Session, user_id: int, ref: str, max_side: int = 1600) -> str:
                 return url if url.startswith("https://") else ""
     if not data:
         raise HTTPException(404, "One of the chosen images wasn't found in your library.")
-    img = Image.open(io.BytesIO(data))
+    img = Image.open(io.BytesIO(data), formats=OPENABLE)
     img.thumbnail((max_side, max_side))
     out = io.BytesIO()
     if img.mode in ("RGBA", "LA", "P"):

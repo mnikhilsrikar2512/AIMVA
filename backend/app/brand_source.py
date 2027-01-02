@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 
 from .brand import UPLOADS, BadImage, read_image, save_upload, suggest_palette
 from .models import ReferenceFile, User
+from .pictures import OPENABLE
 
 log = logging.getLogger("aimva.brand_source")
 
@@ -175,7 +176,7 @@ def read_photo(pages: list) -> dict:
         return {}
     shots = []
     for data in pages[:4]:
-        img = Image.open(io.BytesIO(data))
+        img = Image.open(io.BytesIO(data), formats=OPENABLE)
         from PIL import ImageOps
         img = ImageOps.exif_transpose(img).convert("RGB")  # phone photos carry their rotation as a note
         img.thumbnail((2000, 2000))
