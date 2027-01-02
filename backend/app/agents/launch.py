@@ -220,10 +220,11 @@ def _ad_copy(db: Session, user: User, facts: dict, playbook: str, product: str =
     from ..plain_words import CARD
     from ..text_layers import script_of
     script = next((x for x in map(script_of, offer.split()) if x), "")
+    bits[0] = bits[0][:1].upper() + bits[0][1:]
     if script in CARD:  # their own language, with no English around it
         bits = [f"{biz}: {offer.rstrip('.')}" if biz and biz not in offer else offer, *(f"✓ {f}" for f in (facts.get("features") or [])[:3]), CARD[script][1]]
     headline = offer if script in CARD or (mine.get("plain") and not biz) else _headline(facts, product)
-    copy = {"headline": clip(headline, 40), "text": "\n".join(bits)[:500], "cta": CTA.get(playbook, "Learn more")}
+    copy = {"headline": clip(headline[:1].upper() + headline[1:], 40), "text": "\n".join(bits)[:500], "cta": CTA.get(playbook, "Learn more")}
     from .. import hashtags  # built from the facts, no AI call: helps the ad get found (Ads page "Hashtags")
     where = facts.get("location_line") or facts.get("address") or ""
     copy["hashtags"] = hashtags.build(facts["business"], facts.get("industry", ""), where)

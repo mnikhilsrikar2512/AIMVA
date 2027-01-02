@@ -160,6 +160,26 @@ def test_a_faulty_picture_is_redrawn_once(monkeypatch):
     assert drawn == ["PROMPT\n\nGet this right: five fingers on each hand"]
 
 
+def test_the_redraw_is_checked_too_and_a_wrong_picture_is_said(monkeypatch):
+    """Owner, 2027-01-02: "the generations should be accurate to the point" - a kickboxing ad is not a rowing machine."""
+    from app import google_media as G
+    from app.routers import content
+    monkeypatch.setattr(G, "check_picture", lambda k, png, ask: {"ok": png == b"kick", "fix": "show kickboxing"})
+    monkeypatch.setattr(G, "generate_images", lambda *a, **kw: [b"rowing again"])
+    doubts = {}
+    assert content._looked_over("k", [b"rowing", b"kick", b"yoga"], "kickboxing", "P", 10, 10, [], doubts) == [b"rowing again", b"kick", b"yoga"]
+    assert doubts == {0: "show kickboxing", 2: "show kickboxing"}
+    monkeypatch.setattr(G, "generate_images", lambda *a, **kw: [b"kick"])
+    doubts = {}
+    assert content._looked_over("k", [b"rowing"], "kickboxing", "P", 10, 10, [], doubts) == [b"kick"] and doubts == {}
+
+
+def test_the_writer_is_told_to_keep_to_the_exact_subject():
+    from app import image_brief
+    for system in (image_brief.SYSTEM, image_brief.VIDEO_SYSTEM):
+        assert image_brief.EXACT in system
+
+
 def test_a_failed_redraw_keeps_the_first_picture(monkeypatch):
     from app import google_media as G, providers as P
     from app.routers import content

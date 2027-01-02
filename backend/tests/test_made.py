@@ -315,3 +315,55 @@ def test_a_goal_or_chatter_is_never_the_ad_headline():
     assert offer_in("Get 20% off membership") == "Get 20% off membership"
     assert offer_in("How to bake bread workshop") == "How to bake bread workshop"
     assert offer_in("We do braces and implants. " * 30) == "We do braces and implants"
+
+
+def _pic(db, prompt, url, model="m"):
+    from app.models import Asset
+    db.add(Asset(user_id=_me(db).id, kind="image", prompt=prompt, model=model, url=url, status="done", params={}))
+    db.commit()
+
+
+def _ad(auth_client, prompt):
+    return auth_client.post("/api/campaigns/draft", json={"prompt": prompt}).json()["creative"]
+
+
+def test_a_new_ad_takes_the_picture_about_its_offer(auth_client, db):
+    """2027-01-02: a typed ad took the newest picture, whatever it showed."""
+    _profile(db)
+    _pic(db, "Poster for our teeth whitening offers, 20% off", "/api/files/white.png")
+    _pic(db, "Dr. Rao's Dental braces poster offer", "/api/files/braces.png")
+    _pic(db, "Teeth whitening cover", "/api/files/cover.png", model="aimva")  # the Facebook cover AIMVA drew
+    got = _ad(auth_client, "Run an ad for our teeth whitening offer")
+    assert got["image_url"] == "/api/files/white.png" and "picture_for" not in got
+
+
+def test_an_ad_never_shows_a_picture_of_something_else(auth_client, db):
+    """Owner, 2027-01-02: a rowing picture on a kickboxing ad. No picture fits: none is used, and the ad says what to make."""
+    _profile(db)
+    _pic(db, "Dr. Rao's Dental offer poster, Kukatpally clinic", "/api/files/old.png")  # shares only the shop's name, place and "offer"
+    got = _ad(auth_client, "Run an ad for our root canal offer in Kukatpally")
+    assert got["image_url"] == "" and "root canal" in got["picture_for"]
+    c = auth_client.get("/api/campaigns").json()[0]
+    out = auth_client.post(f"/api/campaigns/{c['id']}/change", json={"request": "use the latest picture"}).json()
+    assert out["creative"]["image_url"] == "/api/files/old.png" and "picture_for" not in out["creative"]
+    got = _ad(auth_client, "Ads in Kukatpally")  # no offer named: a general ad may show the business
+    assert got["image_url"] == "/api/files/old.png" and "picture_for" not in got
+
+
+def test_a_near_miss_is_not_a_match(auth_client, db):
+    _profile(db)
+    _pic(db, "Photo for an ad about teeth cleaning trial class", "/api/files/clean.png")
+    for ask in ("Run an ad for our teeth whitening offer", "Run an ad for our yoga trial class"):
+        got = _ad(auth_client, ask)
+        assert got["image_url"] == "" and got["picture_for"]
+    got = _ad(auth_client, "Run an ad for 20% off membership")  # names nothing a picture could show: a general ad
+    assert got["image_url"] == "/api/files/clean.png"
+
+
+def test_an_ad_can_use_the_owners_own_photo(auth_client, db):
+    from app.models import BrandAsset
+    _profile(db)
+    _pic(db, "Braces poster", "/api/files/braces.png")
+    db.add(BrandAsset(user_id=_me(db).id, kind="image", filename="root_canal-room.jpg", path="1/rc.jpg", content_type="image/jpeg"))
+    db.commit()
+    assert _ad(auth_client, "Run an ad for our root canal offer")["image_url"] == "/api/files/1/rc.jpg"

@@ -153,7 +153,8 @@ export default function ImageGen() {
         use_brand: !!brandKit?.is_set_up, style: look || (admin ? adv.style || null : null), ...(admin ? { negative_prompt: adv.negative_prompt, seed: adv.seed } : {}),
       });
       setAssets((a) => [...out, ...a]);
-      setSelId(out[0]?.id ?? null);
+      setSelId((out.find((a) => !a.params?.doubt) || out[0])?.id ?? null);  // open one AIMVA checked and found right
+      if (out.length && out.every((a) => a.params?.doubt)) toast.warning("Check this picture: it may not show exactly what you asked for. Say what to change, or make it again.", { duration: 12000 });
       given.current = "";
     } catch (err) {
       given.current = prompt;  // the box opens again with their words, not a new suggestion

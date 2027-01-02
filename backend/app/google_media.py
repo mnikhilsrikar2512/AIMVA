@@ -229,8 +229,8 @@ def check_picture(k: str, picture: bytes, ask: str) -> dict:
     model = _env("GEMINI_MODEL", "gemini-3.5-flash")
     q = ("This picture was made for a small business's ad. The owner asked for: \"" + ask[:600] + "\". Answer ONLY JSON: "
          "{\"ok\": true|false, \"fix\": \"one short instruction for the next attempt, saying what should be seen, or empty\"}. "
-         "ok is false only for a fault a customer would notice at once: the main thing asked for is missing or is something "
-         "else; broken hands, faces, limbs or objects; stray or garbled writing, a watermark or a made-up logo; a frame, "
+         "ok is false only for a fault a customer would notice at once: the exact activity, product or service asked for isn't "
+         "what is seen, or is swapped for something near it or more general (asked for kickboxing, shows gym machines); broken hands, faces, limbs or objects; stray or garbled writing, a watermark or a made-up logo; a frame, "
          "blank panel or collage nobody asked for. Taste, mood and small details are fine: say ok.")
     parts = [{"text": q}, {"inlineData": {"mimeType": _mime(picture), "data": base64.b64encode(picture).decode()}}]
     try:

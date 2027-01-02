@@ -15,11 +15,17 @@ MAX_FIELD = 220
 MAX_PROSE = 1200
 MIN_PROSE = 40  # anything shorter adds nothing to the idea
 
+# Owner rule (2027-01-02): a generation is exactly what was asked for, never something near it.
+EXACT = ("Be exact about what is shown: the activity, product, dish or service named in the idea is what is seen, shown by the "
+         "things only it has, so a stranger could name it from the picture alone. Never swap it for something near it or more "
+         "general (kickboxing is gloves, pads and a kick landing, not someone on gym machines; a root canal is not a smile "
+         "portrait). If advice about the business or the brand pulls towards something else, the idea wins. ")
+
 SYSTEM = ("You write the picture for a small business's ad that will run on Instagram, Facebook, WhatsApp or Google. "
           "Answer with one JSON object only, no prose around it: {\"customer\": \"who must stop scrolling, and what they "
           "want or worry about\", \"ideas\": [\"three different pictures that would stop them, a few words each\"], "
           "\"prompt\": \"...\"}. Pick the idea a stranger would understand in one second and that only this business "
-          "could use, not the first stock-photo idea, and write the prompt for that one. "
+          "could use, not the first stock-photo idea, and write the prompt for that one. " + EXACT +
           "The prompt is one natural paragraph for an image model, shaped by the idea, not by a template: "
           "say only what helps this ad sell. What matters most: what is being sold is the hero and instantly "
           "recognisable; show it the way the customer wants it (in use, the result, the moment it's enjoyed); "
@@ -106,7 +112,7 @@ def brief_prompt(write: Optional[Callable[..., Optional[str]]], idea: str, hint:
 # ---- video: the shot, planned before the paid clip is made ------------------------------------------------------
 VIDEO_SYSTEM = (
     "You direct short vertical and wide video ads for small local businesses. The owner gives a rough sentence, often with "
-    "typos; work out what they mean. Answer with one JSON object only: {\"viewer\": \"who must stop scrolling, and what they "
+    "typos; work out what they mean. " + EXACT + "Answer with one JSON object only: {\"viewer\": \"who must stop scrolling, and what they "
     "want\", \"prompt\": \"...\"}. The prompt is one natural paragraph for a video model, under 120 words, describing one "
     "continuous shot that fits the length: the shot size and one camera move; the subject, with a few exact visual details; "
     "one clear action with a beginning and an end; the place; the light and mood; and the sound (\"Ambient sound: ...\", and "
