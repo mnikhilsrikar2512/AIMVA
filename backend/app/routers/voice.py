@@ -348,7 +348,9 @@ def business_facts(db: Session, user_id: int, lead=None) -> str:
     if camp:
         bits["Ad they responded to"] = " - ".join(str(x) for x in (cr.get("headline"), cr.get("text"), cr.get("cta")) if x)[:500] or camp.name
     out = ". ".join(f"{k}: {v}" for k, v in bits.items() if v)
-    return (out + (f". FAQs: {faqs}" if faqs else ""))[:2600]
+    from ..owner_answers import facts as owner_answers
+    told = owner_answers(db, user_id)  # what the owner answered when AIMVA didn't know
+    return (out + (f". FAQs: {faqs}" if faqs else ""))[:2600] + (f". Answers from the owner: {told}" if told else "")
 
 
 # ---- the basic rules every call follows (owner, 2026-11-29: "follow all the basic rules a call assistant must follow") --

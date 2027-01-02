@@ -13,6 +13,7 @@ import { LoadError, LoadErrorBar } from "../../components/LoadError";
 import { useModulePrompt } from "../../components/ModulePrompt";
 import { WAITING, waitingLink } from "../../components/Agents";
 import { put } from "../../lib/api";
+import { SavedAnswers } from "../../components/OwnerAnswers";
 import { AttachedFile, MessageText, SendExtras, addLine, plainLine } from "../../components/SendExtras";
 
 /**
@@ -38,7 +39,7 @@ function RepliesPanel({ open, onToggle }) {
       const next = await put("/api/agents/concierge", patch);
       setData((all) => all.map((x) => (x.kind === "concierge" ? next : x)));
       // A server that drops the instructions keeps the owner's words on screen instead of snapping back.
-      if (patch.config) { const ok = next?.config?.brief === patch.config.brief; setKept(ok); if (ok) setBrief(null); }
+      if (patch.config?.brief !== undefined) { const ok = next?.config?.brief === patch.config.brief; setKept(ok); if (ok) setBrief(null); }
       return next;
     } catch (err) { toast.error(err.message); return null; } finally { setBusy(""); }
   };
@@ -81,6 +82,7 @@ function RepliesPanel({ open, onToggle }) {
             </p>}
             {!kept && <p role="status" className="mt-2 text-xs text-warm">Saved here, but this server doesn't keep reply instructions yet. Replies use the standard wording until it's updated.</p>}
             {a.last_run_at && <p className="mt-4 text-xs text-muted">Last sent {timeAgo(a.last_run_at)}</p>}
+            <div className="mt-4"><SavedAnswers rows={a.config?.answers} busy={busy === "answers"} onSave={(answers) => save({ config: { answers } }, "answers")} /></div>
           </>
         )}
       </div>

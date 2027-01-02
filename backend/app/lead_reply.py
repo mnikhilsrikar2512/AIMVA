@@ -302,6 +302,8 @@ def activity(db: Session, user_id: int, leads: list) -> dict:
     picked = dict(db.execute(select(FollowUp.lead_id, FollowUp.due_at).where(
         FollowUp.lead_id.in_(ids), FollowUp.step == OWNER_STEP, FollowUp.status.in_(OWNER_OPEN))).all()) if ids else {}
     now = utcnow()
+    from . import owner_answers
+    asked = owner_answers.open_for(db, user_id, leads)
     from .lead_quality import looks_fake, owner_says
     out = {}
     for l in leads:
@@ -313,6 +315,8 @@ def activity(db: Session, user_id: int, leads: list) -> dict:
                 since = i
             elif not i and not o and l.stage == "new" and not looks_fake(l):
                 since = l.created_at
+            elif l.id in asked:  # AIMVA said the team will confirm: that's still to be done
+                since = asked[l.id][0].created_at
         back = asked_again(l)
         if back and not since and (not o or o < back) and not l.opted_out_at and owner_says(l) != "fake":
             since = back
@@ -609,7 +613,9 @@ def draft(db: Session, user: User, lead: Lead, intent: str = "auto") -> dict:
             return {"text": waiting, "language": language, "language_name": LANGUAGES.get(language, "English"), "intent": intent,
                     "by": "missed_call", **send_state(db, user, lead, language, intent)}
     business = user.company or user.name or ""
+    from . import owner_answers
     from .wa_media import words
+    passed = "; ".join(q["text"] for q in owner_answers.questions_out(db, lead))
     lines = [f"{'Lead' if m.direction == 'in' else 'Business'}: {words(m.body)[:400] or '(sent a file)'}" for m in history(db, lead)
              if not m.body.startswith("[template:")]
     system = ("You write WhatsApp replies for a small business in India to a sales lead. Write only the message itself: "
@@ -620,7 +626,7 @@ def draft(db: Session, user: User, lead: Lead, intent: str = "auto") -> dict:
               "Answer every question in the lead's latest message (or in their enquiry, if they haven't written "
               "since), one by one, before anything else (for example a trial, a date, a price or a location): give the "
               "answer if it is given below, otherwise say plainly that the team will confirm that point. "
-              f"Write in {language_instruction(language)}.")
+              f"Write in {language_instruction(language)}. {owner_answers.ASK_RULE}")
     brief = owner_brief(db, user)
     from .brand_book import build, copy_rules
     system += " " + copy_rules(build(db, user))
@@ -632,12 +638,14 @@ def draft(db: Session, user: User, lead: Lead, intent: str = "auto") -> dict:
         f"Lead's first name: {first_name(lead)}",
         f"What they asked when they enquired: {lead.message[:600]}" if lead.message else "",
         "Conversation so far:\n" + "\n".join(lines) if lines else "",
+        f"Already passed to the team, so add no ASK_OWNER line for these: {passed}" if passed else "",
         _times_line(db, user),
         f"Task: {INTENTS[intent]}",
     ]))
-    text = _clean(_write(db, user, prompt, system))
-    by = "ai"
+    said = next((words(m.body) for m in reversed(history(db, lead)) if m.direction == "in"), lead.message or "")
+    text, question = owner_answers.split(_write(db, user, prompt, system), "" if passed else said)
+    text, by = _clean(text), "ai"
     if not text or not fits_language(text, language) or unbacked_number(text, prompt + " " + system):
-        text, by = ready_made(language, intent, lead, business), "ready_made"
-    return {"text": text, "language": language, "language_name": LANGUAGES.get(language, "English"), "intent": intent,
+        text, by, question = ready_made(language, intent, lead, business), "ready_made", None
+    return {"question": question, "text": text, "language": language, "language_name": LANGUAGES.get(language, "English"), "intent": intent,
             "by": by, **send_state(db, user, lead, language, intent)}

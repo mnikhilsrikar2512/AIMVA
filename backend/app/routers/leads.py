@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
-from .. import call_hours, customer_list, lead_quality, lead_reply, live, malware, opt_out, wa_media
+from .. import call_hours, customer_list, lead_quality, lead_reply, live, malware, opt_out, owner_answers, wa_media
 from ..db import SessionLocal, get_db
 from ..provider_errors import refused
 from ..models import Lead, LeadEvent, User, WaMessage, utcnow
@@ -633,7 +633,14 @@ def lead_view(db: Session, lead: Lead) -> dict:
     from .. import consent
     return {**with_activity(db, lead.user_id, [lead])[0], "timeline": timeline(db, lead),
             "booking": booking.booking_out(db, nxt) if nxt else None, "consents": consent.history(db, lead),
-            "coupons": lead_reply.coupons_sent(db, lead)}
+            "coupons": lead_reply.coupons_sent(db, lead), "questions": _questions(db, lead)}
+
+
+def _questions(db: Session, lead: Lead) -> dict:
+    """What AIMVA couldn't answer, and whether the answer can go from the business number or only from the owner's own."""
+    items = owner_answers.questions_out(db, lead)
+    from_aimva = bool(items and get_integration(db, lead.user_id, "whatsapp") and lead_reply.window_open(db, lead.user_id, lead.phone))
+    return {"items": items, "from_aimva": from_aimva, "wa_number": lead_reply.wa_number(lead.phone) if items else ""}
 
 
 def with_translations(db: Session, bg, user: User, request: Request, view: dict) -> dict:
@@ -726,6 +733,53 @@ def reply(lead_id: int, body: ReplyIn, user: User = Depends(current_user), db: S
     db.commit()
     live.publish(user.id, "lead", {"type": "activity", "source": "whatsapp", "lead": lead_out(lead),
                                    "unseen": unseen_count(db, user.id)})
+    return lead_view(db, lead)
+
+
+class AnswerIn(BaseModel):
+    answer: str = Field(min_length=1, max_length=owner_answers.A_MAX)
+    remember: bool = False  # use it for everyone who asks this later
+    own_app: bool = False  # sent from the owner's own WhatsApp (wa.me link): just record it
+
+
+def _question(db: Session, lead: Lead, event_id: int) -> LeadEvent:
+    e = next((e for e in owner_answers.open_for(db, lead.user_id, [lead]).get(lead.id, []) if e.id == event_id), None)
+    if not e:
+        raise HTTPException(404, "This question is already answered.")
+    return e
+
+
+@router.post("/{lead_id}/questions/{event_id}")
+def answer_question(lead_id: int, event_id: int, body: AnswerIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The owner's answer to something AIMVA didn't know: sent in the customer's language, and remembered if they say so."""
+    from .whatsapp import CLOSED_WINDOW, send_whatsapp
+    lead = _own(db, user, lead_id)
+    opt_out.guard(db, user.id, lead.phone)
+    e, answer = _question(db, lead, event_id), body.answer.strip()
+    if not answer:
+        raise HTTPException(400, "Write the answer first.")
+    if body.own_app:
+        # Marked as AIMVA's, so it goes on answering this chat: the owner only filled in a fact.
+        db.add(WaMessage(user_id=user.id, contact=lead_reply.wa_number(lead.phone), contact_name=lead.name, direction="out",
+                         body=answer, status="own_app", sent_by="agent"))
+    else:
+        if get_integration(db, user.id, "whatsapp") and not lead_reply.window_open(db, user.id, lead.phone):
+            raise HTTPException(409, CLOSED_WINDOW)
+        send_whatsapp(db, user.id, lead.phone, owner_answers.in_their_language(db, user, lead, answer), lead.name, sent_by="agent")
+    owner_answers.close(db, e, "answered", answer)
+    if body.remember:
+        owner_answers.remember(db, user.id, e.body, answer)
+    db.commit()
+    live.publish(user.id, "lead", {"type": "activity", "source": "whatsapp", "lead": lead_out(lead), "unseen": unseen_count(db, user.id)})
+    return lead_view(db, lead)
+
+
+@router.delete("/{lead_id}/questions/{event_id}")
+def drop_question(lead_id: int, event_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """No answer needed (or it was given another way): the lead leaves the waiting list."""
+    lead = _own(db, user, lead_id)
+    owner_answers.close(db, _question(db, lead, event_id), "dropped")
+    db.commit()
     return lead_view(db, lead)
 
 

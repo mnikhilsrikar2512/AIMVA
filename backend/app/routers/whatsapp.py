@@ -19,7 +19,7 @@ from ..brand import UPLOADS
 from ..config import settings
 from ..provider_errors import refused
 from ..db import SessionLocal, get_db
-from .. import lead_quality, opt_out, owner_lang, wa_media, wa_templates
+from .. import auto_reply, lead_quality, opt_out, owner_lang, wa_media, wa_templates
 from ..lead_reply import wa_number, window_open
 from ..models import Integration, OptOut, User, WaMessage, WaScheduled, utcnow
 from ..security import current_user, decrypt_json, rate_limit
@@ -308,6 +308,7 @@ def simulate_inbound(body: SimIn, bg: BackgroundTasks, request: Request, user: U
     # Shows the auto-reply in the inbox. Only without a connected number, so nothing is really sent to a typed-in phone.
     if bg_or_none is not None and not get_integration(db, user.id, "whatsapp"):
         queue_reply(bg_or_none, db, user.id, m.id, lead.id)
+        auto_reply.watch(db, user.id, contact, lead.id)
     return msg_out(m)
 
 
@@ -368,6 +369,7 @@ def _handle_webhook(data: dict, bg: BackgroundTasks) -> None:
                     opt_out.on_inbound(db, integ.user_id, msg["from"], said)
                     lead = create_lead(db, integ.user_id, bg, name=names.get(msg["from"], ""), phone="+" + msg["from"],
                                        message=said if file else text, source="whatsapp")
+                    auto_reply.watch(db, integ.user_id, msg["from"], lead.id)
                     if file:  # fetched, and a voice note listened to, before it is answered (app/wa_media.py)
                         from .. import jobs
                         jobs.start(bg, db, "wa_media", {"user_id": integ.user_id, "message_id": saved.id, "lead_id": lead.id, "media_id": file["id"],
