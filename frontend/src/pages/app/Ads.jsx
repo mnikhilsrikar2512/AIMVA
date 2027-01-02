@@ -22,6 +22,7 @@ import { useAuth } from "../../lib/auth";
 import { adPlatformOn } from "../../lib/modules";
 import { claimWarnings } from "../../lib/claims";
 import { tr, useT } from "../../lib/i18n";
+import { AdPicture } from "../../components/AdPicture";
 import { PastAdsNote } from "../../components/PastAdsNote";
 
 const PLATFORMS = { meta: "Meta", google: "Google", linkedin: "LinkedIn" };
@@ -292,8 +293,13 @@ export default function Ads() {
         )}
         {sel && (
           <div className="grid grid-cols-[minmax(0,1fr)] gap-8 xl:grid-cols-[300px_minmax(0,1fr)]">
-            <div className="min-w-0"><AdPlacements creative={shownCr} platform={platform} places={platform === "meta" ? t.placements : undefined} still {...preview} /></div>
-            <div className="min-w-0 max-w-2xl border-t border-line"><dl>
+            <div className="min-w-0"><AdPlacements creative={shownCr} platform={platform} places={platform === "meta" ? t.placements : undefined} still {...preview} />
+              {!locked && !cr.video_url && <AdPicture key={sel.id} url={cr.image_url} about={cr.picture_for || cr.headline} missing={!!cr.picture_for} brand={preview.brand}
+                onPick={(url) => save({ creative: { ...cr, image_url: url, picture_for: "" } })} />}
+            </div>
+            <div className="min-w-0 max-w-2xl border-t border-line">
+              {sel.status === "draft" && !locked && <p className="border-b border-line py-3 text-sm text-muted">AIMVA filled these in for you. Click any line to change it.</p>}
+              <dl>
               <Setting label="Budget" type="number" value={sel.daily_budget} shown={`${rupees(sel.daily_budget)} a day · about ${rupees(sel.daily_budget * 30)} a month`}
                 onSave={(v) => { const n = Number(v); if (n >= 0) save({ daily_budget: n }); }} />
               <Setting locked={locked} label="Where" value={t.locations ? `${t.radius_km ? `${t.radius_km} km around ` : ""}${placeNames(t.locations)}` : ""} placeholder="A city or area, like “8 km around Kukatpally”"
@@ -356,7 +362,24 @@ export default function Ads() {
               </div>
               <div className="grid grid-cols-[9rem_1fr] gap-3 border-b border-line py-2.5 text-sm">
                 <dt className="text-muted">Form asks for</dt>
-                <dd className="px-2 text-strong">{(sel.lead_form?.fields || []).map((f) => FIELD_LABEL[f] || f).join(", ") || "Name, Phone"}</dd>
+                {locked || platform !== "meta"
+                  ? <dd className="px-2 text-strong">{(sel.lead_form?.fields || []).map((f) => FIELD_LABEL[f] || f).join(", ") || "Name, Phone"}</dd>
+                  : (() => {  // name and phone always stay: AIMVA answers every lead by phone or WhatsApp
+                    const on = sel.lead_form?.fields?.length ? sel.lead_form.fields : ["full_name", "phone_number"];
+                    return (
+                      <dd>
+                        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Form asks for">
+                          {Object.entries(FIELD_LABEL).map(([k, l]) => {
+                            const always = k === "full_name" || k === "phone_number", picked = always || on.includes(k);
+                            return <button key={k} type="button" aria-pressed={picked} disabled={always} title={always ? "Always asked, so you can reply" : undefined}
+                              onClick={() => save({ lead_form: { ...(sel.lead_form || {}), fields: Object.keys(FIELD_LABEL).filter((f) => f === "full_name" || f === "phone_number" || (f === k ? !picked : on.includes(f))) } })}
+                              className={cx("h-7 rounded-full px-3 text-sm", picked ? "bg-accent-soft font-medium text-brand ring-1 ring-brand" : "text-ink ring-1 ring-line hover:ring-line-strong")}>{l}</button>;
+                          })}
+                        </div>
+                        {on.length > 2 && <p className="mt-1.5 text-xs text-muted">Each extra question means fewer people finish the form.</p>}
+                      </dd>
+                    );
+                  })()}
               </div>
               {platform === "meta" && (
                 <div className="grid grid-cols-[9rem_1fr] gap-3 border-b border-line py-2.5 text-sm">

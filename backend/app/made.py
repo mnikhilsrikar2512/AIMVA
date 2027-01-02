@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 
 from . import ai_registry
 from .db import get_db
-from .models import Asset, Campaign, MadeVersion, Site, User, VoiceAgent
+from .models import Asset, BrandAsset, Campaign, MadeVersion, Site, User, VoiceAgent
 from .security import current_user, rate_limit
 
 router = APIRouter(tags=["made"])
@@ -483,10 +483,62 @@ def _page_link(db: Session, user: User) -> str:
     return (s.deploy_url or f"{settings.public_url}/s/{s.slug}") if s else ""
 
 
+def _pictures(db: Session, user: User) -> list:
+    """(words that describe it, address) for every picture an ad can use: AIMVA's newest first, then the owner's own
+    photos, then the page cover and first posts AIMVA drew (app/page_kit.py), which carry other words."""
+    made_ = list(db.scalars(select(Asset).where(Asset.user_id == user.id, Asset.kind == "image", Asset.status == "done")
+                            .order_by(Asset.id.desc()).limit(60)))
+    own = db.scalars(select(BrandAsset).where(BrandAsset.user_id == user.id, BrandAsset.kind == "image").order_by(BrandAsset.id.desc()))
+    return [(a.prompt or "", a.url) for a in made_ if a.model != "aimva"] + \
+        [(re.sub(r"[_\-.]", " ", b.filename or ""), f"/api/files/{b.path}") for b in own] + \
+        [(a.prompt or "", a.url) for a in made_ if a.model == "aimva"]
+
+
 def _latest_image(db: Session, user: User) -> str:
-    a = db.scalar(select(Asset).where(Asset.user_id == user.id, Asset.kind == "image", Asset.status == "done")
-                  .order_by(Asset.id.desc()))
-    return a.url if a else ""
+    return next((url for _, url in _pictures(db, user) if url), "")
+
+
+# Words nearly every ad or picture shares: on their own they don't show that a picture fits an offer.
+_STOP = {"my", "our", "the", "a", "an", "new", "latest", "for", "of", "with", "and", "off", "till", "to", "in", "on", "at", "from", "your",
+         "you", "get", "free", "offer", "ad", "advert", "poster", "picture", "image", "photo", "pic", "banner", "creative", "img", "jpg",
+         "jpeg", "png", "webp", "best", "special", "only", "now", "this", "that", "week", "month", "day", "today", "price", "discount",
+         "about", "trial", "class", "classe", "session", "course", "package", "pack", "service", "treatment", "membership", "sale", "plan",
+         "booking", "appointment", "season", "festive", "customer", "people", "show", "showing", "near"}
+
+
+def _subjects(text: str) -> set:
+    """The words that say what something is about, singular: "Wedding offers, 20% off" -> {"wedding"}."""
+    words = (re.sub(r"(?<=[a-z]{2}[^s])s$", "", w) for w in re.findall(r"[^\W\d_]{3,}", (text or "").lower()))
+    return {w for w in words if w not in _STOP}
+
+
+def _ordered_subjects(text: str) -> list:
+    """The subject words in the order they were said, for a tag like #TeethWhitening."""
+    keep = _subjects(text)
+    words = re.findall(r"[^\W\d_]{3,}", text or "")
+    return [w for w in words if _subjects(w) & keep][:2]
+
+
+def _picture_named(db: Session, user: User, words: str, area: str = "", exact: bool = False) -> Optional[str]:
+    """The owner's picture best matching "wedding offer", newest first on a tie; None when none of them match.
+    `exact`: it must share more than half of what the offer is about ("teeth whitening" is not "teeth cleaning")."""
+    want = _subjects(words) - _subjects(f"{_business(user)} {area}")  # the shop's own name and place are on everything
+    best, score = None, 0
+    for text, url in _pictures(db, user) if want else []:
+        n = len(want & _subjects(text))
+        if url and n > score:
+            best, score = url, n
+    return best if not exact or score * 2 > len(want) else None
+
+
+def _ad_picture(db: Session, user: User, asked: str, saved: str, area: str) -> dict:
+    """The picture for a new ad. The owner named an offer: only a picture about it, or none at all, with the offer kept in
+    `picture_for` so the ad can offer to make one (owner, 2027-01-02: a rowing picture on a kickboxing ad is wrong).
+    A general ad ("run ads", "20% off membership") takes the picture about the saved offer, else the newest."""
+    if _subjects(asked) - _subjects(f"{_business(user)} {area}"):
+        url = _picture_named(db, user, asked, area, exact=True)
+        return {"image_url": url} if url else {"image_url": "", "picture_for": asked}
+    return {"image_url": _picture_named(db, user, saved, area) or _latest_image(db, user)}
 
 
 def _with_campaign(link: str, cid: int) -> str:
@@ -552,13 +604,29 @@ def draft_campaign(db: Session, user: User, prompt: str, platform: str, asset_id
                 facts[k] = got[k]
         if got.get("offer") and not offer_in(prompt):
             facts["offer"] = got["offer"]
+    from . import ad_fill, hashtags
+    industry = profile.get("industry") or user.industry or ""
+    about = offer_in(prompt) or offer
+    kind = ad_fill.trade(about, business, industry)
     copy = _ad_copy(db, user, facts, playbook, ask=prompt)
+    if copy["cta"] == "Learn more":
+        copy["cta"] = ad_fill.button(kind, about) or copy["cta"]
+    place = area.split(",")[0].strip()
+    copy["hashtags"] = hashtags.build(business, hashtags.trade_words(kind, industry), area, about=" ".join(_ordered_subjects(about)))
+    copy["keywords"] = hashtags.keywords(business, hashtags.trade_words(kind, industry), area)
+    if platform == "meta":
+        copy["headlines"] = ad_fill.headlines(copy["headline"], copy.get("headlines") or [], about, business, place)
     whatsapp = bool(re.search(r"whats\s?app", prompt, re.I))
     if whatsapp:
         copy["cta"] = "Send message"
     # What the owner said wins; what their own past ads proved fills the rest (app/ad_history.py).
     from .ad_history import audience
     learned = audience(user) if platform == "meta" else {}
+    if platform == "meta":  # then a start for this trade (app/ad_fill.py), only for what nothing better is known about
+        start = ad_fill.audience(kind, about)
+        if "age_min" in learned or "age_max" in learned:
+            start.pop("age_min", None), start.pop("age_max", None)
+        learned = {**start, **learned}
     if "age_min" in where:
         learned.pop("age_min", None), learned.pop("age_max", None)
     targeting = {"locations": area, "radius_km": where.get("radius_km", 10 if area else 0),
@@ -567,12 +635,12 @@ def draft_campaign(db: Session, user: User, prompt: str, platform: str, asset_id
                  "genders": where["genders"] if "genders" in where else learned.get("genders", []),
                  "placements": placements_in(prompt) or ["facebook", "instagram"]}
     budget = budget_in(prompt)
-    media = {"image_url": image_url or _latest_image(db, user)}
+    media = {"image_url": image_url} if image_url else _ad_picture(db, user, offer_in(prompt), offer, area)
     if asset_id is not None:
         a = db.get(Asset, asset_id)
         if not a or a.user_id != user.id or a.kind not in ("image", "video") or a.status != "done":
             raise HTTPException(404, "That picture or video isn't in this project.")
-        media = {"image_url": a.url} if a.kind == "image" else {**media, "video_url": a.url}
+        media = {"image_url": a.url} if a.kind == "image" else {"image_url": media["image_url"], "video_url": a.url}
     c = Campaign(user_id=user.id, platform=platform, objective="leads",
                  name=(f"{business} · {area}" if area else business)[:200],
                  daily_budget=budget if budget is not None else 500.0,
@@ -590,21 +658,6 @@ _BUTTON = re.compile(r"\bbutton\b(?:\s+(?:should|to|must|can))?(?:\s+(?:say|says
 _PICK_PICTURE = re.compile(r"\b(?:use|with|put|add|show)\s+(?:my|our|the|that)\s+((?:[\w%₹-]+\s+){0,6}?)"
                            r"(?:poster|picture|image|photo|pic|banner|creative)s?\b", re.I)
 _CLAUSE = re.compile(r"\s*(?:,|;|\.\s|\band\b|\balso\b)\s*", re.I)
-_STOP = {"my", "our", "the", "a", "an", "new", "latest", "for", "of", "with", "and", "off", "till", "to", "in"}
-
-
-def _picture_named(db: Session, user: User, words: str) -> Optional[str]:
-    """The owner's own picture best matching "wedding offer", newest first on a tie."""
-    want = {w for w in re.findall(r"\w+", words.lower()) if w not in _STOP and len(w) > 2}
-    if not want:
-        return None
-    best, score = None, 0
-    for a in db.scalars(select(Asset).where(Asset.user_id == user.id, Asset.kind == "image", Asset.status == "done")
-                        .order_by(Asset.id.desc()).limit(60)):
-        n = len(want & set(re.findall(r"\w+", (a.prompt or "").lower())))
-        if n > score:
-            best, score = a, n
-    return best.url if best else None
 
 
 def change_campaign(db: Session, user: User, c: Campaign, request: str) -> list:
@@ -641,16 +694,18 @@ def change_campaign(db: Session, user: User, c: Campaign, request: str) -> list:
         img = _latest_image(db, user)
         if img:
             creative["image_url"], done = img, True
+            creative.pop("picture_for", None)
     else:
         pick = _PICK_PICTURE.search(req)
         if pick:
             img = _picture_named(db, user, pick.group(1)) or (_latest_image(db, user) if not pick.group(1).strip() else None)
             if img:
                 creative["image_url"], done = img, True
+                creative.pop("picture_for", None)
                 handled.append(pick.group(0))
             else:
                 not_done.append({"ask": pick.group(0).strip(), "why": "I couldn't find that picture. Make it in Pictures, "
-                                 "or pick one with the picture button on the ad."})
+                                 "or press Change picture on the ad."})
     button = _BUTTON.search(req)
     if button and button.group(1).strip():
         creative["cta"] = button.group(1).strip()[:20].capitalize()

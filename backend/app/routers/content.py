@@ -322,21 +322,26 @@ def _image_prompt(db: Session, user: User, body: "ImageIn", kit, product: bool =
     return f"{brand_prompt(body.prompt, kit)}. {house_rules.rules('image', body.prompt, user.industry)}", brief
 
 
-def _looked_over(gkey: str, pics: list, ask: str, sent: str, w: int, h: int, guides: list) -> list:
+def _looked_over(gkey: str, pics: list, ask: str, sent: str, w: int, h: int, guides: list, doubts: Optional[dict] = None) -> list:
     """AIMVA looks at its new pictures before the owner does, as it already does for edits, and draws the first faulty one
-    again, once a request (one cheap look each, and a second drawing only when something is plainly wrong)."""
+    again, once a request (one cheap look each, and a second drawing only when something is plainly wrong). The new drawing
+    is looked at too. `doubts` gets {index: what is off} for any still wrong, so the owner is told instead of guessing."""
     from .. import google_media
+    pics, redrawn = list(pics), False
     for i, pic in enumerate(pics):
         got = google_media.check_picture(gkey, pic, ask)
-        if got["ok"]:
-            continue
-        try:
-            again = google_media.generate_images(gkey, f"{sent}\n\nGet this right: {got['fix'] or ask}", w, h, 1,
-                                                 guides[0] if guides else None, references=guides)
-        except Exception:  # noqa: BLE001 - the first picture is still the owner's to use
-            log.warning("redrawing a faulty picture failed; keeping the first one", exc_info=True)
-            return pics
-        return pics[:i] + again[:1] + pics[i + 1:]
+        if not got["ok"] and not redrawn:
+            redrawn = True
+            try:
+                again = google_media.generate_images(gkey, f"{sent}\n\nGet this right: {got['fix'] or ask}", w, h, 1,
+                                                     guides[0] if guides else None, references=guides)
+                if again:
+                    pics[i] = again[0]
+                    got = google_media.check_picture(gkey, again[0], ask)
+            except Exception:  # noqa: BLE001 - the first picture is still the owner's to use
+                log.warning("redrawing a faulty picture failed; keeping the first one", exc_info=True)
+        if not got["ok"] and doubts is not None:
+            doubts[i] = got["fix"] or "It may not show what you asked for."
     return pics
 
 
@@ -419,12 +424,13 @@ def generate_image(body: ImageIn, user: User = Depends(current_user), db: Sessio
     from .. import google_media
     gkey = google_media.primary_key() if not body.keep_product and ref in ("builtin:fal", "builtin:pollinations") else ""
     google_failed = False
+    doubts: dict = {}  # picture number -> what AIMVA still sees wrong in it
     if gkey:
         base, brief = _brief()
         sent = _styled(base, body.style, body.negative_prompt, inline_negative=True)
         try:
             drawn = google_media.generate_images(gkey, sent, w, h, body.count, reference, references=guides)
-            results = [("bytes", b) for b in _looked_over(gkey, drawn, body.prompt, sent, w, h, guides)]
+            results = [("bytes", b) for b in _looked_over(gkey, drawn, body.prompt, sent, w, h, guides, doubts)]
             model_label = google_media.image_model() if reference else google_media.picture_model()
             served_by = "google"
         except P.ProviderError as e:
@@ -507,7 +513,7 @@ def generate_image(body: ImageIn, user: User = Depends(current_user), db: Sessio
              "logo": None if logo or re.search(r"\b(?:no|without) logo\b", typed, re.I) else primary_logo(db, user.id)}
     assets = []
     batch = uuid.uuid4().hex[:12]
-    for u in urls:
+    for n, u in enumerate(urls):
         plain = u
         u, layers, plain, marked = _with_text(user, u, words)
         a = Asset(user_id=user.id, kind="image", prompt=typed, model=model_label, url=u,
@@ -516,7 +522,7 @@ def generate_image(body: ImageIn, user: User = Depends(current_user), db: Sessio
                           "negative_prompt": body.negative_prompt, "reference": bool(reference), "batch": batch,
                           **({"references": len(guides)} if len(guides) > 1 else {}),
                           "kept_product": body.keep_product, "brief": brief, "prompt_sent": sent, "words": sense["words"],
-                          "by_id": _by(req),
+                          "by_id": _by(req), **({"doubt": doubts[n]} if n in doubts else {}),
                           **({"served_by": served_by} if served_by else {}),
                           **({"text_layers": layers, "text_plain_url": plain} if u != plain else {}),
                           "provider_label": "Your product, new scene" if body.keep_product

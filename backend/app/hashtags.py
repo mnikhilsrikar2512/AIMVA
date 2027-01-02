@@ -43,7 +43,21 @@ def tag(*words) -> str:
     return "#" + "".join(p[:1].upper() + p[1:] for p in parts) if parts else ""
 
 
-def build(business: str = "", industry: str = "", place: str = "") -> list:
+# AIMVA's own trades (app/house_rules.py) said in a word TRADES above knows
+_KNOWN = {"fitness": "gym", "beauty": "salon", "restaurant": "restaurant", "education": "coaching", "healthcare": "clinic",
+          "real_estate": "real estate", "auto": "car", "retail": "", "services": ""}
+
+
+def trade_words(kind: str, industry: str = "") -> str:
+    """The industry to make tags from: the owner's own words when they name a trade, else the trade that was worked out."""
+    if any(re.search(p, industry or "", re.I) for p, _, _ in TRADES):
+        return industry
+    said = (industry or "").replace("_", " ")
+    return _KNOWN.get(kind, "") or ("" if said.strip().lower() in ("services", "other") else said)
+
+
+def build(business: str = "", industry: str = "", place: str = "", about: str = "") -> list:
+    """`about`: what this ad offers ("kickboxing"), so its own tag comes right after the business."""
     place = re.split(r"[,/|·-]", str(place or ""))[0].strip()
     trade, common = "", []
     for pattern, word, extra in TRADES:
@@ -53,7 +67,7 @@ def build(business: str = "", industry: str = "", place: str = "") -> list:
     if not trade and industry:
         trade = tag(industry)[1:][:30]
     out = []
-    for t in (tag(business), tag(place, trade) if place and trade else "", tag(place),
+    for t in (tag(business), tag(about), tag(about, place) if about and place else "", tag(place, trade) if place and trade else "", tag(place),
               tag(trade), *(tag(c) for c in common), "#ShopLocal"):
         if t and len(t) > 2 and allowed(t) and t.lower() not in [o.lower() for o in out]:
             out.append(t[:40])
