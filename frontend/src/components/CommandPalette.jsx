@@ -11,8 +11,8 @@ import { moduleHref, openProject, useProjects } from "../lib/projects";
 import { post } from "../lib/api";
 
 
-export function CommandPalette({ onToggleFocus }) {
-  const [open, setOpen] = useState(false);
+export function CommandPalette({ onToggleFocus, startOpen }) {
+  const [open, setOpen] = useState(() => !!startOpen?.current);
   const [leads, setLeads] = useState(null);
   const [search, setSearch] = useState("");
   useEffect(() => { if (!open) setSearch(""); }, [open]);

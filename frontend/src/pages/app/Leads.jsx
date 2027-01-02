@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { tr, useT } from "../../lib/i18n";
 import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -8,11 +8,10 @@ import { LoadError, LoadErrorBar } from "../../components/LoadError";
 import { AgentSwitch } from "../../components/Agents";
 import { del, get, patch, post } from "../../lib/api";
 import { parseServerDate, timeAgo, useAction, useApi } from "../../lib/hooks";
-import { SOURCE_TONE } from "./Dashboard";
-import LeadPanel, { LeadMark } from "../../components/LeadPanel";
-import { CustomerList } from "../../components/CustomerList";
+import { LeadMark } from "../../components/LeadMark";
 import { CloseLead, dueToday } from "../../components/LeadActions";
 import { LeadCalls } from "../../components/LeadCalls";
+import { afterFirstPaint } from "../../components/marketing/later";
 import { LEAD_TONE, LOST_WHY, fromList } from "../../lib/tone";
 import { DownloadMenu } from "../../components/DownloadMenu";
 import { useLeadEvents } from "../../lib/live";
@@ -28,7 +27,13 @@ const SOURCE_LABEL = { website: "Your page", meta: "Meta ads", google: "Google a
 
 const STAGES = ["new", "contacted", "qualified", "won", "lost"];
 const STAGE_LABEL = { new: "New", contacted: "Contacted", qualified: "Qualified", won: "Won", lost: "Lost" };
-const SORT_KEY = "aimva:leads-sort";
+// The window on one lead and the list import open on a press, so they load once the list is on screen.
+const loadPanel = () => import("../../components/LeadPanel");
+const LeadPanel = lazy(loadPanel);
+const CustomerList = lazy(() => import("../../components/CustomerList").then((m) => ({ default: m.CustomerList })));
+
+const SOURCES = ["website", "meta", "google", "linkedin", "whatsapp", "voice", "manual", "import"];
+const SORT_KEY = "aimva:leads-sort";  // also read in scripts/first-load.mjs
 const MOST = 5000;  // routers/leads.list_leads
 const VIEW_KEY = "aimva:leads-view";  // "cards" (default, owner 2026-12-07) or "list"
 const FILTER = "h-8 rounded-md bg-transparent px-2 text-sm text-ink hover:bg-surface-2 focus:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand";
@@ -144,6 +149,7 @@ export default function Leads() {
   const setSort = (v) => { setSortState(v); try { localStorage.setItem(SORT_KEY, v); } catch { /* private mode */ } };
   const { data: integrations, reload: reloadInteg, error: integError } = useApi(isClient ? null : "/api/integrations", []);
   useGoogleReturn(reloadInteg);
+  useEffect(() => { afterFirstPaint(loadPanel).catch(() => {}); }, []);  // opening one tries again
   const [limit, setLimit] = useState(500);
   const { data: leads, setData, loading, reload, error } = useApi(`/api/leads?q=${encodeURIComponent(q)}&source=${source}&stage=${stage}&sort=${sort}&limit=${limit}`, []);
   const older = leads.length >= limit && limit < MOST;  // more than this many: the rest load on request
@@ -237,7 +243,7 @@ export default function Leads() {
           <div id="lead-filters" className={cx("w-full flex-wrap items-center gap-2 sm:contents", filtersOpen ? "flex" : "hidden")}>
           <select className={FILTER} aria-label="Filter by source" value={source} onChange={(e) => setSource(e.target.value)}>
             <option value="">{tr("All sources")}</option>
-            {Object.keys(SOURCE_TONE).filter((s) => adPlatformOn(user, s)).map((s) => <option key={s} value={s}>{SOURCE_LABEL[s] || s}</option>)}
+            {SOURCES.filter((s) => adPlatformOn(user, s)).map((s) => <option key={s} value={s}>{SOURCE_LABEL[s] || s}</option>)}
           </select>
           <select className={FILTER} aria-label="Filter by status" value={stage} onChange={(e) => setStage(e.target.value)}>
             <option value="">{tr("Any status")}</option>
@@ -415,11 +421,11 @@ export default function Leads() {
           <SyncPanel integrations={integrations} reload={reloadInteg} integError={integError} />
         </section>
       )}
-      {openId && <LeadPanel leadId={openId} startReply={replying} onClose={closeLead} onChanged={reload} onDelete={(l) => { closeLead(); removeLead(l); }}
-        ids={navIds.length ? navIds : shown.map((l) => l.id)} onNavigate={(id, reply) => openLead(id, reply, true)} />}
+      {openId && <Suspense fallback={null}><LeadPanel leadId={openId} startReply={replying} onClose={closeLead} onChanged={reload} onDelete={(l) => { closeLead(); removeLead(l); }}
+        ids={navIds.length ? navIds : shown.map((l) => l.id)} onNavigate={(id, reply) => openLead(id, reply, true)} /></Suspense>}
       {bought && <CloseLead lead={bought} stage="won" onClose={() => setBought(null)} onDone={sold} />}
       <Modal open={adding} onClose={() => { setAdding(false); setList(false); }} title={list ? tr("Add your customer list") : "Add lead"}>
-        {list ? <CustomerList onDone={() => { setAdding(false); setList(false); reload(); }} /> : <>
+        {list ? <Suspense fallback={<ListSkeleton />}><CustomerList onDone={() => { setAdding(false); setList(false); reload(); }} /></Suspense> : <>
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-5">
           <p className="text-sm text-ink">{tr("Have a customer list already?")}</p>
           <Button variant="ghost" onClick={() => setList(true)}><FileSpreadsheet className="size-4" aria-hidden /> {tr("Add Excel sheet")}</Button>

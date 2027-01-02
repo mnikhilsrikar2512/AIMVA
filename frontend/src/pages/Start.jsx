@@ -21,7 +21,8 @@ import { api, del, get, patch, post, put } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useAgentEvents, LiveProvider } from "../lib/live";
 import { MODULE_LABEL, MODULE_ROUTES } from "../lib/projects";
-import { UI_LANGS, readUiLang, saveUiLang, setupCopy } from "../lib/setupCopy";
+import { setupCopy } from "../lib/setupCopy";
+import { UI_LANGS, readUiLang, saveUiLang } from "../lib/uiLang";
 import { clearSetup, readSetup, saveSetup } from "../lib/setupResume";
 
 const LANGS = [["te-IN", "Telugu"], ["hi-IN", "Hindi"], ["en", "English"], ["hi-Latn", "Hinglish"], ["ta-IN", "Tamil"], ["kn-IN", "Kannada"],

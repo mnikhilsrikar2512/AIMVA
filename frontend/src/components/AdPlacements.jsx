@@ -5,6 +5,7 @@ import { Lock, Pause, Play } from "lucide-react";
 import { cx } from "./ui";
 import { useAuth } from "../lib/auth";
 import { adPlatformOn } from "../lib/modules";
+import { previewSize } from "../lib/hooks";
 
 /*
  * Animated "how your ad will look" preview. Placements come from the accounts the user has
@@ -54,7 +55,7 @@ function AdImage({ src, className, ad }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [src]);
   return src && !failed ? (
-    <img src={src} alt="" className={cx("block w-full object-cover", className)} onError={() => setFailed(true)} />
+    <img src={previewSize(src, window.innerWidth < 640 ? 640 : 960)} alt="" className={cx("block w-full object-cover", className)} onError={() => setFailed(true)} />
   ) : (
     // No picture yet: the brand on a calm panel, never an empty box labelled "Your ad image" (owner, 2026-11-29).
     <div className={cx("grid w-full place-items-center bg-gradient-to-br from-slate-800 to-slate-600 p-4 text-center text-white", className)}>

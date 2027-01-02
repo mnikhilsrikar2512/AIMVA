@@ -20,7 +20,7 @@ import { ProviderPicker, SeedField, STYLES } from "../../components/GenControls"
 import AdSetDialog from "../../components/AdSet";
 import ImageEditor from "../../components/ImageEditor";
 import { api, del, post } from "../../lib/api";
-import { useApi } from "../../lib/hooks";
+import { previewSize, useApi } from "../../lib/hooks";
 import { shareToWhatsApp } from "../../lib/utils";
 import { useAuth } from "../../lib/auth";
 import { devTools } from "../../lib/modules";
@@ -245,7 +245,7 @@ export default function ImageGen() {
               <li key={a.id}>
                 <div className="group relative">
                 <button type="button" onClick={() => { setSelId(a.id); setView("work"); }} className="block w-full overflow-hidden rounded-[10px] ring-1 ring-line hover:ring-field">
-                  <img src={a.url} alt={a.prompt} loading="lazy" className="aspect-square w-full bg-surface-2 object-cover" />
+                  <img src={previewSize(a.url, 480)} alt={a.prompt} loading="lazy" className="aspect-square w-full bg-surface-2 object-cover" />
                 </button>
                 <EditOnPicture onClick={() => { setSelId(a.id); setView("work"); setEditing(true); }} />
                 </div>
@@ -325,7 +325,7 @@ export default function ImageGen() {
                   <div key={a.id} role="listitem" className="group relative shrink-0">
                   <button type="button" onClick={() => setSelId(a.id)} aria-label={`Picture ${i + 1}`} aria-current={rootId(a) === rootId(sel) || undefined}
                     className={cx("block size-24 overflow-hidden rounded-md ring-1", rootId(a) === rootId(sel) ? "ring-2 ring-strong" : "ring-line hover:ring-field")}>
-                    <img src={a.url} alt="" className="size-full object-cover" />
+                    <img src={previewSize(a.url, 480)} alt="" className="size-full object-cover" />
                   </button>
                   <EditOnPicture small onClick={() => { setSelId(a.id); setEditing(true); }} />
                   </div>

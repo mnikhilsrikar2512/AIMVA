@@ -30,9 +30,28 @@ export function plainError(detail, status) {
 // request's promise instead of sending a duplicate. Double-clicks can't create two campaigns or send two messages.
 const inflight = new Map();
 
+// Opening an app address: index.html already asked for what the first screen needs while the code downloaded
+// (scripts/first-load.mjs). The screen picks the answers up here. They serve only the moment the page opens (every part
+// that asks within a second and a half of the first), and any change drops them.
+const early = window.__early || {};
+const usedUntil = {};
+function fromEarly(path) {
+  if (!early[path]) return null;
+  usedUntil[path] ??= Date.now() + 1500;
+  if (Date.now() > usedUntil[path]) { delete early[path]; return null; }
+  return early[path];
+}
+/** That answer, when it is already here: the screen can start with it instead of drawing a loading state first. */
+export function answered(path) {
+  const text = path && fromEarly(path)?.text;
+  return text ? JSON.parse(text) : undefined;
+}
+
 export function api(path, opts = {}) {
   const method = opts.method || "GET";
-  if (method === "GET" || opts.form) return watched(request(path, opts), false);
+  if (method === "GET") return watched(request(path, opts), false);
+  for (const p in early) delete early[p];
+  if (opts.form) return watched(request(path, opts), false);
   const key = `${method} ${path} ${opts.body === undefined ? "" : JSON.stringify(opts.body)}`;
   if (inflight.has(key)) return inflight.get(key);
   const p = watched(request(path, opts), true).then((d) => { if (METERED.test(path)) usageChanged(); return d; })
@@ -67,7 +86,7 @@ async function request(path, { method = "GET", body, form } = {}) {
   }
   let res;
   try {
-    res = await fetch(path, opts);
+    res = await ((method === "GET" && fromEarly(path)?.then((r) => r.clone()).catch(() => fetch(path, opts))) || fetch(path, opts));
   } catch {
     throw new ApiError(OFFLINE, 0);
   }

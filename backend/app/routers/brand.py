@@ -1,9 +1,12 @@
 """Brand kit: the user's brand memory (logos, colours, voice, style) used across all generators."""
+import io
 import re
+from functools import lru_cache
 from typing import List, Literal, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.responses import FileResponse, PlainTextResponse, Response
+from PIL import Image, ImageOps
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
@@ -227,10 +230,27 @@ def palette(asset_id: int, user: User = Depends(current_user), db: Session = Dep
     return {"colors": suggest_palette(asset_bytes(_own_asset(db, user, asset_id)))}
 
 
+@lru_cache(maxsize=256)
+def _small_picture(path: str, changed: int, width: int) -> Optional[bytes]:
+    """The picture at most `width` wide, as WebP, kept in memory. None when it is already that small or can't be read."""
+    try:
+        with Image.open(path) as img:
+            if img.width <= width or getattr(img, "is_animated", False):
+                return None
+            img = ImageOps.exif_transpose(img)
+            img.thumbnail((width, width * 4))
+            out = io.BytesIO()
+            img.convert("RGBA" if "A" in img.getbands() or "transparency" in img.info else "RGB").save(out, "WEBP", quality=82)
+            return out.getvalue()
+    except Exception:  # noqa: BLE001  a picture we can't shrink is sent as it is
+        return None
+
+
 @router.get("/api/files/{path:path}")
-def serve_file(path: str, person: User = Depends(current_person), db: Session = Depends(get_db)):
+def serve_file(path: str, w: Optional[Literal["480", "640", "960"]] = None, person: User = Depends(current_person), db: Session = Depends(get_db)):
     """Private files: only people in the project that owns a file can view it, whichever project is open
-    (so the Projects grid can show every project's cover, not just the open one's)."""
+    (so the Projects grid can show every project's cover, not just the open one's).
+    ?w= sends a picture at that width, for previews: the full file is many times larger than a phone can show."""
     # Resolve first, then require the real file to sit inside one project's folder that this person belongs to,
     # so "6/../99/x" can't step into another account's uploads.
     root = UPLOADS.resolve()
@@ -238,6 +258,11 @@ def serve_file(path: str, person: User = Depends(current_person), db: Session = 
     rel = f.relative_to(root).parts if root in f.parents else ()
     if len(rel) < 2 or not rel[0].isdigit() or not role_in(db, person, int(rel[0])) or not f.is_file():
         raise HTTPException(404, "File not found.")
-    return FileResponse(f, headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=86400",
-                                     # an uploaded file can never run as a page on the app's origin
-                                     "Content-Security-Policy": "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox"})
+    headers = {"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=86400",
+               # an uploaded file can never run as a page on the app's origin
+               "Content-Security-Policy": "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox"}
+    if w and f.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp"):
+        small = _small_picture(str(f), f.stat().st_mtime_ns, int(w))
+        if small:
+            return Response(small, media_type="image/webp", headers=headers)
+    return FileResponse(f, headers=headers)

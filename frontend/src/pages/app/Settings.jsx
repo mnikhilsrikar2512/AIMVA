@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { APP_LANGS, useT } from "../../lib/i18n";
-import { saveUiLang } from "../../lib/setupCopy";
+import { saveUiLang } from "../../lib/uiLang";
 import { PastAdsNote } from "../../components/PastAdsNote";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { BellRing, CheckCircle2, Download, ExternalLink, KeyRound, Link2, Settings as SettingsIcon, Trash2, Unplug } from "lucide-react";

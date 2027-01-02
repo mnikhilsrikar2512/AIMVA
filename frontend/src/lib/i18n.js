@@ -3,7 +3,7 @@
 // not translated yet simply stays English. Hindi is a Claude translation: it needs a native speaker's check before
 // launch. Telugu and Tamil cover /start only for now. The landing page never names languages (owner rule).
 import { useSyncExternalStore } from "react";
-import { readUiLang } from "./setupCopy";
+import { readUiLang } from "./uiLang";
 
 const HI = {
   // Menu and frame

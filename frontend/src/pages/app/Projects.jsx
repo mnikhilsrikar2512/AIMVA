@@ -9,7 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Tooltip } from "../../components/shadcn/tooltip";
 import { LoadError } from "../../components/LoadError";
 import { api, patch, post } from "../../lib/api";
-import { parseServerDate } from "../../lib/hooks";
+import { parseServerDate, previewSize } from "../../lib/hooks";
 import { openProject, useProjects } from "../../lib/projects";
 
 function lastActive(iso) {
@@ -47,7 +47,7 @@ function ProjectCard({ p, onRename, onArchive, onDelete }) {
     <li className="group relative flex flex-col">
       <button type="button" onClick={open} aria-busy={opening || undefined} className="flex flex-1 flex-col text-left">
         <span className="block aspect-[16/10] w-full overflow-hidden rounded-[10px] bg-surface-2/60">
-          {p.thumbnail && !broken ? <img src={p.thumbnail} alt="" loading="lazy" className="size-full object-cover" onError={() => setBroken(true)} /> : <PageSketch />}
+          {p.thumbnail && !broken ? <img src={previewSize(p.thumbnail, 480)} alt="" loading="lazy" className="size-full object-cover" onError={() => setBroken(true)} /> : <PageSketch />}
         </span>
         <span className="mt-2 block rounded-md px-3 py-2 pr-12 transition-colors group-hover:bg-surface-2 group-focus-within:bg-surface-2">
           <span className="block truncate text-body-lg font-semibold text-strong">{p.name}</span>

@@ -8,7 +8,7 @@ import { ArrowUp, Mic, Globe, Image as ImageIcon, Megaphone, Paperclip, Video } 
 import { post } from "../lib/api";
 import { useVideoOn } from "../lib/hooks";
 import { moduleHref } from "../lib/projects";
-import { readUiLang } from "../lib/setupCopy";
+import { readUiLang } from "../lib/uiLang";
 import { Mascot } from "./Mascot";
 import { cueMascot } from "../lib/cue";
 import { markAutoRun } from "./ModulePrompt";

@@ -11,7 +11,8 @@ import { HaveList, ScanBox, factsOf, useScan } from "../../components/SignupScan
 import WebsiteForm from "../../components/WebsiteForm";
 import { api, post } from "../../lib/api";
 import { useAction } from "../../lib/hooks";
-import { readUiLang, setupCopy } from "../../lib/setupCopy";
+import { setupCopy } from "../../lib/setupCopy";
+import { readUiLang } from "../../lib/uiLang";
 
 const FIELDS = ["business", "services", "offer", "location_line", "phone", "price_from"];
 const PHONE = /^\+?[0-9][0-9 -]{6,18}$/;

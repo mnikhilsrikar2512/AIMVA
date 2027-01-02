@@ -4,7 +4,6 @@ import { BrowserRouter } from "react-router-dom";
 import { Toaster } from "sonner";
 import App from "./App";
 import { AuthProvider } from "./lib/auth";
-import { TooltipProvider } from "./components/shadcn/tooltip";
 import "./index.css";
 
 // Guardrail: a double or triple click on a button counts once. Buttons that should repeat (A+ / A−) opt out with
@@ -29,10 +28,8 @@ ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
     <BrowserRouter>
       <AuthProvider>
-        <TooltipProvider>
         <App />
         <Toaster theme="light" position="top-right" offset={{ top: 72, right: 16 }} mobileOffset={{ top: 64 }} richColors closeButton />
-        </TooltipProvider>
       </AuthProvider>
     </BrowserRouter>
   </React.StrictMode>
