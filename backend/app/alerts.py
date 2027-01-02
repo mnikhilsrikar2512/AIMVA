@@ -228,6 +228,26 @@ def on_handoff(db: Session, lead: Lead, said: str, where: str = "on WhatsApp",
     return bool(send_email(owner.email, f"{who} {title}", text, html))
 
 
+def on_reminder(db: Session, lead: Lead) -> bool:
+    """The day the owner picked to follow a lead up has come (routers/leads.remind). True when an email went out."""
+    owner = db.get(User, lead.user_id)
+    s = setting(db, lead.user_id, "lead_alerts")
+    db.commit()
+    if not owner or not s.enabled or lead.opted_out_at:
+        return False
+    who = lead.name or lead.phone or lead.email or "A lead"
+    _push_all(db, s, who, lead, title=f"Follow up with {who} today", text="You asked to be reminded.")
+    if not (s.config or {}).get("email", True):
+        return False
+    open_url = f"{settings.frontend_url}/app/leads?lead={lead.id}&reply=1"
+    text = f"You asked to be reminded to follow up with {who} today.\n\n" + (f"Phone: {lead.phone}\n" if lead.phone else "") + f"Open in AIMVA: {open_url}"
+    html = (f"<p style='font-size:16px'>You asked to be reminded to follow up with <b>{escape(who)}</b> today.</p>"
+            + (f"<p style='color:#555'>{escape(lead.phone)}</p>" if lead.phone else "")
+            + f"<a href='{escape(open_url)}' style='display:inline-block;padding:10px 16px;border-radius:8px;text-decoration:none;"
+              "font-weight:600;background:#0f2b2d;color:#fff'>Open in AIMVA</a>")
+    return bool(send_email(owner.email, f"Follow up with {who} today", text, html))
+
+
 # ---- phone alerts: devices ---------------------------------------------------------------------------------
 from fastapi import APIRouter, Depends  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402

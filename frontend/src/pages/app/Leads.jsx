@@ -10,8 +10,9 @@ import { del, patch, post } from "../../lib/api";
 import { parseServerDate, timeAgo, useAction, useApi } from "../../lib/hooks";
 import { SOURCE_TONE } from "./Dashboard";
 import LeadPanel, { LeadMark } from "../../components/LeadPanel";
+import { CloseLead, dueToday } from "../../components/LeadActions";
 import { LeadCalls } from "../../components/LeadCalls";
-import { LEAD_TONE } from "../../lib/tone";
+import { LEAD_TONE, LOST_WHY } from "../../lib/tone";
 import { DownloadMenu } from "../../components/DownloadMenu";
 import { useLeadEvents } from "../../lib/live";
 import { useAuth, useIsClient } from "../../lib/auth";
@@ -116,12 +117,14 @@ function SyncPanel({ integrations, reload, integError }) {
 
 const LEAD_COLS = [
   { key: "name", label: "Name" }, { key: "phone", label: "Phone" }, { key: "email", label: "Email" }, { key: "source", label: "Source" },
-  { key: "stage", label: "Stage" }, { key: "score", label: "Score" }, { key: "value", label: "Value (₹)" },
+  { key: "stage", label: "Stage" }, { key: "quality", label: "How ready", get: (l) => LEAD_TONE[l.quality?.colour]?.word || "" }, { key: "value", label: "Value (₹)" },
   { key: "created_at", label: "Arrived", get: (l) => (l.created_at || "").replace("T", " ").slice(0, 16) }, { key: "message", label: "Message" },
 ];
 
 /** A past customer or lost lead who asked for something new: marked until answered, and for a day after. */
 const justBack = (l) => l.asked_again && (l.needs_reply || Date.now() - parseServerDate(l.asked_again.at).getTime() < 86400000);
+const waitingText = (l) => (dueToday(l) ? tr("Follow up today") : waited(l.waiting_since));
+const stageText = (l) => `${STAGE_LABEL[l.stage] || l.stage}${l.stage === "won" && l.value ? ` · ₹${Number(l.value).toLocaleString("en-IN")}` : l.stage === "lost" && l.lost_reason ? ` · ${tr(LOST_WHY[l.lost_reason])}` : ""}`;
 const lastWords = (l) => (justBack(l) && l.asked_again.text) || l.message_translation || l.message;
 const AskedAgain = ({ l }) => (justBack(l) ? <span className="font-semibold text-brand" title="They bought or said no before, and came back">{tr("Asked again")}</span> : null);
 
@@ -164,6 +167,7 @@ export default function Leads() {
       sub: colour === "red" ? "Left out of your numbers. Is one of them real? Press Not fake." : undefined }, ...earlier.items] : []),
   ];
   const [adding, setAdding] = useState(false);
+  const [bought, setBought] = useState(null);  // the lead being marked as won
   const [filtersOpen, setFiltersOpen] = useState(false);  // phones: the filters fold behind one button
   const [form, setForm] = useState({ name: "", email: "", phone: "", message: "" });
   const [busy, run] = useAction();
@@ -191,6 +195,9 @@ export default function Leads() {
     const t = setTimeout(() => { if (!undone) del(`/api/leads/${l.id}`).catch((e) => { toast.error(e.message); reload(); }); }, 5000);
     toast(`${l.name || "Lead"} deleted.`, { duration: 5000, action: { label: "Undo", onClick: () => { undone = true; clearTimeout(t); reload(); } } });
   };
+  const sold = async (body) => {
+    try { const l = await patch(`/api/leads/${bought.id}`, body); setData((all) => all.map((x) => (x.id === l.id ? l : x))); toast.success(tr("Marked as won")); return true; } catch (e) { toast.error(e.message); return false; }
+  };
   const update = (id, body) => run(async () => { const l = await patch(`/api/leads/${id}`, body); setData((all) => all.map((x) => (x.id === id ? l : x))); });
   const noWhatsApp = (l) => l.quality?.why === "Not on WhatsApp. Call them";  // the call button takes the lead instead
   const notFake = (l) => l.quality?.colour === "red" && <Button variant="ghost" className="btn-sm whitespace-nowrap" disabled={busy} onClick={() => update(l.id, { fake: false })}>{tr("Not fake")}</Button>;
@@ -198,7 +205,7 @@ export default function Leads() {
   return (
     <div>
       <PageHeader title="Leads"
-        subtitle={waiting ? tr(isClient ? "{n} waiting for a reply. They're at the top." : "{n} waiting on you. They're at the top.", { n: `${waiting} ${waiting === 1 ? tr("lead is") : tr("leads are")}` }) : tr("Everyone who asked, from every channel, scored and in one list.")}
+        subtitle={waiting ? tr(isClient ? "{n} waiting for a reply. They're at the top." : "{n} waiting on you. They're at the top.", { n: `${waiting} ${waiting === 1 ? tr("lead is") : tr("leads are")}` }) : tr("Everyone who asked, from every channel, in one list.")}
         actions={<>
           <DownloadMenu name="Leads" disabled={loading || !leads.length} reason={loading ? "Loading leads…" : q || source || stage ? "No leads match these filters" : undefined} csvHref="/api/leads/export.csv"
             excel={() => [{ name: "Leads", columns: LEAD_COLS, rows: leads }]}
@@ -301,7 +308,7 @@ export default function Leads() {
                     className={cx("group flex cursor-pointer flex-wrap items-center gap-x-2 border-b border-line px-4 py-2 hover:bg-surface-2/60 md:table-row md:h-14 md:p-0", openId === l.id && "bg-accent-soft/60 hover:bg-accent-soft/60", fresh.has(l.id) && "bg-accent-soft/40")}>
                     <td className="min-w-0 flex-1 truncate md:pl-4 sm:md:pl-6 lg:pl-8">
                       <button type="button" className="max-w-full truncate text-left font-medium text-strong hover:underline" onClick={(e) => { e.stopPropagation(); openLead(l.id); }}>{l.name || l.email || l.phone || "—"}</button>
-                      {l.needs_reply && <span className="ml-2 hidden text-xs font-medium text-warm md:inline" title="Nobody has answered them yet">{waited(l.waiting_since)}</span>}
+                      {l.needs_reply && <span className="ml-2 hidden text-xs font-medium text-warm md:inline" title="Nobody has answered them yet">{waitingText(l)}</span>}
                       {l.opted_out && <span className="ml-2 text-xs font-medium text-danger" title="They replied STOP: no WhatsApp or calls">{tr("Opted out")}</span>}
                       {justBack(l) && <span className="ml-2 text-xs"><AskedAgain l={l} /></span>}
                       {l.is_test && <span className="ml-2 text-xs font-medium text-muted" title="Sent to check leads reach you. Not counted anywhere.">{tr("Test")}</span>}
@@ -310,10 +317,10 @@ export default function Leads() {
                     <td className="hidden truncate text-ink md:table-cell">{l.source}</td>
                     <td className="hidden truncate text-ink lg:table-cell">{l.language_name || (l.language === "en" ? "English" : "")}</td>
                     <td className="hidden truncate md:table-cell">
-                      <span className={cx(l.stage === "won" ? "font-medium text-brand" : "text-ink")}>{STAGE_LABEL[l.stage] || l.stage}{l.stage === "won" && l.value ? ` · ₹${Number(l.value).toLocaleString("en-IN")}` : ""}</span>
+                      <span className={cx(l.stage === "won" ? "font-medium text-brand" : "text-ink")}>{stageText(l)}</span>
                     </td>
                     <td className="order-3 w-full truncate text-xs text-muted md:order-none md:w-auto md:text-sm md:text-ink">
-                      <span className="md:hidden">{l.needs_reply ? <span className="font-medium text-warm">{waited(l.waiting_since)}</span> : STAGE_LABEL[l.stage] || l.stage} · {l.source} · </span>
+                      <span className="md:hidden">{l.needs_reply ? <span className="font-medium text-warm">{waitingText(l)}</span> : STAGE_LABEL[l.stage] || l.stage} · {l.source} · </span>
                       {justBack(l) && l.asked_again.text ? l.asked_again.text : l.message_translation ? <>{l.message_translation} <span className="text-muted">· {l.message}</span></> : l.message || <span className="text-muted">{tr("No message")}</span>}
                       <span className="ml-2 text-xs text-muted">{timeAgo(l.created_at)}</span>
                       <span className="ml-1 text-xs text-muted"><WelcomeNote w={l.welcome} /></span>
@@ -327,7 +334,7 @@ export default function Leads() {
                             <IconButton label={l.needs_reply ? `Reply on WhatsApp${l.language_name ? ` in ${l.language_name}` : ""}` : "Message on WhatsApp"}
                               className={cx(l.needs_reply && !noWhatsApp(l) && "!text-brand")} onClick={() => openLead(l.id, true)}><MessageCircle className="size-4" strokeWidth={l.needs_reply && !noWhatsApp(l) ? 2.4 : 2} /></IconButton>)}
                           {l.phone && !l.opted_out && l.quality?.colour !== "red" && <IconButton label={`Call ${l.name || "them"}`} className={cx(noWhatsApp(l) && "!text-brand")} href={`tel:${l.phone}`}><Phone className="size-4" /></IconButton>}
-                          {!["won", "lost"].includes(l.stage) && l.quality?.colour !== "red" ? <IconButton label="They bought: mark as won" onClick={() => { update(l.id, { stage: "won" }); openLead(l.id); }}><BadgeCheck className="size-4" /></IconButton>
+                          {!["won", "lost"].includes(l.stage) && l.quality?.colour !== "red" ? <IconButton label="They bought: mark as won" onClick={() => setBought(l)}><BadgeCheck className="size-4" /></IconButton>
                             : <span aria-hidden className="w-8" />}
                         </span>
                       </td>
@@ -361,8 +368,8 @@ export default function Leads() {
                           <LeadMark q={l.quality} />
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                             <AskedAgain l={l} />
-                            {l.needs_reply ? <span className="font-medium text-warm">{waited(l.waiting_since)}</span>
-                              : <span className={cx(l.stage === "won" ? "font-medium text-brand" : "text-ink")}>{STAGE_LABEL[l.stage] || l.stage}{l.stage === "won" && l.value ? ` · ₹${Number(l.value).toLocaleString("en-IN")}` : ""}</span>}
+                            {l.needs_reply ? <span className="font-medium text-warm">{waitingText(l)}</span>
+                              : <span className={cx(l.stage === "won" ? "font-medium text-brand" : "text-ink")}>{stageText(l)}</span>}
                             <span className="text-muted">· {l.source}{l.language_name ? ` · ${l.language_name}` : ""}</span>
                             {l.is_test ? <span className="font-medium text-muted">{tr("Test")}</span> : l.opted_out && <span className="font-medium text-danger">{tr("Opted out")}</span>}
                           </div>
@@ -379,7 +386,7 @@ export default function Leads() {
                                   <IconButton label={l.needs_reply ? `Reply on WhatsApp${l.language_name ? ` in ${l.language_name}` : ""}` : "Message on WhatsApp"}
                                     className={cx(l.needs_reply && !noWhatsApp(l) && "!text-brand")} onClick={() => openLead(l.id, true)}><MessageCircle className="size-4" strokeWidth={l.needs_reply && !noWhatsApp(l) ? 2.4 : 2} /></IconButton>)}
                                 {l.phone && !l.opted_out && l.quality?.colour !== "red" && <IconButton label={`Call ${l.name || "them"}`} className={cx(noWhatsApp(l) && "!text-brand")} href={`tel:${l.phone}`}><Phone className="size-4" /></IconButton>}
-                                {!["won", "lost"].includes(l.stage) && l.quality?.colour !== "red" && <IconButton label="They bought: mark as won" onClick={() => { update(l.id, { stage: "won" }); openLead(l.id); }}><BadgeCheck className="size-4" /></IconButton>}
+                                {!["won", "lost"].includes(l.stage) && l.quality?.colour !== "red" && <IconButton label="They bought: mark as won" onClick={() => setBought(l)}><BadgeCheck className="size-4" /></IconButton>}
                               </span>
                             </div>
                           )}
@@ -403,6 +410,7 @@ export default function Leads() {
       )}
       {openId && <LeadPanel leadId={openId} startReply={replying} onClose={closeLead} onChanged={reload} onDelete={(l) => { closeLead(); removeLead(l); }}
         ids={navIds.length ? navIds : shown.map((l) => l.id)} onNavigate={(id, reply) => openLead(id, reply, true)} />}
+      {bought && <CloseLead lead={bought} stage="won" onClose={() => setBought(null)} onDone={sold} />}
       <Modal open={adding} onClose={() => setAdding(false)} title="Add lead">
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); run(async () => { await post("/api/leads", form); setAdding(false); setForm({ name: "", email: "", phone: "", message: "" }); reload(); }, "Lead added"); }}>
           <Field label="Name"><input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>

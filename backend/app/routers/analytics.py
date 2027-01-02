@@ -40,14 +40,13 @@ def overview(days: int = Query(30, ge=1, le=365), user: User = Depends(current_u
     by_source = Counter(l.source for l in recent)  # same days as the leads count beside it
     stages = ["new", "contacted", "qualified", "won", "lost"]
     stage_counts = Counter(l.stage for l in recent)
-    scored = sorted(leads, key=lambda l: -l.score)[:5]
 
     return {
         "kpis": {
             "leads": len(recent),
             "leads_change": (round((len(recent) - len(prev)) / len(prev) * 100) if prev else None),
-            "avg_score": round(sum(l.score for l in leads) / len(leads)) if leads else 0,
-            "hot_leads": sum(1 for l in leads if l.score >= 70),
+            "ready_leads": sum(marks[l.id]["colour"] == "green" for l in recent),
+            "interested_leads": sum(marks[l.id]["colour"] == "yellow" for l in recent),
             "spend": round(spend, 2),
             "cpl": round(spend / len(leads), 2) if leads and spend else None,
             "roi": round((won_value - spend) / spend * 100) if spend else None,
@@ -64,7 +63,6 @@ def overview(days: int = Query(30, ge=1, le=365), user: User = Depends(current_u
         "funnel": [{"stage": s, "count": stage_counts.get(s, 0)} for s in stages],
         "campaigns": [{"name": c.name, "platform": c.platform, "spend": c.spend, "clicks": c.clicks,
                        "impressions": c.impressions} for c in campaigns],
-        "top_leads": [{"id": l.id, "name": l.name or l.email or l.phone, "score": l.score, "source": l.source} for l in scored],
         "counts": {
             "assets": db.query(Asset).filter(Asset.user_id == uid).count(),
             "sites": len(sites),

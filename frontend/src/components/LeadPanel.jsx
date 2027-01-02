@@ -18,7 +18,8 @@ import { FollowUps } from "./Agents";
 import { CallNotes } from "./CallNotes";
 import { AttachedFile, MessageText, SendExtras, addLine } from "./SendExtras";
 import { useTranslations } from "../lib/translations";
-import { LEAD_TONE } from "../lib/tone";
+import { LEAD_TONE, LOST_WHY } from "../lib/tone";
+import { CloseLead, EditContact, FollowUpDay, dueToday } from "./LeadActions";
 
 /** A lead's colour, its word and the reason. Nothing for lost, opted-out and test leads. */
 export function LeadMark({ q, className }) {
@@ -72,6 +73,7 @@ const LANGUAGES = [
   ["gu-IN", "Gujarati"], ["kn-IN", "Kannada"], ["ml-IN", "Malayalam"], ["mr-IN", "Marathi"], ["pa-IN", "Punjabi"], ["od-IN", "Odia"], ["ur-IN", "Urdu"],
   ["te-Latn", "Telugu (English letters)"], ["ta-Latn", "Tamil (English letters)"],
 ];
+const inAnotherDialog = (panel) => { const d = document.activeElement?.closest('[role="dialog"]'); return Boolean(d && panel && !d.contains(panel)); };
 const typing = (el) => el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
 
 function CopyButton({ value }) {
@@ -109,7 +111,7 @@ function dayLabel(iso) {
   return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
 
-function TimelineItem({ item }) {
+function TimelineItem({ item, onWhatsApp }) {
   const [open, setOpen] = useState(false);
   const k = KIND[item.kind] || KIND.note;
   const inbound = item.kind === "whatsapp" && item.meta.direction === "in";
@@ -130,7 +132,7 @@ function TimelineItem({ item }) {
           </div>
         )}
         {item.kind === "call" && item.meta?.notes ? (
-          <div className="mt-1.5 rounded-xl bg-ink/[0.03] px-3 py-2"><CallNotes notes={item.meta.notes} transcript={transcript} compact /></div>
+          <div className="mt-1.5 rounded-xl bg-ink/[0.03] px-3 py-2"><CallNotes notes={item.meta.notes} transcript={transcript} compact onWhatsApp={onWhatsApp} /></div>
         ) : item.body && (
           <div className={cx(
             "mt-1.5 whitespace-pre-wrap rounded-xl px-3 py-2 text-sm",
@@ -212,6 +214,7 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
   };
   const openWhatsApp = () => { setComposer("whatsapp"); setText(""); setDraft(null); fetchDraft("auto"); };
   const panelRef = useRef(null);
+  const [closing, setClosing] = useState(null);  // "won" or "lost" while its question is open
   useLeadEvents((d) => { if (d.lead.id === leadId) load(); });
 
   const load = async (again = true) => {
@@ -240,6 +243,7 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
 
   useEffect(() => {
     const onKey = (e) => {
+      if (e.defaultPrevented || inAnotherDialog(panelRef.current)) return;  // a question opened from this panel has the keyboard
       if (e.key === "Escape") return onClose();
       if (typing(document.activeElement) || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === "j") { e.preventDefault(); go(1); }
@@ -257,7 +261,7 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
     const opener = openerRef.current;
     const trap = (e) => {
       const el = panelRef.current;
-      if (e.key !== "Tab" || !el) return;
+      if (e.key !== "Tab" || !el || inAnotherDialog(el)) return;
       const f = [...el.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),textarea:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])')];
       if (!f.length) return;
       const first = f[0], last = f[f.length - 1];
@@ -367,7 +371,7 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
                         {tr(lead.quality.colour === "red" ? "Not fake" : "Mark as fake")}
                       </button>
                     )}
-                    {lead.needs_reply ? <span className="font-semibold text-warm">{waitedText(lead.waiting_since)}</span> : <span>Added {timeAgo(lead.created_at)}</span>}
+                    {lead.needs_reply ? <span className="font-semibold text-warm">{dueToday(lead) ? tr("Follow up today") : waitedText(lead.waiting_since)}</span> : <span>Added {timeAgo(lead.created_at)}</span>}
                     {isClient ? (lead.language_name && <span className="inline-flex items-center gap-1"><Languages className="size-3.5 text-muted" aria-hidden />{lead.language_name}</span>) : <label className="inline-flex items-center gap-1" title="The language replies are drafted in">
                       <Languages className="size-3.5 text-muted" aria-hidden />
                       <select aria-label="Language this lead writes in" className="cursor-pointer bg-transparent text-xs text-muted hover:text-ink"
@@ -376,10 +380,6 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
                       </select>
                     </label>}
                   </div>
-                </div>
-                <div className="text-right">
-                  <p className={cx("font-display text-2xl font-bold", lead.score >= 70 ? "text-brand" : lead.score >= 40 ? "text-warm" : "text-muted")}>{lead.score}</p>
-                  <p className="text-xs text-muted">lead score</p>
                 </div>
                 <div className="-mr-2 -mt-1 flex items-center">
                   {ids.length > 1 && pos >= 0 && <>
@@ -398,6 +398,7 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
                 {lead.email && (
                   <div className="flex items-center gap-2"><Mail className="size-4 text-muted" /><a href={`mailto:${lead.email}`} className="flex-1 truncate text-ink hover:text-strong">{lead.email}</a><CopyButton value={lead.email} /></div>
                 )}
+                {!isClient && <EditContact key={lead.id} lead={lead} act={act} busy={busy === "contact"} />}
               </div>
 
               {/* Quick actions (the agency's team only: a client's view is read-only) */}
@@ -444,7 +445,7 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
               <BookDialog open={Boolean(bookOpen)} onClose={() => setBookOpen(null)} lead={bookOpen === "new" ? lead : null}
                 booking={bookOpen === "move" ? lead.booking : null}
                 onDone={(out) => { load(); onChanged?.(); toast.success(out.told === "sent" ? "Booked and confirmed on WhatsApp" : out.told === "drafted" ? "Booked. The confirmation is ready to send below." : "Booked"); }} />
-              {!lead.phone && <p className="mt-2 text-xs text-muted">Add a phone number to call or WhatsApp this lead.</p>}
+              {!lead.opted_out && <FollowUpDay key={lead.id} lead={lead} act={act} busy={busy === "remind"} />}
               {lead.phone && !lead.opted_out && (
                 <button className="mt-2 text-xs text-muted underline hover:text-ink" disabled={busy === "optout"}
                   onClick={() => window.confirm("Stop all WhatsApp messages and calls to this person?")
@@ -486,7 +487,7 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
                       {composer === "whatsapp" && <SendExtras onText={(x) => setText((v) => addLine(v, x))} onFile={setFile} />}
                       {composer === "whatsapp" && draft && <>
                         <span>In {draft.language_name}</span>
-                        <button type="button" className="inline-flex items-center gap-1 text-brand hover:underline" onClick={() => fetchDraft(intent)} disabled={busy === "draft"}>
+                        <button type="button" className="inline-flex items-center gap-1 text-brand hover:underline" onClick={() => fetchDraft(draft.by === "missed_call" ? "follow_up" : intent)} disabled={busy === "draft"}>
                           <RefreshCw className="size-3" /> Redraft
                         </button>
                       </>}
@@ -524,13 +525,16 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
                 <div className="flex flex-wrap gap-1.5">
                   {STAGES.map((s) => (
                     <button key={s} disabled={busy === "stage"}
-                      onClick={() => s !== lead.stage && act("stage", () => patch(`/api/leads/${lead.id}`, { stage: s }), `Moved to ${s}`)}
+                      onClick={() => s !== lead.stage && (s === "won" || s === "lost") ? setClosing(s) : s !== lead.stage && act("stage", () => patch(`/api/leads/${lead.id}`, { stage: s }), `Moved to ${s}`)}
                       className={cx("chip cursor-pointer px-3 py-1 capitalize transition", s === lead.stage ? STAGE_STYLE[s] : "border-line text-muted hover:border-line-strong hover:text-ink")}>
                       {s === lead.stage && <Check className="size-3" />}{s}
                     </button>
                   ))}
                 </div>
+                {lead.stage === "lost" && lead.lost_reason && <p className="mt-1.5 text-xs text-muted">{tr(LOST_WHY[lead.lost_reason])}</p>}
               </div>
+              {closing && <CloseLead lead={lead} stage={closing} onClose={() => setClosing(null)}
+                onDone={(body) => act("stage", () => patch(`/api/leads/${lead.id}`, body), `Moved to ${closing}`)} />}
               <label className="mt-3 flex items-center gap-2 text-sm text-muted">
                 Deal value
                 <input type="number" min="0" className="input h-8 w-36 text-xs" defaultValue={lead.value || ""} placeholder="0" key={lead.value}
@@ -558,7 +562,7 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
               ) : Object.entries(groups).map(([day, list]) => (
                 <section key={day} className="mb-6 last:mb-0">
                   <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted">{day}</p>
-                  <motion.ol variants={stagger} initial="hidden" animate="show">{list.map((i) => <TimelineItem key={i.id} item={i} />)}</motion.ol>
+                  <motion.ol variants={stagger} initial="hidden" animate="show">{list.map((i) => <TimelineItem key={i.id} item={i} onWhatsApp={isClient || !lead.phone || lead.opted_out ? undefined : openWhatsApp} />)}</motion.ol>
                 </section>
               ))}
             </div>

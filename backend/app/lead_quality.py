@@ -198,6 +198,15 @@ def grades(db: Session, user_id: int, leads: list, now: Optional[datetime] = Non
     return out
 
 
+def keen_waiting(db: Session, user_id: int, leads: list, now: Optional[datetime] = None) -> list:
+    """The green and yellow leads who are waiting on the business, readiest and longest waiting first."""
+    from .lead_reply import activity, needs_first
+    act = activity(db, user_id, leads)
+    waiting = [l for l in leads if act[l.id]["needs_reply"]]
+    g = grades(db, user_id, waiting, now)
+    return [l for l in needs_first(waiting, act, g) if g[l.id]["colour"] in ("green", "yellow")]
+
+
 def call_mark(call: Call) -> Optional[dict]:
     """The colour and reason one call earned, for the call's own row. The lead's colour also weighs everything else."""
     v = call_notes.verdict(call.status, call_notes.notes(call).get("lead") or "")

@@ -519,6 +519,16 @@ def test_an_unanswered_call_is_followed_up_and_tried_again(auth_client, client, 
     assert db.get(Call, cid).status == "missed"
     titles = [e.title for e in db.query(LeadEvent).filter(LeadEvent.lead_id == lid)]
     assert "Didn't pick up (try 1 of 3)" in titles and "Message ready to send" in titles  # no WhatsApp connected: drafted
+    def shown():  # the owner reads what really happened, on "Calls this week" and on the lead
+        row = next(r for r in auth_client.get("/api/leads/calls").json() if r["lead_id"] == lid)
+        note = next(i for i in auth_client.get(f"/api/leads/{lid}").json()["timeline"] if i["id"] == f"c{cid}")["meta"]["notes"]
+        assert (row["whatsapp"], row["whatsapp_ready"], row["next"]) == (note["whatsapp"], note["whatsapp_ready"], note["next"])
+        return row["whatsapp"], row["whatsapp_ready"], row["next"]
+    assert shown() == ("A WhatsApp message is ready for you to send.", True, "The assistant will call again.")
+    d = auth_client.post(f"/api/leads/{lid}/reply-draft", json={}).json()
+    assert d["by"] == "missed_call" and "missed you" in d["text"]  # the button opens that message, not a new one
+    auth_client.post(f"/api/leads/{lid}/reply", json={"text": d["text"], "own_app": True})
+    assert shown() == ("", False, "The assistant will call again.")  # sent by the owner: nothing is waiting any more
     job = db.query(Job).filter(Job.kind == "call_retry").one()
     assert job.payload["tries"] == 1
     placed = []
@@ -550,6 +560,17 @@ def test_third_miss_stops_trying(auth_client, client, db):
     db.commit()
     tw_post(client, f"/api/public/voice/twilio/{cid}/status", {"CallStatus": "no-answer"})
     assert db.query(Job).filter(Job.kind == "call_retry").count() == 0
+    row = auth_client.get("/api/leads/calls").json()[0]
+    assert row["next"].startswith("No more automatic calls") and not row["whatsapp"]
+
+
+def test_a_missed_call_says_sent_only_when_it_was(auth_client, client, db, monkeypatch):
+    from app.routers import voice
+    cid, lid = _callback_call(auth_client, db)
+    monkeypatch.setattr(voice, "_missed_message", lambda *a: ("sent", "Sorry we missed you"))
+    tw_post(client, f"/api/public/voice/twilio/{cid}/status", {"CallStatus": "no-answer"})
+    row = auth_client.get("/api/leads/calls").json()[0]
+    assert row["whatsapp"] == "We sent them a WhatsApp message." and not row["whatsapp_ready"]
 
 
 def test_an_answered_call_is_not_followed_up(auth_client, client, db):

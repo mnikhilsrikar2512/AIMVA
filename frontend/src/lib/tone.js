@@ -39,3 +39,6 @@ export const LEAD_TONE = {
   orange: { word: "Not sure yet", dot: "bg-lead-orange", edge: "border-l-lead-orange" },
   red: { word: "Fake", dot: "bg-danger", edge: "border-l-danger" },
 };
+
+/** Why a lead was lost, in the order they are offered (backend/app/routers/leads.py LOST). */
+export const LOST_WHY = { price: "Too expensive", elsewhere: "Bought elsewhere", later: "Not now", no_answer: "Never answered", other: "Another reason" };

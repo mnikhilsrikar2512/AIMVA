@@ -3,7 +3,7 @@
 // place. "Turn on" lets the assistant call back anyone who leaves a number.
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { useUrlView } from "../../lib/nav";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Mic, MoreHorizontal, Phone, PhoneIncoming, PhoneOff, Play, Square, Plus, Send, X } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../components/shadcn/dropdown-menu";
@@ -415,6 +415,7 @@ function CallsPaused() {
 }
 
 export default function VoiceAgent() {
+  const navigate = useNavigate();
   const { data: agents, setData: setAgents, loading, error, reload } = useApi("/api/voice/agents", []);
   const { data: languages } = useApi("/api/voice/languages", {});
   const { data: calls, reload: reloadCalls } = useApi("/api/voice/calls", []);
@@ -588,7 +589,7 @@ export default function VoiceAgent() {
       <Modal open={!!viewCall} onClose={() => setViewCall(null)} title="Call">
         {viewCall && (
           <div>
-            <CallNotes notes={viewCall.notes} transcript={viewCall.transcript} />
+            <CallNotes notes={viewCall.notes} transcript={viewCall.transcript} onWhatsApp={viewCall.lead_id ? () => navigate(`/app/leads?lead=${viewCall.lead_id}&reply=1`) : undefined} />
           </div>
         )}
       </Modal>

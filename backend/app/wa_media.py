@@ -26,7 +26,7 @@ from .config import settings
 from .db import SessionLocal
 from .models import Lead, WaMessage, utcnow
 from .security import decrypt_json
-from .services import get_integration, score_lead
+from .services import get_integration
 
 log = logging.getLogger("aimva.wa_media")
 MAX_BYTES = 16 * 1024 * 1024
@@ -197,7 +197,6 @@ def _keep(db: Session, m: WaMessage, lead_id: int, media_id: str, kind: str, fil
         if lead:
             lead.message = f"{lead.message}\n{text}".strip()
             lead_reply.remember_language(lead, text)
-            lead.score = score_lead(lead)
     elif lead and kind != "audio":
         add_event(db, lead, "note", f"Sent a {NAMES[kind].lower()}", caption or name, agent="concierge")
     db.commit()

@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from .. import lead_reply
 from ..db import get_db
-from ..lead_quality import looks_fake
+from ..lead_quality import grades, looks_fake
 from ..models import Call, FollowUp, Lead, LeadEvent, User, WaMessage, utcnow
 from ..security import current_user
 from .leads import welcomes
@@ -41,7 +41,7 @@ def _festival() -> Optional[dict]:
 def _brief(l: Lead, act: dict) -> dict:
     a = act.get(l.id, {})
     return {"id": l.id, "name": l.name or l.phone or l.email or "Someone", "source": l.source, "phone": l.phone,
-            "message": (l.message or "")[:140], "waiting_since": a.get("waiting_since"), "score": l.score,
+            "message": (l.message or "")[:140], "waiting_since": a.get("waiting_since"),
             "language_name": lead_reply.LANGUAGES.get(l.language or "", "") if l.language not in ("", "en") else ""}
 
 
@@ -84,10 +84,10 @@ def today(since: Optional[str] = None, user: User = Depends(current_user), db: S
     open_leads = list(db.scalars(select(Lead).where(Lead.user_id == uid, Lead.is_test.is_(false()), Lead.stage.notin_(("won", "lost")),
                                                     Lead.opted_out_at.is_(None))
                                  .order_by(Lead.created_at.desc()).limit(300)))
-    have = {l.id for l in open_leads}  # past customers who asked again wait here too
-    open_leads += [l for l in lead_reply.asked_lately(db, uid) if l.id not in have and not l.is_test and not l.opted_out_at]
+    have = {l.id for l in open_leads}  # past customers who asked again, or a follow-up day that has come
+    open_leads += [l for l in lead_reply.resurfaced(db, uid) if l.id not in have and not l.is_test and not l.opted_out_at]
     act = lead_reply.activity(db, uid, open_leads)
-    waiting = [l for l in lead_reply.needs_first(open_leads, act) if act[l.id]["needs_reply"]]
+    waiting = [l for l in lead_reply.needs_first(open_leads, act, grades(db, uid, open_leads)) if act[l.id]["needs_reply"]]
     # Nobody has written to them yet: the welcome is only a draft (WhatsApp not connected) or failed, and no
     # message or call has gone out since, even if a time was booked. Home must not say "nobody is waiting" then
     # (layman walkthrough 2026-11-29).
@@ -108,7 +108,7 @@ def today(since: Optional[str] = None, user: User = Depends(current_user), db: S
                                                         Call.status.in_(("completed", "handoff")))) or 0
 
     end_of_day = now + timedelta(hours=24 - now.hour)
-    due = db.scalar(select(func.count(FollowUp.id)).where(FollowUp.user_id == uid, FollowUp.status == "pending",
+    due = db.scalar(select(func.count(FollowUp.id)).where(FollowUp.user_id == uid, FollowUp.status == "pending", FollowUp.step != lead_reply.OWNER_STEP,
                                                           FollowUp.due_at <= end_of_day)) or 0
     scheduled_calls = db.scalar(select(func.count(Call.id)).where(Call.user_id == uid, Call.status == "scheduled")) or 0
 
