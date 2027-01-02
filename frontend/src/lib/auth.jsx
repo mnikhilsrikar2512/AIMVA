@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { get, post } from "./api";
+import { answered, get, post } from "./api";
 
 const AuthContext = createContext(null);
 
@@ -8,15 +8,17 @@ const AuthContext = createContext(null);
 const withWorkspace = (d) => ({ ...d.user, workspace: d.workspace || null });
 
 export function AuthProvider({ children }) {
-  const [user, setUserState] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [me] = useState(() => answered("/api/auth/me"));  // asked while the page opened, and already here
+  const [user, setUserState] = useState(() => (me ? withWorkspace(me) : null));
+  const [loading, setLoading] = useState(!me);
 
   useEffect(() => {
+    if (me) return;
     get("/api/auth/me")
       .then((d) => setUserState(withWorkspace(d)))
       .catch(() => setUserState(null))
       .finally(() => setLoading(false));
-  }, []);
+  }, [me]);
 
   // Sign-in replies carry only the person: look up the workspace they land in.
   const setUser = useCallback((u) => {

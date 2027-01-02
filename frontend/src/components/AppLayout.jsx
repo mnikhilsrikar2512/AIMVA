@@ -1,4 +1,4 @@
-import { Component, createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Component, Suspense, createContext, lazy, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, matchPath, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { toast } from "sonner";
 import { ForYou } from "./ForYou";
@@ -6,12 +6,11 @@ import { ArrowLeft, Check, ChevronsUpDown, Compass, Gauge, LayoutDashboard, LogO
 import { Dialog, DialogContent, DialogTitle } from "./shadcn/dialog";
 import { Sheet, SheetContent, SheetTitle } from "./shadcn/sheet";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "./shadcn/dropdown-menu";
-import { Tooltip } from "./shadcn/tooltip";
+import { Tooltip, TooltipProvider } from "./shadcn/tooltip";
 import { MotionConfig } from "framer-motion";
 import { useAuth, useIsClient } from "../lib/auth";
 import { NAV, visibleNav } from "../lib/modules";
-import { CommandPalette } from "./CommandPalette";
-import { Celebrations } from "./Celebrate";
+import { afterFirstPaint } from "./marketing/later";
 import { MascotCorner } from "./Mascot";
 import { UsageDot } from "./Usage";
 import { openProject, useProjectGuards, useProjects } from "../lib/projects";
@@ -174,9 +173,10 @@ function Rail({ pinned, setPinned }) {
   const enter = () => { clearTimeout(timer.current); timer.current = setTimeout(() => setHover(true), 120); };
   const leave = () => { clearTimeout(timer.current); timer.current = setTimeout(() => setHover(false), 180); };
   useEffect(() => () => clearTimeout(timer.current), []);
+  // Opening moves the links, so it never happens during a press: the click would miss the link it started on.
   const open = pinned || hover;
   return (
-    <aside onMouseEnter={enter} onMouseLeave={leave} onFocus={() => setHover(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setHover(false); }}
+    <aside onMouseEnter={enter} onMouseLeave={leave} onMouseDown={() => clearTimeout(timer.current)} onFocus={(e) => e.target.matches(":focus-visible") && setHover(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setHover(false); }}
       className={cx("fixed bottom-3 left-3 top-3 z-40 hidden overflow-hidden rounded-2xl shadow-[0_12px_40px_rgba(15,40,47,0.28)] ring-1 ring-black/5 transition-[width] duration-150 ease-out md:block",
         open ? "w-60" : "w-[68px]")} aria-label="Main navigation">
       <Sidebar expanded={open} pinned={pinned} onPin={() => setPinned(!pinned)} />
@@ -492,6 +492,32 @@ function HeaderTitle({ title }) {
 const screenLang = (code) => (APP_LANGS.some(([c]) => c === code) ? code : "en");
 const TRANSLATED = /^\/app\/?$|^\/app\/(leads|campaigns)(\/|$)/;
 
+const CommandPalette = lazy(() => import("./CommandPalette").then((m) => ({ default: m.CommandPalette })));
+const Celebrations = lazy(() => import("./Celebrate").then((m) => ({ default: m.Celebrations })));
+
+/** Search and the milestone moments: nothing of them shows when a page opens, so they load after it. Search pressed before
+ * then opens as soon as it has arrived. */
+function LateParts({ toggleFocus, onboarding }) {
+  const [ready, setReady] = useState(false);
+  const asked = useRef(false);
+  useEffect(() => {
+    let on = true;
+    const ask = () => { asked.current = true; setReady(true); };
+    const key = (e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); ask(); } };
+    window.addEventListener("aimva:palette", ask);
+    window.addEventListener("keydown", key);
+    afterFirstPaint(() => on && setReady(true));
+    return () => { on = false; window.removeEventListener("aimva:palette", ask); window.removeEventListener("keydown", key); };
+  }, []);
+  if (!ready) return null;
+  return (
+    <>
+      <Suspense fallback={null}><CommandPalette onToggleFocus={toggleFocus} startOpen={asked} /></Suspense>
+      <Suspense fallback={null}><Celebrations onboarding={onboarding} /></Suspense>
+    </>
+  );
+}
+
 export default function AppLayout() {
   const lang = screenLang(useT().lang);  // menus and titles redraw when the app language changes
   const [open, setOpen] = useState(false);
@@ -527,14 +553,14 @@ export default function AppLayout() {
 
   return (
     <MotionConfig reducedMotion="always">
+    <TooltipProvider>
     <LiveProvider>
     <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[100] focus:rounded-md focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-strong focus:shadow-lg">Skip to content</a>
     <ProjectsContext.Provider value={{ list: projects.list, active: projects.active, reload: projects.reload, loading: projects.loading }}>
     <OnboardingContext.Provider value={onboarding}>
     <OnboardingLiveRefresh reload={reloadOnboarding} />
     <ProjectGuards />
-    <CommandPalette onToggleFocus={toggleFocus} />
-    <Celebrations onboarding={onboarding.data} />
+    <LateParts toggleFocus={toggleFocus} onboarding={onboarding.data} />
     {/* The frame is locked to the screen: rail and header never move; only the content panel scrolls. */}
     <div className="relative flex h-dvh overflow-hidden bg-bg">
       {!focus && !fresh && <Rail pinned={pinned} setPinned={setPinned} />}
@@ -605,6 +631,7 @@ export default function AppLayout() {
       </OnboardingContext.Provider>
     </ProjectsContext.Provider>
     </LiveProvider>
+    </TooltipProvider>
     </MotionConfig>
   );
 }

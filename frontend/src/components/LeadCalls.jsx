@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { PhoneCall } from "lucide-react";
 import { cx } from "./ui";
-import { LeadMark } from "./LeadPanel";
+import { LeadMark } from "./LeadMark";
 import { LEAD_TONE } from "../lib/tone";
 import { tr } from "../lib/i18n";
 import { timeAgo, useApi } from "../lib/hooks";

@@ -87,7 +87,10 @@
 /* The hero's proof arrives in order: the message, the page, the ad. */
 .fx-rise { opacity: 0; transform: translateY(24px); animation: fx-rise .8s cubic-bezier(.2,.8,.2,1) forwards; }
 @keyframes fx-rise { to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .fx-in, .fx-rise { animation: none; opacity: 1; transform: none; } }
+/* The page picture only slides: it is the biggest thing on the first screen, so it shows as soon as it has arrived. */
+.fx-up { animation: fx-up .8s cubic-bezier(.2,.8,.2,1); }
+@keyframes fx-up { from { transform: translateY(24px); } }
+@media (prefers-reduced-motion: reduce) { .fx-in, .fx-rise, .fx-up { animation: none; opacity: 1; transform: none; } }
 
 /* The WhatsApp example in WhatsApp's own dark colours on the dark page. */
 .mk-dark .mk-wa { background: linear-gradient(180deg, #0b141a, #0e1b21) !important; box-shadow: 0 0 0 1px rgb(255 255 255 / .06); }

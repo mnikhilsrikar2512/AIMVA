@@ -157,3 +157,26 @@ def test_files_of_every_own_project_load_from_any_open_project(auth_client, othe
     assert any(p["active"] and p["id"] == b["id"] for p in auth_client.get("/api/projects").json())
     assert auth_client.get(a["url"]).headers["content-type"] == "image/png"
     assert other_client.get(a["url"]).status_code == 404
+
+
+def test_previews_get_a_smaller_picture(auth_client):
+    import io
+    from PIL import Image
+    from app.brand import UPLOADS
+    uid = auth_client.get("/api/auth/me").json()["user"]["id"]
+    buf = io.BytesIO()
+    Image.effect_noise((1400, 1400), 60).convert("RGB").save(buf, "JPEG", quality=95)
+    f = UPLOADS / str(uid) / "preview-test.jpg"
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_bytes(buf.getvalue())
+    url = f"/api/files/{uid}/preview-test.jpg"
+    try:
+        full, small = auth_client.get(url), auth_client.get(f"{url}?w=480")
+        assert full.content == buf.getvalue()
+        assert small.status_code == 200 and small.headers["content-type"] == "image/webp"
+        assert Image.open(io.BytesIO(small.content)).size == (480, 480) and len(small.content) < len(full.content)
+        assert small.headers["content-security-policy"] == full.headers["content-security-policy"]
+        assert auth_client.get(f"{url}?w=5000").status_code == 422
+        assert auth_client.get("/api/files/999999/preview-test.jpg?w=480").status_code == 404
+    finally:
+        f.unlink()

@@ -18,8 +18,6 @@ import { useT } from "../../lib/i18n";
 import { TONE, campaignTone } from "../../lib/tone";
 import { readSetup } from "../../lib/setupResume";
 
-export const SOURCE_TONE = { website: "brand", meta: "brand", google: "success", linkedin: "brand", whatsapp: "success", voice: "brand", manual: "neutral", import: "neutral" };
-
 const inr = (v) => `₹${Number(v).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
 const SOURCE_WORD = { website: "your page", meta: "Meta ads", google: "Google ads", linkedin: "LinkedIn ads", whatsapp: "WhatsApp", voice: "calls", manual: "added by hand" };
 const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
@@ -30,8 +28,11 @@ function useLastVisit(user) {
     const key = projectKey(user, "aimva.home.seen");  // per project: Home's "since you were here" is about this business
     let prev = null;
     try { prev = localStorage.getItem(key); localStorage.setItem(key, new Date().toISOString()); } catch { /* private window */ }
+    // index.html has already asked for the news since then, worked out the same way (scripts/first-load.mjs).
+    const asked = window.__homeSince;
+    delete window.__homeSince;
     // A visit a minute ago says nothing: look back at least an hour.
-    return prev && Date.now() - Date.parse(prev) > 3600e3 ? prev : new Date(Date.now() - 24 * 3600e3).toISOString();
+    return asked || (prev && Date.now() - Date.parse(prev) > 3600e3 ? prev : new Date(Date.now() - 24 * 3600e3).toISOString());
   });
   return since;
 }

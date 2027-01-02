@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button, Chip, Spinner, cx } from "./ui";
+import { LeadMark } from "./LeadMark";
 import { BookDialog } from "./Booking";
 import { del, get, patch, post } from "../lib/api";
 import { parseServerDate, timeAgo } from "../lib/hooks";
@@ -20,18 +21,6 @@ import { AttachedFile, MessageText, SendExtras, addLine } from "./SendExtras";
 import { useTranslations } from "../lib/translations";
 import { LEAD_TONE, LOST_WHY, fromList } from "../lib/tone";
 import { CloseLead, EditContact, FollowUpDay, dueToday } from "./LeadActions";
-
-/** A lead's colour, its word and the reason. Nothing for lost, opted-out and test leads. */
-export function LeadMark({ q, className }) {
-  const t = LEAD_TONE[q?.colour];
-  if (!t) return null;
-  return (
-    <span className={cx("inline-flex min-w-0 items-center gap-1.5 text-xs", className)}>
-      <span aria-hidden className={cx("size-2 shrink-0 rounded-full transition-colors duration-500", t.dot)} />
-      <span className="min-w-0 truncate"><span className="font-semibold text-strong">{tr(t.word)}</span><span className="text-muted"> · {tr(q.why)}</span></span>
-    </span>
-  );
-}
 
 const STAGES = ["new", "contacted", "qualified", "won", "lost"];
 const STAGE_STYLE = {

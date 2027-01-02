@@ -24,10 +24,15 @@ const APP_PAGES = {
   new: () => import("./pages/app/SomethingNew"),
   calendar: () => import("./pages/app/Calendar"),
 };
-// Opening an app address: fetch the frame and that page straight away, not one after the other once sign-in is checked.
+// Opening an app address: fetch the frame and that page straight away, not one after the other once sign-in is checked,
+// and show them together. (React holds a second reveal back half a second, so a frame that came first made the page later.)
 const opened = window.location.pathname.match(/^\/app(?:\/([a-z-]+))?/);
-if (opened) [loadLayout, APP_PAGES[opened[1] || ""]].forEach((load) => load?.().catch(() => {}));  // the real load reports a failure
-const AppLayout = lazy(loadLayout);
+const openedPage = opened && APP_PAGES[opened[1] || ""];
+let openedModule = null;
+const openedReady = openedPage?.().then((m) => { openedModule = m; }).catch(() => {});  // the real load reports a failure
+if (opened) loadLayout().catch(() => {});
+const appPage = (load) => lazy(() => (load === openedPage && openedModule ? { then: (done) => done(openedModule) } : load()));
+const AppLayout = lazy(() => Promise.all([loadLayout(), openedReady]).then(([m]) => m));
 const Landing = lazy(() => import("./pages/Landing"));
 const Tour = lazy(() => import("./pages/marketing/Tour"));
 const Pricing = lazy(() => import("./pages/marketing/Pricing"));
@@ -39,23 +44,23 @@ const AcceptableUsePage = legal("AcceptableUsePage"), CookiesPage = legal("Cooki
 const NotFound = lazy(() => import("./pages/marketing/NotFound"));
 const auth = (name) => lazy(() => import("./pages/Auth").then((m) => ({ default: m[name] })));
 const LoginPage = auth("LoginPage"), SignupPage = auth("SignupPage"), VerifyPage = auth("VerifyPage"), ForgotPage = auth("ForgotPage");
-const Dashboard = lazy(APP_PAGES[""]);
-const ImageGen = lazy(APP_PAGES.pictures);
-const VideoGen = lazy(APP_PAGES.videos);
-const Websites = lazy(APP_PAGES.pages);
-const Posts = lazy(APP_PAGES.posts);
-const Hosting = lazy(APP_PAGES["web-address"]);
-const Ads = lazy(APP_PAGES.campaigns);
-const VoiceAgent = lazy(APP_PAGES.calls);
-const WhatsApp = lazy(APP_PAGES.whatsapp);
-const Leads = lazy(APP_PAGES.leads);
-const Settings = lazy(APP_PAGES.settings);
-const Brand = lazy(APP_PAGES.brand);
-const Command = lazy(APP_PAGES.results);
+const Dashboard = appPage(APP_PAGES[""]);
+const ImageGen = appPage(APP_PAGES.pictures);
+const VideoGen = appPage(APP_PAGES.videos);
+const Websites = appPage(APP_PAGES.pages);
+const Posts = appPage(APP_PAGES.posts);
+const Hosting = appPage(APP_PAGES["web-address"]);
+const Ads = appPage(APP_PAGES.campaigns);
+const VoiceAgent = appPage(APP_PAGES.calls);
+const WhatsApp = appPage(APP_PAGES.whatsapp);
+const Leads = appPage(APP_PAGES.leads);
+const Settings = appPage(APP_PAGES.settings);
+const Brand = appPage(APP_PAGES.brand);
+const Command = appPage(APP_PAGES.results);
 const Start = lazy(() => import("./pages/Start"));
-const Projects = lazy(APP_PAGES.projects);
-const SomethingNew = lazy(APP_PAGES.new);
-const Calendar = lazy(APP_PAGES.calendar);
+const Projects = appPage(APP_PAGES.projects);
+const SomethingNew = appPage(APP_PAGES.new);
+const Calendar = appPage(APP_PAGES.calendar);
 const BookPage = lazy(() => import("./pages/Book"));
 const SiteAnalytics = lazy(() => import("./components/marketing/SiteAnalytics"));
 

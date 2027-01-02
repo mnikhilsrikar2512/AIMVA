@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { get } from "./api";
+import { answered, get } from "./api";
 
 // Load JSON from the API with loading/error state and a reload() handle.
+/** One of our own pictures at preview size (480, 640 or 960 wide) instead of the full file. Anything else is left alone. */
+export const previewSize = (url, w) => (/^\/api\/files\/[^?]+\.(jpe?g|png|webp)$/i.test(url || "") ? `${url}?w=${w}` : url);
+
 export function useApi(path, initial = null) {
-  const [data, setData] = useState(initial);
-  const [loading, setLoading] = useState(true);
+  const [first] = useState(() => answered(path));  // asked while the page opened, and already here
+  const [data, setData] = useState(first ?? initial);
+  const [loading, setLoading] = useState(!first);
   const [error, setError] = useState(null);
-  const loaded = useRef(false);
+  const loaded = useRef(!!first);
+  const skip = useRef(!!first);
 
   // Spinner only on the first load; later reloads (filters, live updates) swap data in place.
   const reload = useCallback(async () => {
@@ -25,6 +30,7 @@ export function useApi(path, initial = null) {
   }, [path]);
 
   useEffect(() => {
+    if (skip.current) { skip.current = false; return; }
     reload();
   }, [reload]);
 

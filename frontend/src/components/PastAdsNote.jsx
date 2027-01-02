@@ -1,5 +1,6 @@
 import { useT } from "../lib/i18n";
-import { readUiLang, setupCopy } from "../lib/setupCopy";
+import { setupCopy } from "../lib/setupCopy";
+import { readUiLang } from "../lib/uiLang";
 
 /** Shown wherever an owner connects Meta: AIMVA reads their past ads (backend app/ad_history.py). Owner, 2026-12-27. */
 export function PastAdsNote() {
