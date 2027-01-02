@@ -27,6 +27,7 @@ HANDLERS = {
     "lead_welcome": "app.routers.leads:_concierge",
     "lead_alert": "app.routers.leads:_alert",
     "wa_reply": "app.auto_reply:run",
+    "wa_waiting": "app.auto_reply:still_waiting",
     "wa_media": "app.wa_media:run",
     "meta_lead": "app.meta_leads:fetch_lead",
     "meta_won": "app.lead_quality:send_won",

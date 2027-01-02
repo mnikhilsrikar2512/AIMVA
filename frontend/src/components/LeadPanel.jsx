@@ -16,6 +16,7 @@ import { useLeadEvents } from "../lib/live";
 import { useIsClient } from "../lib/auth";
 import { FollowUps } from "./Agents";
 import { CallNotes } from "./CallNotes";
+import { OpenQuestions } from "./OwnerAnswers";
 import { AttachedFile, MessageText, SendExtras, addLine } from "./SendExtras";
 import { useTranslations } from "../lib/translations";
 import { LEAD_TONE, LOST_WHY, fromList } from "../lib/tone";
@@ -51,6 +52,7 @@ const KIND = {
   stage: { icon: Flag, color: "text-warm bg-warm/15" },
   value: { icon: IndianRupee, color: "text-warm bg-warm/15" },
   note: { icon: StickyNote, color: "text-muted bg-surface-2/15" },
+  question: { icon: MessageCircle, color: "text-warm bg-warm/15" },
   booking: { icon: CalendarDays, color: "text-brand bg-brand/15" },
   slots_offered: { icon: CalendarClock, color: "text-muted bg-surface-2/15" },
 };
@@ -224,6 +226,7 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
       setError(null);
       // Customers' words in the owner's reading language are made in the background: look once more shortly.
       if (again && l.translating) setTimeout(() => load(false), 6000);
+      return l;
     } catch (e) {
       setError(e.message);
     }
@@ -234,10 +237,11 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
     setComposer(null); setFile(null);
     setDraft(null);
     setFilter("all");
-    load();
-    if (startReply && !isClient) openWhatsApp();
+    let gone = false;
+    // A question waiting for the owner has its own box; a drafted reply would only say "the team will confirm" again.
+    load().then((l) => { if (!gone && startReply && !isClient && !l?.questions?.items?.length) openWhatsApp(); });
     const t = setInterval(load, 15000); // pick up new WhatsApp replies / call results
-    return () => clearInterval(t);
+    return () => { gone = true; clearInterval(t); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [leadId]);
 
@@ -400,6 +404,8 @@ export default function LeadPanel({ leadId, onClose, onChanged, onDelete, startR
                 )}
                 {!isClient && <EditContact key={lead.id} lead={lead} act={act} busy={busy === "contact"} />}
               </div>
+
+              {!isClient && <OpenQuestions lead={lead} act={act} busy={busy} />}
 
               {/* Quick actions (the agency's team only: a client's view is read-only) */}
               {!isClient && <>

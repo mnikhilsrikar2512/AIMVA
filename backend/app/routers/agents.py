@@ -58,7 +58,7 @@ class SettingIn(BaseModel):
 
 
 ALLOWED_CONFIG = {  # what each agent's config may contain, with limits
-    "concierge": {"messages", "brief"},  # brief: the owner's instructions for WhatsApp replies (the module prompt)
+    "concierge": {"messages", "brief", "answers"},  # answers: app/owner_answers.py; brief: the owner's instructions for WhatsApp replies (the module prompt)
     "autopilot": {"max_actions", "allow_scale", "max_scale_pct", "daily_ceiling"},
     "weekly_report": {"email"},
     "lead_alerts": {"email"},
@@ -76,6 +76,9 @@ def _clean_config(kind: str, cfg: dict) -> dict:
         out["link"] = clean_link(out["link"])  # ValueError -> 422
     if "brief" in out:
         out["brief"] = str(out["brief"] or "").strip()[:1000]  # "" clears it
+    if "answers" in out:
+        from ..owner_answers import clean
+        out["answers"] = clean(out["answers"])
     if "max_actions" in out:
         out["max_actions"] = max(0, min(10, int(out["max_actions"])))
     if "max_scale_pct" in out:

@@ -86,6 +86,20 @@ const HI = {
   "Connect {name} to launch": "लॉन्च के लिए {name} जोड़ें", "See results": "नतीजे देखें",
   // Settings
   "App screens in": "ऐप की भाषा", "Menus, Home, Leads and Launch follow this. Other screens are still English.": "मेनू, होम, लीड्स और लॉन्च इस भाषा में दिखेंगे। बाकी स्क्रीन अभी अंग्रेज़ी में हैं।",
+  // Questions AIMVA passes to the owner
+  "Questions for you": "आपके लिए सवाल",
+  "This customer": "इस ग्राहक",
+  "Sent to {name}": "{name} को भेज दिया",
+  "Opened in your WhatsApp and noted here.": "आपके WhatsApp में खुल गया और यहाँ दर्ज हुआ।",
+  "{name} asked something AIMVA doesn't know:": "{name} ने कुछ पूछा जो AIMVA को नहीं पता:",
+  "Your answer": "आपका जवाब",
+  "Type the answer in your own words": "अपने शब्दों में जवाब लिखें",
+  "Use this answer when other customers ask": "दूसरे ग्राहक पूछें तो यही जवाब दें",
+  "Send answer": "जवाब भेजें",
+  "Send from my WhatsApp": "मेरे WhatsApp से भेजें",
+  "No answer needed": "जवाब की ज़रूरत नहीं",
+  "Answers you gave AIMVA": "AIMVA को दिए आपके जवाब",
+  "AIMVA uses these when customers ask. Change one when it is no longer true.": "ग्राहक पूछते हैं तो AIMVA यही जवाब देता है। जो अब सही न हो, उसे बदल दें।",
 };
 
 const DICT = { hi: HI };

@@ -176,6 +176,9 @@ def _quiet(db: Session, lead: Lead, now):
     last = dict(db.execute(select(WaMessage.direction, func.max(WaMessage.created_at)).where(
         WaMessage.user_id == lead.user_id, WaMessage.contact.in_(_contacts(lead.phone)),
         WaMessage.status.notin_(("failed", "undeliverable"))).group_by(WaMessage.direction)).all())
+    from ..owner_answers import open_for
+    if open_for(db, lead.user_id, [lead]):
+        return now + timedelta(days=1)  # they were promised an answer: "any questions?" would be the wrong message
     theirs, ours = last.get("in"), last.get("out")
     if not theirs or theirs + QUIET_GIVE_UP < now:
         return "Too long ago"

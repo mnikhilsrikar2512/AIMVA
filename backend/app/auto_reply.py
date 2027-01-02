@@ -19,7 +19,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from . import lead_reply, opt_out, reviews, wa_media
+from . import lead_reply, opt_out, owner_answers, reviews, wa_media
 from .agents import record, setting
 from .agents.concierge import CLOSED
 from .db import SessionLocal
@@ -29,6 +29,7 @@ log = logging.getLogger("aimva.auto_reply")
 HUMAN_QUIET = timedelta(hours=12)
 HANDOFF_QUIET = timedelta(hours=24)
 MAX_PER_DAY = 8
+WAITING_AFTER = timedelta(minutes=10)  # no reply from anyone by then: the owner is told
 
 # "I want a person": checked on the whole message, lower-cased. Kept narrow so "can you call me at 5" still gets
 # an answer from AIMVA (which offers the call); a false positive only means the owner answers instead.
@@ -59,6 +60,51 @@ def run(user_id: int, message_id: int, lead_id: Optional[int] = None) -> None:
     try:
         outcome = reply(db, user_id, message_id, lead_id)
         log.info("Auto-reply for message %s: %s", message_id, outcome)
+    finally:
+        db.close()
+
+
+_NO_REPLY_NEEDED = re.compile(r"(?:(?:ok(?:ay)?|k|thanks?|thank you|thank u|thx|ty|dhanyavaa?d|shukriya|nandri|dhanyavadalu)\W*)+", re.I)
+
+
+def _unanswered(db: Session, user_id: int, contact: str) -> list:
+    """What they wrote since anyone last answered, oldest first."""
+    mine = (WaMessage.user_id == user_id, WaMessage.contact.in_(lead_reply._contacts(contact)))
+    last = db.scalar(select(func.max(WaMessage.id)).where(*mine, WaMessage.direction == "out",
+                                                          WaMessage.status.notin_(("failed", "undeliverable")))) or 0
+    return list(db.scalars(select(WaMessage).where(*mine, WaMessage.direction == "in", WaMessage.id > last).order_by(WaMessage.id)))
+
+
+def watch(db: Session, user_id: int, contact: str, lead_id: int) -> None:
+    """Look again in WAITING_AFTER, counted from the first message nobody answered: one alert for each wait, however
+    much they write. Whatever kept AIMVA quiet (the owner is chatting, the daily limit, an error) ends up here."""
+    from . import jobs
+    left = _unanswered(db, user_id, contact)
+    if left:
+        jobs.enqueue(db, "wa_waiting", {"user_id": user_id, "message_id": left[0].id, "lead_id": lead_id}, user_id=user_id,
+                     key=f"wa_waiting:{left[0].id}", delay_s=WAITING_AFTER.total_seconds())
+
+
+def still_waiting(user_id: int, message_id: int, lead_id: int) -> None:
+    """Job: nobody has answered this customer yet, so tell the owner."""
+    from .alerts import on_handoff
+    from .lead_quality import looks_fake, owner_says
+    db = SessionLocal()
+    try:
+        m, lead = db.get(WaMessage, message_id), db.get(Lead, lead_id)
+        if not m or not lead or lead.user_id != user_id or m.user_id != user_id:
+            return
+        left = _unanswered(db, user_id, m.contact)
+        if not left or left[0].id != m.id or lead.opted_out_at or opt_out.is_out(db, user_id, m.contact):
+            return
+        spoke = lead_reply.activity(db, user_id, [lead])[lead.id]["last_out_at"]  # a call counts as an answer too
+        if (spoke and spoke > m.created_at.isoformat()) or owner_says(lead) == "fake" or looks_fake(lead):
+            return
+        said = [w for w in (wa_media.words(x.body).strip() for x in left) if re.search(r"\w", w) and not _NO_REPLY_NEEDED.fullmatch(w)]
+        files = any(not wa_media.words(x.body).strip() for x in left)
+        if said or files:
+            on_handoff(db, lead, "\n".join(said)[-400:] or "(sent a file)", title="is waiting for your reply", did="wrote to you",
+                       then="Nobody has replied yet, so please answer them.")
     finally:
         db.close()
 
@@ -168,6 +214,12 @@ def reply(db: Session, user_id: int, message_id: int, lead_id: Optional[int] = N
         d["text"] = lead_reply.ready_made(language, "welcome", lead, user.company or "")
     if not _send(db, user, lead, m, d["text"], send_whatsapp):
         return "failed"
+    if d.get("question"):
+        try:
+            owner_answers.ask(db, lead, d["question"])
+        except Exception:  # noqa: BLE001  the reply has gone out: a retry would stop at "already answered"
+            db.rollback()
+            log.exception("Passing a question to the owner failed for lead %s", lead.id)
     record(db, user_id, "concierge", f"Replied to {lead.name or lead.phone} on WhatsApp",
            {"lead_id": lead.id, "outcome": "sent", "by": d["by"]})
     return "sent"
