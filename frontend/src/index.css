@@ -1,5 +1,15 @@
 @import "tailwindcss";
 
+/* Arial drawn at Geist's size (measured on our own pages), for the moment before Geist arrives, so lines don't rewrap when it does. */
+@font-face {
+  font-family: "Geist Fallback"; font-weight: 400 500; src: local("Arial"), local("Roboto"), local("Liberation Sans");
+  size-adjust: 102%; ascent-override: 98.5%; descent-override: 28.9%; line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Geist Fallback"; font-weight: 600 700; src: local("Arial Bold"), local("Roboto Bold"), local("Liberation Sans Bold");
+  size-adjust: 99.4%; ascent-override: 101.1%; descent-override: 29.7%; line-gap-override: 0%;
+}
+
 /*
  * AIMVA palette (owner reference, 2026-11-15): White, Storm Green #0F282F, Vivid Cyan #02EFF0, and a Storm-to-Cyan
  * brand gradient that stays on the landing pages. Vivid cyan is 1.44:1 on white, so on light screens it is only ever
@@ -8,8 +18,8 @@
  * Attention (a person is needed) and danger are functional colours outside the brand three.
  */
 @theme {
-  --font-sans: "Geist", "Inter", "Noto Sans Devanagari", "Noto Sans Telugu", "Noto Sans Tamil", "Noto Sans Kannada", "Noto Sans Malayalam", "Noto Sans Bengali", "Noto Sans Gujarati", "Noto Sans Gurmukhi", "Noto Sans Oriya", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Geist", "Inter", "Noto Sans Devanagari", "Noto Sans Telugu", "Noto Sans Tamil", "Noto Sans Kannada", "Noto Sans Malayalam", "Noto Sans Bengali", "Noto Sans Gujarati", "Noto Sans Gurmukhi", "Noto Sans Oriya", ui-sans-serif, sans-serif;
+  --font-sans: "Geist", "Geist Fallback", "Inter", "Noto Sans Devanagari", "Noto Sans Telugu", "Noto Sans Tamil", "Noto Sans Kannada", "Noto Sans Malayalam", "Noto Sans Bengali", "Noto Sans Gujarati", "Noto Sans Gurmukhi", "Noto Sans Oriya", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Geist", "Geist Fallback", "Inter", "Noto Sans Devanagari", "Noto Sans Telugu", "Noto Sans Tamil", "Noto Sans Kannada", "Noto Sans Malayalam", "Noto Sans Bengali", "Noto Sans Gujarati", "Noto Sans Gurmukhi", "Noto Sans Oriya", ui-sans-serif, sans-serif;
   /* Serif only for the setup questions and milestone moments. Never for working UI. */
   --font-serif: "Fraunces", "Noto Sans Devanagari", "Noto Sans Telugu", "Noto Sans Tamil", "Noto Sans Kannada", "Noto Sans Malayalam", "Noto Sans Bengali", "Noto Sans Gujarati", "Noto Sans Gurmukhi", "Noto Sans Oriya", "Iowan Old Style", Georgia, serif;
   --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;

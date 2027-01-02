@@ -5,17 +5,19 @@
 // - When he changes spot while both are on screen, he flies across in an arc.
 // - Moving a canvas in the DOM keeps its WebGL context, so it is one renderer for the whole page.
 // Outside a guide (other pages), a spot simply draws its own mascot, so shared sections keep working.
-import { createContext, useContext, useEffect, useState } from "react";
+import { Suspense, createContext, lazy, useContext, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Mascot3D } from "./Mascot3D";
-import { prefersReduced } from "./gl";
+import { afterFirstPaint } from "./later";
+import { prefersReduced } from "./reduced";
+
+const Mascot3D = lazy(() => afterFirstPaint(() => import("./Mascot3D")));
 
 const Ctx = createContext(false);
 const BASE = 250; // the one canvas is drawn at this size and scaled per spot
 
 export function MascotSpot({ mood = "hello", size = 200, className = "", label }) {
   const guided = useContext(Ctx);
-  if (!guided) return <Mascot3D mood={mood} size={size} className={className} label={label} />;
+  if (!guided) return <Suspense fallback={<div className={className} style={{ width: size, height: size * 1.2 }} />}><Mascot3D mood={mood} size={size} className={className} label={label} /></Suspense>;
   return <div data-mascot-spot data-mood={mood} data-size={size} className={`relative ${className}`} style={{ width: size * 1.6, height: size * 1.2 }} />;
 }
 
@@ -89,7 +91,7 @@ export function MascotGuide({ children }) {
   return (
     <Ctx.Provider value={true}>
       {children}
-      {createPortal(<Mascot3D mood={mood} size={BASE} label="AIMVA" />, host)}
+      {createPortal(<Suspense fallback={null}><Mascot3D mood={mood} size={BASE} label="AIMVA" /></Suspense>, host)}
     </Ctx.Provider>
   );
 }

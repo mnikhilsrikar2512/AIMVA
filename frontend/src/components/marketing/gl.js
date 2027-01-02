@@ -4,6 +4,7 @@
 // - If WebGL is missing or fails, `ok` is false and the caller shows its CSS fallback.
 import { useEffect, useState } from "react";
 import * as THREE from "three";
+import { prefersReduced } from "./reduced";
 
 export function hasWebGL() {
   try {
@@ -13,8 +14,6 @@ export function hasWebGL() {
     return false;
   }
 }
-
-export const prefersReduced = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 /**
  * Mount a three.js renderer on `canvasRef`. `setup(renderer)` returns { frame(t), resize?(w, h), dispose?() }.

@@ -31,7 +31,7 @@ function Shell({ title, subtitle, children, footer }) {
           {footer && <p className="mt-8 text-sm text-muted">{footer}</p>}
         </div>
       </div>
-      <aside aria-hidden className="relative hidden overflow-hidden lg:block" style={{ background: "linear-gradient(160deg, #0F282F 0%, #0F282F 38%, #02EFF0 100%)" }}>
+      <aside aria-hidden className="relative hidden overflow-hidden lg:block" style={{ background: "linear-gradient(160deg, var(--color-strong) 0%, var(--color-strong) 38%, var(--color-accent) 100%)" }}>
         <DotField className="absolute inset-0 size-full" />
         <div className="pointer-events-none absolute left-12 right-12 top-[18%] max-w-md">
           <p className="serif-moment text-h1 leading-tight text-white">Say what you sell. Get a page, ads, and a reply to every lead in their own language.</p>

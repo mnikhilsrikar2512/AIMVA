@@ -73,6 +73,12 @@ def test_every_response_has_request_id_and_security_headers(client):
     assert client.get("/api/health", headers={"X-Request-ID": "bad id\n"}).headers["x-request-id"] != "bad id\n"
 
 
+def test_app_policy_blocks_unknown_scripts_plugins_and_framing():
+    from app.observability import APP_CSP
+    rules = {d.split(" ", 1)[0]: d.split(" ", 1)[1].split() for d in APP_CSP.split("; ")}
+    assert "https:" not in rules["script-src"] and "*" not in rules["script-src"] and "'unsafe-eval'" not in rules["script-src"]
+    assert rules["object-src"] == ["'none'"] and rules["base-uri"] == ["'self'"] and rules["frame-ancestors"] == ["'self'"]
+
 def test_server_errors_carry_the_request_id(client, monkeypatch):
     from fastapi.testclient import TestClient
     from app.main import app

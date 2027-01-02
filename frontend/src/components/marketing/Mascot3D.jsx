@@ -11,7 +11,8 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { MascotFlat } from "../Mascot";
-import { hasWebGL, prefersReduced } from "./gl";
+import { hasWebGL } from "./gl";
+import { prefersReduced } from "./reduced";
 
 const CYAN = "#7ff6ff";
 const lerp = (a, b, k) => a + (b - a) * k;

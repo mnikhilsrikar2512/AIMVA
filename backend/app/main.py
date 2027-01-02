@@ -16,7 +16,7 @@ from .db import check_database, migrate, require_current_schema
 from .security import current_user
 from .domains import CustomDomainMiddleware, router as domains_router
 from .team_host import TEAM_DIST, TeamHostMiddleware, is_team_host
-from .observability import RequestContextMiddleware, request_id_var, setup_logging, setup_sentry
+from .observability import APP_CSP, RequestContextMiddleware, request_id_var, setup_logging, setup_sentry
 from .routers import agents, analytics, auth, brand, campaigns, command, templates, providers, references, content, events, feedback, integrations, leads, onboarding, sites, voice, voice_live, whatsapp, story, today, offers, social
 
 setup_logging()
@@ -168,12 +168,21 @@ async def unhandled(request: Request, exc: Exception):
                         status_code=500, headers={"X-Request-ID": rid})
 
 
+class BuiltFiles(StaticFiles):
+    """Built files carry a hash of their content in the name, so a browser may keep them for good."""
+
+    def file_response(self, *args, **kwargs):
+        r = super().file_response(*args, **kwargs)
+        r.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return r
+
+
 # Serve the built React app (frontend/dist) in production; in dev Vite serves it on :5173.
 DIST = BASE_DIR.parent / "frontend" / "dist"
 if TEAM_DIST.exists():  # the team app's own files (built with assetsDir "team-assets", see frontend/vite.team.config.js)
-    app.mount("/team-assets", StaticFiles(directory=TEAM_DIST / "team-assets"), name="team-assets")
+    app.mount("/team-assets", BuiltFiles(directory=TEAM_DIST / "team-assets"), name="team-assets")
 if DIST.exists():
-    app.mount("/assets", StaticFiles(directory=DIST / "assets"), name="assets")
+    app.mount("/assets", BuiltFiles(directory=DIST / "assets"), name="assets")
 
     @app.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
     def spa(path: str, request: Request):
@@ -187,4 +196,6 @@ if DIST.exists():
             return FileResponse(f, media_type="text/javascript", headers={"Cache-Control": "no-cache"})
         if ok and path.endswith(".webmanifest"):
             return FileResponse(f, media_type="application/manifest+json")
-        return FileResponse(f if ok else root / "index.html")
+        if ok and f.name != "index.html":
+            return FileResponse(f)
+        return FileResponse(root / "index.html", headers={"Content-Security-Policy": APP_CSP})

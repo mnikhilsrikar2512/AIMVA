@@ -8,8 +8,8 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// Counts recorded 2026-12-03. Lower these when you remove literals; never raise them.
-const BASELINE = { hex: 138, px: 0 };
+// Counts recorded 2027-01-02. Lower these when you remove literals; never raise them.
+const BASELINE = { hex: 114, px: 0 };
 const REMOVED = ["faint", "brand-2", "peach", "lavender", "accent-on-dark"];
 
 const root = fileURLToPath(new URL("../src", import.meta.url));

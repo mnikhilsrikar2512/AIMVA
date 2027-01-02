@@ -85,6 +85,28 @@ SECURITY_HEADERS = [
 ]
 
 
+# What AIMVA's own pages may load. The outside addresses are the ones the app opens itself: payments, the bot check,
+# Google's file picker, one-tap WhatsApp connect, and analytics once a visitor allows it. Inline scripts stay allowed
+# because the page editor shows the owner's page in a sandboxed frame that inherits this policy. Published sites have
+# their own policy (routers/sites.py SITE_CSP).
+APP_CSP = "; ".join((
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline' https://*.razorpay.com https://challenges.cloudflare.com https://apis.google.com "
+    "https://www.gstatic.com https://connect.facebook.net https://www.googletagmanager.com",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://www.gstatic.com",
+    "font-src 'self' data: https://fonts.gstatic.com",
+    "img-src 'self' data: blob: https:",
+    "media-src 'self' data: blob: https:",
+    "connect-src 'self' https://*.razorpay.com https://challenges.cloudflare.com https://*.google.com https://*.googleapis.com "
+    "https://*.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com",
+    "frame-src 'self' https:",
+    "worker-src 'self' blob:",
+    "form-action 'self' https://*.razorpay.com",
+    "base-uri 'self'",
+    "object-src 'none'",
+    "frame-ancestors 'self'",
+))
+
 def _app_host() -> str:
     from urllib.parse import urlsplit
     return (urlsplit(settings.public_url).hostname or "localhost").lower()
