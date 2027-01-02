@@ -35,7 +35,7 @@ const HI = {
   "They bought": "इन्होंने ख़रीदा", "How much was the sale? (₹)": "बिक्री कितने की हुई? (₹)", "Why didn't they buy?": "इन्होंने क्यों नहीं ख़रीदा?",
   "Mark as won": "बिक्री हुई", "Mark as lost": "बिक्री नहीं हुई", "Too expensive": "बहुत महँगा", "Bought elsewhere": "कहीं और से ख़रीदा",
   "Never answered": "जवाब नहीं दिया", "Another reason": "कोई और वजह",
-  "your list": "आपकी सूची", "From your customer list": "आपकी ग्राहक सूची से", "Add your customer list": "अपनी ग्राहक सूची जोड़ें", "Have a list already? Add it from Excel": "पहले से सूची है? Excel से जोड़ें",
+  "your list": "आपकी सूची", "From your customer list": "आपकी ग्राहक सूची से", "Add your customer list": "अपनी ग्राहक सूची जोड़ें", "Have a customer list already?": "पहले से ग्राहक सूची है?", "Add Excel sheet": "Excel शीट जोड़ें",
   "Choose your Excel or CSV file": "अपनी Excel या CSV फ़ाइल चुनें", "It needs a phone number or email for each person": "हर व्यक्ति का फ़ोन नंबर या ईमेल होना चाहिए",
   "Nobody gets a message or a call when you add them.": "जोड़ने पर किसी को मैसेज या कॉल नहीं जाता।", "Add only people who agreed to hear from you.": "सिर्फ़ उन्हें जोड़ें जो आपसे मैसेज पाने के लिए राज़ी हैं।",
   "{n} to add": "{n} जोड़ने के लिए", "Nobody new in this list": "इस सूची में कोई नया नहीं है", "Left out:": "छोड़े गए:", "already in your leads": "पहले से आपकी लीड में", "listed twice": "दो बार लिखे हुए",

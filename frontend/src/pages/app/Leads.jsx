@@ -420,9 +420,10 @@ export default function Leads() {
       {bought && <CloseLead lead={bought} stage="won" onClose={() => setBought(null)} onDone={sold} />}
       <Modal open={adding} onClose={() => { setAdding(false); setList(false); }} title={list ? tr("Add your customer list") : "Add lead"}>
         {list ? <CustomerList onDone={() => { setAdding(false); setList(false); reload(); }} /> : <>
-        <button type="button" onClick={() => setList(true)} className="mb-4 flex min-h-11 w-full items-center gap-2 rounded-xl border border-line px-3 text-left text-sm text-ink hover:border-line-strong">
-          <FileSpreadsheet className="size-4 text-brand" aria-hidden /> {tr("Have a list already? Add it from Excel")}
-        </button>
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-5">
+          <p className="text-sm text-ink">{tr("Have a customer list already?")}</p>
+          <Button variant="ghost" onClick={() => setList(true)}><FileSpreadsheet className="size-4" aria-hidden /> {tr("Add Excel sheet")}</Button>
+        </div>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); run(async () => { await post("/api/leads", form); setAdding(false); setForm({ name: "", email: "", phone: "", message: "" }); reload(); }, "Lead added"); }}>
           <Field label="Name"><input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
           <div className="grid gap-4 sm:grid-cols-2">
